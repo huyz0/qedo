@@ -507,7 +507,7 @@ expect "she gets to school": eventually ana == school
 
 In step 4, Ana is back in the kitchen, as in line 0. So she goes out, comes in, goes out, comes in, and so on for ever.
 
-The last line names what the story leaves out: she could take the bus each time when she is in the kitchen, but she never does. There is such a line for each action, process and `on` that is possible somewhere in the part that repeats and never happens there, because no [promise](#fairness-what-liveness-assumes) helps. It need not be what your rule is missing. After three names, Qedo only says how many more there are. If an action of a [`fair` line](#fair-lines) does happen there, but changes nothing, the line starts with `Set happens while this repeats` and says so.
+The last line names what the story leaves out: she could take the bus each time when she is in the kitchen, but she never does. There is such a line for each action, process and `on` that is possible somewhere in the part that repeats and never happens there, because no [promise](#fairness-what-liveness-assumes) helps. It need not be what your rule is missing. After three names, Qedo only says how many more there are. If an action of a [`fair` line](#fair-lines) does happen there, but changes nothing, and no other step keeps that promise, the line starts with `Set happens while this repeats` and says so.
 
 There is none for a crash, a restart, a message that gets lost, comes twice or is [ignored by an actor](messaging.md#ignore), or time that passes, or for a step that can only [hit an error](checking.md#result-words) there. If `check:` has an [`ignore`](checking.md#ignore), only a [simulation](checking.md#simulate) writes such lines.
 
