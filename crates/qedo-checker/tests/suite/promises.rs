@@ -522,7 +522,7 @@ fn mistakes() {
     ] {
         assert_eq!(first_error(&format!("{pre}{line}\n")), want, "{line}");
     }
-    // Every mistake in a line shows at once.
+    // A wrong name does not hide a wrong value after it.
     let errors = qedo_checker::check(&format!("{pre}fair: Nope or A[3].Down\n"));
     let errors = errors.expect_err("two mistakes");
     let errors: Vec<_> = errors.iter().map(|e| e.message.as_str()).collect();
