@@ -650,14 +650,14 @@ mod tests {
             "(count j in Kid: ",
             "(choose j in Kid: ",
             "k in {j for j in Kid if (some i in Kid: ",
-            // Its brackets are closed, and it goes on.
+            // It goes on after `,`, and after brackets that are closed.
+            "max(k.n, ",
             "(count j in Kid: j == k) > 0 and ",
             "((k == Kid[1])) or ",
             "[k, k][0] == k and ",
             "k in {j for j in Kid} and ",
             "(some i in Kid: i == k) and all j in Kid: ",
             "all j in Kid: (some i in Kid: i == j) and ",
-            "max(k.n, ",
         ] {
             let q = at(&format!("{each}{part}"));
             assert_eq!(q.context, "expression", "{part}");
@@ -686,6 +686,10 @@ mod tests {
         assert_eq!(at("fair: Kid[1 + ").context, "expression");
         assert!(at("fair: Kid[x ").keywords.contains(&"mod"));
         assert_eq!(names("fair: Kid[[1, 2][0]]."), ["Up"]);
+        // The `for` of a set is not a `for each`.
+        let set = "fair: Kid[len({k for k in Kid})]";
+        assert_eq!(names(&format!("{set}.")), ["Up"]);
+        assert_eq!(names(&format!("{set}.Up or ")), ["Go", "Kid"]);
         // Each `for each` is the same.
         let two = "fair for each k in Kid: for each ";
         assert_eq!(at(two).context, "name");
@@ -705,7 +709,7 @@ mod tests {
     #[test]
     fn context_and_suppression() {
         assert_eq!(query("").context, "top");
-        // A statement can start with a member.
+        // A member, at the start of a statement and as a value.
         for value in ["", "Kid.n = "] {
             let kid = "actor Kid:\n    var n: 0..1 = 0\n    action Up:\n        ";
             assert!(has(&query(&format!("{kid}{value}Kid.")), "n"), "{value}");

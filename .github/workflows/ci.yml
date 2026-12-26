@@ -360,7 +360,7 @@ jobs:
           ulimit -v 4000000
           # Exit code 2 means a mutant survived. 3 means some mutants made the
           # tests hang until the timeout, which also counts as caught. So the
-          # limit is far above the time the tests need (up to 3 minutes).
+          # limit is well above the time the tests need (up to 3 minutes).
           status=0
           cargo mutants -p qedo-core -p qedo-checker -p qedo-flow -p qedo-induct -p qedo-trace --profile mutants --in-diff pr.diff --shard ${{ matrix.shard }}/8 --timeout 360 -j 2 || status=$?
           if [ "$status" -ne 0 ] && [ "$status" -ne 3 ]; then exit "$status"; fi
