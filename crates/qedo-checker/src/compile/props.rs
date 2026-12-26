@@ -9,6 +9,20 @@ use qedo_core::ast::{self, BinaryOp, ExprKind, ItemKind, QuantKind, SeqKind, Una
 const FAIR_TAKES: &str = "`fair` takes actions, like `fair: Take or Give` or \
                           `fair for each p in Phil: p.Take`";
 
+/// The values of the names of `for each`.
+type Binding = Vec<(String, Value)>;
+
+/// An action in a `fair` line.
+struct FairPart<'e> {
+    /// `Take` or `p.Take`, without the values.
+    action: &'e ast::Expr,
+    /// What is in the brackets after it, if they are there.
+    values: Option<&'e [ast::Arg]>,
+    conditions: Vec<&'e ast::Expr>,
+    /// Of any copy.
+    step: PromisedStep,
+}
+
 /// The names, the group, the `where` and the rest of `for each x in S: …`.
 #[allow(clippy::type_complexity)]
 fn for_each(e: &ast::Expr) -> Option<(&[ast::Ident], &ast::Expr, Option<&ast::Expr>, &ast::Expr)> {
@@ -243,67 +257,74 @@ impl Compiler<'_> {
 
     /// Every choice of the values of `for each` at the start of `formula`, and
     /// what comes after it. `None` after an error.
-    #[allow(clippy::type_complexity)]
-    fn bindings<'e>(
-        &mut self,
-        formula: &'e ast::Expr,
-    ) -> Option<(Vec<Vec<(String, Value)>>, &'e ast::Expr)> {
-        let mut bindings: Vec<Vec<(String, Value)>> = vec![vec![]];
+    fn bindings<'e>(&mut self, formula: &'e ast::Expr) -> Option<(Vec<Binding>, &'e ast::Expr)> {
+        let mut bindings = vec![vec![]];
         let mut body = formula;
         while let Some((names, domain, filter, inner)) = for_each(body) {
-            let dom = self.const_expr_value(domain)?;
-            let values: Vec<Value> = match dom {
-                Value::Set(s) => s.iter().cloned().collect(),
-                Value::List(l) => l.iter().cloned().collect(),
-                Value::Map(m) => m.keys().cloned().collect(),
-                other => {
-                    let shown = self.show(&other);
-                    self.error(
-                        domain.span,
-                        format!("`for each` needs a fixed collection, not {shown}"),
-                    );
-                    return None;
-                }
-            };
-            let mut next = Vec::new();
-            for b in &bindings {
-                let mut combos: Vec<Vec<(String, Value)>> = vec![b.clone()];
-                for n in names {
-                    let mut grown = Vec::new();
-                    for c in &combos {
-                        for v in &values {
-                            let mut c2 = c.clone();
-                            c2.push((n.name.clone(), v.clone()));
-                            grown.push(c2);
-                        }
-                    }
-                    combos = grown;
-                }
-                for c in combos {
-                    if let Some(f) = filter {
-                        let mut cx = Cx::constant();
-                        for (n, v) in &c {
-                            cx.bind_value(n, v.clone());
-                        }
-                        let e = self.expr(&mut cx, f);
-                        match self.eval_const(&e, cx.frame as usize) {
-                            Some(Value::Bool(true)) => next.push(c),
-                            Some(Value::Bool(false)) => {}
-                            Some(_) => {
-                                self.error(f.span, "a `where` condition must be true or false");
-                                return None;
-                            }
-                            None => return None,
-                        }
-                    } else {
-                        next.push(c);
-                    }
-                }
-            }
-            bindings = next;
+            bindings = self.grow(&bindings, names, domain, filter)?;
             body = inner;
         }
         Some((bindings, body))
+    }
+
+    /// Each of the `bindings` with every choice of values for `names`.
+    fn grow(
+        &mut self,
+        bindings: &[Binding],
+        names: &[ast::Ident],
+        domain: &ast::Expr,
+        filter: Option<&ast::Expr>,
+    ) -> Option<Vec<Binding>> {
+        let dom = self.const_expr_value(domain)?;
+        let values: Vec<Value> = match dom {
+            Value::Set(s) => s.iter().cloned().collect(),
+            Value::List(l) => l.iter().cloned().collect(),
+            Value::Map(m) => m.keys().cloned().collect(),
+            other => {
+                let shown = self.show(&other);
+                self.error(
+                    domain.span,
+                    format!("`for each` needs a fixed collection, not {shown}"),
+                );
+                return None;
+            }
+        };
+        let mut next = Vec::new();
+        for b in bindings {
+            let mut combos: Vec<Vec<(String, Value)>> = vec![b.clone()];
+            for n in names {
+                let mut grown = Vec::new();
+                for c in &combos {
+                    for v in &values {
+                        let mut c2 = c.clone();
+                        c2.push((n.name.clone(), v.clone()));
+                        grown.push(c2);
+                    }
+                }
+                combos = grown;
+            }
+            for c in combos {
+                if let Some(f) = filter {
+                    let mut cx = Cx::constant();
+                    for (n, v) in &c {
+                        cx.bind_value(n, v.clone());
+                    }
+                    let e = self.expr(&mut cx, f);
+                    match self.eval_const(&e, cx.frame as usize) {
+                        Some(Value::Bool(true)) => next.push(c),
+                        Some(Value::Bool(false)) => {}
+                        Some(_) => {
+                            self.error(f.span, "a `where` condition must be true or false");
+                            return None;
+                        }
+                        None => return None,
+                    }
+                } else {
+                    next.push(c);
+                }
+            }
+        }
+        Some(next)
     }
 
     /// The `fair` lines. The actions in them owe nothing by themselves.
@@ -314,10 +335,33 @@ impl Compiler<'_> {
             _ => None,
         });
         for (line, (span, strongly, steps)) in lines.enumerate() {
-            let Some((bindings, _)) = self.bindings(steps) else {
+            let mut bindings = vec![vec![]];
+            let mut names = vec![];
+            let mut steps = steps;
+            let mut known = true;
+            while let ast::FairSteps::ForEach {
+                names: new,
+                domain,
+                filter,
+                steps: inner,
+            } = steps
+            {
+                match self.grow(&bindings, new, domain, filter.as_ref()) {
+                    Some(grown) => bindings = grown,
+                    None => {
+                        known = false;
+                        break;
+                    }
+                }
+                let actor = self.promised_actor(&[], domain);
+                names.extend(new.iter().map(|n| (n.name.as_str(), actor)));
+                steps = inner;
+            }
+            if !known {
                 continue;
-            };
-            let actions = self.promised_actions(steps);
+            }
+            let mut actions = vec![];
+            self.fair_parts(&names, steps, &[], &mut actions);
             let place = self.line_of(span);
             if bindings.is_empty() {
                 let why = "its `for each` has no values to go through";
@@ -325,8 +369,10 @@ impl Compiler<'_> {
                 self.m.note(span, note);
             }
             for binding in &bindings {
-                let steps = actions.iter();
-                let steps = steps.map(|(action, step)| self.of_copy(*step, action, binding));
+                let steps = actions.iter().map(|part| {
+                    let step = self.of_copy(part.step, part.action, binding)?;
+                    self.only(step, part, binding)
+                });
                 let Some(steps) = steps.collect() else {
                     break;
                 };
@@ -348,85 +394,108 @@ impl Compiler<'_> {
         }
     }
 
-    /// The actions in a `fair` line, each as one of any copy. This does not ask
-    /// for the values of `for each`, so it is the same for all checked sizes.
-    fn promised_actions<'e>(&mut self, steps: &'e ast::Expr) -> Vec<(&'e ast::Expr, PromisedStep)> {
-        // The names of `for each`, with the actor that they are copies of.
-        let mut names: Vec<(&str, Option<u32>)> = vec![];
-        let mut body = steps;
-        while let Some((new, domain, _, inner)) = for_each(body) {
-            let actor = self.promised_actor(&[], domain);
-            names.extend(new.iter().map(|n| (n.name.as_str(), actor)));
-            body = inner;
-        }
-        let mut parts = vec![body];
-        let mut actions = vec![];
-        while let Some(part) = parts.pop() {
-            let (name, who) = match &part.kind {
-                ExprKind::Binary {
-                    op: BinaryOp::Or,
-                    lhs,
-                    rhs,
-                } => {
-                    parts.extend([&**rhs, lhs]);
-                    continue;
+    /// Collects the actions in `steps`, with the `conditions` around them. This
+    /// does not ask for the values of `names`, which `for each` binds, so it is
+    /// the same for all checked sizes.
+    fn fair_parts<'e>(
+        &mut self,
+        names: &[(&str, Option<u32>)],
+        steps: &'e ast::FairSteps,
+        conditions: &[&'e ast::Expr],
+        all: &mut Vec<FairPart<'e>>,
+    ) {
+        match steps {
+            ast::FairSteps::ForEach { domain, .. } => self.error(domain.span, FAIR_TAKES),
+            ast::FairSteps::Or(parts) => {
+                for part in parts {
+                    self.fair_parts(names, part, conditions, all);
                 }
-                ExprKind::Name(name) => {
-                    let hidden = names.iter().any(|(n, _)| *n == name.name);
-                    if hidden || !matches!(self.globals.get(&name.name), Some(G::Action)) {
-                        let what = format!("`{}` is not an action; {FAIR_TAKES}", name.name);
-                        self.error(name.span, what);
-                        continue;
-                    }
-                    (name, None)
-                }
-                ExprKind::Field { base, field } => {
-                    // Whatever the values are, it has to mean something.
-                    let errors = self.diags.len();
-                    let mut cx = Cx::constant();
-                    for (name, _) in &names {
-                        cx.local(name, BindKind::Scoped);
-                    }
-                    self.expr(&mut cx, base);
-                    if self.diags.len() > errors {
-                        continue;
-                    }
-                    let actor = match &base.kind {
-                        // `Phil[1]`, not an item of one of the names.
-                        ExprKind::Index { base, .. } => {
-                            let hidden: Vec<_> = names.iter().map(|&(n, _)| (n, None)).collect();
-                            self.promised_actor(&hidden, base)
-                        }
-                        _ => self.promised_actor(&names, base),
-                    };
-                    let Some(actor) = actor else {
-                        self.error_help(
-                            base.span,
-                            format!("it is not clear which actor this `{}` is of", field.name),
-                            "name the actor, like `Phil[1].Take`, or `for each p in Phil where \
-                             p != Phil[1]: p.Take`",
-                        );
-                        continue;
-                    };
-                    (field, Some((actor, None)))
-                }
-                _ => {
-                    self.error(part.span, FAIR_TAKES);
-                    continue;
-                }
-            };
-            let step = PromisedStep {
-                who,
-                name: self.syms.intern(&name.name),
-            };
-            if self.can_promise(step, name) {
-                actions.push((part, step));
-                if !self.m.in_promises.contains(&step) {
-                    self.m.in_promises.push(step);
+            }
+            ast::FairSteps::When(steps, condition) => {
+                let outer = conditions.iter().copied();
+                let conditions: Vec<_> = outer.chain([condition]).collect();
+                self.fair_parts(names, steps, &conditions, all);
+            }
+            ast::FairSteps::Action(e) => {
+                let (action, values) = match &e.kind {
+                    ExprKind::Call { callee, args } => (&**callee, Some(args.as_slice())),
+                    _ => (e, None),
+                };
+                if let Some(step) = self.promised_action(names, action) {
+                    all.push(FairPart {
+                        action,
+                        values,
+                        conditions: conditions.to_vec(),
+                        step,
+                    });
                 }
             }
         }
-        actions
+    }
+
+    /// The action that is written as `e`, as one of any copy.
+    fn promised_action(
+        &mut self,
+        names: &[(&str, Option<u32>)],
+        e: &ast::Expr,
+    ) -> Option<PromisedStep> {
+        let (name, who) = match &e.kind {
+            ExprKind::Name(name) => {
+                let hidden = names.iter().any(|(n, _)| *n == name.name);
+                if hidden || !matches!(self.globals.get(&name.name), Some(G::Action)) {
+                    let what = format!("`{}` is not an action; {FAIR_TAKES}", name.name);
+                    self.error(name.span, what);
+                    return None;
+                }
+                (name, None)
+            }
+            ExprKind::Field { base, field } => {
+                // Whatever the values are, it has to mean something.
+                let errors = self.diags.len();
+                let mut cx = Cx::constant();
+                for (name, _) in names {
+                    cx.local(name, BindKind::Scoped);
+                }
+                self.expr(&mut cx, base);
+                if self.diags.len() > errors {
+                    return None;
+                }
+                let actor = match &base.kind {
+                    // `Phil[1]`, not an item of one of the names.
+                    ExprKind::Index { base, .. } => {
+                        let hidden: Vec<_> = names.iter().map(|&(n, _)| (n, None)).collect();
+                        self.promised_actor(&hidden, base)
+                    }
+                    _ => self.promised_actor(names, base),
+                };
+                let Some(actor) = actor else {
+                    self.error_help(
+                        base.span,
+                        format!("it is not clear which actor this `{}` is of", field.name),
+                        "name the actor, like `Phil[1].Take`, or `for each p in Phil where \
+                         p != Phil[1]: p.Take`",
+                    );
+                    return None;
+                };
+                (field, Some((actor, None)))
+            }
+            _ => {
+                self.error(e.span, FAIR_TAKES);
+                return None;
+            }
+        };
+        let step = PromisedStep {
+            who,
+            name: self.syms.intern(&name.name),
+            only: None,
+        };
+        if !self.can_promise(step, name) {
+            return None;
+        }
+        if !self.m.in_promises.contains(&step) {
+            self.m.in_promises.push(step);
+        }
+        Some(step)
     }
 
     /// The actor that is written as `e`, or that the name `e` is a copy of.
@@ -521,6 +590,93 @@ impl Compiler<'_> {
         };
         let who = Some((actor, Some(copy)));
         Some(PromisedStep { who, ..step })
+    }
+
+    /// The same step, only with the values and under the conditions of `part`.
+    fn only(
+        &mut self,
+        step: PromisedStep,
+        part: &FairPart,
+        binding: &[(String, Value)],
+    ) -> Option<PromisedStep> {
+        if part.values.is_none() && part.conditions.is_empty() {
+            return Some(step);
+        }
+        let mut units = self.m.units.iter().filter(|unit| step.is(unit));
+        let Some(UnitKind::Program { prog, .. }) = units.next().map(|unit| &unit.kind) else {
+            // The actor has no copies.
+            return Some(step);
+        };
+        let mut program = self.m.programs[*prog as usize].clone();
+        let errors = self.diags.len();
+        // The parameters and names of the action are not known here.
+        let mut cx = Cx::new(None);
+        cx.property = true;
+        cx.frame = program.frame as Local;
+        cx.names = std::mem::take(&mut program.names);
+        for (n, v) in binding {
+            cx.bind_value(n, v.clone());
+        }
+        let conditions = part.conditions.iter();
+        let conditions: Vec<E> = conditions.map(|e| self.fair_value(&mut cx, e)).collect();
+        let args = part.values.unwrap_or_default();
+        if part.values.is_some() && args.len() != program.params {
+            let name = self.syms.name(step.name);
+            let (takes, not) = (program.params, args.len());
+            let what = format!("`{name}` takes {takes} value(s), not {not}");
+            let help = "write `_` where any value will do, or leave the brackets out";
+            self.error_help(part.action.span, what, help);
+            return None;
+        }
+        let mut values = vec![];
+        for (arg, ins) in args.iter().zip(&mut program.code) {
+            if let Some(name) = &arg.name {
+                self.error(name.span, "the values of an action are not named");
+            }
+            if matches!(&arg.value.kind, ExprKind::Name(n) if n.name == "_") {
+                continue;
+            }
+            let value = self.fair_value(&mut cx, &arg.value);
+            let I::Pick(_, all, _) = &mut ins.i else {
+                unreachable!("an action starts with its parameters")
+            };
+            let one = cx.local("_", BindKind::Scoped);
+            let is = |k| Box::new(E::new(k, value.span));
+            let equal = K::Binary(BinaryOp::Eq, is(K::Local(one)), Box::new(value.clone()));
+            let domain = std::mem::replace(&mut all.k, K::Lit(Value::None));
+            all.k = K::Comprehension {
+                kind: Comp::Set,
+                element: is(K::Local(one)),
+                value: None,
+                binds: vec![one],
+                domain: Box::new(E::new(domain, all.span)),
+                filter: Some(is(equal)),
+            };
+            values.push(value);
+        }
+        if self.diags.len() > errors {
+            return None;
+        }
+        program.frame = cx.frame as usize;
+        program.names = cx.names;
+        self.m.narrowed.push(Narrowed {
+            conditions,
+            values,
+            program,
+        });
+        let only = Some(self.m.narrowed.len() as u32 - 1);
+        Some(PromisedStep { only, ..step })
+    }
+
+    /// A value or condition of a `fair` line, which reads the state before the
+    /// step.
+    fn fair_value(&mut self, cx: &mut Cx, e: &ast::Expr) -> E {
+        let value = self.expr(cx, e);
+        self.state_only(&value, "a `fair` line");
+        if crate::explore::asks_enabled(&self.m.defs, &value) {
+            self.error(e.span, "a `fair` line cannot use `enabled`");
+        }
+        value
     }
 
     /// Decides how a property is checked.

@@ -367,6 +367,20 @@ pub struct PromisedStep {
     /// The actor and its copy, or any copy. `None` for a top-level action.
     pub who: Option<(u32, Option<u32>)>,
     pub name: Sym,
+    /// Only with some values or under a condition: see [`Model::narrowed`].
+    pub only: Option<u32>,
+}
+
+/// An action with some values, and under some conditions, as in
+/// `Return(c, held[c]) when held[c] != {}`. All is about the state before the
+/// step.
+#[derive(Clone, Debug)]
+pub struct Narrowed {
+    pub conditions: Vec<E>,
+    /// The values that are given.
+    pub values: Vec<E>,
+    /// The code of the action, which chooses only these values.
+    pub program: Program,
 }
 
 impl PromisedStep {
@@ -728,6 +742,7 @@ pub struct Model {
     /// The actions, of any copy, in the `fair` lines. A `where` can leave a
     /// copy without a promise.
     pub in_promises: Vec<PromisedStep>,
+    pub narrowed: Vec<Narrowed>,
     pub done_when: Option<E>,
     pub has_processes: bool,
     pub monitors: Vec<Monitor>,

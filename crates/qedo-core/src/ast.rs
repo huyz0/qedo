@@ -90,8 +90,7 @@ pub enum ItemKind {
     /// `fair: Take or Give`, `strongly fair for each p in Phil: p.Take`
     Fair {
         strongly: bool,
-        /// The actions, joined by `or`, inside of any `for each`.
-        steps: Expr,
+        steps: FairSteps,
     },
     /// `view:` block
     View(Vec<ViewItem>),
@@ -344,6 +343,24 @@ pub enum CheckItem {
 
 // ---------------------------------------------------------------------------
 // Types
+
+/// The steps that a `fair` line is about.
+#[derive(Clone, Debug, PartialEq)]
+pub enum FairSteps {
+    /// `for each p in Phil where p != q: …`, around everything else
+    ForEach {
+        names: Vec<Ident>,
+        domain: Expr,
+        filter: Option<Expr>,
+        steps: Box<FairSteps>,
+    },
+    /// `Take or Give`
+    Or(Vec<FairSteps>),
+    /// `Return(c, held[c]) when held[c] != {}`
+    When(Box<FairSteps>, Expr),
+    /// `Take`, `p.Take` or `Return(c, _)`; other expressions are mistakes.
+    Action(Expr),
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum TypeDef {

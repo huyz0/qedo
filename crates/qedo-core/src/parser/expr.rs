@@ -153,15 +153,32 @@ impl<'a> Parser<'a> {
     /// What follows `in`: `S where P: body`.
     #[allow(clippy::type_complexity)]
     fn quantified(&mut self) -> PResult<(Box<Expr>, Option<Box<Expr>>, Box<Expr>)> {
+        let (domain, filter) = self.domain()?;
+        let body = self.expr_after_colon()?;
+        Ok((Box::new(domain), filter.map(Box::new), Box::new(body)))
+    }
+
+    /// `S where P:` of `all x in S where P: …`
+    pub(super) fn domain(&mut self) -> PResult<(Expr, Option<Expr>)> {
         let domain = self.nested(Self::implies)?;
-        let filter = if self.eat(T::Where) {
-            Some(Box::new(self.nested(Self::implies)?))
-        } else {
-            None
+        let filter = match self.eat(T::Where) {
+            true => Some(self.nested(Self::implies)?),
+            false => None,
         };
         self.expect(T::Colon, "before the body, like `all x in S: P`")?;
-        let body = self.expr_after_colon()?;
-        Ok((Box::new(domain), filter, Box::new(body)))
+        Ok((domain, filter))
+    }
+
+    /// `x, y in` of `all x, y in S: …`
+    pub(super) fn bound_names(&mut self) -> PResult<Vec<Ident>> {
+        let names = self.ident_list("a name to bind, like `x` in `all x in S: …`")?;
+        self.expect(T::In, "after the bound name, like `all x in S: …`")?;
+        Ok(names)
+    }
+
+    /// An expression that ends before `or`.
+    pub(super) fn expr_before_or(&mut self) -> PResult<Expr> {
+        self.nested(Self::and)
     }
 
     /// Recognises the start of `all x in`, `some x in`, `count x in`, `sum x in`,
@@ -199,8 +216,7 @@ impl<'a> Parser<'a> {
         if kind == QuantKind::ForEach {
             self.bump(); // `each`
         }
-        let names = self.ident_list("a name to bind, like `x` in `all x in S: …`")?;
-        self.expect(T::In, "after the bound name, like `all x in S: …`")?;
+        let names = self.bound_names()?;
         let (domain, filter, body) = self.quantified()?;
         Ok(self.mk(
             ExprKind::Quantifier {

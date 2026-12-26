@@ -346,6 +346,8 @@ pub(crate) fn halts(m: &Model, state: &[Value], u: usize) -> Halts {
 #[derive(Clone, Copy)]
 struct Bounds<'a> {
     int: (i64, i64),
+    /// An action runs this code instead of its own.
+    program: Option<&'a Program>,
     /// An action takes these for its parameters, or every choice of them if
     /// there are none.
     args: &'a [Value],
@@ -358,6 +360,7 @@ impl Bounds<'_> {
     fn new(m: &Model) -> Self {
         Bounds {
             int: m.settings.int_bound,
+            program: None,
             args: &[],
             only: None,
             patience: None,
@@ -434,6 +437,34 @@ pub fn some_successors(m: &Model, state: &[Value], u: usize, only: Option<Only>)
     };
     bounded_steps(m, state, u, bounds, &mut out);
     outcomes(state, out)
+}
+
+/// Every outcome of the action `u` as `only` narrows it, after monitors have
+/// seen it. The conditions and values are looked at first, so that an error in
+/// them is not taken for one of the step.
+pub(crate) fn narrowed_successors(
+    m: &Model,
+    state: &[Value],
+    u: usize,
+    only: &Narrowed,
+) -> R<Vec<Outcome>> {
+    let frame = only.program.frame;
+    for condition in &only.conditions {
+        if !crate::explore::holds(m, condition, frame, state, state, &[], false)? {
+            return Ok(vec![]);
+        }
+    }
+    let env = Env::new(m, state);
+    for value in &only.values {
+        eval::eval(&env, value, &mut new_frame(frame))?;
+    }
+    let bounds = Bounds {
+        program: Some(&only.program),
+        ..Bounds::new(m)
+    };
+    let mut out = Vec::new();
+    bounded_steps(m, state, u, bounds, &mut out);
+    Ok(outcomes(state, out))
 }
 
 /// Every outcome of the action `u` with these arguments for its parameters,
@@ -577,7 +608,7 @@ fn unit_steps(m: &Model, state: &[Value], u: usize, bounds: Bounds, out: &mut Ve
             event,
             progress,
         } => {
-            let p = &m.programs[*prog as usize];
+            let p = bounds.program.unwrap_or(&m.programs[*prog as usize]);
             let mut r = Run {
                 m,
                 start: state,

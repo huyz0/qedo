@@ -1115,8 +1115,8 @@ impl<'n> Names<'n> {
             ItemKind::Expect { formula: e, .. }
             | ItemKind::Scenario { pattern: e, .. }
             | ItemKind::DoneWhen(e)
-            | ItemKind::Assume(e)
-            | ItemKind::Fair { steps: e, .. } => self.expr(e),
+            | ItemKind::Assume(e) => self.expr(e),
+            ItemKind::Fair { steps, .. } => self.fair_steps(steps),
             ItemKind::Type { def, .. } => match def {
                 TypeDef::Alias(t) => self.ty(t),
                 TypeDef::Record(fields) => self.fields(fields),
@@ -1558,6 +1558,36 @@ impl<'n> Names<'n> {
             self.uses(|uses| {
                 uses.queues.insert(n.name.clone());
             });
+        }
+    }
+
+    fn fair_steps(&mut self, steps: &mut FairSteps) {
+        match steps {
+            FairSteps::ForEach {
+                names,
+                domain,
+                filter,
+                steps,
+            } => {
+                self.expr(domain);
+                self.within(|s| {
+                    s.bind_all(names);
+                    if let Some(e) = filter {
+                        s.expr(e);
+                    }
+                    s.fair_steps(steps);
+                });
+            }
+            FairSteps::Or(parts) => {
+                for part in parts {
+                    self.fair_steps(part);
+                }
+            }
+            FairSteps::When(steps, condition) => {
+                self.fair_steps(steps);
+                self.expr(condition);
+            }
+            FairSteps::Action(e) => self.expr(e),
         }
     }
 

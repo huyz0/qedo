@@ -5,6 +5,7 @@
 //! ```
 
 use qedo_core::ast::{sexpr, ItemKind};
+use qedo_core::outline::fair_steps;
 
 fn main() {
     let Some(path) = std::env::args().nth(1) else {
@@ -41,7 +42,7 @@ fn main() {
             }
             ItemKind::DoneWhen(e) => format!("done when {}", sexpr(e)),
             ItemKind::Assume(e) => format!("assume {}", sexpr(e)),
-            ItemKind::Fair { steps, .. } => format!("fair {}", sexpr(steps)),
+            ItemKind::Fair { steps, .. } => format!("fair {}", fair_steps(steps)),
             ItemKind::View(v) => format!("view ({} lines)", v.len()),
             ItemKind::Check(c) => format!("check ({} settings)", c.len()),
             ItemKind::Use { path, .. } => format!("use {:?}", path.value),

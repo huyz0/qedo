@@ -42,6 +42,36 @@ fn names(ns: &[Ident]) -> String {
         .join(", ")
 }
 
+/// The steps of a `fair` line, in brackets like [`sexpr`].
+pub fn fair_steps(steps: &FairSteps) -> String {
+    match steps {
+        FairSteps::ForEach {
+            names,
+            domain,
+            filter,
+            steps,
+        } => {
+            let names: Vec<_> = names.iter().map(|n| n.name.as_str()).collect();
+            let filter = filter.as_ref().map(|f| format!(" where {}", sexpr(f)));
+            format!(
+                "(for-each [{} in {}]{} {})",
+                names.join(" "),
+                sexpr(domain),
+                filter.unwrap_or_default(),
+                fair_steps(steps)
+            )
+        }
+        FairSteps::Or(parts) => {
+            let parts: Vec<_> = parts.iter().map(fair_steps).collect();
+            format!("(or {})", parts.join(" "))
+        }
+        FairSteps::When(steps, condition) => {
+            format!("({} when {})", fair_steps(steps), sexpr(condition))
+        }
+        FairSteps::Action(e) => sexpr(e),
+    }
+}
+
 fn modifiers(ms: &[Modifier]) -> String {
     if ms.is_empty() {
         return String::new();
@@ -181,7 +211,7 @@ impl Outline {
             ItemKind::Assume(e) => self.line(format!("assume {}", sexpr(e))),
             ItemKind::Fair { strongly, steps } => {
                 let strongly = if *strongly { "strongly " } else { "" };
-                self.line(format!("{strongly}fair {}", sexpr(steps)))
+                self.line(format!("{strongly}fair {}", fair_steps(steps)))
             }
             ItemKind::View(items) => {
                 self.line("view:");
