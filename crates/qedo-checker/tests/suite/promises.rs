@@ -175,15 +175,26 @@ fn several_lines_about_an_action() {
         assert_eq!(why(&src), [want], "{lines}");
     }
     // `Set` happens, but there it changes nothing.
-    let src = "var x: 0..1 = 0\nvar y: 0..1 = 0\naction Flip:\n    x = 1 - x\naction Set:\n    \
-               y = max(y, x)\nfair:\n    Set\nexpect \"r\": (always eventually last step is Set) \
-               implies eventually y == 1\n";
-    let idle = "but it changes nothing that counts for `fair` in line 7; `strongly fair` would \
-                not allow this run";
-    assert_eq!(
-        why(src),
-        [format!("Set happens while this repeats, {idle}")]
-    );
+    for (lines, at) in [
+        ("fair: Set", 7),
+        ("fair: Flip or Set\nfair: Set", 8),
+        ("fair: Set\nfair: Flip or Set", 7),
+    ] {
+        let src = format!(
+            "var x: 0..1 = 0\nvar y: 0..1 = 0\naction Flip:\n    x = 1 - x\naction Set:\n    \
+             y = max(y, x)\n{lines}\nexpect \"r\": (always eventually last step is Set) \
+             implies eventually y == 1\n"
+        );
+        let idle = format!(
+            "but it changes nothing that counts for `fair` in line {at}; `strongly fair` would \
+             not allow this run"
+        );
+        assert_eq!(
+            why(&src),
+            [format!("Set happens while this repeats, {idle}")],
+            "{lines}"
+        );
+    }
     let src = "var x: 0..3 = 0\naction Up:\n    x = min(x + 1, 3)\naction Work (progress):\n    \
                when x == 0\n    x = 0\nfair: Up\n";
     let report = report(src);
@@ -511,4 +522,10 @@ fn mistakes() {
     ] {
         assert_eq!(first_error(&format!("{pre}{line}\n")), want, "{line}");
     }
+    // Every mistake in a line shows at once.
+    let errors = qedo_checker::check(&format!("{pre}fair: Nope or A[3].Down\n"));
+    let errors = errors.expect_err("two mistakes");
+    let errors: Vec<_> = errors.iter().map(|e| e.message.as_str()).collect();
+    let nope = format!("`Nope` is not an action; {takes}");
+    assert_eq!(errors, [&*nope, "`A` has copies 1 to 2, not 3"]);
 }

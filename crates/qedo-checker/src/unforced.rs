@@ -42,10 +42,10 @@ enum Why {
 
 /// A line for every reason, with the actions, processes and handlers that are
 /// possible in a cycle of `states` states, without those to `leave_out`, such as
-/// the ones that happen there: those are `taken`. `possible(i, ..)` marks the units, and then the
-/// promises, that are possible in state `i` of the cycle. `moves` are the units
-/// with a step there that changes something, and `paid` marks the promises that
-/// are kept there.
+/// the ones that happen there: those are `taken`. `possible(i, ..)` marks the
+/// units, and then the promises, that are possible in state `i` of the cycle.
+/// `moves` are the units with a step there that changes something, and `paid`
+/// marks the promises that are kept there.
 pub(crate) fn unforced(
     m: &Model,
     leave_out: &[u32],

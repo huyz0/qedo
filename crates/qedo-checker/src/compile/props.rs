@@ -314,14 +314,10 @@ impl Compiler<'_> {
             _ => None,
         });
         for (line, (span, strongly, steps)) in lines.enumerate() {
-            let errors = self.diags.len();
             let Some((bindings, _)) = self.bindings(steps) else {
                 continue;
             };
             let actions = self.promised_actions(steps);
-            if self.diags.len() > errors {
-                continue;
-            }
             let place = self.line_of(span);
             if bindings.is_empty() {
                 let why = "its `for each` has no values to go through";
