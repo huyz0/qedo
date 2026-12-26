@@ -350,7 +350,10 @@ fn fits(m: &Model, g: &Graph) -> Result<Vec<Fits>, EvalError> {
     let steps = m.promises.iter().flat_map(|p| &p.steps);
     let narrowed: Vec<_> = steps.filter_map(|s| Some((s, s.only? as usize))).collect();
     let of_unit = |unit| narrowed.iter().filter(move |(step, _)| step.is(unit));
-    let of_unit = m.units.iter().map(|unit| of_unit(unit).map(|s| s.1).collect());
+    let of_unit = m
+        .units
+        .iter()
+        .map(|unit| of_unit(unit).map(|s| s.1).collect());
     let of_unit: Vec<Vec<usize>> = of_unit.collect();
     if narrowed.is_empty() {
         return Ok(all);

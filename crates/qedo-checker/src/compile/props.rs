@@ -2,7 +2,9 @@
 
 use super::expr::{is_enabled, ENABLED_MESSAGE};
 use super::{BindKind, Compiler, Cx, G};
+use crate::infer;
 use crate::ir::*;
+use crate::ty::Ty;
 use crate::value::Value;
 use qedo_core::ast::{self, BinaryOp, ExprKind, ItemKind, QuantKind, SeqKind, UnaryOp};
 
@@ -19,8 +21,19 @@ struct FairPart<'e> {
     /// What is in the brackets after it, if they are there.
     values: Option<&'e [ast::Arg]>,
     conditions: Vec<&'e ast::Expr>,
+    params: Vec<ast::Param>,
     /// Of any copy.
     step: PromisedStep,
+}
+
+/// Type `ty` in words, or its only value.
+fn kind_of(ty: &Ty, m: &Model) -> String {
+    infer::only(ty).map_or_else(|| ty.show(m), |v| m.show(&v))
+}
+
+/// `_`, where any value will do.
+fn any_value(e: &ast::Expr) -> bool {
+    matches!(&e.kind, ExprKind::Name(n) if n.name == "_")
 }
 
 /// The names, the group, the `where` and the rest of `for each x in S: …`.
@@ -371,7 +384,7 @@ impl Compiler<'_> {
             for binding in &bindings {
                 let steps = actions.iter().map(|part| {
                     let step = self.of_copy(part.step, part.action, binding)?;
-                    self.only(step, part, binding)
+                    self.only(step, part, binding, &place)
                 });
                 let Some(steps) = steps.collect() else {
                     break;
@@ -405,7 +418,12 @@ impl Compiler<'_> {
         all: &mut Vec<FairPart<'e>>,
     ) {
         match steps {
-            ast::FairSteps::ForEach { domain, .. } => self.error(domain.span, FAIR_TAKES),
+            ast::FairSteps::ForEach { domain, .. } => self.error_help(
+                domain.span,
+                "`for each` has to come first in a `fair` line",
+                "write it around everything else, like `fair for each p in Phil: \
+                 (p.Take when full) or p.Give`",
+            ),
             ast::FairSteps::Or(parts) => {
                 for part in parts {
                     self.fair_parts(names, part, conditions, all);
@@ -421,24 +439,67 @@ impl Compiler<'_> {
                     ExprKind::Call { callee, args } => (&**callee, Some(args.as_slice())),
                     _ => (e, None),
                 };
-                if let Some(step) = self.promised_action(names, action) {
-                    all.push(FairPart {
-                        action,
-                        values,
-                        conditions: conditions.to_vec(),
-                        step,
-                    });
+                let Some((step, params)) = self.promised_action(names, action) else {
+                    return;
+                };
+                let part = FairPart {
+                    action,
+                    values,
+                    conditions: conditions.to_vec(),
+                    params,
+                    step,
+                };
+                if self.makes_sense(&part, names) {
+                    all.push(part);
                 }
             }
         }
     }
 
-    /// The action that is written as `e`, as one of any copy.
+    /// Reports what is wrong with the values and conditions of `part`, whatever
+    /// the values of `names` are.
+    fn makes_sense(&mut self, part: &FairPart, names: &[(&str, Option<u32>)]) -> bool {
+        let errors = self.diags.len();
+        let mut cx = Cx::new(None);
+        cx.property = true;
+        for (name, _) in names {
+            cx.local(name, BindKind::Scoped);
+        }
+        for condition in &part.conditions {
+            self.fair_value(&mut cx, condition);
+        }
+        let Some(args) = part.values else {
+            return self.diags.len() == errors;
+        };
+        for arg in args {
+            if let Some(name) = &arg.name {
+                let help = "write only the values, in the order of the parameters";
+                self.error_help(name.span, "the values in a `fair` line have no names", help);
+            }
+            if !any_value(&arg.value) {
+                self.fair_value(&mut cx, &arg.value);
+            }
+        }
+        let (takes, not) = (part.params.len(), args.len());
+        if takes != not {
+            let name = self.syms.name(part.step.name);
+            let what = format!("`{name}` takes {takes} value(s), not {not}");
+            let help = match takes {
+                0 => "leave the brackets out",
+                _ => "write `_` where any value will do, or leave the brackets out",
+            };
+            self.error_help(part.action.span, what, help);
+        }
+        self.diags.len() == errors
+    }
+
+    /// The action that is written as `e`, as one of any copy, with its
+    /// parameters.
     fn promised_action(
         &mut self,
         names: &[(&str, Option<u32>)],
         e: &ast::Expr,
-    ) -> Option<PromisedStep> {
+    ) -> Option<(PromisedStep, Vec<ast::Param>)> {
         let (name, who) = match &e.kind {
             ExprKind::Name(name) => {
                 let hidden = names.iter().any(|(n, _)| *n == name.name);
@@ -489,13 +550,11 @@ impl Compiler<'_> {
             name: self.syms.intern(&name.name),
             only: None,
         };
-        if !self.can_promise(step, name) {
-            return None;
-        }
+        let params = self.can_promise(step, name)?;
         if !self.m.in_promises.contains(&step) {
             self.m.in_promises.push(step);
         }
-        Some(step)
+        Some((step, params))
     }
 
     /// The actor that is written as `e`, or that the name `e` is a copy of.
@@ -514,7 +573,7 @@ impl Compiler<'_> {
     }
 
     /// Whether a `fair` line can be about this action. Reports why not.
-    fn can_promise(&mut self, step: PromisedStep, name: &ast::Ident) -> bool {
+    fn can_promise(&mut self, step: PromisedStep, name: &ast::Ident) -> Option<Vec<ast::Param>> {
         let errors = self.diags.len();
         let mut top = self.ast.items.iter();
         let mut shown = name.name.clone();
@@ -543,7 +602,7 @@ impl Compiler<'_> {
             }
         };
         if self.diags.len() > errors {
-            return false;
+            return None;
         }
         let Some(action) = action else {
             self.error_help(
@@ -551,7 +610,7 @@ impl Compiler<'_> {
                 format!("`{shown}` is a step of a process, and `fair` takes actions"),
                 "a whole process can be fair: `process (strongly fair):`",
             );
-            return false;
+            return None;
         };
         let own = action.modifiers.iter().map(|m| m.text());
         if let Some(own) = own.clone().find(|text| text.ends_with("fair")) {
@@ -560,9 +619,9 @@ impl Compiler<'_> {
                 format!("`{shown}` is `({own})`, so it cannot be in a `fair` line"),
                 "the `fair` lines say all that is promised about an action that they name",
             );
-            return false;
+            return None;
         }
-        true
+        Some(action.params.clone())
     }
 
     /// The step for the copy that `action` names, with these values of
@@ -598,6 +657,7 @@ impl Compiler<'_> {
         step: PromisedStep,
         part: &FairPart,
         binding: &[(String, Value)],
+        line: &str,
     ) -> Option<PromisedStep> {
         if part.values.is_none() && part.conditions.is_empty() {
             return Some(step);
@@ -617,23 +677,21 @@ impl Compiler<'_> {
         for (n, v) in binding {
             cx.bind_value(n, v.clone());
         }
-        let conditions = part.conditions.iter();
-        let conditions: Vec<E> = conditions.map(|e| self.fair_value(&mut cx, e)).collect();
-        let args = part.values.unwrap_or_default();
-        if part.values.is_some() && args.len() != program.params {
-            let name = self.syms.name(step.name);
-            let (takes, not) = (program.params, args.len());
-            let what = format!("`{name}` takes {takes} value(s), not {not}");
-            let help = "write `_` where any value will do, or leave the brackets out";
-            self.error_help(part.action.span, what, help);
-            return None;
+        let mut conditions = vec![];
+        for e in &part.conditions {
+            let condition = self.fair_value(&mut cx, e);
+            let ty = self.ty_of(&cx, &condition);
+            if let Some(ty) = ty.filter(|ty| !infer::may_equal(&self.m, ty, &Ty::Bool)) {
+                let ty = kind_of(&ty, self.synced());
+                let what = format!("the condition after `when` must be true or false, not {ty}");
+                self.error(e.span, what);
+            }
+            conditions.push(condition);
         }
         let mut values = vec![];
-        for (arg, ins) in args.iter().zip(&mut program.code) {
-            if let Some(name) = &arg.name {
-                self.error(name.span, "the values of an action are not named");
-            }
-            if matches!(&arg.value.kind, ExprKind::Name(n) if n.name == "_") {
+        let args = part.values.unwrap_or_default();
+        for ((arg, param), ins) in args.iter().zip(&part.params).zip(&mut program.code) {
+            if any_value(&arg.value) {
                 continue;
             }
             let value = self.fair_value(&mut cx, &arg.value);
@@ -652,6 +710,7 @@ impl Compiler<'_> {
                 domain: Box::new(E::new(domain, all.span)),
                 filter: Some(is(equal)),
             };
+            self.may_fit(&cx, part, param, (&arg.value, &value), all, line);
             values.push(value);
         }
         if self.diags.len() > errors {
@@ -666,6 +725,50 @@ impl Compiler<'_> {
         });
         let only = Some(self.m.narrowed.len() as u32 - 1);
         Some(PromisedStep { only, ..step })
+    }
+
+    /// Reports a value that parameter `param` never has. `fits` is the set of
+    /// its values that are equal to it.
+    fn may_fit(
+        &mut self,
+        cx: &Cx,
+        part: &FairPart,
+        param: &ast::Param,
+        (arg, value): (&ast::Expr, &E),
+        fits: &E,
+        line: &str,
+    ) {
+        let action = self.syms.name(part.step.name).to_string();
+        let name = &param.name.name;
+        // Another constant, or another value of `for each`, may fit.
+        if !self.is_const(cx, arg) {
+            let takes = self.ty(&param.ty);
+            let is = self.ty_of(cx, value);
+            if let (Some(takes), Some(is)) = (takes, is) {
+                if !infer::may_equal(&self.m, &takes, &is) {
+                    let m = self.synced();
+                    let (takes, is) = (takes.show(m), kind_of(&is, m));
+                    let what = format!("`{name}` of `{action}` is {takes}, and this is {is}");
+                    self.error(arg.span, what);
+                    return;
+                }
+            }
+        }
+        self.sync_model();
+        let mut frame = vec![Value::None; cx.frame as usize];
+        let mut fixed = |e: &E| crate::eval::eval_const(&self.m, e, &mut frame).ok();
+        if fixed(fits) != Some(Value::empty_set()) {
+            return;
+        }
+        let Some(value) = fixed(value) else {
+            return;
+        };
+        let about = format!("`fair` in {line} promises nothing about `{action}` with `{name}` = ");
+        if !self.m.notes.iter().any(|note| note.starts_with(&about)) {
+            let value = self.show(&value);
+            let note = format!("{about}{value}, because `{name}` never has this value.");
+            self.m.note(arg.span, note);
+        }
     }
 
     /// A value or condition of a `fair` line, which reads the state before the

@@ -846,7 +846,7 @@ impl Compiler<'_> {
     }
 
     /// Whether `e` is, or lists, a declared constant or a `for each` value.
-    fn is_const(&self, cx: &Cx, e: &ast::Expr) -> bool {
+    pub fn is_const(&self, cx: &Cx, e: &ast::Expr) -> bool {
         match &e.kind {
             ExprKind::Name(n) => match cx.lookup(&n.name) {
                 Some(b) => matches!(b, Bind::Value(_)),

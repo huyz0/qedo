@@ -179,6 +179,19 @@ impl<'a> Parser<'a> {
             ));
         }
         self.bump();
+        // First only to see where it ends.
+        let (start, errors) = (self.pos, self.diags.len());
+        if self.expr_before_or().is_ok() && self.at(T::Or) {
+            let span = self.span();
+            return Err(self.error_help(
+                span,
+                "it is not clear whether this `or` belongs to the condition",
+                "put brackets around the condition, like `Take when (hungry or late)`, or \
+                 around the action, like `(Take when hungry) or Give`",
+            ));
+        }
+        self.pos = start;
+        self.diags.truncate(errors);
         let condition = self.expr()?;
         Ok(FairSteps::When(Box::new(parts.remove(0)), condition))
     }
