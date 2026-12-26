@@ -1,13 +1,28 @@
 //! Properties (`expect`, `scenario`) and monitors.
 
 use super::expr::{is_enabled, ENABLED_MESSAGE};
-use super::{Compiler, Cx, G};
+use super::{BindKind, Compiler, Cx, G};
 use crate::ir::*;
 use crate::value::Value;
 use qedo_core::ast::{self, BinaryOp, ExprKind, ItemKind, QuantKind, SeqKind, UnaryOp};
 
 const FAIR_TAKES: &str = "`fair` takes actions, like `fair: Take or Give` or \
                           `fair for each p in Phil: p.Take`";
+
+/// The names, the group, the `where` and the rest of `for each x in S: …`.
+#[allow(clippy::type_complexity)]
+fn for_each(e: &ast::Expr) -> Option<(&[ast::Ident], &ast::Expr, Option<&ast::Expr>, &ast::Expr)> {
+    match &e.kind {
+        ExprKind::Quantifier {
+            kind: QuantKind::ForEach,
+            names,
+            domain,
+            filter,
+            body,
+        } => Some((names, domain, filter.as_deref(), body)),
+        _ => None,
+    }
+}
 
 /// Whether an expression uses temporal operators (so it is not a plain
 /// condition on one state).
@@ -235,14 +250,7 @@ impl Compiler<'_> {
     ) -> Option<(Vec<Vec<(String, Value)>>, &'e ast::Expr)> {
         let mut bindings: Vec<Vec<(String, Value)>> = vec![vec![]];
         let mut body = formula;
-        while let ExprKind::Quantifier {
-            kind: QuantKind::ForEach,
-            names,
-            domain,
-            filter,
-            body: inner,
-        } = &body.kind
-        {
+        while let Some((names, domain, filter, inner)) = for_each(body) {
             let dom = self.const_expr_value(domain)?;
             let values: Vec<Value> = match dom {
                 Value::Set(s) => s.iter().cloned().collect(),
@@ -307,11 +315,13 @@ impl Compiler<'_> {
         });
         for (line, (strongly, steps)) in lines.enumerate() {
             let errors = self.diags.len();
-            let bindings = self.bindings(steps);
-            let actions = self.promised_actions(steps);
-            let Some((bindings, _)) = bindings.filter(|_| self.diags.len() == errors) else {
+            let Some((bindings, _)) = self.bindings(steps) else {
                 continue;
             };
+            let actions = self.promised_actions(steps);
+            if self.diags.len() > errors {
+                continue;
+            }
             let place = self.line_of(steps.span);
             if bindings.is_empty() {
                 let why = "its `for each` has no values to go through";
@@ -348,13 +358,7 @@ impl Compiler<'_> {
         // The names of `for each`, with the actor that they are copies of.
         let mut names: Vec<(&str, Option<u32>)> = vec![];
         let mut body = steps;
-        while let ExprKind::Quantifier {
-            names: new,
-            domain,
-            body: inner,
-            ..
-        } = &body.kind
-        {
+        while let Some((new, domain, _, inner)) = for_each(body) {
             let actor = self.promised_actor(&[], domain);
             names.extend(new.iter().map(|n| (n.name.as_str(), actor)));
             body = inner;
@@ -372,7 +376,8 @@ impl Compiler<'_> {
                     continue;
                 }
                 ExprKind::Name(name) => {
-                    if !matches!(self.globals.get(&name.name), Some(G::Action)) {
+                    let hidden = names.iter().any(|(n, _)| *n == name.name);
+                    if hidden || !matches!(self.globals.get(&name.name), Some(G::Action)) {
                         let what = format!("`{}` is not an action; {FAIR_TAKES}", name.name);
                         self.error(name.span, what);
                         continue;
@@ -380,6 +385,16 @@ impl Compiler<'_> {
                     (name, None)
                 }
                 ExprKind::Field { base, field } => {
+                    // Whatever the values are, it has to mean something.
+                    let errors = self.diags.len();
+                    let mut cx = Cx::constant();
+                    for (name, _) in &names {
+                        cx.local(name, BindKind::Scoped);
+                    }
+                    self.expr(&mut cx, base);
+                    if self.diags.len() > errors {
+                        continue;
+                    }
                     let actor = match &base.kind {
                         // `Phil[1]`, not an item of one of the names.
                         ExprKind::Index { base, .. } => {
@@ -504,18 +519,12 @@ impl Compiler<'_> {
         if matches!(&base.kind, ExprKind::Name(n) if cx.lookup(&n.name).is_none()) {
             return Some(step);
         }
-        let errors = self.diags.len();
         let copy = self.expr(&mut cx, base);
-        if self.diags.len() > errors {
-            return None;
-        }
-        match self.eval_const(&copy, cx.frame as usize)? {
-            Value::Actor(_, copy) => {
-                let who = Some((actor, Some(copy)));
-                Some(PromisedStep { who, ..step })
-            }
-            _ => None,
-        }
+        let Value::Actor(_, copy) = self.eval_const(&copy, cx.frame as usize)? else {
+            unreachable!("only copies of an actor are left")
+        };
+        let who = Some((actor, Some(copy)));
+        Some(PromisedStep { who, ..step })
     }
 
     /// Decides how a property is checked.

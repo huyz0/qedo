@@ -302,19 +302,26 @@ pub fn complete(src: &str, from: usize, to: usize) -> Option<Completions> {
     let mut branch = false;
     let mut found = false;
     let mut head = from;
+    // The line at the top of the model that the current block belongs to.
+    let (mut above, mut top_line, mut top_head) = (vec![], vec![], from);
     for token in tokens {
         if token.span.start as usize == from && token.kind == T::Ident {
             found = true;
             break;
         }
         match token.kind {
-            T::Indent => parents.push(prior),
+            T::Indent => {
+                if parents.is_empty() {
+                    (top_line, top_head) = (std::mem::take(&mut above), head);
+                }
+                parents.push(prior);
+            }
             T::Dedent => {
                 branch = matches!(parents.pop(), Some(T::If | T::Elif));
             }
             T::Newline => {
                 prior = line.first().copied().unwrap_or(T::Eof);
-                line.clear();
+                above = std::mem::take(&mut line);
             }
             t => {
                 if line.is_empty() {
@@ -336,12 +343,18 @@ pub fn complete(src: &str, from: usize, to: usize) -> Option<Completions> {
     if !found {
         return None;
     }
-    let top = before[head..].split(|c: char| !(c.is_alphanumeric() || c == '_'));
-    let mut top = top.filter(|word| !word.is_empty());
-    let word = top.next();
+    // The actions of a `fair` line can also be in a block below it.
+    let (start, mut whole) = match parents.len() {
+        0 => (head, vec![]),
+        _ => (top_head, top_line),
+    };
+    whole.extend(&line);
+    let words = before[start..].split(|c: char| !(c.is_alphanumeric() || c == '_'));
+    let mut words = words.filter(|word| !word.is_empty());
+    let word = words.next();
     let strongly = word == Some("strongly");
-    let fair = parents.is_empty() && !line.is_empty() && (strongly || word == Some("fair"));
-    let words_of_fair = &line[usize::from(strongly).min(line.len())..];
+    let fair = parents.len() <= 1 && !whole.is_empty() && (strongly || word == Some("fair"));
+    let words_of_fair = &whole[usize::from(strongly).min(whole.len())..];
     // Where the actions are, and not the values of `for each`.
     let steps = fair && for_each(words_of_fair).is_none();
     let (mode, words) = match fair {
@@ -593,6 +606,14 @@ mod tests {
             assert_eq!(at(&line("fair: Go ")).keywords, ["or"]);
             assert_eq!(at(&line("fair: Kid[1] ")).keywords, ["or"]);
             assert!(at(&line("fair: Kid[1].")).keywords.is_empty());
+            // In a block below.
+            assert_eq!(names(&line("fair:\n    ")), ["Go", "Kid"]);
+            assert_eq!(names(&line("fair:\n    Go or ")), ["Go", "Kid"]);
+            assert_eq!(names(&line("fair:\n    Kid.")), ["Up"]);
+            let each = line("fair for each k in Kid:\n    ");
+            assert_eq!(names(&each), ["Go", "Kid", "k"]);
+            assert_eq!(names(&format!("{each}k.")), ["Up"]);
+            assert_eq!(at(&format!("{each}k.Up ")).keywords, ["or"]);
         }
         assert_eq!(at("strongly ").keywords, ["fair"]);
         // A `where` is a condition, up to its own `:`.

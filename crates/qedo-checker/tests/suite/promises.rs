@@ -403,8 +403,39 @@ fn mistakes() {
         ("fair for each a in 1..2: a.Down", unclear),
         ("fair for each a in A: a[1].Down", unclear),
         ("fair for each a in A: next(a).Down", unclear),
-        ("fair: Nope.Down", unclear),
-        ("fair: A[1].x.Down", unclear),
+        ("fair: Nope.Down", "`Nope` is not defined"),
+        ("fair for each a in Nope: a.Down", "`Nope` is not defined"),
+        ("fair: next(Nope).Down", "`Nope` is not defined"),
+        (
+            "fair: x.Down",
+            "`x` is a variable, so it cannot be used here",
+        ),
+        // The names have to be right without any values, too.
+        (
+            "fair for each a in None: A[Nope].Down",
+            "`Nope` is not defined",
+        ),
+        (
+            "fair for each Go in 1..2: Go",
+            &format!("`Go` is not an action; {takes}"),
+        ),
+        (
+            "fair for each a in A: A[a is at wait].Down",
+            "this needs the current state, so it cannot be used here",
+        ),
+        (
+            "fair for each a in A where a is done: a.Down",
+            "this needs the current state, so it cannot be used here",
+        ),
+        ("fair: some a in A: a.Down", takes),
+        ("fair: all a in A: a.Down", takes),
+        (
+            "fair for each a in A: all b in A where b == a: b.Down",
+            takes,
+        ),
+        ("fair: Go or (some a in A: a.Down)", takes),
+        ("fair: count a in A: a.Down", takes),
+        ("fair: A[1].x.Down", "`A` has no variable `x`"),
         (
             "fair: A[me].Down",
             "`me` is only meaningful inside an actor",
