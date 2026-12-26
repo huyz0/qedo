@@ -90,6 +90,8 @@ fn context(parents: &[T], line: &[T]) -> (&'static str, &'static [&'static str])
                     "monitor",
                     "assume",
                     "done when",
+                    "fair",
+                    "strongly fair",
                     "view",
                     "check",
                     "use",
@@ -246,6 +248,62 @@ fn context(parents: &[T], line: &[T]) -> (&'static str, &'static [&'static str])
     )
 }
 
+/// The part of a `fair` line from its last `for each` on, if the cursor comes
+/// before the `:` of that `for each`.
+fn for_each(line: &[T]) -> Option<&[T]> {
+    let bracket = |t: &T| matches!(t, T::LParen | T::LBracket | T::LBrace);
+    // What is still open: brackets, and what waits for its `:`. In a `where`,
+    // that can also be an `all x in S`. The `:` of `(count x in S: …)` closes
+    // nothing here.
+    let mut open: Vec<usize> = vec![];
+    for (i, t) in line.iter().enumerate() {
+        match t {
+            T::For | T::All | T::KwSome => open.push(i),
+            t if bracket(t) => open.push(i),
+            T::Colon => drop(open.pop_if(|i| !bracket(&line[*i]))),
+            T::RParen | T::RBracket | T::RBrace => {
+                let at = open.iter().rposition(|i| bracket(&line[*i]));
+                open.truncate(at.unwrap_or(0));
+            }
+            _ => {}
+        }
+    }
+    let start = open.into_iter().find(|i| line[*i] == T::For)?;
+    Some(&line[start..])
+}
+
+/// Whether the cursor is in `[…]`, as in `Kid[k.id]`.
+fn in_index(line: &[T]) -> bool {
+    let mut depth = 0;
+    line.iter().rev().any(|t| {
+        match t {
+            T::RBracket => depth += 1,
+            T::LBracket => depth -= 1,
+            _ => {}
+        }
+        depth < 0
+    })
+}
+
+/// The same as [`context`] in a line that starts with `fair`.
+fn fair_context(line: &[T]) -> (&'static str, &'static [&'static str]) {
+    if let Some(part) = for_each(line) {
+        return match part {
+            [_] | [_, _] => ("name", &[]),
+            [.., T::Comma] if !part.contains(&T::In) => ("name", &[]),
+            _ => context(&[], part),
+        };
+    }
+    match line {
+        _ if in_index(line) => context(&[], line),
+        [] => ("operator", &["fair"]),
+        [_] => ("operator", &["for each"]),
+        [.., T::Colon | T::Or] | [.., T::Colon | T::Or, T::LParen] => ("fair", &[]),
+        [.., T::Ident | T::RParen | T::RBracket] => ("operator", &["or"]),
+        _ => context(&[], line),
+    }
+}
+
 // The lexer supplies logical lines (including multiline parentheses) and
 // indentation. A marker swallowed by a string or comment has no token.
 pub fn complete(src: &str, from: usize, to: usize) -> Option<Completions> {
@@ -263,19 +321,29 @@ pub fn complete(src: &str, from: usize, to: usize) -> Option<Completions> {
     let mut branch = false;
     let mut found = false;
     let mut head = from;
+    // The lines that the current block belongs to, and where the first starts.
+    let (mut above, mut above_head) = (Vec::<Vec<T>>::new(), from);
+    let mut last = vec![];
     for token in tokens {
         if token.span.start as usize == from && token.kind == T::Ident {
             found = true;
             break;
         }
         match token.kind {
-            T::Indent => parents.push(prior),
+            T::Indent => {
+                if parents.is_empty() {
+                    above_head = head;
+                }
+                above.push(std::mem::take(&mut last));
+                parents.push(prior);
+            }
             T::Dedent => {
+                above.pop();
                 branch = matches!(parents.pop(), Some(T::If | T::Elif));
             }
             T::Newline => {
                 prior = line.first().copied().unwrap_or(T::Eof);
-                line.clear();
+                last = std::mem::take(&mut line);
             }
             t => {
                 if line.is_empty() {
@@ -297,7 +365,23 @@ pub fn complete(src: &str, from: usize, to: usize) -> Option<Completions> {
     if !found {
         return None;
     }
-    let (mode, words) = context(&parents, &line);
+    // The actions of a `fair` line can also be in a block below it.
+    let start = if above.is_empty() { head } else { above_head };
+    let mut whole = above.concat();
+    whole.extend(&line);
+    let words = before[start..].split(|c: char| !(c.is_alphanumeric() || c == '_'));
+    let mut words = words.filter(|word| !word.is_empty());
+    let word = words.next();
+    let strongly = word == Some("strongly");
+    let fair = !whole.is_empty() && (strongly || word == Some("fair"));
+    let words_of_fair = &whole[usize::from(strongly).min(whole.len())..];
+    // Where the actions are, and not a value of `for each` or `Kid[…]`.
+    let header = for_each(words_of_fair).is_some();
+    let steps = fair && !header && !in_index(words_of_fair);
+    let (mode, words) = match fair {
+        true => fair_context(words_of_fair),
+        false => context(&parents, &line),
+    };
     let mut result = Completions {
         context: mode,
         keywords: words.to_vec(),
@@ -321,12 +405,15 @@ pub fn complete(src: &str, from: usize, to: usize) -> Option<Completions> {
     } else {
         ""
     };
-    let insert_at =
-        if mode == "member" && line.first() == Some(&T::Ident) && !line.contains(&T::Assign) {
-            head
-        } else {
-            from
-        };
+    let insert_at = if mode == "member"
+        && !fair
+        && line.first() == Some(&T::Ident)
+        && !line.contains(&T::Assign)
+    {
+        head
+    } else {
+        from
+    };
     let prefix = if insert_at != from {
         if parents.is_empty() {
             "def __probe = "
@@ -362,6 +449,7 @@ pub fn complete(src: &str, from: usize, to: usize) -> Option<Completions> {
         let suffix = after.find('\n').map_or("", |n| &after[n..]);
         let closing: String = closes.iter().rev().collect();
         let tail = match line.first() {
+            _ if fair && header => ": __action",
             Some(T::If | T::Elif | T::For) => ": assert true",
             Some(T::Send | T::Broadcast) if !line.contains(&T::On) => " on __channel",
             Some(T::Receive) if !line.contains(&T::From) => " from __channel",
@@ -395,7 +483,9 @@ pub fn complete(src: &str, from: usize, to: usize) -> Option<Completions> {
             for (name, &id) in table {
                 visible.insert(name, Some(id));
             }
-            result.keywords.push("id");
+            if !steps {
+                result.keywords.push("id");
+            }
         }
     } else {
         for scope in ["", p.owner.as_str()] {
@@ -441,6 +531,8 @@ pub fn complete(src: &str, from: usize, to: usize) -> Option<Completions> {
             "type" => matches!(s.kind, "type" | "actor" | "const"),
             "channel" => s.kind == "channel",
             "message" | "case" => s.kind == "state",
+            "member" if steps => s.kind == "action",
+            "fair" => matches!(s.kind, "action" | "actor" | "local"),
             "member" => matches!(s.kind, "var" | "action" | "then" | "timer"),
             "process" | "statement" => s.kind == "var",
             "check" => s.kind == "const",
@@ -512,7 +604,116 @@ mod tests {
         assert!(q.symbols.iter().any(|s| s.name == "idle" && s.preferred));
     }
     #[test]
+    fn fair_lines() {
+        let base =
+            "var x: 0..1 = 0\naction Go:\n    x = 1\nactor Kid count 2:\n    var n: 0..1 = 0\n    \
+            action Up:\n        n = 1\n    process:\n        n = 0\n        then wait\n";
+        let at = |line: &str| query(&format!("{base}{line}"));
+        let names =
+            |line: &str| -> Vec<String> { at(line).symbols.into_iter().map(|s| s.name).collect() };
+        for strongly in ["", "strongly "] {
+            let line = |text: &str| format!("{strongly}{text}");
+            assert_eq!(names(&line("fair: ")), ["Go", "Kid"]);
+            assert_eq!(names(&line("fair: Go or ")), ["Go", "Kid"]);
+            assert_eq!(names(&line("fair: Kid[1].")), ["Up"]);
+            assert_eq!(names(&line("fair:Go or ")), ["Go", "Kid"]);
+            assert_eq!(names(&line("fair: (")), ["Go", "Kid"]);
+            assert_eq!(names(&line("fair for each k in Kid: ")), ["Go", "Kid", "k"]);
+            assert_eq!(names(&line("fair for each k in Kid: k.")), ["Up"]);
+            assert!(names(&line("fair for each k in ")).contains(&"Kid".to_owned()));
+            assert_eq!(at(&line("fair ")).keywords, ["for each"]);
+            assert_eq!(at(&line("fair for each k ")).keywords, ["in"]);
+            assert_eq!(at(&line("fair for each ")).context, "name");
+            assert_eq!(at(&line("fair: Go ")).keywords, ["or"]);
+            assert_eq!(at(&line("fair: Kid[1] ")).keywords, ["or"]);
+            assert!(at(&line("fair: Kid[1].")).keywords.is_empty());
+            // In a block below.
+            assert_eq!(names(&line("fair:\n    ")), ["Go", "Kid"]);
+            assert_eq!(names(&line("fair:\n    Go or ")), ["Go", "Kid"]);
+            assert_eq!(names(&line("fair:\n    Kid.")), ["Up"]);
+            let each = line("fair for each k in Kid:\n    ");
+            assert_eq!(names(&each), ["Go", "Kid", "k"]);
+            assert_eq!(names(&format!("{each}k.")), ["Up"]);
+            assert_eq!(at(&format!("{each}k.Up ")).keywords, ["or"]);
+            let two = format!("{each}for each j in Kid:\n        ");
+            assert_eq!(names(&two), ["Go", "Kid", "j", "k"]);
+            assert_eq!(names(&format!("{two}j.")), ["Up"]);
+        }
+        assert_eq!(at("strongly ").keywords, ["fair"]);
+        // A `where` is a condition, up to its own `:`.
+        let each = "fair for each k in Kid where ";
+        for part in [
+            "",
+            "k == Kid[1] or ",
+            "all j in Kid: ",
+            "k == Kid[1] or (k.n == 0 or ",
+            "(count j in Kid: ",
+            "(choose j in Kid: ",
+            "k in {j for j in Kid if (some i in Kid: ",
+            // It goes on after `,`, and after brackets that are closed.
+            "max(k.n, ",
+            "(count j in Kid: j == k) > 0 and ",
+            "((k == Kid[1])) or ",
+            "[k, k][0] == k and ",
+            "k in {j for j in Kid} and ",
+            "(some i in Kid: i == k) and all j in Kid: ",
+            "all j in Kid: (some i in Kid: i == j) and ",
+        ] {
+            let q = at(&format!("{each}{part}"));
+            assert_eq!(q.context, "expression", "{part}");
+            assert!(has(&q, "k") && has(&q, "Kid"), "{part}");
+        }
+        assert!(names(&format!("{each}k.")).contains(&"n".to_owned()));
+        for part in [
+            "all j in Kid: j == k: ",
+            "(k == Kid[1]): ",
+            "(count j in Kid: j == k) > 0: ",
+            "[k, k][0] == k: ",
+            "k in {j for j in Kid}: ",
+            "(some i in Kid: i == k) and all j in Kid: j == k: ",
+        ] {
+            assert_eq!(
+                names(&format!("{each}{part}")),
+                ["Go", "Kid", "k"],
+                "{part}"
+            );
+        }
+        // The number of a copy is a value.
+        for index in ["Kid[k.", "Go or Kid[1 + k."] {
+            let q = at(&format!("fair for each k in Kid: {index}"));
+            assert!(q.keywords.contains(&"id") && has(&q, "n"), "{index}");
+        }
+        assert_eq!(at("fair: Kid[1 + ").context, "expression");
+        assert!(at("fair: Kid[x ").keywords.contains(&"mod"));
+        assert_eq!(names("fair: Kid[[1, 2][0]]."), ["Up"]);
+        // The `for` of a set is not a `for each`.
+        let set = "fair: Kid[len({k for k in Kid})]";
+        assert_eq!(names(&format!("{set}.")), ["Up"]);
+        assert_eq!(names(&format!("{set}.Up or ")), ["Go", "Kid"]);
+        // Each `for each` is the same.
+        let two = "fair for each k in Kid: for each ";
+        assert_eq!(at(two).context, "name");
+        assert_eq!(at(&format!("{two}j ")).keywords, ["in"]);
+        assert_eq!(at(&format!("{two}j, ")).context, "name");
+        assert_eq!(at(&format!("{two}i, j ")).keywords, ["in"]);
+        assert_eq!(names(&format!("{two}j in Kid: j.")), ["Up"]);
+        assert_eq!(names("fair: (for each k in Kid: k."), ["Up"]);
+        // These lines come before what they name, too.
+        let first = "fair: ";
+        let q = complete(&format!("{first}\n{base}"), first.len(), first.len()).unwrap();
+        assert!(has(&q, "Go") && !has(&q, "x"));
+        // Elsewhere it is a name.
+        let q = query("var fair: 0..1 = 0\naction Go:\n    fair ");
+        assert!(q.keywords.contains(&"or"), "{:?}", q.keywords);
+    }
+    #[test]
     fn context_and_suppression() {
+        assert_eq!(query("").context, "top");
+        // A member, at the start of a statement and as a value.
+        for value in ["", "Kid.n = "] {
+            let kid = "actor Kid:\n    var n: 0..1 = 0\n    action Up:\n        ";
+            assert!(has(&query(&format!("{kid}{value}Kid.")), "n"), "{value}");
+        }
         assert!(query("actor A:\n    ").keywords.contains(&"process"));
         assert!(query("actor A:\n    process:\n        ")
             .keywords

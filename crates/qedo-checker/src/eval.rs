@@ -1211,10 +1211,12 @@ pub fn eval(env: &Env, e: &E, frame: &mut Vec<Value>) -> R<Value> {
         }
         K::IsAt(subject, label) => {
             let copy = copy_of(env, subject, frame)?;
+            has_state(env, copy, span)?;
             is_at(env, copy, *label, span).map(Value::Bool)
         }
         K::IsDone(subject) => {
             let (a, c) = copy_of(env, subject, frame)?;
+            has_state(env, (a, c), span)?;
             Ok(Value::Bool(copy_done(env.m, env.state, a, c)))
         }
         K::Expired(t) => {
@@ -1269,6 +1271,15 @@ pub(crate) fn queue_slot(env: &Env, c: u32, copy: Option<&E>, frame: &mut Vec<Va
         _ => 0,
     };
     Ok((ch.base + copy) as usize)
+}
+
+/// An error when there is no state that says where the process of a copy is.
+fn has_state(env: &Env, (a, c): (u32, u32), span: Span) -> R<()> {
+    let actor = &env.m.actors[a as usize];
+    match actor.pc.or(actor.alive) {
+        Some(at) => read(env, actor.slot(c, at), span).map(drop),
+        None => Ok(()),
+    }
 }
 
 /// `x is at label`
