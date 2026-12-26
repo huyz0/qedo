@@ -68,9 +68,10 @@ pub(crate) fn unforced(
             _ => continue,
         };
         let pauses = unit.owner.filter(|&(a, _)| m.actors[a as usize].pauses);
-        // Every one of them allows the run, so the first says why.
-        let mut promises = m.promises.iter().enumerate();
-        let promise = promises.find(|(_, promise)| promise.is_about(unit));
+        // Every one of them allows the run. One that is not kept tells more.
+        let about = m.promises.iter().enumerate();
+        let about = about.filter(|(_, promise)| promise.is_about(unit));
+        let promise = about.min_by_key(|(i, _)| paid[m.units.len() + i]);
         let why = match (unit.fairness, pauses) {
             _ if times == 0 => continue,
             _ if promise.is_some() && !moves[u] => Why::Changes,

@@ -1078,6 +1078,8 @@ pub fn check_ltl(
     let mut leave_out: Vec<u32> = steps[loop_start + 1..]
         .iter()
         .filter_map(|step| step.unit)
+        // Its steps there may change nothing, which keeps no promise.
+        .filter(|&u| dues.about[u as usize].iter().all(|&p| paid[p as usize]))
         .collect();
     if ex.runtime_error.is_some() {
         // No line for a step that can only hit an error here.

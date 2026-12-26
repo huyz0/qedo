@@ -310,10 +310,10 @@ impl Compiler<'_> {
     pub fn promises(&mut self) {
         let ast = self.ast;
         let lines = ast.items.iter().filter_map(|item| match &item.kind {
-            ItemKind::Fair { strongly, steps } => Some((*strongly, steps)),
+            ItemKind::Fair { strongly, steps } => Some((item.span, *strongly, steps)),
             _ => None,
         });
-        for (line, (strongly, steps)) in lines.enumerate() {
+        for (line, (span, strongly, steps)) in lines.enumerate() {
             let errors = self.diags.len();
             let Some((bindings, _)) = self.bindings(steps) else {
                 continue;
@@ -322,11 +322,11 @@ impl Compiler<'_> {
             if self.diags.len() > errors {
                 continue;
             }
-            let place = self.line_of(steps.span);
+            let place = self.line_of(span);
             if bindings.is_empty() {
                 let why = "its `for each` has no values to go through";
                 let note = format!("`fair` in {place} promises nothing, because {why}.");
-                self.m.note(steps.span, note);
+                self.m.note(span, note);
             }
             for binding in &bindings {
                 let steps = actions.iter();
@@ -408,7 +408,7 @@ impl Compiler<'_> {
                             base.span,
                             format!("it is not clear which actor this `{}` is of", field.name),
                             "name the actor, like `Phil[1].Take`, or `for each p in Phil where \
-                             p in hungry: p.Take`",
+                             p != Phil[1]: p.Take`",
                         );
                         continue;
                     };

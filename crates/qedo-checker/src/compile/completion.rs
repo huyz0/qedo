@@ -252,12 +252,16 @@ fn context(parents: &[T], line: &[T]) -> (&'static str, &'static [&'static str])
 /// before the `:` of that `for each`.
 fn for_each(line: &[T]) -> Option<&[T]> {
     let mut start = None;
-    // `all x in S:` in a `where` has a `:` of its own.
-    let mut inner = 0;
+    // `all x in S:` in a `where` has a `:` of its own, and so has all that is
+    // in brackets, like `(count x in S: …)`.
+    let (mut inner, mut brackets, mut outer) = (0, 0, 0);
     for (i, t) in line.iter().enumerate() {
         match t {
-            T::For if start.is_none() => start = Some(i),
-            T::All | T::KwSome | T::Map if start.is_some() => inner += 1,
+            T::LParen | T::LBracket | T::LBrace => brackets += 1,
+            T::RParen | T::RBracket | T::RBrace => brackets -= 1,
+            _ if brackets > outer && start.is_some() => {}
+            T::For if start.is_none() => (start, outer) = (Some(i), brackets),
+            T::All | T::KwSome if start.is_some() => inner += 1,
             T::Colon if inner > 0 => inner -= 1,
             T::Colon => start = None,
             _ => {}
@@ -302,8 +306,9 @@ pub fn complete(src: &str, from: usize, to: usize) -> Option<Completions> {
     let mut branch = false;
     let mut found = false;
     let mut head = from;
-    // The line at the top of the model that the current block belongs to.
-    let (mut above, mut top_line, mut top_head) = (vec![], vec![], from);
+    // The lines that the current block belongs to, and where the first starts.
+    let (mut above, mut above_head) = (Vec::<Vec<T>>::new(), from);
+    let mut last = vec![];
     for token in tokens {
         if token.span.start as usize == from && token.kind == T::Ident {
             found = true;
@@ -312,16 +317,18 @@ pub fn complete(src: &str, from: usize, to: usize) -> Option<Completions> {
         match token.kind {
             T::Indent => {
                 if parents.is_empty() {
-                    (top_line, top_head) = (std::mem::take(&mut above), head);
+                    above_head = head;
                 }
+                above.push(std::mem::take(&mut last));
                 parents.push(prior);
             }
             T::Dedent => {
+                above.pop();
                 branch = matches!(parents.pop(), Some(T::If | T::Elif));
             }
             T::Newline => {
                 prior = line.first().copied().unwrap_or(T::Eof);
-                above = std::mem::take(&mut line);
+                last = std::mem::take(&mut line);
             }
             t => {
                 if line.is_empty() {
@@ -344,16 +351,14 @@ pub fn complete(src: &str, from: usize, to: usize) -> Option<Completions> {
         return None;
     }
     // The actions of a `fair` line can also be in a block below it.
-    let (start, mut whole) = match parents.len() {
-        0 => (head, vec![]),
-        _ => (top_head, top_line),
-    };
+    let start = if above.is_empty() { head } else { above_head };
+    let mut whole = above.concat();
     whole.extend(&line);
     let words = before[start..].split(|c: char| !(c.is_alphanumeric() || c == '_'));
     let mut words = words.filter(|word| !word.is_empty());
     let word = words.next();
     let strongly = word == Some("strongly");
-    let fair = parents.len() <= 1 && !whole.is_empty() && (strongly || word == Some("fair"));
+    let fair = !whole.is_empty() && (strongly || word == Some("fair"));
     let words_of_fair = &whole[usize::from(strongly).min(whole.len())..];
     // Where the actions are, and not the values of `for each`.
     let steps = fair && for_each(words_of_fair).is_none();
@@ -614,6 +619,9 @@ mod tests {
             assert_eq!(names(&each), ["Go", "Kid", "k"]);
             assert_eq!(names(&format!("{each}k.")), ["Up"]);
             assert_eq!(at(&format!("{each}k.Up ")).keywords, ["or"]);
+            let two = format!("{each}for each j in Kid:\n        ");
+            assert_eq!(names(&two), ["Go", "Kid", "j", "k"]);
+            assert_eq!(names(&format!("{two}j.")), ["Up"]);
         }
         assert_eq!(at("strongly ").keywords, ["fair"]);
         // A `where` is a condition, up to its own `:`.
@@ -623,6 +631,9 @@ mod tests {
             "k == Kid[1] or ",
             "all j in Kid: ",
             "k == Kid[1] or (k.n == 0 or ",
+            "(count j in Kid: ",
+            "(choose j in Kid: ",
+            "k in {j for j in Kid if (some i in Kid: ",
         ] {
             let q = at(&format!("{each}{part}"));
             assert_eq!(q.context, "expression", "{part}");
@@ -638,6 +649,7 @@ mod tests {
         assert_eq!(at(&format!("{two}j, ")).context, "name");
         assert_eq!(at(&format!("{two}i, j ")).keywords, ["in"]);
         assert_eq!(names(&format!("{two}j in Kid: j.")), ["Up"]);
+        assert_eq!(names("fair: (for each k in Kid: k."), ["Up"]);
         // These lines come before what they name, too.
         let first = "fair: ";
         let q = complete(&format!("{first}\n{base}"), first.len(), first.len()).unwrap();

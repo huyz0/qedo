@@ -132,6 +132,29 @@ fn a_change_now_and_then() {
     assert!(holds(&src("strongly fair: Set or Too")));
 }
 
+/// The promise that is not kept says why, wherever its line is.
+#[test]
+fn several_lines_about_an_action() {
+    let rest = "does not force it; `strongly fair` would not allow this run";
+    for (lines, at) in [
+        ("fair: Up or Go\nfair: Go", 13),
+        ("fair: Go\nfair: Up or Go", 12),
+    ] {
+        let src = format!("{}{lines}\n", round("x == 0"));
+        let want = format!(
+            "Go could happen while this repeats, but only now and then, so `fair` in line {at} {rest}"
+        );
+        assert_eq!(why(&src), [want], "{lines}");
+    }
+    // `Set` happens, but there it changes nothing.
+    let src = "var x: 0..1 = 0\nvar y: 0..1 = 0\naction Flip:\n    x = 1 - x\naction Set:\n    \
+               y = max(y, x)\nfair:\n    Set\nexpect \"r\": (always eventually last step is Set) \
+               implies eventually y == 1\n";
+    let want = "Set could happen while this repeats, but it changes something only now and then, \
+                so `fair` in line 7";
+    assert_eq!(why(src), [format!("{want} {rest}")]);
+}
+
 /// An action in a `fair` line has no other promise.
 #[test]
 fn replaces_the_promise_of_the_action() {

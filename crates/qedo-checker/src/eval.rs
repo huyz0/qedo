@@ -1273,7 +1273,6 @@ pub(crate) fn queue_slot(env: &Env, c: u32, copy: Option<&E>, frame: &mut Vec<Va
     Ok((ch.base + copy) as usize)
 }
 
-/// `x is at label`
 /// An error when there is no state that says where the process of a copy is.
 fn has_state(env: &Env, (a, c): (u32, u32), span: Span) -> R<()> {
     let actor = &env.m.actors[a as usize];
@@ -1283,6 +1282,7 @@ fn has_state(env: &Env, (a, c): (u32, u32), span: Span) -> R<()> {
     }
 }
 
+/// `x is at label`
 pub(crate) fn is_at(env: &Env, (a, c): (u32, u32), label: Sym, span: Span) -> R<bool> {
     let actor = &env.m.actors[a as usize];
     let (Some(p), Some(pc)) = (&actor.process, actor.pc) else {
