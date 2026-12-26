@@ -509,7 +509,7 @@ In step 4, Ana is back in the kitchen, as in line 0. So she goes out, comes in, 
 
 The last line names what the story leaves out: she could take the bus each time when she is in the kitchen, but she never does. There is such a line for each action, process and `on` that is possible somewhere in the part that repeats and never happens there, because no [promise](#fairness-what-liveness-assumes) helps. It need not be what your rule is missing. After three names, Qedo only says how many more there are. If an action of a [`fair` line](#fair-lines) does happen there, but changes nothing, the line starts with `Set happens while this repeats` and says so.
 
-There is none for a crash, a restart, a message that gets lost, comes twice or is [ignored by an actor](messaging.md#ignore), or time that passes, or for a step that can only [hit an error](checking.md#result-words) there. If `check:` has an [`ignore`](checking.md#ignore), there are no such lines.
+There is none for a crash, a restart, a message that gets lost, comes twice or is [ignored by an actor](messaging.md#ignore), or time that passes, or for a step that can only [hit an error](checking.md#result-words) there. If `check:` has an [`ignore`](checking.md#ignore), only a [simulation](checking.md#simulate) writes such lines.
 
 ### Now and then is not enough: `(strongly fair)` {#strongly-fair}
 
@@ -596,12 +596,12 @@ Now the car must go into the box too, and the rule holds.
 
 The line can also name several actions, and then **one** of them is enough:
 
-| Line                                       | What it says                                                                    |
-| ------------------------------------------ | ------------------------------------------------------------------------------- |
+| Line                                       | What it says                                                                     |
+| ------------------------------------------ | -------------------------------------------------------------------------------- |
 | `fair: Take or Give`                       | If one of the two could change something all the time, one of them does some day |
-| `strongly fair: Take or Give`              | The same, if one of them could do so again and again                            |
-| `fair for each p in Kid: p.Take or p.Give` | One promise for each kid                                                        |
-| `fair: Kid.Take`                           | One promise for all kids together                                               |
+| `strongly fair: Take or Give`              | The same, if one of them could do so again and again                             |
+| `fair for each p in Kid: p.Take or p.Give` | One promise for each kid                                                         |
+| `fair: Kid.Take`                           | One promise for all kids together                                                |
 
 For an action of an actor, the line has to name the actor: `Kid.Take`, `Kid[1].Take`, or `p.Take` after `for each p in Kid`. For some of the kids, add `where`, as in `for each p in Kid where p != Kid[1]`. The condition can’t use variables, because a promise is the same all the time.
 
@@ -621,7 +621,7 @@ Each of these has a promise of its own:
 
 A **copy** is [one of several alike](language/actors.md#copies), such as `Kid[1]`. A value of a parameter, of a `pick` or in a message has no promise. `Eat(who: Names)` happens some day, but it may be Ana every time.
 
-A [`fair` line](#fair-lines) is one promise for all actions in it.
+An action in a [`fair` line](#fair-lines) has none of its own. The line is one promise for all actions in it, or one for each value of its `for each`.
 
 If such a rule fails, look at the lines with `could happen while this repeats`. If the real one would do it, change the option.
 

@@ -165,7 +165,7 @@ fn line(m: &Model, why: Why, who: &[&Unit]) -> Option<String> {
                 false => "",
             };
             return Some(format!(
-                "{names} {does} nothing, so `fair` in {place} does not count {it}{hint}"
+                "{names} {does} nothing that counts for `fair` in {place}{hint}"
             ));
         }
         Why::Unfair => format!("{is} `(unfair)`, so nothing forces {it}"),
@@ -179,7 +179,7 @@ fn line(m: &Model, why: Why, who: &[&Unit]) -> Option<String> {
             } else {
                 "they change"
             };
-            format!("{does} nothing there, and `fair` counts only steps that do")
+            format!("{does} nothing there that counts for `fair`")
         }
         Why::LeftOut => format!("no `fair` line is about {it}, so nothing forces {it}"),
         Why::Kept(promise) => {

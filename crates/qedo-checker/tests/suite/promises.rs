@@ -178,8 +178,7 @@ fn several_lines_about_an_action() {
     let src = "var x: 0..1 = 0\nvar y: 0..1 = 0\naction Flip:\n    x = 1 - x\naction Set:\n    \
                y = max(y, x)\nfair:\n    Set\nexpect \"r\": (always eventually last step is Set) \
                implies eventually y == 1\n";
-    let idle =
-        "but it changes nothing, so `fair` in line 7 does not count it; `strongly fair` would \
+    let idle = "but it changes nothing that counts for `fair` in line 7; `strongly fair` would \
                 not allow this run";
     assert_eq!(
         why(src),
@@ -193,7 +192,7 @@ fn several_lines_about_an_action() {
     };
     assert_eq!(
         run.waiting,
-        ["Up happens while this repeats, but it changes nothing, so `fair` in line 7 does not count it"]
+        ["Up happens while this repeats, but it changes nothing that counts for `fair` in line 7"]
     );
 }
 
@@ -209,7 +208,7 @@ fn replaces_the_promise_of_the_action() {
     };
     assert!(holds(&src("")));
     let src = src("fair: Same\n");
-    let what = "it changes nothing there, and `fair` counts only steps that do";
+    let what = "it changes nothing there that counts for `fair`";
     assert_eq!(
         why(&src),
         [format!("Same could happen while this repeats, but {what}")]

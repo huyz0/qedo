@@ -28,7 +28,7 @@ Checking "Fair lines"
     13. Kid[1].Up: Kid[1].n = 0
     14. Kid[2].Up: Kid[2].n = 2
     15. Kid[2].Up (back to step 7; repeats forever)
-      Add, Look, Cat[red].Feed and 2 more could happen while this repeats, but they change nothing there, and `fair` counts only steps that do
+      Add, Look, Cat[red].Feed and 2 more could happen while this repeats, but they change nothing there that counts for `fair`
       Kid[1].Rest and Kid[2].Rest could happen while this repeats, but `fair` in line 38 asks for only one of its steps, and another one happens
   ✓ no runtime errors
   ✓ no deadlock
