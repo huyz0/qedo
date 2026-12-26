@@ -270,6 +270,19 @@ fn for_each(line: &[T]) -> Option<&[T]> {
     start.map(|i| &line[i..])
 }
 
+/// Whether the cursor is in `[…]`, as in `Kid[k.id]`.
+fn in_index(line: &[T]) -> bool {
+    let mut depth = 0;
+    line.iter().rev().any(|t| {
+        match t {
+            T::RBracket => depth += 1,
+            T::LBracket => depth -= 1,
+            _ => {}
+        }
+        depth < 0
+    })
+}
+
 /// The same as [`context`] in a line that starts with `fair`.
 fn fair_context(line: &[T]) -> (&'static str, &'static [&'static str]) {
     if let Some(part) = for_each(line) {
@@ -280,6 +293,7 @@ fn fair_context(line: &[T]) -> (&'static str, &'static [&'static str]) {
         };
     }
     match line {
+        _ if in_index(line) => context(&[], line),
         [] => ("operator", &["fair"]),
         [_] => ("operator", &["for each"]),
         [.., T::Dot] => ("member", &[]),
@@ -360,8 +374,9 @@ pub fn complete(src: &str, from: usize, to: usize) -> Option<Completions> {
     let strongly = word == Some("strongly");
     let fair = !whole.is_empty() && (strongly || word == Some("fair"));
     let words_of_fair = &whole[usize::from(strongly).min(whole.len())..];
-    // Where the actions are, and not the values of `for each`.
-    let steps = fair && for_each(words_of_fair).is_none();
+    // Where the actions are, and not a value of `for each` or `Kid[…]`.
+    let header = for_each(words_of_fair).is_some();
+    let steps = fair && !header && !in_index(words_of_fair);
     let (mode, words) = match fair {
         true => fair_context(words_of_fair),
         false => context(&parents, &line),
@@ -433,7 +448,7 @@ pub fn complete(src: &str, from: usize, to: usize) -> Option<Completions> {
         let suffix = after.find('\n').map_or("", |n| &after[n..]);
         let closing: String = closes.iter().rev().collect();
         let tail = match line.first() {
-            _ if fair && !steps => ": __action",
+            _ if fair && header => ": __action",
             Some(T::If | T::Elif | T::For) => ": assert true",
             Some(T::Send | T::Broadcast) if !line.contains(&T::On) => " on __channel",
             Some(T::Receive) if !line.contains(&T::From) => " from __channel",
@@ -642,6 +657,13 @@ mod tests {
         assert!(names(&format!("{each}k.")).contains(&"n".to_owned()));
         let all = "all j in Kid: j == k: ";
         assert_eq!(names(&format!("{each}{all}")), ["Go", "Kid", "k"]);
+        // The number of a copy is a value.
+        for index in ["Kid[k.", "Go or Kid[1 + k."] {
+            let q = at(&format!("fair for each k in Kid: {index}"));
+            assert!(q.keywords.contains(&"id") && has(&q, "n"), "{index}");
+        }
+        assert_eq!(at("fair: Kid[1 + ").context, "expression");
+        assert_eq!(names("fair: Kid[[1, 2][0]]."), ["Up"]);
         // Each `for each` is the same.
         let two = "fair for each k in Kid: for each ";
         assert_eq!(at(two).context, "name");

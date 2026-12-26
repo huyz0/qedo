@@ -116,20 +116,48 @@ fn a_change_now_and_then() {
              y = max(y, x)\naction Too:\n    y = max(y, x)\n{line}\nexpect \"r\": eventually y == 1\n"
         )
     };
-    let rest = "only now and then, so `fair` in line 9 does not force";
+    let rest = "only now and then, so `fair` in line 9 does not force that";
     let hint = "`strongly fair` would not allow this run";
     let first = |line: &str| why(&src(line)).remove(0);
     assert_eq!(
         first("fair: Set\nfair: Too"),
-        format!("Set could happen while this repeats, but it changes something {rest} it; {hint}")
+        format!("Set could happen while this repeats, but it changes something {rest}; {hint}")
     );
     assert_eq!(
         why(&src("fair: Set or Too")),
         [format!(
-            "Set and Too could happen while this repeats, but they change something {rest} them; {hint}"
+            "Set and Too could happen while this repeats, but they change something {rest}; {hint}"
         )]
     );
     assert!(holds(&src("strongly fair: Set or Too")));
+}
+
+/// A simulation tells apart what `ignore` does not.
+#[test]
+fn ignored_changes_do_not_count() {
+    for engine in ["", "    engine simulate\n"] {
+        for monitor in [
+            "",
+            "monitor \"m\":\n    var seen: 0..1 = 0\n    on Log:\n        seen = 1\n",
+        ] {
+            let src = |watched: &str, ignore: &str| {
+                format!(
+                    "var x: 0..1 = 0\nvar log: 0..1 = 0\naction Up:\n    x = 1\naction Log:\n    \
+                     log = 1 - log\n{watched}fair: Up or Log\nexpect \"r\": eventually x == 1\n\
+                     check:\n    deadlock off\n    runs 30\n{engine}{ignore}"
+                )
+            };
+            let found = |src: String| {
+                let report = qedo_checker::check(&src).unwrap_or_else(|e| panic!("{src}\n{e:?}"));
+                matches!(verdict(&report[0], "r"), Verdict::Fails(_))
+            };
+            assert!(found(src(monitor, "")), "{engine}{monitor}");
+            assert!(
+                !found(src(monitor, "    ignore log\n")),
+                "{engine}{monitor}"
+            );
+        }
+    }
 }
 
 /// The promise that is not kept says why, wherever its line is.
@@ -150,9 +178,23 @@ fn several_lines_about_an_action() {
     let src = "var x: 0..1 = 0\nvar y: 0..1 = 0\naction Flip:\n    x = 1 - x\naction Set:\n    \
                y = max(y, x)\nfair:\n    Set\nexpect \"r\": (always eventually last step is Set) \
                implies eventually y == 1\n";
-    let want = "Set could happen while this repeats, but it changes something only now and then, \
-                so `fair` in line 7";
-    assert_eq!(why(src), [format!("{want} {rest}")]);
+    let idle =
+        "but it changes nothing, so `fair` in line 7 does not count it; `strongly fair` would \
+                not allow this run";
+    assert_eq!(
+        why(src),
+        [format!("Set happens while this repeats, {idle}")]
+    );
+    let src = "var x: 0..3 = 0\naction Up:\n    x = min(x + 1, 3)\naction Work (progress):\n    \
+               when x == 0\n    x = 0\nfair: Up\n";
+    let report = report(src);
+    let Verdict::Fails(run) = verdict(&report, "progress: no cycle without a progress step") else {
+        panic!("{src}");
+    };
+    assert_eq!(
+        run.waiting,
+        ["Up happens while this repeats, but it changes nothing, so `fair` in line 7 does not count it"]
+    );
 }
 
 /// An action in a `fair` line has no other promise.

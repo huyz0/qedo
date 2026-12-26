@@ -303,11 +303,11 @@ fn changes(m: &Model, g: &Graph) -> Vec<bool> {
     let named: Vec<bool> = named
         .map(|unit| m.promises.iter().any(|p| p.is_about(unit)))
         .collect();
-    let ignored = m.settings.ignored();
+    // Also in a simulation, which tells the states apart that differ there.
+    let ignored = &m.settings.ignore;
     let slots = (0..).zip(&m.slots);
     let own = slots.filter(|(i, slot)| !slot.is_monitor() && !ignored.contains(i));
     let own: Vec<usize> = own.map(|(i, _)| i as usize).collect();
-    let watched = m.slots.iter().any(SlotInfo::is_monitor);
     let mut all = Vec::with_capacity(g.edges.len());
     for s in 0..g.states.len() as u32 {
         let mut from = None;
@@ -315,7 +315,7 @@ fn changes(m: &Model, g: &Graph) -> Vec<bool> {
             if e.unit == STUTTER || !named[e.unit as usize] || e.to == s {
                 return false;
             }
-            !watched || {
+            own.len() == m.slots.len() || {
                 let from = from.get_or_insert_with(|| g.state(s));
                 let to = g.state(e.to);
                 own.iter().any(|&i| from[i] != to[i])
@@ -1078,9 +1078,8 @@ pub fn check_ltl(
     let mut leave_out: Vec<u32> = steps[loop_start + 1..]
         .iter()
         .filter_map(|step| step.unit)
-        // Its steps there may change nothing, which keeps no promise.
-        .filter(|&u| dues.about[u as usize].iter().all(|&p| paid[p as usize]))
         .collect();
+    let taken = leave_out.clone();
     if ex.runtime_error.is_some() {
         // No line for a step that can only hit an error here.
         let mut works = vec![false; m.units.len()];
@@ -1102,9 +1101,15 @@ pub fn check_ltl(
             moves[u as usize] = true;
         }
     }
-    let waiting = unforced(m, &leave_out, around.len(), &moves, &paid, |i, possible| {
-        dues.enabled(around[i], possible)
-    });
+    let waiting = unforced(
+        m,
+        &leave_out,
+        &taken,
+        around.len(),
+        &moves,
+        &paid,
+        |i, possible| dues.enabled(around[i], possible),
+    );
     Verdict::Fails(Trace {
         steps,
         loop_start: Some(loop_start),
