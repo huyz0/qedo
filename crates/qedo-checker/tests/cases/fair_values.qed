@@ -1,0 +1,37 @@
+# `fair` lines about a part of an action: some values, or a condition.
+model "Fair values"
+type Msg = Hi(n: 1..2)
+var held: map 1..2 to 0..2 = {1: 0, 2: 0}
+var lamp: bool = false
+channel net: Msg max 1 (drop when full)
+def free(c: 1..2) = held[c] == 0
+
+action Get(c: 1..2, n: 1..2):
+    when held[c] == 0
+    held[c] = n
+
+action Back(c: 1..2, n: 1..2):
+    when held[c] == n
+    held[c] = 0
+
+action Switch:
+    lamp = not lamp
+
+actor Kid count 2:
+    var n: 0..1 = 0
+    # Once `net` is full, both values lead to the same state.
+    action Call(k: 1..2):
+        n = 1 - n
+        send Hi(k) on net
+
+fair for each c in 1..2: Back(c, held[c]) when not free(c)
+strongly fair: (Get(1, _) when lamp) or Get(2, 2)
+fair: Switch
+fair for each k in Kid: k.Call(k.id)
+
+expect "everything comes back": for each c in 1..2: held[c] > 0 leads to held[c] == 0
+expect "somebody gets one": always eventually (held[1] > 0 or held[2] > 0)
+expect "client 1 gets one": eventually held[1] > 0
+expect "kid 1 calls with 1": always eventually last step is (Kid[1] sends Hi(1))
+expect "kid 1 calls with 2": always eventually last step is (Kid[1] sends Hi(2))
+expect "kid 2 goes on": always eventually Kid[2].n == 1

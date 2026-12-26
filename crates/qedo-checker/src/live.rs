@@ -371,7 +371,8 @@ fn fits(m: &Model, g: &Graph) -> Result<Vec<Fits>, EvalError> {
         for u in units {
             for &only in &of_unit[u as usize] {
                 let narrowed = &m.narrowed[only];
-                for outcome in crate::exec::narrowed_successors(m, &state, u as usize, narrowed)? {
+                let steps = crate::exec::narrowed_successors(m, &state, u as usize, narrowed);
+                for outcome in steps? {
                     let crate::exec::Outcome::Next {
                         state: to,
                         events,
@@ -491,6 +492,14 @@ impl<'a> Dues<'a> {
     fn pays(&self, ei: u32, due: u32) -> bool {
         let (unit, _) = step_of(self.g, ei);
         unit == due || unit != STUTTER && self.paid(unit, ei).any(|paid| paid == due)
+    }
+
+    /// Whether `unit` would pay the promise `due` in state `s`.
+    fn asked(&self, s: u32, unit: u32, due: u32) -> bool {
+        let own = |ei: &u32| self.g.edges[*ei as usize].unit == unit;
+        let mut own = self.g.out_range(s).filter(own);
+        let mut cut = self.g.cut_units(s).filter(|&(u, _)| u == unit);
+        own.any(|ei| self.pays(ei, due)) || cut.any(|_| self.cut(unit, s).any(|d| d == due))
     }
 
     /// Whether something in state `s` would pay `due`.
@@ -1206,6 +1215,7 @@ pub fn check_ltl(
         &moves,
         &paid,
         |i, possible| dues.enabled(around[i], possible),
+        |i, unit, promise| dues.asked(around[i], unit, (m.units.len() + promise) as u32),
     );
     Verdict::Fails(Trace {
         steps,

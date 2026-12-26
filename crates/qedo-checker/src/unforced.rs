@@ -8,6 +8,18 @@ use std::collections::BTreeMap;
 /// So many names are written out.
 const NAMES: usize = 3;
 
+/// Why a step that happens does not keep a promise.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum How {
+    /// It changes nothing.
+    Unchanged,
+    /// Its values or the conditions differ.
+    NotAsAsked,
+    /// The same line asks for it with several values, and it happens with only
+    /// some of them.
+    NotAll,
+}
+
 /// Why a run may leave a step out forever.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Why {
@@ -27,6 +39,7 @@ enum Why {
     Idle {
         promise: usize,
         hint: bool,
+        how: How,
     },
     /// The `fair` lines name the action, but not for this copy.
     LeftOut,
@@ -38,6 +51,12 @@ enum Why {
         promise: usize,
         always: bool,
     },
+    /// It is possible, but seldom with the values and conditions of this
+    /// promise, or `never`.
+    NotAsAsked {
+        promise: usize,
+        never: bool,
+    },
 }
 
 /// A line for every reason, with the actions, processes and handlers that are
@@ -45,7 +64,8 @@ enum Why {
 /// the ones that happen there: those are `taken`. `possible(i, ..)` marks the
 /// units, and then the promises, that are possible in state `i` of the cycle.
 /// `moves` are the units with a step there that changes something, and `paid`
-/// marks the promises that are kept there.
+/// marks the promises that are kept there. `asked(i, u, p)` says whether unit
+/// `u` is possible in state `i` as promise `p` asks.
 pub(crate) fn unforced(
     m: &Model,
     leave_out: &[u32],
@@ -54,6 +74,7 @@ pub(crate) fn unforced(
     moves: &[bool],
     paid: &[bool],
     possible: impl Fn(usize, &mut [bool]),
+    asked: impl Fn(usize, u32, usize) -> bool,
 ) -> Vec<String> {
     let mut often = vec![0; paid.len()];
     let mut flags = vec![false; paid.len()];
@@ -75,14 +96,34 @@ pub(crate) fn unforced(
             _ => continue,
         };
         let pauses = unit.owner.filter(|&(a, _)| m.actors[a as usize].pauses);
-        // Every one of them allows the run. One that is not kept tells more.
+        // It is only about some values, or has a condition.
+        let part = |promise: &Promise| {
+            let mut steps = promise.steps.iter().filter(|step| step.is(unit));
+            steps.all(|step| step.only.is_some())
+        };
+        // Every one of them allows the run. One that is not kept tells more,
+        // unless it never asks for this step here.
         let about = m.promises.iter().enumerate();
         let about = about.filter(|(_, promise)| promise.is_about(unit));
-        let promise = about.min_by_key(|(i, _)| paid[m.units.len() + i]);
+        let never = |i: usize| !(0..states).any(|state| asked(state, u as u32, i));
+        let promise = about.min_by_key(|&(i, promise)| {
+            let due = m.units.len() + i;
+            let rank = match paid[due] {
+                true => 1,
+                false if part(promise) && never(i) => 2,
+                false => 0,
+            };
+            (rank, often[due] == 0)
+        });
         // Those of one line are named together.
         let line_of = |promise: &Promise| {
             let same = |other: &Promise| other.line == promise.line;
             m.promises.iter().position(same).expect("this one")
+        };
+        let some_paid = |promise: &Promise| {
+            let same = m.promises.iter().zip(&paid[m.units.len()..]);
+            let mut same = same.filter(|(other, _)| other.line == promise.line);
+            same.any(|(other, &paid)| paid && other.is_about(unit))
         };
         let idle = promise.filter(|(i, _)| !paid[m.units.len() + i] && taken.contains(&(u as u32)));
         let why = match (unit.fairness, pauses) {
@@ -91,6 +132,11 @@ pub(crate) fn unforced(
                 Why::Idle {
                     promise: line_of(promise),
                     hint: often[m.units.len() + i] > 0,
+                    how: match part(promise) {
+                        false => How::Unchanged,
+                        true if some_paid(promise) => How::NotAll,
+                        true => How::NotAsAsked,
+                    },
                 }
             }
             _ if times == 0 => continue,
@@ -100,6 +146,10 @@ pub(crate) fn unforced(
                 let line = line_of(promise);
                 match paid[m.units.len() + i] {
                     true => Why::Kept(line),
+                    false if part(promise) => Why::NotAsAsked {
+                        promise: line,
+                        never: never(i),
+                    },
                     false => Why::Rarely {
                         promise: line,
                         always: times == states,
@@ -154,18 +204,25 @@ fn line(m: &Model, why: Why, who: &[&Unit]) -> Option<String> {
         _ => ("them", "they are"),
     };
     let why = match why {
-        Why::Idle { promise, hint } => {
+        Why::Idle { promise, hint, how } => {
             let place = &m.promises[promise].place;
-            let does = match who.len() {
-                1 => "happens while this repeats, but it changes",
-                _ => "happen while this repeats, but they change",
+            let happen = if who.len() == 1 { "happens" } else { "happen" };
+            let change = if who.len() == 1 {
+                "it changes"
+            } else {
+                "they change"
+            };
+            let but = match how {
+                How::Unchanged => format!("{change} nothing that counts for `fair` in {place}"),
+                How::NotAsAsked => format!("not as `fair` in {place} asks"),
+                How::NotAll => format!("not in every way that `fair` in {place} asks for"),
             };
             let hint = match hint {
                 true => "; `strongly fair` would not allow this run",
                 false => "",
             };
             return Some(format!(
-                "{names} {does} nothing that counts for `fair` in {place}{hint}"
+                "{names} {happen} while this repeats, but {but}{hint}"
             ));
         }
         Why::Unfair => format!("{is} `(unfair)`, so nothing forces {it}"),
@@ -198,6 +255,16 @@ fn line(m: &Model, why: Why, who: &[&Unit]) -> Option<String> {
                 "{changes}only now and then, so `fair` in {place} does not force {it}; \
                  `strongly fair` would not allow this run"
             )
+        }
+        Why::NotAsAsked { promise, never } => {
+            let place = &m.promises[promise].place;
+            match never {
+                true => format!("never as `fair` in {place} asks"),
+                false => format!(
+                    "only now and then as `fair` in {place} asks, so that does not force {it}; \
+                     `strongly fair` would not allow this run"
+                ),
+            }
         }
         Why::NowAndThen { hint } => {
             let hint = match hint {

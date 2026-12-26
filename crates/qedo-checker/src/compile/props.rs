@@ -739,7 +739,8 @@ impl Compiler<'_> {
         line: &str,
     ) {
         let action = self.syms.name(part.step.name).to_string();
-        let name = &param.name.name;
+        // Without the prefix that it has in another file.
+        let name = param.name.name.rsplit('.').next().unwrap_or_default();
         // Another constant, or another value of `for each`, may fit.
         if !self.is_const(cx, arg) {
             let takes = self.ty(&param.ty);

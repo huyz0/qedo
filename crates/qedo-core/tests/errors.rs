@@ -186,6 +186,15 @@ fn fair_lines() {
         "fair for each p in P: p.Go",
         "strongly fair for each p in P: p.Go",
         "fair for each p in P:\n    p.Go or Go",
+        "fair: Go(1, x + 1, _) or p.Go({}) or Go()",
+        "fair: Go when x == 1 and y",
+        "fair: Go when (x == 1 or y)",
+        "fair: Go when x == 1 implies y",
+        "fair: Go when all p in P: p == 1 or p == 2",
+        "fair: ((Go or Go(1)) when x) or (Go when y)",
+        "fair:\n    (Go or Go(1)) when x",
+        "fair for each p in P where p != 1: for each q in P: (p.Go(q) when x) or q.Go",
+        "fair for each p in P: (for each q in P: Go(q)) when p",
     ] {
         assert_eq!(
             messages(&format!("{good}{line}\n{good}")),
@@ -200,6 +209,30 @@ fn fair_lines() {
     has_error("fair:\n", "expected an expression, found end of line");
     has_error("fair: Go Go\n", "expected the end of the line, found 'Go'");
     has_error("strongly: Go\n", "expected a declaration");
+    let about = "it is not clear which actions this `when` is about";
+    has_error("fair: Go or Go when x\n", about);
+    has_error("fair: (Go or Go when x)\n", about);
+    has_error("fair for each p in P: p.Go or Go when x\n", about);
+    let condition = "it is not clear whether this `or` belongs to the condition";
+    has_error("fair: Go when x or Go\n", condition);
+    has_error("fair: (Go when x or y) or Go\n", condition);
+    has_error(
+        "fair: Go when\n",
+        "expected an expression, found end of line",
+    );
+    has_error(
+        "fair: when x\n",
+        "expected an expression, found the keyword 'when'",
+    );
+    has_error(
+        "fair: Go when x when y\n",
+        "expected the end of the line, found the keyword 'when'",
+    );
+    has_error("fair: (Go)(1)\n", "expected the end of the line, found '('");
+    has_error("fair: (Go when x\n", "expected ')' to close the bracket");
+    // A mistake in a condition is reported once.
+    let twice = messages(&format!("{good}fair: Go when (1 + all p in P: p)\n"));
+    assert_eq!(twice.len(), 1, "{twice:?}");
     // Only at the start of a line at the top.
     let names = "var fair: 0..1 = 0\nvar strongly: 0..1 = 0\naction Go:\n    fair = strongly\n";
     assert_eq!(messages(names), [""; 0]);

@@ -711,9 +711,16 @@ impl Index {
                 self.expr(cx, condition);
             }
             FairSteps::Action(e) => {
+                let (action, values) = match &e.kind {
+                    ExprKind::Call { callee, args } => (&**callee, args.as_slice()),
+                    _ => (e, &[][..]),
+                };
                 let asks = std::mem::replace(&mut self.asks, true);
-                self.expr(cx, e);
+                self.expr(cx, action);
                 self.asks = asks;
+                for value in values {
+                    self.expr(cx, &value.value);
+                }
             }
         }
     }

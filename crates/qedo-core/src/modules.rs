@@ -1037,7 +1037,8 @@ impl<'n> Names<'n> {
 
     /// The name of a value.
     fn name(&mut self, n: &mut Ident) {
-        if n.name == "me" || self.owned(n) {
+        // `_` is no name: any value will do.
+        if n.name == "me" || n.name == "_" || self.owned(n) {
             return;
         }
         if !self.local(n) {
