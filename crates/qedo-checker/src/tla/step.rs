@@ -2127,7 +2127,7 @@ impl<'m> Writer<'m> {
                 self.leaves = true;
                 self.fuel = FUEL;
                 self.step_names.clear();
-                let new = self.unit(unit);
+                let new = self.unit(unit, None);
                 if self.kept == known {
                     out.extend(new?);
                     break;
@@ -2153,7 +2153,17 @@ impl<'m> Writer<'m> {
         }
     }
 
-    fn unit(&mut self, unit: &crate::ir::Unit) -> R<Option<Unit>> {
+    /// The part of the action `unit` that a `fair` line is about. It is only
+    /// for the promise, not a step of its own.
+    pub(super) fn narrowed(&mut self, unit: &crate::ir::Unit, only: &Narrowed) -> R<Unit> {
+        self.fuel = FUEL;
+        self.step_names.clear();
+        let part = self.unit(unit, Some(only))?;
+        Ok(part.expect("actions are always written"))
+    }
+
+    /// `only`: just this part of an action.
+    fn unit(&mut self, unit: &crate::ir::Unit, only: Option<&Narrowed>) -> R<Option<Unit>> {
         let m = self.m;
         let (me, mut each) = self.whose(unit);
         let actor = me
@@ -2170,8 +2180,15 @@ impl<'m> Writer<'m> {
                 progress: p,
             } => {
                 progress = *p;
-                let program = &m.programs[*prog as usize];
+                let program = match only {
+                    Some(only) => &only.program,
+                    None => &m.programs[*prog as usize],
+                };
                 let mut path = self.path(me.clone(), &program.names);
+                for condition in only.iter().flat_map(|only| &only.conditions) {
+                    let condition = self.expr(condition, &mut path.cx, None)?;
+                    items.push(self.guard(&condition));
+                }
                 let code = Code {
                     prog: program,
                     process: None,
@@ -2188,7 +2205,10 @@ impl<'m> Writer<'m> {
                     let step = format!("name |-> {}", quoted(&what));
                     path.did.push(self.did(&me, "step", step));
                 }
-                name = self.global(&what, actor);
+                name = match only {
+                    Some(_) => self.global(&format!("Fair_{what}"), actor),
+                    None => self.global(&what, actor),
+                };
                 let mut then = |w: &mut Writer, p: Path| w.finish(p, progress);
                 items.extend(self.run(code, 0, path, &mut then)?);
             }

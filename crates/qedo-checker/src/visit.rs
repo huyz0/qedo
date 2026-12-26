@@ -237,6 +237,11 @@ pub fn model(m: &Model, f: &mut dyn FnMut(&E, Option<Slot>)) {
     {
         f(e, None);
     }
+    for only in &m.narrowed {
+        for e in only.conditions.iter().chain(&only.values) {
+            f(e, None);
+        }
+    }
     for mon in &m.monitors {
         for h in &mon.handlers {
             event_pat(&h.event, &mut |e| f(e, None));
