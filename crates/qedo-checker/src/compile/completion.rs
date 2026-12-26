@@ -251,23 +251,25 @@ fn context(parents: &[T], line: &[T]) -> (&'static str, &'static [&'static str])
 /// The part of a `fair` line from its last `for each` on, if the cursor comes
 /// before the `:` of that `for each`.
 fn for_each(line: &[T]) -> Option<&[T]> {
-    let mut start = None;
-    // `all x in S:` in a `where` has a `:` of its own, and so has all that is
-    // in brackets, like `(count x in S: …)`.
-    let (mut inner, mut brackets, mut outer) = (0, 0, 0);
+    let bracket = |t: &T| matches!(t, T::LParen | T::LBracket | T::LBrace);
+    // What is still open: brackets, and what waits for its `:`. In a `where`,
+    // that can also be an `all x in S`. The `:` of `(count x in S: …)` closes
+    // nothing here.
+    let mut open: Vec<usize> = vec![];
     for (i, t) in line.iter().enumerate() {
         match t {
-            T::LParen | T::LBracket | T::LBrace => brackets += 1,
-            T::RParen | T::RBracket | T::RBrace => brackets -= 1,
-            _ if brackets > outer && start.is_some() => {}
-            T::For if start.is_none() => (start, outer) = (Some(i), brackets),
-            T::All | T::KwSome if start.is_some() => inner += 1,
-            T::Colon if inner > 0 => inner -= 1,
-            T::Colon => start = None,
+            T::For | T::All | T::KwSome => open.push(i),
+            t if bracket(t) => open.push(i),
+            T::Colon => drop(open.pop_if(|i| !bracket(&line[*i]))),
+            T::RParen | T::RBracket | T::RBrace => {
+                let at = open.iter().rposition(|i| bracket(&line[*i]));
+                open.truncate(at.unwrap_or(0));
+            }
             _ => {}
         }
     }
-    start.map(|i| &line[i..])
+    let start = open.into_iter().find(|i| line[*i] == T::For)?;
+    Some(&line[start..])
 }
 
 /// Whether the cursor is in `[…]`, as in `Kid[k.id]`.
@@ -296,7 +298,6 @@ fn fair_context(line: &[T]) -> (&'static str, &'static [&'static str]) {
         _ if in_index(line) => context(&[], line),
         [] => ("operator", &["fair"]),
         [_] => ("operator", &["for each"]),
-        [.., T::Dot] => ("member", &[]),
         [.., T::Colon | T::Or] | [.., T::Colon | T::Or, T::LParen] => ("fair", &[]),
         [.., T::Ident | T::RParen | T::RBracket] => ("operator", &["or"]),
         _ => context(&[], line),
@@ -649,20 +650,41 @@ mod tests {
             "(count j in Kid: ",
             "(choose j in Kid: ",
             "k in {j for j in Kid if (some i in Kid: ",
+            // Its brackets are closed, and it goes on.
+            "(count j in Kid: j == k) > 0 and ",
+            "((k == Kid[1])) or ",
+            "[k, k][0] == k and ",
+            "k in {j for j in Kid} and ",
+            "(some i in Kid: i == k) and all j in Kid: ",
+            "all j in Kid: (some i in Kid: i == j) and ",
+            "max(k.n, ",
         ] {
             let q = at(&format!("{each}{part}"));
             assert_eq!(q.context, "expression", "{part}");
             assert!(has(&q, "k") && has(&q, "Kid"), "{part}");
         }
         assert!(names(&format!("{each}k.")).contains(&"n".to_owned()));
-        let all = "all j in Kid: j == k: ";
-        assert_eq!(names(&format!("{each}{all}")), ["Go", "Kid", "k"]);
+        for part in [
+            "all j in Kid: j == k: ",
+            "(k == Kid[1]): ",
+            "(count j in Kid: j == k) > 0: ",
+            "[k, k][0] == k: ",
+            "k in {j for j in Kid}: ",
+            "(some i in Kid: i == k) and all j in Kid: j == k: ",
+        ] {
+            assert_eq!(
+                names(&format!("{each}{part}")),
+                ["Go", "Kid", "k"],
+                "{part}"
+            );
+        }
         // The number of a copy is a value.
         for index in ["Kid[k.", "Go or Kid[1 + k."] {
             let q = at(&format!("fair for each k in Kid: {index}"));
             assert!(q.keywords.contains(&"id") && has(&q, "n"), "{index}");
         }
         assert_eq!(at("fair: Kid[1 + ").context, "expression");
+        assert!(at("fair: Kid[x ").keywords.contains(&"mod"));
         assert_eq!(names("fair: Kid[[1, 2][0]]."), ["Up"]);
         // Each `for each` is the same.
         let two = "fair for each k in Kid: for each ";
@@ -682,6 +704,12 @@ mod tests {
     }
     #[test]
     fn context_and_suppression() {
+        assert_eq!(query("").context, "top");
+        // A statement can start with a member.
+        for value in ["", "Kid.n = "] {
+            let kid = "actor Kid:\n    var n: 0..1 = 0\n    action Up:\n        ";
+            assert!(has(&query(&format!("{kid}{value}Kid.")), "n"), "{value}");
+        }
         assert!(query("actor A:\n    ").keywords.contains(&"process"));
         assert!(query("actor A:\n    process:\n        ")
             .keywords
