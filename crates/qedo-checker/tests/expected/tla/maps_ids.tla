@@ -36,8 +36,6 @@ map == (1 :> 1) \in [{1} -> {1}] /\ (1 :> 0) \notin [{1} -> {1}]
 
 \* built
 built == {1} \in SUBSET {1} /\ (1 :> 1) \in {f \in [{1} -> {1}]: TRUE}
-
-\* Left out: "inside": this mixes copies of an actor with other values that are written the same in TLA+.
 ========================================================
 
 ---- maps_ids.cfg
@@ -47,5 +45,3 @@ INVARIANT TypeOK
 INVARIANT set
 INVARIANT map
 INVARIANT built
-
----- left out: inside: this mixes copies of an actor with other values that are written the same in TLA+
