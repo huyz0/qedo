@@ -111,6 +111,12 @@ messages == UNION {{<<m, i>>: m \in BagToSet(net)}: i \in 0..1} = UNION {{<<m, i
 \* seen
 seen_2 == \A a, b \in P: seen[<<a, b>>] <= s[b]
 
+\* three names in a key
+three_names_in_a_key == Cardinality(DOMAIN Merged({Merged({[k \in {<<a, b, c>>: c \in P} |-> LET c_1 == k[3] IN s[a]]: b \in P}): a \in P})) = 8
+
+\* a key made of a name
+a_key_made_of_a_name == [k \in {<<a - a, 1>>: a \in {1, 2}} |-> LET a_2 == CHOOSE a \in {1, 2}: <<a - a, 1>> = k /\ \A a_1 \in {1, 2}: <<a_1 - a_1, 1>> = k => ~(a < a_1) IN a_2] = (<<0, 1>> :> 2)
+
 \* wrong
 wrong == UNION {{a, x}: a \in {1, 2}} = {1, 2}
 ==========================================================
@@ -132,4 +138,6 @@ INVARIANT a_condition_before_it
 INVARIANT nothing
 INVARIANT messages
 INVARIANT seen_2
+INVARIANT three_names_in_a_key
+INVARIANT a_key_made_of_a_name
 INVARIANT wrong

@@ -43,4 +43,6 @@ expect "a condition before it": always {a.s for a in P if a.s > 1 for b in P} ==
 expect "nothing": always {k: v for k in {} for v in S} == {} and [v for k in S for v in []] == []
 expect "messages": always {(m, i) for i in 0..1 for m in net} == {(m, i) for m in net for i in 0..1}
 expect "seen": always all a, b in P: seen[(a, b)] <= b.s
+expect "three names in a key": always len({(a, b, c): a.s for a in P for b in P for c in P}) == 8
+expect "a key made of a name": always {(a - a, 1): a for a in S} == {(0, 1): 2}
 expect "wrong": always {b for a in S for b in {a, x}} == {1, 2}

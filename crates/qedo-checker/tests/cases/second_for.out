@@ -11,6 +11,8 @@ Checking model
   ✓ "nothing" holds
   ✓ "messages" holds
   ✓ "seen" holds
+  ✓ "three names in a key" holds
+  ✓ "a key made of a name" holds
   ✗ "wrong" fails after 0 steps:
     0. initial state: x = 0, pair = (0, 0), seen = {(P[1], P[1]): 0, (P[1], P[2]): 0, (P[2], P[1]): 0, (P[2], P[2]): 0}, P[1].s = 0, P[2].s = 0, net = []
   ✓ no runtime errors
