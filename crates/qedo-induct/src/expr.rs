@@ -277,7 +277,8 @@ impl<'a> Cx<'a> {
             TypeKind::Tuple(ts) => Ty::Tuple(ts.iter().map(|t| self.ty(t)).collect::<R<_>>()?),
             TypeKind::Set(t) => Ty::Set(Box::new(self.member_type(t)?)),
             TypeKind::List { elem, max } => {
-                Ty::List(Box::new(self.ty(elem)?), self.int(&env, max)?)
+                let max = max.as_ref().map(|max| self.int(&env, max)).transpose()?;
+                Ty::List(Box::new(self.ty(elem)?), max)
             }
             TypeKind::Map { key, value } => {
                 Ty::Map(Box::new(self.member_type(key)?), Box::new(self.ty(value)?))
@@ -303,9 +304,11 @@ impl<'a> Cx<'a> {
                 Ok(())
             }
             TypeKind::List { elem, max } => {
-                let empty = State::new();
-                let max = self.int(&Env::new(&empty), max)?;
-                facts.push(smt::less("<=", "0", &max));
+                if let Some(max) = max {
+                    let empty = State::new();
+                    let max = self.int(&Env::new(&empty), max)?;
+                    facts.push(smt::less("<=", "0", &max));
+                }
                 self.size_facts(elem, facts)
             }
             TypeKind::Optional(t) | TypeKind::Set(t) => self.size_facts(t, facts),
@@ -544,8 +547,12 @@ impl<'a> Cx<'a> {
             }
             Ty::List(t, max) => {
                 let len = format!("(len {term})");
-                if let Some(places) = short(term, max) {
-                    let mut all = vec![smt::between("0", &len, max)];
+                let size = match max {
+                    Some(max) => smt::between("0", &len, max),
+                    None => smt::less("<=", "0", &len),
+                };
+                if let Some(places) = short(term, max.as_deref()) {
+                    let mut all = vec![size];
                     for (i, held) in places {
                         let item = smt::select(&format!("(items {term})"), &i);
                         all.push(smt::implies(&held, &self.fits(t, &item)?));
@@ -557,7 +564,7 @@ impl<'a> Cx<'a> {
                 let item = self.without_lists(|cx| cx.fits(t, &item))?;
                 let inside = smt::and([smt::less("<=", "0", &var), smt::less("<", &var, &len)]);
                 let items = forall(&var, "Int", &smt::implies(&inside, &item));
-                smt::and([smt::between("0", &len, max), items])
+                smt::and([size, items])
             }
         })
     }
@@ -840,7 +847,7 @@ impl<'a> Cx<'a> {
         match &value {
             Val::List(vs) => return Ok(vs.iter().map(|v| (v.clone(), "true".into())).collect()),
             Val::Term(Ty::List(_, max), term) => {
-                let Some(places) = short(term, max) else {
+                let Some(places) = short(term, max.as_deref()) else {
                     return self.stop(span, "`for` over a list of any size");
                 };
                 let item = |(at, held): (String, String)| (self.item(&value, &at), held);
@@ -935,7 +942,8 @@ impl<'a> Cx<'a> {
             (x, Ty::Opt(y)) => Ty::Opt(Box::new(self.join(x, y, span)?)),
             (Ty::Set(x), Ty::Set(y)) => Ty::Set(Box::new(self.join(x, y, span)?)),
             (Ty::List(x, m), Ty::List(y, n)) => {
-                let most = smt::ite(&smt::less("<=", m, n), n, m);
+                let most = m.as_ref().zip(n.as_ref());
+                let most = most.map(|(m, n)| smt::ite(&smt::less("<=", m, n), n, m));
                 Ty::List(Box::new(self.join(x, y, span)?), most)
             }
             (Ty::Map(k, x), Ty::Map(l, y)) if k == l => {
@@ -987,7 +995,7 @@ impl<'a> Cx<'a> {
                     let vs: Vec<&Val> = vs.iter().collect();
                     let len = vs.len().to_string();
                     match self.type_of_all(&vs, span)? {
-                        Some(t) => Ty::List(Box::new(t), len),
+                        Some(t) => Ty::List(Box::new(t), Some(len)),
                         None => continue,
                     }
                 }
@@ -1813,8 +1821,10 @@ impl<'a> Cx<'a> {
                     }
                     // Through the positions, which needs no search for one.
                     // An item counts as often as the list has it.
-                    (Some(Val::Term(Ty::List(_, max), t)), _) if short(t, max).is_some() => {
-                        self.items(Ty::Int, short(t, max).unwrap_or_default())
+                    (Some(Val::Term(Ty::List(_, max), t)), _)
+                        if short(t, max.as_deref()).is_some() =>
+                    {
+                        self.items(Ty::Int, short(t, max.as_deref()).unwrap_or_default())
                     }
                     (Some(Val::Term(_, t)), Q::All | Q::ForEach | Q::Some) => {
                         let last = smt::math("-", &format!("(len {t})"), "1");
@@ -2291,7 +2301,10 @@ impl<'a> Cx<'a> {
     pub fn queue_type(&mut self, channel: &Channel) -> R<Ty> {
         let empty = State::new();
         let capacity = self.int(&Env::new(&empty), channel.capacity)?;
-        Ok(Ty::List(Box::new(self.ty(channel.message)?), capacity))
+        Ok(Ty::List(
+            Box::new(self.ty(channel.message)?),
+            Some(capacity),
+        ))
     }
 
     fn apply(
@@ -2438,8 +2451,9 @@ impl<'a> Cx<'a> {
                 let v = self.store(v, &of, span)?;
                 let len = format!("(len {t})");
                 let items = smt::store(&format!("(items {t})"), &len, &v);
+                let most = most.as_ref().map(|most| smt::math("+", most, "1"));
                 Val::Term(
-                    Ty::List(Box::new(of), smt::math("+", most, "1")),
+                    Ty::List(Box::new(of), most),
                     format!("(lst {} {items})", smt::math("+", &len, "1")),
                 )
             }
@@ -2863,8 +2877,9 @@ pub fn some(term: &str) -> String {
 }
 
 /// The positions of a list that is never long, and whether each has an item.
-pub fn short(list: &str, max: &str) -> Option<Vec<(String, String)>> {
-    let max = smt::number(max).filter(|max| *max <= SHORT)?;
+/// One without a `max` may always be long.
+pub fn short(list: &str, max: Option<&str>) -> Option<Vec<(String, String)>> {
+    let max = smt::number(max?).filter(|max| *max <= SHORT)?;
     let len = format!("(len {list})");
     let place = |i: i64| (i.to_string(), smt::less("<", &i.to_string(), &len));
     Some((0..max).map(place).collect())
@@ -3257,8 +3272,13 @@ mod tests {
             (up_to("2"), "s", true),
             (up_to("33"), "s", false),
             (set(up_to("2")), "s", false),
-            (Ty::List(Box::new(up_to("2")), "3".into()), "s", true),
-            (Ty::List(Box::new(up_to("2")), "17".into()), "s", false),
+            (Ty::List(Box::new(up_to("2")), Some("3".into())), "s", true),
+            (
+                Ty::List(Box::new(up_to("2")), Some("17".into())),
+                "s",
+                false,
+            ),
+            (Ty::List(Box::new(up_to("2")), None), "s", false),
             (map("11"), &*term, false),
         ] {
             cx.listed = false;

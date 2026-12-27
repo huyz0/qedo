@@ -796,11 +796,10 @@ impl<'m> Writer<'m> {
         Ok(())
     }
 
-    /// Notes that `value` may not be of type `ty`, and ends the step if it
-    /// leaves the range of `int`.
+    /// Notes that `value` may not be of type `ty`.
     fn doubt(
         &mut self,
-        (path, sink): (&mut Path, &mut Sink),
+        path: &mut Path,
         var: usize,
         value: &X,
         ty: &Ty,
@@ -820,14 +819,33 @@ impl<'m> Writer<'m> {
                 span,
             });
         }
-        let bounded = super::types::bounded(ty, self.m.settings.int_bound);
+        Ok(())
+    }
+
+    /// Ends the step if the search does not go on with `value`. If it is kept
+    /// only with a condition, `kept` is that.
+    fn leave(
+        &mut self,
+        (path, sink): (&mut Path, &mut Sink),
+        value: &X,
+        ty: &Ty,
+        kept: Option<X>,
+        span: Span,
+    ) -> R<()> {
+        let bounded = super::types::bounded(ty, self.m.settings.reach);
         // Whether a step is possible does not depend on where a search stops.
         let bound = self.asks.is_none() && bounded != *ty;
         if bound && self.may_misfit(&value.ty, &bounded) {
             // Whatever went wrong before counts.
             self.settle(path, sink, None)?;
             let fits = self.has_type(&value.atom(), &bounded, &mut path.cx, span)?;
-            sink.cond(Or::Leave, fits.s, fits.level);
+            match kept {
+                None => sink.cond(Or::Leave, fits.s, fits.level),
+                Some(kept) => {
+                    let s = format!("{} => {}", kept.at(NOT), fits.at(NOT));
+                    sink.cond(Or::Leave, s, IMPLIES);
+                }
+            }
         }
         Ok(())
     }
@@ -1052,7 +1070,8 @@ impl<'m> Writer<'m> {
         let name = self.vars[var].name.clone();
         let mut placed = self.change(path, var).at(&at);
         placed.ty = x.ty;
-        self.doubt((path, sink), var, &placed, &ty, &name, span)
+        self.doubt(path, var, &placed, &ty, &name, span)?;
+        self.leave((path, sink), &placed, &ty, None, span)
     }
 
     /// The queue a channel reference names, as a place of its variable.
@@ -1123,7 +1142,7 @@ impl<'m> Writer<'m> {
             let text = text[1..text.len() - 1].to_string();
             sink.name(name, text);
         }
-        self.doubt((path, sink), var, &x, &ch.msg_ty, "a message", msg.span)?;
+        self.doubt(path, var, &x, &ch.msg_ty, "a message", msg.span)?;
         // A full queue stops the step here, so what came before is checked.
         self.settle(path, sink, None)?;
         let len = if bag { "BagCardinality" } else { "Len" };
@@ -1147,6 +1166,9 @@ impl<'m> Writer<'m> {
                     let all = format!("\\A {q} \\in {copies}: {}", room(&now));
                     sink.cond(Or::Wait, all, OPEN);
                 }
+                let some = format!("\\E {q} \\in {copies}: {}", room(&now));
+                let some = ch.drop_when_full.then(|| X::new(some, OPEN, Ty::Bool));
+                self.leave((path, sink), &x, &ch.msg_ty, some, msg.span)?;
                 let s = format!("[{q} \\in {copies} |-> {new}]");
                 (vec![], X::tight(s, Ty::Bool))
             }
@@ -1159,6 +1181,10 @@ impl<'m> Writer<'m> {
                 } else {
                     sink.cond(Or::Wait, room(&now), COMPARE);
                 }
+                let room = ch
+                    .drop_when_full
+                    .then(|| X::new(room(&now), COMPARE, Ty::Bool));
+                self.leave((path, sink), &x, &ch.msg_ty, room, msg.span)?;
                 (at, new)
             }
         };
@@ -1924,11 +1950,16 @@ impl<'m> Writer<'m> {
         self.pour(before, &mut sink.lets);
         sink.name(new.clone(), text);
         self.put_own(path, sink, (a, alive, &new), &X::tight("TRUE", Ty::Bool));
-        for (var, x) in values {
-            let v = &self.m.actors[a as usize].vars[var as usize];
-            self.put_own(path, sink, (a, var, &new), &x);
-            let (at, name) = (self.actor_var(a, var), self.m.syms.name(v.name));
-            self.doubt((path, sink), at, &x, &v.ty, name, span)?;
+        let vars = &self.m.actors[a as usize].vars;
+        for (var, x) in &values {
+            let v = &vars[*var as usize];
+            self.put_own(path, sink, (a, *var, &new), x);
+            let (at, name) = (self.actor_var(a, *var), self.m.syms.name(v.name));
+            self.doubt(path, at, x, &v.ty, name, span)?;
+        }
+        // One that is wrong counts before all that only go too far.
+        for (var, x) in &values {
+            self.leave((path, sink), x, &vars[*var as usize].ty, None, span)?;
         }
         path.moved = true;
         Ok(())

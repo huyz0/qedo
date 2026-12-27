@@ -120,7 +120,7 @@ fn declaration_errors() {
         ("type T = A(x: 1..2\n", "')'"),
         ("type T = a\n    | b\n  | c\n", "indentation"),
         ("type T = A\n    | B\n    C\n", "another `| Variant`"),
-        ("var x: list of 1..3 = []\n", "'max'"),
+        ("var x: list 1..3 = []\n", "'of'"),
         ("var x: map 1..3 bool = {}\n", "'to'"),
         ("var x: (1..3, bool = none\n", "')'"),
         ("def f(x 1..3) = x\n", "':' and a type"),

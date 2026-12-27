@@ -194,7 +194,7 @@ impl Size {
         // Most types have too many values to list them.
         let any = matches!(info.init, SlotInit::Var(Init::Any, _));
         if let (Some(value), true) = (&shown, any) {
-            let fits = info.ty.check(value, m.settings.int_bound).is_ok();
+            let fits = info.ty.check(value, m.settings.reach).is_ok();
             return only(fits, value.clone());
         }
         let values = self.list(slot, end)?;

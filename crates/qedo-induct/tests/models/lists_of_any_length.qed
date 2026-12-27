@@ -1,0 +1,41 @@
+# Lists without `max`: nothing says how long they can be.
+model "Lists of any length"
+
+type Item = red | blue
+type Box = { items: list of Item, n: 0..3 }
+const K = {ana, ben}
+var l: list of 0..3 = []
+var short: list of 0..3 max 3 = []
+var boxes: list of list of Item max 2 = []
+var by: map K to list of Item = {k: [] for k in K}
+var b: Box = Box { items: [], n: 0 }
+var last_one: (list of Item) or none = none
+var seen: int = 0
+
+action Put(x: 0..3):
+    l = append(l, x)
+    seen = seen + 1
+
+action Take:
+    when l != []
+    l = rest(l)
+    seen = seen - 1
+
+action Copy:
+    when len(l) <= 3
+    short = l
+
+action Fill(k: K, i: Item):
+    boxes = append(boxes, [i, red])
+    by[k] = append(by[k], i)
+    b.items = by[k]
+    last_one = append(by[k], i)
+
+expect "as many as seen": always len(l) == seen
+expect "never negative": always len(l) >= 0 and seen >= 0
+expect "each in its type": always all x in l: x in 0..3
+expect "boxes are small": always all i in 0..len(boxes) - 1: len(boxes[i]) <= 2
+expect "wide": always seen in 0..9000000000000000000 or seen > 9000000000000000000
+
+check:
+    int in -9000000000000000000..9000000000000000000

@@ -171,3 +171,22 @@ fn definitions_that_call_themselves() {
         assert_eq!(of(condition), None, "{condition}");
     }
 }
+
+/// A range after `in` costs nothing, however wide it is.
+#[test]
+fn a_wide_range_in_a_rule() {
+    for (def, range) in [
+        ("", "0..9"),
+        ("", "0..9000000000000000000"),
+        ("def wide = 0..9000000000000000000\n", "wide"),
+    ] {
+        for is in ["was x in", "not was x not in"] {
+            let src = format!(
+                "{def}var x: 0..3 = 0\nvar y: 0..1 = 0\naction A:\n    x = (x + 1) mod 4\n\
+                 action B:\n    y = 1 - y\nfair: A\n\
+                 expect \"r\": always eventually (x == 2 and {is} {range})\n"
+            );
+            assert!(relies(&src).is_some(), "{src}");
+        }
+    }
+}

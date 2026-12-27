@@ -479,6 +479,30 @@ fn boundaries() {
         "check:\n    int in 5..1",
         "`int in` needs a range, like `int in -8..8`",
     );
+    t.accepts("check:\n    int in -9223372036854775807..9223372036854775807");
+    t.rejects(
+        "check:\n    int in 0..red",
+        "expected a whole number here, found red",
+    );
+    t.rejects(
+        "var q: list of 0..1 = any",
+        "`any` needs a type with a small, fixed set of values, but this type has lists of any length",
+    );
+    t.rejects(
+        "var q: map (list of 0..1) to bool = {}",
+        "a map's keys must come from a finite type",
+    );
+    t.rejects(
+        "channel c: list of 0..1 max 3",
+        "expected 'max' and a capacity after that of the list, like `(list of Msg) max 3`, found \
+         end of line",
+    );
+    t.accepts("channel c: (list of 0..1) max 3");
+    t.accepts("channel c: list of 0..1 max 3 max 3");
+    t.rejects(
+        "channel c: list of 0..1",
+        "expected 'max' and a capacity, like `Msg max 3`, found end of line",
+    );
     let long = vec!["Node[1].middle"; 64].join(" then ");
     t.rejects(
         &format!("expect \"e\": never ({long})"),

@@ -242,9 +242,8 @@ same in words, with the commands to try next.
 
 The limits of the checker still count when it repeats a run. `int` goes from -8
 to 8 unless `check:` says more, and the result is `UNKNOWN` if only runs with a
-number outside of that break a rule. It can also be `UNKNOWN` if the rule itself
-makes a value with such a number. A `pick` from more than a million numbers is
-an error.
+number outside of that break a rule. A `pick` from more than a million numbers
+is an error.
 
 The search covers rules about the states of a run and about its first state. It
 does not yet cover `was`, `conserved`, `possible`, deadlocks and runtime errors

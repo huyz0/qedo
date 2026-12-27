@@ -79,9 +79,7 @@ pub fn choices(m: &Model, state: &State) -> Vec<Choice> {
                     }),
                 },
                 Outcome::Error(e) => failed(m, unit, e.message),
-                Outcome::IntBound => {
-                    failed(m, unit, "an `int` leaves the range that is checked".into())
-                }
+                Outcome::Beyond(what) => failed(m, unit, what.step().into()),
             };
             let effect = choice
                 .result
@@ -225,6 +223,16 @@ mod tests {
         assert_eq!(found[3], "Far: an `int` leaves the range that is checked");
         assert_eq!(next[3].unit, 2);
         assert_eq!(next[0].result.as_ref().unwrap().unit, Some(0));
+    }
+
+    #[test]
+    fn a_step_may_make_a_list_too_long() {
+        let m = model(
+            "var l: list of 0..1 = [0 for i in 1..1000]\naction Far:\n    l = append(l, 1)\n",
+        );
+        let found = texts(&choices(&m, &begin(&m).state));
+        let want = "Far: a list without `max` gets more than the 1,000 items that are checked";
+        assert_eq!(found, [want]);
     }
 
     #[test]

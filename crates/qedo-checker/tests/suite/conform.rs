@@ -455,6 +455,19 @@ fn too_many_states_is_unknown() {
 }
 
 #[test]
+fn a_log_goes_on_where_a_check_stops() {
+    let ups = |to: i64| -> String {
+        let up = |x| ev("Up", "", "", &format!("\"x\":{x}"));
+        (1..=to).map(up).collect()
+    };
+    let out = text("beyond.qed", &ups(6));
+    assert!(out.contains("✓ the run conforms (6 events)"), "{out}");
+    let out = text("beyond.qed", &(ups(5) + &ev("Up", "", "", "\"x\":7")));
+    let want = "but after this step the model has x = 6, the log has 7\n";
+    assert!(out.ends_with(want), "{out}");
+}
+
+#[test]
 fn runs_are_reported_separately() {
     let log = format!(
         "{}{}{}",

@@ -4,7 +4,7 @@
 //! timers and pools have become ordinary state slots plus extra units. The
 //! checker only ever sees this form.
 
-use crate::ty::Ty;
+use crate::ty::{Reach, Ty};
 use crate::value::{Sym, Value};
 use qedo_core::ast::{AssignOp, BinaryOp, QuantKind};
 use qedo_core::Span;
@@ -680,7 +680,7 @@ pub struct Settings {
     pub max_depth: Option<usize>,
     pub constraint: Option<E>,
     pub deadlock: bool,
-    pub int_bound: (i64, i64),
+    pub reach: Reach,
     pub max_states: usize,
     pub engine: Engine,
     /// Number of runs when simulating.
@@ -719,7 +719,7 @@ impl Default for Settings {
             max_depth: None,
             constraint: None,
             deadlock: true,
-            int_bound: (-8, 8),
+            reach: Reach::default(),
             max_states: 5_000_000,
             engine: Engine::Explore,
             runs: 1000,

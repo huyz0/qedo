@@ -762,7 +762,7 @@ mod tests {
                     let fixed = matches!((&slot.init, &slot.ty), (SlotInit::Fixed(_), Ty::Int));
                     let mut occur = occur(at);
                     let fits = fixed && occur.any(|v| v == value)
-                        || !fixed && slot.ty.check(value, one.m.settings.int_bound).is_ok();
+                        || !fixed && slot.ty.check(value, one.m.settings.reach).is_ok();
                     assert!(fits, "{}: {value:?}", slot.name);
                     seen.insert(value.clone());
                 }

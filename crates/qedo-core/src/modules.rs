@@ -1306,7 +1306,9 @@ impl<'n> Names<'n> {
             TypeKind::Set(t) | TypeKind::Optional(t) => self.ty(t),
             TypeKind::List { elem, max } => {
                 self.ty(elem);
-                self.expr(max);
+                if let Some(max) = max {
+                    self.expr(max);
+                }
             }
             TypeKind::Map { key, value } => {
                 self.ty(key);

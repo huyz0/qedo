@@ -6,7 +6,7 @@
 //! accepting and fair: such a component holds a run that breaks the property
 //! while giving every fairness unit its due. The run is returned as a lasso.
 
-use crate::eval::{eval_const, EvalError};
+use crate::eval::{eval_const, named, EvalError};
 use crate::exec::{narrowed_successors, Outcome};
 use crate::explore::{holds, Exploration, Graph, Trace, TraceStep, Verdict, STAY_EVENTS, STUTTER};
 use crate::fxhash::FxHashMap;
@@ -459,7 +459,7 @@ fn fits_in(
                         found.push((Fit::Cut(u), promise));
                         continue;
                     }
-                    Outcome::IntBound => {
+                    Outcome::Beyond(_) => {
                         found.extend([Fit::Cut(u), Fit::Limited(u)].map(|fit| (fit, promise)));
                         continue;
                     }
@@ -1407,9 +1407,17 @@ fn parts(m: &Model, condition: &E, calls: usize) -> Option<Parts> {
         values,
         times,
     };
+    // A range after `in` is not built, so it has no values.
+    let mut compared: Vec<*const E> = vec![];
     let mut all = Some(part(0, 1));
     crate::visit::walk(condition, &mut |e| {
+        if let K::Binary(BinaryOp::In | BinaryOp::NotIn, _, set) = &e.k {
+            if matches!(named(m, set).k, K::Binary(BinaryOp::Range, ..)) {
+                compared.push(&**set);
+            }
+        }
         let more = match &e.k {
+            _ if compared.contains(&(e as *const E)) => Some(part(0, 1)),
             K::Quant { domain, binds, .. } | K::Comprehension { domain, binds, .. } => {
                 items(m, domain)
                     .map(|items| part(0, items.max(1).saturating_pow(binds.len() as u32)))
@@ -1571,6 +1579,8 @@ mod tests {
         assert_eq!(of("some i in 2..6: i == was x"), Some(8 * 5 * 14));
         assert_eq!(of("some i in 2..7 - 1: i == was x"), Some(10 * 5 * 15));
         assert_eq!(of("was x in 2..1"), Some(6 * 9));
+        assert_eq!(of("was x in 1..9000000000000000000"), Some(6 * 9));
+        assert_eq!(of("was x not in 1..x"), Some(6 * 8));
         let empty = "(some i in 2..1: i == 1) or (some i in Few: i == was x)";
         assert_eq!(of(empty), Some(14 * 3 * 14));
         // With the parts of the definition.

@@ -233,3 +233,25 @@ actor A:
     assert!(!d.contains("\"name\":\"A.p\""), "{d}");
     assert!(!d.contains("\"name\":\"A.q\""), "{d}");
 }
+
+#[test]
+fn what_was_not_followed() {
+    let src = "var l: list of 0..1 = [0 for i in 1..1000]\nvar n: int = 8\n\
+               action Longer:\n    l = append(l, 1)\naction More:\n    n = n + 1\n";
+    let text = doc(src);
+    assert!(text.contains(r#""incomplete":["int","list"]"#), "{text}");
+    let report = qedo_checker::render(&qedo_checker::check(src).unwrap()[0]);
+    let want = "Incomplete: exploration stopped at the `int` range and 1,000 items in a list \
+                without `max`. Results cover";
+    assert!(report.contains(want), "{report}");
+    // Each by itself.
+    let one = |src: &str| {
+        let text = doc(src);
+        let from = text.find(r#""incomplete":"#).unwrap();
+        text[from..].split(']').next().unwrap().to_string()
+    };
+    let int = "var n: int = 8\naction More:\n    n = n + 1\n";
+    assert_eq!(one(int), r#""incomplete":["int""#);
+    let list = "var l: list of 0..1 = [0 for i in 1..1000]\naction Longer:\n    l = append(l, 1)\n";
+    assert_eq!(one(list), r#""incomplete":["list""#);
+}

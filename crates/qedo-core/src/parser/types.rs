@@ -31,13 +31,16 @@ impl<'a> Parser<'a> {
             }
             T::List => {
                 self.bump();
-                self.expect(T::Of, "after 'list', like `list of Msg max 4`")?;
+                self.expect(T::Of, "after 'list', like `list of Msg`")?;
                 let elem = self.type_expr()?;
-                self.expect_word("max", "and a length limit, like `list of Msg max 4`")?;
-                let max = self.bound()?;
+                // The nearest list takes it: `list of (list of T max 3)`.
+                let max = match self.eat_word("max") {
+                    true => Some(Box::new(self.bound()?)),
+                    false => None,
+                };
                 TypeKind::List {
                     elem: Box::new(elem),
-                    max: Box::new(max),
+                    max,
                 }
             }
             T::Map => {

@@ -61,9 +61,9 @@ Small ==
     /\ UNCHANGED <<x, p, sent, pc, points, wire>>
 
 point ==
+    /\ Len(points) < 1
     /\ IF [x |-> x + 1] \in [x: -1..2]
-       THEN /\ Len(points) < 1
-            /\ points' = Append(points, [x |-> x + 1])
+       THEN /\ points' = Append(points, [x |-> x + 1])
             /\ UNCHANGED <<x, p, small, sent, pc, wire>>
        ELSE UNCHANGED vars
 
@@ -77,9 +77,9 @@ On__ ==
 Sender_start ==
     /\ pc = "start"
     /\ ~sent
+    /\ Len(wire) < 1
     /\ IF (x + 1) \in -1..2
-       THEN /\ Len(wire) < 1
-            /\ sent' = TRUE
+       THEN /\ sent' = TRUE
             /\ pc' = "more"
             /\ wire' = Append(wire, x + 1)
             /\ UNCHANGED <<x, p, small, points>>

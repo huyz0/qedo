@@ -1,0 +1,9 @@
+# The first record is only beyond `int in`, the second one is outside of its
+# type. So it is an error.
+type R = { n: int, s: 0..1 }
+var q: list of R max 2 = []
+action A:
+    q = [R { n: 9, s: 0 }, R { n: 1, s: 2 }]
+check:
+    int in 0..3
+    deadlock off

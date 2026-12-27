@@ -71,6 +71,7 @@ const LIMITS: Record<string, string> = {
   depth: "max depth",
   constraint: "explore only",
   int: "the bounds of Int",
+  list: "1,000 items in a list without `max`",
   simulation: "a simulation, which follows only some runs",
 };
 

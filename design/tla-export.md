@@ -72,7 +72,8 @@ Worker_critical(self) ==
 | `enabled (Server sends 2)` | `Sends_Server_Poll(Fits)`, with a test for the message |
 | leaving a type | `TypeOK`, or an `Assert` inside the step |
 | `explore only where`, `ignore` | `CONSTRAINT`, `VIEW` |
-| `int in a..b` | `IF … ELSE UNCHANGED vars`: a step that leaves the range leads nowhere |
+| `int in a..b` | `IF … ELSE UNCHANGED vars`: a step that leaves the range leads nowhere. TLC has numbers of 32 bits, so a wider range ends there, and one that holds all of them needs no condition |
+| a list without `max` | `Seq(…)`; a step that makes it longer than the 1,000 items that Qedo follows leads nowhere |
 | `fair: some c in 1..2: Take(c)` | one `Fair_Take` for each value, joined by `\/` in one `WF_model` |
 | unfair steps | `FairStep` holds the others: a run may stop where none of them is possible |
 
@@ -148,9 +149,6 @@ Some differences remain, because TLC works in another way:
 - In `some i in S: 1 / i == 1`, Qedo ignores a value that goes wrong if another
   one decides the result, and so does `all`. TLC stops at the first that goes
   wrong.
-- A record or message that is built but neither stored nor sent, as in
-  `when m != Data(n: x + 1)`, may hold an `int` outside of `int in`. TLC goes
-  on where Qedo ends the search.
 - A step that goes wrong does not count for `enabled`, whatever it is that goes
   wrong. TLC stops with an error where a value of the step does not exist, as in
   `1 / x` or `first(l)`. Qedo reports that step as well, unless the search does

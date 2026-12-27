@@ -21,6 +21,7 @@ pub enum Ty {
     Record(Arc<Vec<(Sym, Ty)>>),
     Tuple(Vec<Ty>),
     Set(Box<Ty>),
+    /// A list and its `max`, which is [`ANY_LENGTH`] if it has none.
     List(Box<Ty>, usize),
     Map(Box<Ty>, Box<Ty>),
     Optional(Box<Ty>),
@@ -31,28 +32,128 @@ pub enum Ty {
     },
 }
 
+/// The `max` of a list that may have any length.
+pub const ANY_LENGTH: usize = usize::MAX;
+
+/// Why nobody can go through the values of a list type without `max`.
+const NO_END: &str = "has lists of any length";
+
 /// Why a value does not fit a type.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Misfit {
     /// The value is outside the type.
     Outside,
-    /// An `int` left the range the checker explores (`check: int in a..b`).
-    IntBound,
+    /// It is of the type, but the checker does not go there.
+    Beyond(Beyond),
+}
+
+impl Misfit {
+    pub fn beyond(self) -> Option<Beyond> {
+        match self {
+            Misfit::Outside => None,
+            Misfit::Beyond(what) => Some(what),
+        }
+    }
+}
+
+/// What the checker does not follow any further.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Beyond {
+    /// An `int` outside of `check: int in a..b`.
+    Int,
+    /// A list without `max` of more than [`LONGEST`] items.
+    List,
+}
+
+/// The longest list without `max` that is explored. One that grows without an
+/// end would soon fill the memory, since each state has a longer one.
+pub const LONGEST: usize = 1000;
+
+impl Beyond {
+    pub const ALL: [Beyond; 2] = [Beyond::Int, Beyond::List];
+
+    /// Where the search stopped, for people.
+    pub fn end(self) -> &'static str {
+        match self {
+            Beyond::Int => "the `int` range",
+            Beyond::List => "1,000 items in a list without `max`",
+        }
+    }
+
+    /// What a step does that is not followed.
+    pub fn step(self) -> &'static str {
+        match self {
+            Beyond::Int => "an `int` leaves the range that is checked",
+            Beyond::List => "a list without `max` gets more than the 1,000 items that are checked",
+        }
+    }
+
+    /// What to change in the model to go further.
+    pub fn help(self) -> &'static str {
+        match self {
+            Beyond::Int => "a wider range for `int in` under `check:`",
+            Beyond::List => "a `max` for the list",
+        }
+    }
+
+    /// The same as [`Beyond::end`] for programs.
+    pub fn name(self) -> &'static str {
+        match self {
+            Beyond::Int => "int",
+            Beyond::List => "list",
+        }
+    }
+}
+
+/// How far the checker follows values of types without an end. This ends only
+/// the search: a value further on is still one of the model.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Reach {
+    /// The values of an `int`.
+    pub int: (i64, i64),
+    /// The most items in a list without `max`.
+    pub list: usize,
+}
+
+impl Reach {
+    /// Every value.
+    pub const ALL: Reach = Reach {
+        int: (i64::MIN, i64::MAX),
+        list: usize::MAX,
+    };
+}
+
+impl Default for Reach {
+    fn default() -> Self {
+        Reach {
+            int: (-8, 8),
+            list: LONGEST,
+        }
+    }
 }
 
 /// The largest number of values a type may have when it is enumerated.
 pub const MAX_ENUMERATION: usize = 1 << 20;
 
 impl Ty {
-    /// Checks that `v` is a value of this type. `int_bound` is the range explored
-    /// for unbounded `int`.
-    pub fn check(&self, v: &Value, int_bound: (i64, i64)) -> Result<(), Misfit> {
+    /// Checks that `v` is a value of this type, and within `reach`.
+    pub fn check(&self, v: &Value, reach: Reach) -> Result<(), Misfit> {
         let ok = |b: bool| if b { Ok(()) } else { Err(Misfit::Outside) };
+        // A part outside of its type counts before one that is only beyond.
+        let mut beyond = Ok(());
+        let mut part = |t: &Ty, x: &Value| match t.check(x, reach) {
+            Err(Misfit::Outside) => Err(Misfit::Outside),
+            Err(more) => {
+                beyond = beyond.and(Err(more));
+                Ok(())
+            }
+            Ok(()) => Ok(()),
+        };
         match (self, v) {
             (Ty::Bool, Value::Bool(_)) => Ok(()),
             (Ty::Int, Value::Int(i)) => {
-                if *i < int_bound.0 || *i > int_bound.1 {
-                    Err(Misfit::IntBound)
+                if *i < reach.int.0 || *i > reach.int.1 {
+                    Err(Misfit::Beyond(Beyond::Int))
                 } else {
                     Ok(())
                 }
@@ -67,9 +168,9 @@ impl Ty {
                     return Err(Misfit::Outside);
                 }
                 for ((_, t), x) in fields.iter().zip(vals.iter()) {
-                    t.check(x, int_bound)?;
+                    part(t, x)?;
                 }
-                Ok(())
+                beyond
             }
             (Ty::Union(variants), Value::Sym(name)) => {
                 ok(variants.iter().any(|(n, f)| n == name && f.is_empty()))
@@ -82,47 +183,50 @@ impl Ty {
                     if f != g {
                         return Err(Misfit::Outside);
                     }
-                    t.check(x, int_bound)?;
+                    part(t, x)?;
                 }
-                Ok(())
+                beyond
             }
             (Ty::Tuple(ts), Value::Tuple(vals)) => {
                 if ts.len() != vals.len() {
                     return Err(Misfit::Outside);
                 }
                 for (t, x) in ts.iter().zip(vals.iter()) {
-                    t.check(x, int_bound)?;
+                    part(t, x)?;
                 }
-                Ok(())
+                beyond
             }
             (Ty::Set(t), Value::Set(vals)) => {
                 for x in vals.iter() {
-                    t.check(x, int_bound)?;
+                    part(t, x)?;
                 }
-                Ok(())
+                beyond
             }
             (Ty::List(t, max), Value::List(vals)) => {
                 if vals.len() > *max {
                     return Err(Misfit::Outside);
                 }
                 for x in vals.iter() {
-                    t.check(x, int_bound)?;
+                    part(t, x)?;
                 }
-                Ok(())
+                if *max == ANY_LENGTH && vals.len() > reach.list {
+                    return Err(Misfit::Beyond(Beyond::List));
+                }
+                beyond
             }
             (Ty::Map(k, t), Value::Map(vals)) => {
                 for (key, x) in vals.iter() {
-                    k.check(key, int_bound)?;
-                    t.check(x, int_bound)?;
+                    part(k, key)?;
+                    part(t, x)?;
                 }
                 // A map is total: every key of a finite key type is present.
                 match k.cardinality() {
                     Some(n) if n != vals.len() as u128 => Err(Misfit::Outside),
-                    _ => Ok(()),
+                    _ => beyond,
                 }
             }
             (Ty::Optional(_), Value::None) => Ok(()),
-            (Ty::Optional(t), v) => t.check(v, int_bound),
+            (Ty::Optional(t), v) => t.check(v, reach),
             (Ty::Actor { actor, copies }, Value::Actor(a, c)) => ok(a == actor && c < copies),
             _ => Err(Misfit::Outside),
         }
@@ -132,7 +236,11 @@ impl Ty {
     pub fn cardinality(&self) -> Option<u128> {
         match self {
             // Counted directly, so a huge range still has a size.
-            Ty::Range(lo, hi) => Some(if hi < lo { 0 } else { (hi - lo) as u128 + 1 }),
+            Ty::Range(lo, hi) => Some(if hi < lo {
+                0
+            } else {
+                (i128::from(*hi) - i128::from(*lo)) as u128 + 1
+            }),
             Ty::Optional(t) => t.cardinality().map(|n| n + 1),
             _ => self.count().ok().map(|n| n as u128),
         }
@@ -177,6 +285,9 @@ impl Ty {
             },
             Ty::List(t, max) => {
                 let n = t.count()?;
+                if *max == ANY_LENGTH && n > 0 {
+                    return Err(NO_END.into());
+                }
                 let (mut sum, mut longest) = (1usize, 1usize);
                 for _ in 0..*max {
                     longest = longest.saturating_mul(n);
@@ -291,7 +402,13 @@ impl Ty {
                 let elems = t.values()?;
                 let mut out = vec![Value::list(vec![])];
                 let mut layer: Vec<Vec<Value>> = vec![vec![]];
+                if *max == ANY_LENGTH && !elems.is_empty() {
+                    return Err(NO_END.into());
+                }
                 for _ in 0..*max {
+                    if elems.is_empty() {
+                        break;
+                    }
                     if out.len() + layer.len() * elems.len() > MAX_ENUMERATION {
                         return Err(too_big());
                     }
@@ -415,6 +532,7 @@ impl Ty {
                 format!("({})", ts.join(", "))
             }
             Ty::Set(t) => format!("set of {}", t.show(n)),
+            Ty::List(t, ANY_LENGTH) => format!("list of {}", t.show(n)),
             Ty::List(t, max) => format!("list of {} max {max}", t.show(n)),
             Ty::Map(k, v) => format!("map {} to {}", k.show(n), v.show(n)),
             Ty::Optional(t) => format!("{} or none", t.show(n)),
@@ -576,7 +694,7 @@ mod tests {
 
     #[test]
     fn check_rejects_mismatched_shapes() {
-        let b = (-8, 8);
+        let b = Reach::default();
         let union = Ty::Union(Arc::new(vec![(0, vec![(1, Ty::Range(0, 1))]), (2, vec![])]));
         assert!(union
             .check(&Value::Variant(0, Arc::new(vec![int(1)])), b)
@@ -601,7 +719,7 @@ mod tests {
         assert!(tuple
             .check(&Value::tuple(vec![Value::Bool(true)]), b)
             .is_err());
-        assert_eq!(Ty::Int.check(&int(9), b), Err(Misfit::IntBound));
+        assert_eq!(Ty::Int.check(&int(9), b), Err(Misfit::Beyond(Beyond::Int)));
         assert_eq!(Ty::Int.check(&int(8), b), Ok(()));
     }
 
@@ -712,7 +830,7 @@ mod tests {
 
     #[test]
     fn maps_are_total_and_copies_belong_to_their_actor() {
-        let b = (-8, 8);
+        let b = Reach::default();
         let map = Ty::Map(Box::new(Ty::Range(0, 1)), Box::new(Ty::Bool));
         let t = Value::Bool(true);
         assert!(map.check(&Value::map([(int(0), t.clone())]), b).is_err());
@@ -817,6 +935,53 @@ mod tests {
         assert_eq!(Ty::List(boxed(&empty), usize::MAX).count(), Ok(1));
         let one = Ty::Map(boxed(&Ty::Range(1, 20)), boxed(&Ty::Bool));
         assert_eq!(one.count(), Ok(MAX_ENUMERATION));
+    }
+
+    #[test]
+    fn lists_of_any_length() {
+        let boxed = |ty: &Ty| Box::new(ty.clone());
+        let any = |ty: &Ty| Ty::List(boxed(ty), ANY_LENGTH);
+        let items = |n: usize, i| Value::list(vec![int(i); n]);
+        let few = Reach {
+            int: (0, 5),
+            list: 2,
+        };
+        let int_list = any(&Ty::Int);
+        let too_long = Err(Misfit::Beyond(Beyond::List));
+        assert_eq!(int_list.check(&items(2, 5), few), Ok(()));
+        assert_eq!(int_list.check(&items(3, 5), few), too_long);
+        assert_eq!(int_list.check(&items(3, 5), Reach::ALL), Ok(()));
+        assert_eq!(int_list.check(&items(1000, 5), Reach::default()), Ok(()));
+        assert_eq!(int_list.check(&items(1001, 5), Reach::default()), too_long);
+        assert_eq!(
+            int_list.check(&items(2, 6), few),
+            Err(Misfit::Beyond(Beyond::Int))
+        );
+        // Only one without a `max` ends there.
+        let short = Ty::List(boxed(&Ty::Int), 3);
+        assert_eq!(short.check(&items(3, 5), few), Ok(()));
+        assert_eq!(short.check(&items(4, 9), few), Err(Misfit::Outside));
+        // What is outside of a type counts first, in every kind of value.
+        let (far, outside) = (int(9), Value::None);
+        let both = || vec![far.clone(), outside.clone()];
+        let two = Ty::Tuple(vec![Ty::Int, Ty::Int]);
+        for (ty, value) in [
+            (two, Value::tuple(both())),
+            (any(&Ty::Int), Value::list(both())),
+            (Ty::Set(boxed(&Ty::Int)), Value::set(both())),
+        ] {
+            assert_eq!(ty.check(&value, few), Err(Misfit::Outside), "{ty:?}");
+        }
+        for ty in [any(&Ty::Bool), any(&Ty::Range(1, 1)), any(&any(&Ty::Bool))] {
+            assert_eq!(ty.count(), Err(NO_END.into()), "{ty:?}");
+            assert_eq!(ty.values(), Err(NO_END.into()), "{ty:?}");
+            assert_eq!(ty.cardinality(), None, "{ty:?}");
+        }
+        let nothing = any(&Ty::Range(0, -1));
+        assert_eq!(nothing.values(), Ok(vec![Value::list(vec![])]));
+        assert_eq!(nothing.count(), Ok(1));
+        let all = Ty::Range(i64::MIN, i64::MAX);
+        assert_eq!(all.cardinality(), Some(1 << 64));
     }
 
     #[test]

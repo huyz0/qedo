@@ -637,3 +637,21 @@ fn a_hard_question_next_to_a_search() {
     assert!(text.contains("\nBROKEN start: "), "{text}");
     assert!(text.contains("\nexpect \"helper 1\": "), "{text}");
 }
+
+#[test]
+fn a_rule_may_go_beyond_the_range_of_int() {
+    let model = "type R = { n: int }\nvar k: 0..5 = 0\naction Set(v: 0..5):\n    k = v\n\
+                 expect \"far\": always R { n: k + 100 }.n >= 100\n\
+                 expect \"not 3\": always R { n: k + 100 }.n >= 100 and k != 3\n\
+                 check:\n    int in 0..3\n";
+    let (code, out, _) = induct(&["--steps", "1", &at("far.qed", model)]);
+    assert_eq!(code, Some(1), "{out}");
+    let lines: Vec<_> = out.lines().skip(1).take_while(|l| !l.is_empty()).collect();
+    let want = [
+        "HOLDS for 1 step: far",
+        "BROKEN not 3: not true after 1 step",
+        "    0. initial state: k = 0",
+        "    1. Set: k = 3",
+    ];
+    assert_eq!(lines, want);
+}

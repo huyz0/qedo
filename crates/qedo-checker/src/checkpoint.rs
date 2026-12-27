@@ -6,6 +6,7 @@
 
 use crate::eval::EvalError;
 use crate::ir::Event;
+use crate::ty::Beyond;
 use crate::value::Value;
 use std::io::{self, Read, Write};
 
@@ -13,7 +14,7 @@ use std::io::{self, Read, Write};
 pub const FILE: &str = "checkpoint.bin";
 
 /// The first bytes of a checkpoint (the last byte is the format version).
-pub const MAGIC: &[u8; 8] = b"QEDOCHK\x07";
+pub const MAGIC: &[u8; 8] = b"QEDOCHK\x08";
 
 /// FNV-1a, byte by byte, so it does not depend on how writes are split.
 #[derive(Clone, Copy)]
@@ -125,7 +126,10 @@ impl<W: Write> Out<W> {
         self.str(&e.message)?;
         self.u32(e.span.start)?;
         self.u32(e.span.end)?;
-        self.bool(e.int_bound)
+        match e.beyond {
+            None => self.u8(0),
+            Some(what) => self.u8(1 + what as u8),
+        }
     }
     pub fn event(&mut self, e: &Event) -> io::Result<()> {
         let (tag, who) = match e {
@@ -276,7 +280,13 @@ impl<R: Read> In<R> {
         Ok(EvalError {
             message,
             span: qedo_core::Span { start, end },
-            int_bound: self.bool()?,
+            beyond: match self.u8()? {
+                0 => None,
+                n => match Beyond::ALL.get(usize::from(n) - 1) {
+                    Some(what) => Some(*what),
+                    None => return Err(bad("an unknown limit")),
+                },
+            },
         })
     }
     pub fn event(&mut self) -> io::Result<Event> {
@@ -332,7 +342,7 @@ mod tests {
         let err = EvalError {
             message: "boom ✗".into(),
             span: Span { start: 3, end: 9 },
-            int_bound: true,
+            beyond: Some(Beyond::Int),
         };
         let big: Vec<u32> = (0..5_000).map(|i| i * 3).collect();
         let bigger: Vec<u64> = (0..4_100).map(|i| u64::MAX - i).collect();
@@ -351,6 +361,13 @@ mod tests {
         for e in &events {
             o.event(e).unwrap();
         }
+        let errors = [None, Some(Beyond::Int), Some(Beyond::List)].map(|beyond| EvalError {
+            beyond,
+            ..err.clone()
+        });
+        for e in &errors {
+            o.error(e).unwrap();
+        }
         let mut data = o.finish().unwrap();
         verify(&data[..]).unwrap();
         let sum = data.split_off(data.len() - 8);
@@ -368,11 +385,14 @@ mod tests {
         assert_eq!(i.value().unwrap(), msg);
         let e = i.error().unwrap();
         assert_eq!(
-            (e.message.as_str(), e.span, e.int_bound),
-            ("boom ✗", err.span, true)
+            (e.message.as_str(), e.span, e.beyond),
+            ("boom ✗", err.span, err.beyond)
         );
         for e in &events {
             assert_eq!(&i.event().unwrap(), e);
+        }
+        for e in &errors {
+            assert_eq!(&i.error().unwrap(), e);
         }
         assert!(i.u8().is_err(), "nothing left");
         // Every cut-short prefix fails cleanly.
@@ -398,6 +418,9 @@ mod tests {
                 i.error()?;
                 for _ in 0..3 {
                     i.event()?;
+                }
+                for _ in &errors {
+                    i.error()?;
                 }
                 Ok(())
             })();

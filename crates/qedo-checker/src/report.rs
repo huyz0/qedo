@@ -5,6 +5,7 @@ use crate::fxhash::FxHashMap;
 use crate::ir::*;
 use crate::live;
 use crate::places::Covered;
+use crate::ty::Beyond;
 use crate::value::Value;
 use crate::waiting::LINES;
 use crate::{ignored, relies, symmetry, unreached};
@@ -757,9 +758,7 @@ pub fn render(r: &Report) -> String {
         if r.limits.constraint {
             why.push("`explore only where`");
         }
-        if r.limits.int_bound {
-            why.push("the `int` range");
-        }
+        why.extend(r.limits.beyond().map(Beyond::end));
         if r.limits.max_states {
             why.push("the maximum number of states");
         }

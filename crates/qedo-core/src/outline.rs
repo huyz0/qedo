@@ -29,7 +29,10 @@ pub fn type_str(t: &TypeExpr) -> String {
             format!("({})", parts.join(", "))
         }
         TypeKind::Set(e) => format!("set of ({})", type_str(e)),
-        TypeKind::List { elem, max } => format!("list of ({}) max {}", type_str(elem), sexpr(max)),
+        TypeKind::List { elem, max } => {
+            let max = max.as_ref().map(|max| format!(" max {}", sexpr(max)));
+            format!("list of ({}){}", type_str(elem), max.unwrap_or_default())
+        }
         TypeKind::Map { key, value } => format!("map ({}) to ({})", type_str(key), type_str(value)),
         TypeKind::Optional(e) => format!("{} or none", type_str(e)),
     }

@@ -400,7 +400,7 @@ var tried: set of Flavour = {lemon, vanilla}
 
 A **list** has a first thing, a second thing and so on, and the same thing can be in it twice. Use it for a queue, or for what happened one after another.
 
-`max` is required. It says how long the list may get.
+`max` says how long the list may get. You can [leave it out](#list-any).
 
 ```qedo
 type Flavour = chocolate | lemon
@@ -442,6 +442,45 @@ var orders: list of Flavour max 3 = [lemon, chocolate]
 You can change one place, as in `orders[0] = chocolate`, if the list has it.
 
 **Watch out:** a list that grows past its `max` is an error, just like a number that leaves its range. That is why `Ask` says `when len(orders) < 2`.
+
+### Without `max` {#list-any}
+
+Leave out `max` if the model itself keeps the list short. This list holds each flavour at most once:
+
+```qedo
+type Flavour = chocolate | lemon
+
+var baked: list of Flavour = []
+
+action Bake(f: Flavour):
+    when f not in baked
+    baked = append(baked, f)
+
+expect "each once": always len(baked) <= 2
+
+done when len(baked) == 2
+```
+
+```text
+All 3 properties hold in all 5 reachable states.
+```
+
+If nothing keeps it short, there is always a longer list to look at. Qedo follows such a list up to 1,000 items, and tells you if there was more to see:
+
+```qedo
+var steps: list of 1..2 = []
+
+action Walk:
+    steps = append(steps, 1)
+```
+
+```text
+Incomplete: exploration stopped at 1,000 items in a list without `max`. Results cover only the explored part; a pass is not a proof.
+```
+
+This is no mistake in the model, unlike a list that grows past its `max`. (No list can have more than 1,000,000 items, whatever its `max` is.) To stop earlier, use a `max`, a line such as `when len(steps) < 3`, or [`explore only where`](../checking.md#explore-only-where).
+
+**Watch out:** in a list of lists, `max` belongs to the list just before it. `list of list of 1..2 max 3` has any number of lists with up to 3 items each. For `max` on the outer one, use parentheses: `list of (list of 1..2) max 3`.
 
 ## Something about each of them: a map {#map}
 
@@ -657,6 +696,8 @@ Read them from left to right: `board` is a map from rows to a map from columns t
 | `(set of Flavour) or none`      | `none`          | the whole set can be missing      |
 | `list of Flavour or none max 2` | `[none, lemon]` | a thing in the list can be `none` |
 | `list of Flavour max 2 or none` | `none`          | the whole list can be missing     |
+| `list of Flavour or none`       | `[none, lemon]` | a thing in the list can be `none` |
+| `(list of Flavour) or none`     | `none`          | the whole list can be missing     |
 
 ## How many values is that? {#size}
 
@@ -689,7 +730,6 @@ Qedo only visits the values that your model can reach, which are often far fewer
 | text, such as `"lemon"`                     | [a choice](#enum): `lemon`. Quotes are only for names of models, rules and files, and for what Qedo prints after `assert` or `fail`. |
 | `1.5`                                       | whole numbers in a smaller unit, such as cents or half cookies                                                                       |
 | a date or a time                            | a small number that counts days or ticks, or [a timer](../messaging.md#discrete-time)                                                |
-| a list without `max`                        | a small `max`; two or three are often enough                                                                                         |
 | a type that contains itself, such as a tree | a map from each thing to its parent, for example `map Folder to Folder or none`                                                      |
 
 The tree looks like this:

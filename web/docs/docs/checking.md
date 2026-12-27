@@ -66,7 +66,7 @@ Each command ends with a number, the **exit code**. A script, or the check that 
 
 `qedo induct` uses [the same numbers in another way](command-line.md#exit-codes).
 
-**Watch out:** with `max depth`, `explore only where`, an `int` or random stories, the exit code can be 0 although Qedo didn’t see everything. Then the answer says [`Incomplete`](#incomplete).
+**Watch out:** with `max depth`, `explore only where`, an `int`, a list without `max` or random stories, the exit code can be 0 although Qedo didn’t see everything. Then the answer says [`Incomplete`](#incomplete).
 
 ## Reading results {#reading-results}
 
@@ -200,7 +200,7 @@ expect "never below zero": always steps >= 0
 Incomplete: exploration stopped at the `int` range. Results cover only the explored part; a pass is not a proof.
 ```
 
-An `int` has no end, so Qedo stops at [8](#int). A ✓ then only means that nothing was found so far. A ✗ is still right, because the story it shows can happen. There is one exception: a rule with [`always possible`](properties.md#always-possible) can also fail because the way back needs a bigger number than 8. So for such a rule, use a range, or [look at bigger numbers](#int).
+An `int` has no end, so Qedo stops at [8](#int). For a list without `max`, it stops at [1,000 items](language/types.md#list-any). A ✓ then only means that nothing was found so far. A ✗ is still right, because the story it shows can happen. There is one exception: a rule with [`always possible`](properties.md#always-possible) can also fail because the way back needs a bigger number than 8 or a longer list. So for such a rule, use a range or `max`, or [look at bigger numbers](#int).
 
 A line that starts with `Note` is not a failure. Often it says how Qedo [saved work](#symmetry), that a setting does nothing, or that [a rule says nothing](properties.md#vacuity).
 
@@ -300,6 +300,8 @@ Incomplete: exploration stopped at the `int` range. Results cover only the explo
 ```
 
 It is better to give the variable [a range](language/types.md#range), such as `0..20`. Then Qedo can look at everything, and tells you if a number leaves it.
+
+The range can be as wide as you like, because Qedo only visits the numbers that the model gets to. Use a wide one if the model itself keeps the number small, but you can’t say how small: `int in 0..1000000000`.
 
 ### Only the first steps: `max depth` {#max-depth}
 

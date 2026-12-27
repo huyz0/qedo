@@ -1,0 +1,8 @@
+# One value of the new copy is too far, and the next one is wrong.
+actor W pool 1:
+    var n: int = 0
+    var s: 0..1 = 0
+action S:
+    spawn W(n: 9, s: 5)
+check:
+    int in 0..3

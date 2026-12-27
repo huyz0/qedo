@@ -1,0 +1,20 @@
+# Only steps stop at `int in`. A rule speaks of all numbers.
+model "Beyond"
+
+type Mark = A(n: int) | B
+type R = { n: int, s: 0..1 }
+var x: int = 0
+var s: Mark = B
+
+action Up:
+    x = x + 1
+
+action Put:
+    s = A(n: x)
+
+expect "a field": always A(n: x + 1) != A(n: x)
+expect "a record": always R { n: x + 100, s: 0 }.n == x + 100
+expect "a step": always s == B or s in {A(n: i) for i in 0..x + 9}
+
+check:
+    int in 0..3

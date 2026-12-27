@@ -9,11 +9,13 @@ use super::jsonv::Json;
 use super::values::decode;
 use crate::exec::{successors, Outcome};
 use crate::explore::{self, State, Trace, TraceStep};
-use crate::fxhash::FxHashMap;
+use crate::fxhash::FxHashSet;
 use crate::ir::*;
 use crate::report::describe_step;
+use crate::ty::Reach;
 use crate::value::{show, Names, Value};
 use std::collections::BTreeMap;
+use std::ops::Range;
 
 /// How `verify` treats steps the log does not mention.
 #[derive(Clone, Debug)]
@@ -77,9 +79,13 @@ pub struct RunResult {
 /// Checks each run of a log. Fails only if the model has no initial state.
 pub fn verify(m: &Model, runs: Runs, opts: &Options) -> Result<Vec<RunResult>, String> {
     let init = explore::initial_states(m).map_err(|e| e.0.message.clone())?;
+    // The log says how far a run goes, not the limits of a search. Steps that
+    // nobody logs change no value that has such a limit.
+    let mut free = m.clone();
+    free.settings.reach = Reach::ALL;
     Ok(runs
         .into_iter()
-        .map(|(run, events)| Checker::new(m, opts).run(run, &init, &events))
+        .map(|(run, events)| Checker::new(&free, opts).run(run, &init, &events))
         .collect())
 }
 
@@ -98,6 +104,11 @@ struct Target {
     observed: Vec<(usize, Value, Json)>,
     what: String,
 }
+
+type Seen = FxHashSet<State>;
+
+/// An error if too many states fit the log.
+type Fits = Result<(), Conformance>;
 
 struct Checker<'a> {
     m: &'a Model,
@@ -280,13 +291,7 @@ impl<'a> Checker<'a> {
             }
             return Ok(kept);
         }
-        let mut layer = self.closure(layer.to_vec(), silent)?;
-        for _ in 0..self.opts.gap {
-            let more = self.closure_step(&layer, |_| true);
-            layer.extend(more);
-            layer = self.dedupe(layer);
-            layer = self.closure(layer, silent)?;
-        }
+        let layer = self.unlogged(layer)?;
         if e.kind == Kind::End {
             let kept: Vec<usize> = layer
                 .iter()
@@ -321,7 +326,7 @@ impl<'a> Checker<'a> {
                             }
                         }
                         Outcome::Error(err) => error = error.or(Some(err.message)),
-                        Outcome::IntBound => {}
+                        Outcome::Beyond(_) => {}
                     }
                 }
             }
@@ -386,56 +391,65 @@ impl<'a> Checker<'a> {
 
     /// Keeps the first node of each distinct state.
     fn dedupe(&self, layer: Vec<usize>) -> Vec<usize> {
-        let mut seen: FxHashMap<State, ()> = FxHashMap::default();
+        let mut seen = Seen::default();
         layer
             .into_iter()
-            .filter(|&n| seen.insert(self.nodes[n].state.clone(), ()).is_none())
+            .filter(|&n| seen.insert(self.nodes[n].state.clone()))
             .collect()
     }
 
-    /// One step of the allowed units from every state, new states only.
-    fn closure_step(&mut self, layer: &[usize], allow: impl Fn(&Unit) -> bool) -> Vec<usize> {
-        let mut out = Vec::new();
-        for &n in layer {
+    /// The states of a layer, and those after steps that nobody logs.
+    fn unlogged(&mut self, layer: &[usize]) -> Result<Vec<usize>, Conformance> {
+        let mut all = self.dedupe(layer.to_vec());
+        let mut seen = all.iter().map(|&n| self.nodes[n].state.clone()).collect();
+        self.silently(&mut all, &mut seen, 0)?;
+        let mut from = 0;
+        for _ in 0..self.opts.gap {
+            // The steps from the states before these are there already.
+            let end = all.len();
+            self.expand(&mut all, &mut seen, from..end, |_| true)?;
+            self.silently(&mut all, &mut seen, end)?;
+            from = end;
+        }
+        Ok(all)
+    }
+
+    /// Adds every state that silent steps lead to from those after `from`.
+    fn silently(&mut self, all: &mut Vec<usize>, seen: &mut Seen, mut from: usize) -> Fits {
+        while from < all.len() {
+            let end = all.len();
+            self.expand(all, seen, from..end, silent)?;
+            from = end;
+        }
+        Ok(())
+    }
+
+    /// Adds the states after one step of the allowed units from some of `all`,
+    /// each once.
+    fn expand(
+        &mut self,
+        all: &mut Vec<usize>,
+        seen: &mut Seen,
+        from: Range<usize>,
+        allow: impl Fn(&Unit) -> bool,
+    ) -> Fits {
+        for i in from {
+            let n = all[i];
             let state = self.nodes[n].state.clone();
             for (u, unit) in self.m.units.iter().enumerate() {
                 if !allow(unit) {
                     continue;
                 }
                 for o in successors(self.m, &state, u) {
-                    if let Outcome::Next {
-                        state: s, events, ..
-                    } = o
-                    {
-                        out.push(self.push(s.into(), Some(n), Some(u as u32), events));
+                    let Outcome::Next { state, events, .. } = o else {
+                        continue;
+                    };
+                    let state: State = state.into();
+                    if seen.insert(state.clone()) {
+                        all.push(self.push(state, Some(n), Some(u as u32), events));
                     }
                 }
             }
-        }
-        out
-    }
-
-    /// Every state reachable with the allowed units.
-    fn closure(
-        &mut self,
-        layer: Vec<usize>,
-        allow: impl Fn(&Unit) -> bool + Copy,
-    ) -> Result<Vec<usize>, Conformance> {
-        let mut seen: FxHashMap<State, ()> = FxHashMap::default();
-        let mut all = Vec::new();
-        for n in layer {
-            if seen.insert(self.nodes[n].state.clone(), ()).is_none() {
-                all.push(n);
-            }
-        }
-        let mut frontier = all.clone();
-        while !frontier.is_empty() {
-            let next = self.closure_step(&frontier, allow);
-            frontier = next
-                .into_iter()
-                .filter(|&n| seen.insert(self.nodes[n].state.clone(), ()).is_none())
-                .collect();
-            all.extend(&frontier);
             if all.len() > self.opts.max_states {
                 return Err(Conformance::Unknown(format!(
                     "more than {} model states fit the log here, so the check stopped; log more of the state or allow a smaller gap",
@@ -443,7 +457,7 @@ impl<'a> Checker<'a> {
                 )));
             }
         }
-        Ok(all)
+        Ok(())
     }
 
     fn possible_steps(&self, state: &[Value]) -> Option<String> {
@@ -730,5 +744,38 @@ pub fn report(m: &Model, results: &[RunResult]) -> crate::Report {
         error: None,
         skipped_orders: false,
         graph: None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// There are many more ways to a state than states, also past the limits of
+    /// a search.
+    #[test]
+    fn looks_at_each_state_once() {
+        let src = "var x: int = 0\nvar y: int = 0\nvar z: int = 0\naction X:\n    x += 1\n\
+                   action Y:\n    y += 1\naction Z:\n    z += 1\n";
+        let parsed = qedo_core::parse(src);
+        let mut m = crate::compile::compile(src, &parsed.model)
+            .unwrap()
+            .remove(0);
+        m.settings.reach = Reach::ALL;
+        let init = explore::initial_states(&m).unwrap();
+        // The sums of three numbers up to 20.
+        let states = 21 * 22 * 23 / 6;
+        for (max_states, fits) in [(states, true), (states - 1, false)] {
+            let opts = Options {
+                gap: 20,
+                max_states,
+                ..Options::default()
+            };
+            let mut checker = Checker::new(&m, &opts);
+            let start = checker.push(init[0].as_slice().into(), None, None, vec![]);
+            let found = checker.unlogged(&[start, start]);
+            assert_eq!(found.is_ok(), fits);
+            assert_eq!(checker.nodes.len(), states);
+        }
     }
 }

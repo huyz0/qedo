@@ -106,7 +106,7 @@ check:
 | Setting | Meaning | Default |
 | --- | --- | --- |
 | `N in 1..3`, `Top in {2, 3}` | sweep a `const`: one check per combination, headed `(N = 1, Top = 2)`; values may be copies, as in `K in {A[1], A[2]}`, that are there in every combination (they are read with the values that the other constants are declared with) | the `const` value |
-| `int in -8..8` | values an `int` may take; leaving it makes the result incomplete | `-8..8` |
+| `int in -8..8` | values an `int` may take; leaving it makes the result incomplete; may be as wide as 64 bits, only reached values cost anything (TLC has 32 bits) | `-8..8` |
 | `max depth 40` | stop exploring deeper (incomplete) | none |
 | `max states 100000` | stop after this many states (incomplete) | 5,000,000 |
 | `explore only where P` | keep states where P is false but do not expand them (TLC `CONSTRAINT`) | off |

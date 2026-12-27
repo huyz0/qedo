@@ -1384,6 +1384,7 @@ const stopReasons: Record<string, string> = {
   depth: "the depth limit",
   constraint: "`explore only where`",
   int: "the `int` range",
+  list: "1,000 items in a list without `max`",
   "max states": "the maximum number of states",
   time: "the time limit",
   simulation: "random simulation",
