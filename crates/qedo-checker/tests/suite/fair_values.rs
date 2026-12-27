@@ -1226,6 +1226,8 @@ fn mistakes() {
         assert_eq!(red(&line), [&*red_, &none], "{line}");
         let line = format!("{each} (Go when x == red) or (Go when x)");
         assert_eq!(red(&line), [&*red_, &truth("0..2")], "{line}");
+        let line = format!("{each} Go when len({{x == red}})");
+        assert_eq!(red(&line), [&*red_], "{line}");
         let line = format!("{each} Take(x == red, _)");
         assert_eq!(red(&line), [&*red_], "{line}");
     }
