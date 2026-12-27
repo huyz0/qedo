@@ -668,14 +668,14 @@ expect "Ana gives her book back": books[ana] > 0 leads to books[ana] == 0
 
 Now the rule holds. With `when`, the promise is only for the time when a condition is true:
 
-| Line                                       | What it says                                                       |
-| ------------------------------------------ | ------------------------------------------------------------------ |
-| `fair: GiveBack(ana)`                      | Ana gives her book back some day. Nobody promises it for Ben       |
-| `fair: Take(ana, _)`                       | Ana takes something some day. `_` stands for any value             |
-| `fair: Take(ana, wish[ana])`               | Ana takes what she wishes for, if she can all the time             |
-| `fair: GiveBack(ana) when open`            | If it is open all the time and Ana can give it back, she does      |
+| Line                                       | What it says                                                           |
+| ------------------------------------------ | ---------------------------------------------------------------------- |
+| `fair: GiveBack(ana)`                      | Ana gives her book back some day. Nobody promises it for Ben           |
+| `fair: Take(ana, _)`                       | Ana takes something some day. `_` stands for any value                 |
+| `fair: Take(ana, wish[ana])`               | Ana takes what she wishes for, if she can all the time                 |
+| `fair: GiveBack(ana) when open`            | If it is open all the time and Ana can give it back, she does          |
 | `fair: (GiveBack(ana) when open) or Close` | One of the two is enough. `GiveBack(ana)` counts only while it is open |
-| `fair: (Take or Give) when open`           | The condition is for both                                          |
+| `fair: (Take or Give) when open`           | The condition is for both                                              |
 
 Values and conditions can use variables, a `def`, [what is in a channel](messaging.md#look) and the names of `for each`. Qedo looks at them before the step. They can’t use the parameters of the action, `was`, `last step is`, `enabled` or what a monitor remembers. Without brackets after the action, any values will do. If you write them, write one value or `_` for each parameter.
 
