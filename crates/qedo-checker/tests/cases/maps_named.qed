@@ -1,0 +1,14 @@
+# A set of all maps with a name is made once, unless it depends on the state.
+model "MapsNamed"
+
+actor P count 2:
+    var s: 0..1 = 0
+    action Flip:
+        s = 1 - s
+def Plans = maps(1..2, 0..2)
+def again = Plans
+def of_first = maps({1}, {P[1].s})
+
+expect "once": always len(Plans) == 9 and again == Plans and (all p in Plans: p in again) and len(was Plans) == 9
+expect "of the state": always {1: P[1].s} in of_first and len(of_first) == 1 and of_first == {{1: P[1].s}}
+expect "before": always P[1].s != was P[1].s implies of_first != was of_first

@@ -477,49 +477,6 @@ actor P count 2:
     assert!(failures.is_empty(), "{failures}");
 }
 
-/// TLC stops with an error where it asks whether `none` is in `SUBSET S`.
-#[test]
-fn does_not_look_for_none_in_all_subsets() {
-    let refused = |rule: &str| {
-        let got = text(
-            &format!(
-                "var x: 0..1 = 0\nvar y: (set of 0..2) or none = none\n\
-                 def sets = powerset({{x}})\naction Go:\n    x = 1 - x\n    \
-                 y = {{x}} if x == 1 else none\nexpect \"a\": always {rule}\n"
-            ),
-            "looks",
-        );
-        let refused = got.contains("TLC cannot look for `none` in a set of all subsets");
-        assert!(refused || got.contains("MODULE"), "{rule}: {got}");
-        refused
-    };
-    for rule in [
-        "{1: y} not in maps({1}, powerset({1}))",
-        "{1: y} not in was maps({1}, sets)",
-        "{1: {2: y}} in maps({1}, maps({2}, sets))",
-        "{y} not in powerset(sets)",
-        "{y} subset of sets",
-        "{y} & sets == {}",
-        "sets & {y} == {}",
-        "{y} - sets == {}",
-        "{1: none} not in maps({1}, powerset({1}))",
-    ] {
-        assert!(refused(rule), "{rule}");
-    }
-    for rule in [
-        "y not in sets",
-        "none not in sets",
-        "{1: y} not in maps({1}, {none, {1}})",
-        "{1: {x}} not in maps({1}, sets)",
-        "{y} - {{1}} == {} or {y} & {{1}} == {}",
-        "sets - {y} == {}",
-        "{y: 1} not in maps({{1}, {2}}, {1})",
-        "{sets} == {powerset({x})}",
-    ] {
-        assert!(!refused(rule), "{rule}");
-    }
-}
-
 /// Where a number can only be that of a copy, no test for it is written.
 #[test]
 fn knows_which_numbers_are_possible() {

@@ -304,6 +304,9 @@ pub struct Def {
     /// The names of the locals, as written in the model.
     pub names: Vec<String>,
     pub body: E,
+    /// The value, for one that is always the same but not written into `body`.
+    /// It is only made once something needs it.
+    pub value: Option<std::sync::OnceLock<Value>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

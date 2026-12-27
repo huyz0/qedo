@@ -158,6 +158,9 @@ Some differences remain, because TLC works in another way:
   not need the value, and it stands in a definition, in one branch of a value or
   behind `for`, `all` or `some`, TLC does not notice and takes the step for
   possible.
+- TLC stops with an error where it looks for `none` in a set of all subsets, as
+  in `{y} subset of powerset(S)` or `{1: y} in maps({1}, powerset(S))` with a `y`
+  that is `none`. `y in powerset(S)` itself is written so that it has an answer.
 - With `ignore x`, a rule that needs `x` before the last step, as `was x` or
   `was enabled` do, makes TLC keep states apart that Qedo takes for one.
 - TLC looks at the patterns of all rules in every step. If one goes wrong, as in

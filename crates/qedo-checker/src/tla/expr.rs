@@ -583,7 +583,8 @@ impl Writer<'_> {
             }
             K::Call(id, args) => {
                 let x = self.call(*id, args, cx, span)?;
-                match !sought && self.by_parts(e) {
+                let set = |t: Ty| matches!(present(&t), Ty::Set(_));
+                match !sought && self.by_parts(e) && types::plain(self.m, &x.ty).is_some_and(set) {
                     true => self.made(x, cx),
                     false => x,
                 }
@@ -1129,7 +1130,6 @@ impl Writer<'_> {
                 }
                 match kind {
                     Some(Ty::Set(of)) => {
-                        self.no_none(present(&x.ty), b, span)?;
                         let s = if op == In { "\\in" } else { "\\notin" };
                         // TLC cannot tell whether `none` is in `SUBSET S`, so
                         // that looks for `{}`, as S may go wrong there too.
@@ -1163,7 +1163,6 @@ impl Writer<'_> {
             }
             Subset => {
                 self.joined(&x.ty, &y.ty, span)?;
-                self.no_none_of(&x, b, span)?;
                 bool_x(sign("\\subseteq"), COMPARE)
             }
             Union => {
@@ -1172,13 +1171,10 @@ impl Writer<'_> {
             }
             Intersect => {
                 let ty = self.joined(&x.ty, &y.ty, span)?;
-                self.no_none_of(&x, b, span)?;
-                self.no_none_of(&y, a, span)?;
                 op2("\\cap", ty)
             }
             Sub if matches!(kind, Some(Ty::Set(_))) => {
                 self.joined(&x.ty, &y.ty, span)?;
-                self.no_none_of(&x, b, span)?;
                 op2("\\", x.ty.clone())
             }
             Add if matches!(kind, Some(Ty::List(..))) => {
@@ -1824,35 +1820,8 @@ impl Writer<'_> {
         while let K::Builtin(Builtin::Powerset, args) = &named(m, e).k {
             e = &args[0];
         }
-        is_maps(m, e)
-    }
-
-    /// TLC stops with an error where it asks whether `none` is in `SUBSET S`.
-    /// Refuses to look for a value of type `ty` in `set` where that happens.
-    fn no_none(&self, ty: &Ty, set: &E, span: Span) -> R<()> {
-        let Some(ty) = types::plain(self.m, ty) else {
-            return Ok(());
-        };
-        let (of, inner) = match (&named(self.m, set).k, present(&ty)) {
-            (K::Builtin(Builtin::Powerset, _), _) if matches!(ty, Ty::Optional(_)) => {
-                return Err(super::Why::new(
-                    span,
-                    "TLC cannot look for `none` in a set of all subsets",
-                ))
-            }
-            (K::Builtin(Builtin::Powerset, args), Ty::Set(t)) => (t, &args[0]),
-            (K::Builtin(Builtin::Maps, args), Ty::Map(_, t)) => (t, &args[1]),
-            _ => return Ok(()),
-        };
-        self.no_none(of, inner, span)
-    }
-
-    /// `no_none` for each member of `some`, as `\cap` and others look for them.
-    fn no_none_of(&self, some: &X, set: &E, span: Span) -> R<()> {
-        match types::plain(self.m, &some.ty).as_ref().map(present) {
-            Some(Ty::Set(t)) => self.no_none(t, set, span),
-            _ => Ok(()),
-        }
+        // One that calls very many others may be such a set too.
+        is_maps(m, e) || matches!(named(m, e).k, K::Call(..))
     }
 
     /// The same set, made from its members. For TLC, `[S -> T]` equals

@@ -1,0 +1,7 @@
+Checking "MapsNamed"
+  ✓ "once" holds
+  ✓ "of the state" holds
+  ✓ "before" holds
+  ✓ no runtime errors
+  ✓ no deadlock
+All 5 properties hold in all 4 reachable states.

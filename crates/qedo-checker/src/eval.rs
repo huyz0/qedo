@@ -144,6 +144,11 @@ pub fn eval_const(m: &Model, e: &E, frame: &mut Vec<Value>) -> R<Value> {
     eval(&env, e, frame)
 }
 
+/// Whether a set for `in` has a value without a state.
+pub fn is_const(m: &Model, e: &E, frame: &mut Vec<Value>) -> bool {
+    choices(&Env::new(m, &[]), e, frame).is_ok()
+}
+
 fn err<T>(span: Span, msg: impl Into<String>) -> R<T> {
     Err(EvalError::new(span, msg))
 }
@@ -972,8 +977,16 @@ pub fn eval_ref<'x>(env: &Env<'x>, e: &'x E, frame: &mut Vec<Value>) -> R<Cow<'x
         // Constant definitions are folded to literals. Borrow their shared
         // collections without taking a call frame or changing the Arc count.
         K::Call(id, args) if args.is_empty() && env.depth.get() <= 200 => {
-            match &env.m.defs[*id as usize].body.k {
-                K::Lit(v) => Ok(Cow::Borrowed(v)),
+            let def = &env.m.defs[*id as usize];
+            match (&def.body.k, &def.value) {
+                (K::Lit(v), _) => Ok(Cow::Borrowed(v)),
+                (_, Some(value)) => match value.get() {
+                    Some(v) => Ok(Cow::Borrowed(v)),
+                    None => {
+                        let v = call(env, *id, args, span, frame, eval)?;
+                        Ok(Cow::Borrowed(value.get_or_init(|| v)))
+                    }
+                },
                 _ => eval(env, e, frame).map(Cow::Owned),
             }
         }
@@ -1071,6 +1084,9 @@ pub fn eval(env: &Env, e: &E, frame: &mut Vec<Value>) -> R<Value> {
             } else {
                 eval(env, o, frame)
             }
+        }
+        K::Call(id, _) if env.m.defs[*id as usize].value.is_some() => {
+            eval_ref(env, e, frame).map(Cow::into_owned)
         }
         K::Call(id, args) => call(env, *id, args, span, frame, eval),
         K::Builtin(b, args) => {
@@ -1738,7 +1754,7 @@ fn builtin(env: &Env, b: Builtin, mut args: Vec<Value>, span: Span) -> R<Value> 
             let Some(count) = count.filter(|n| *n <= MOST_MAPS) else {
                 return err(
                     span,
-                    "`maps` gives more than 1,000,000 maps here, which is too many. Only `in` can use so many",
+                    "`maps` gives more than 1,000,000 maps here, which is too many. Only `in` can use so many, with `maps` right there or in a `def`",
                 );
             };
             let each = each as usize;

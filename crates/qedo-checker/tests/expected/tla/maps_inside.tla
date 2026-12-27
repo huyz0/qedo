@@ -16,6 +16,52 @@ B(n) == [{2 + n} -> {}]
 C == A
 only(n) == [{n} \ {n} -> {n}]
 huge == [1..40 -> 0..9]
+z0(n) == [{n} -> {}]
+z1(n) == z0(n)
+z2(n) == z1(n)
+z3(n) == z2(n)
+z4(n) == z3(n)
+z5(n) == z4(n)
+z6(n) == z5(n)
+z7(n) == z6(n)
+z8(n) == z7(n)
+z9(n) == z8(n)
+z10(n) == z9(n)
+z11(n) == z10(n)
+z12(n) == z11(n)
+z13(n) == z12(n)
+z14(n) == z13(n)
+z15(n) == z14(n)
+z16(n) == z15(n)
+z17(n) == z16(n)
+z18(n) == z17(n)
+z19(n) == z18(n)
+z20(n) == z19(n)
+z21(n) == z20(n)
+z22(n) == z21(n)
+n0(n) == n
+n1(n) == n0(n)
+n2(n) == n1(n)
+n3(n) == n2(n)
+n4(n) == n3(n)
+n5(n) == n4(n)
+n6(n) == n5(n)
+n7(n) == n6(n)
+n8(n) == n7(n)
+n9(n) == n8(n)
+n10(n) == n9(n)
+n11(n) == n10(n)
+n12(n) == n11(n)
+n13(n) == n12(n)
+n14(n) == n13(n)
+n15(n) == n14(n)
+n16(n) == n15(n)
+n17(n) == n16(n)
+n18(n) == n17(n)
+n19(n) == n18(n)
+n20(n) == n19(n)
+n21(n) == n20(n)
+n22(n) == n21(n)
 
 TypeOK ==
     /\ x \in 0..1
@@ -92,6 +138,9 @@ big == [i \in 1..40 |-> 1] \in huge
 \* big before
 big_before == [i \in 1..40 |-> 1] \in huge /\ [i \in 1..39 |-> 1] \notin huge
 
+\* many names
+many_names == {f \in z22(x): TRUE} = {f \in B(1): TRUE} /\ {{f \in z22(0): TRUE}} = {{f \in z22(1): TRUE}} /\ n22(x) = x
+
 \* none
 none_2 == ((IF maybe # none THEN maybe ELSE {}) \in SUBSET {1, 2} /\ maybe # none) = (x = 1) /\ ((IF maybe # none THEN maybe ELSE {}) \notin SUBSET {1, 2} \/ maybe = none) = (x = 0)
 
@@ -120,5 +169,6 @@ INVARIANT subset_of
 INVARIANT without
 INVARIANT big
 INVARIANT big_before
+INVARIANT many_names
 INVARIANT none_2
 INVARIANT wrong

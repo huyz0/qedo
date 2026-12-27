@@ -318,7 +318,7 @@ fn collections() {
     ] {
         expect_error(
             &format!("var x: 0..3 = 0\naction A:\n    x = len({maps})\n"),
-            "`maps` gives more than 1,000,000 maps here, which is too many. Only `in` can use so many",
+            "`maps` gives more than 1,000,000 maps here, which is too many. Only `in` can use so many, with `maps` right there or in a `def`",
         );
     }
     for (maps, shown) in [("maps([1], {2})", "[1]"), ("maps({1}, 2)", "2")] {
