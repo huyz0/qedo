@@ -275,6 +275,19 @@ class Model:
         if k == "map":
             key, v = t.of
             x = self.local("k", scope)
+            if self.often(15):
+                # Every key once for each value of the first name.
+                y, u = self.local("y", scope), self.small()
+                first = "{" + ", ".join(self.literal(u) for _ in range(self.one([1, 2, 3]))) + "}"
+                body = self.expr(v, scope.plus(y, u).plus(x, key), d)
+                return f"{{{x}: {body} for {y} in {first} for {x} in {self.domain(key)}}}"
+            if key.kind == "tuple" and self.often(50):
+                names = [f"{x}_{i}" for i in range(len(key.of))]
+                inner = scope
+                for n, u in zip(names, key.of):
+                    inner = inner.plus(n, u)
+                parts = "".join(f" for {n} in {self.domain(u)}" for n, u in zip(names, key.of))
+                return f"{{({', '.join(names)}): {self.expr(v, inner, d)}{parts}}}"
             body = self.expr(v, scope.plus(x, key), d)
             return f"(map {x} in {self.domain(key)}: {body})"
         if k == "tuple":
@@ -460,12 +473,23 @@ class Model:
             body = self.bool(scope.plus(x, of), d - 1)
             return f"{{{x} for {x} in {self.domain(of)} if {body}}}"
         if r < 0.75 and d > 0:
-            y, s, u = self.members(scope, d - 1)
-            return f"{{{self.expr(of, scope.plus(y, u), d - 1)} for {y} in {s}}}"
+            inner, parts = self.several(scope, d)
+            return f"{{{self.expr(of, inner, d - 1)}{parts}}}"
         if r < 0.85:
             some = {self.expr(of, scope, d - 1) for _ in range(self.one([1, 2]))}
             return "{" + ", ".join(sorted(some)) + "}"
         return self.one(have) if have else self.literal(t)
+
+    def several(self, scope, d):
+        """`for x in S for y in T if c`, and what is in scope before it."""
+        parts = ""
+        for _ in range(self.one([1, 1, 2, 2, 3])):
+            y, s, u = self.members(scope, d - 1)
+            scope = scope.plus(y, u)
+            parts += f" for {y} in {s}"
+            if self.often(25):
+                parts += f" if {self.bool(scope, d - 1)}"
+        return scope, parts
 
     def list(self, t, scope, d):
         of, most = t.of
@@ -478,6 +502,11 @@ class Model:
                 return f"(append({l}, {item}) if len({l}) < {most} else {l})"
             if r < 0.7:
                 return f"(rest({l}) if len({l}) > 0 else {l})"
+            if r < 0.6 and d > 0:
+                inner, parts = self.several(scope, d)
+                new = f"[{self.expr(of, inner, d - 1)}{parts}]"
+                # It can get longer than the type allows.
+                return f"({new} if len({new}) <= {most} else {l})"
             if r < 0.8:
                 x = self.local("x", scope)
                 keep = self.bool(scope.plus(x, of), d - 1)

@@ -1,0 +1,31 @@
+# Sets and lists with more than one `for`.
+model "More than one for"
+
+const S = {1, 2}
+var x: 0..3 = 0
+var s: set of 0..3 = {}
+var sets: set of (set of 0..1) = {}
+
+def upto(a: 0..3) = if_small(a)
+def if_small(a: 0..3) = {b for b in 0..3 if b <= a}
+
+action Go:
+    when x < 3
+    x = x + 1
+    s = with(s, x)
+
+expect "a name before it": always (x != 0 or {(a, b) for a in S if a != x for b in upto(a) if b > 0} == {(1, 1), (2, 1), (2, 2)})
+expect "union": always {n for t in {{1, 2}, {x}} for n in t} == {1, 2, x}
+expect "of the state": always all n in {a for a in s for b in s if a != b}: n in s
+expect "a condition before it": always (x > 0 implies {b for a in S if a > x for b in {a, 3}} == ({2, 3} if x == 1 else {}))
+expect "list": always [a * 10 + b for a in [2, 1] for b in [x, 1]] == [20 + x, 21, 10 + x, 11]
+expect "three": always {a + b + c for a in S for b in S for c in S if c > a} == {4, 5}
+expect "size": always len({(a, b) for a in S for b in {x, 1}}) <= 4
+expect "nothing": always {b for a in {} for b in S} == {}
+expect "empty parts": always {b for a in S for b in {}} == {}
+expect "of a variable": always {n for t in sets for n in t} == {}
+expect "a map": always len({(a, b): 0 for a in S for b in S}) == 4
+expect "wrong at the start": always 2 in {b for a in S for b in {x}}
+expect "wrong later": always not (2 in {b for a in {1} for b in {x}})
+expect "wrong size": always len({(a, b) for a in S for b in {x, 1}}) <= 3
+expect "error inside": always {b for a in {0, 1} for b in {4 / a}} != {}

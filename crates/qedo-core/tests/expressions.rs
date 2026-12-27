@@ -151,6 +151,30 @@ fn comprehensions() {
 }
 
 #[test]
+fn comprehensions_with_more_than_one_for() {
+    check(
+        "{(a, b) for a in S if P for b in T if Q}",
+        "(joined (set-for (set-for (tuple a b) [b in T] if Q) [a in S] if P))",
+    );
+    check(
+        "[a for a in S for b, c in T]",
+        "(joined (list-for (list-for a [b c in T]) [a in S]))",
+    );
+    // The last of several values for a key counts, so these maps have an order.
+    check(
+        "{k: v for k in K for v in V for w in W}",
+        "(joined (list-for (joined (list-for (map-for k: v [w in W]) [v in V])) [k in K]))",
+    );
+    rejects("{a for a in S for b}", "after the bound name");
+    rejects("{a for a in S for in T}", "a name to bind");
+    rejects("{a for a in S for b in T, c}", "to close the comprehension");
+    rejects("[a for a in S for b in T}", "to close the comprehension");
+    let many = |n: usize| format!("{{a{}}}", " for a in S".repeat(n));
+    assert!(parse_expr(&many(101)).1.is_empty());
+    rejects(&many(102), "too long");
+}
+
+#[test]
 fn temporal() {
     check("always x >= 0", "(always (>= x 0))");
     check(

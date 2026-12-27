@@ -1611,6 +1611,34 @@ fn builtin(env: &Env, b: Builtin, mut args: Vec<Value>, span: Span) -> R<Value> 
                 subsets.into_iter().map(|t| Value::Set(Arc::new(t))),
             ))
         }
+        JoinSets => {
+            let mut all = Vec::new();
+            for part in elements(env, &a0, span)? {
+                all.extend(set_of(env, part, span)?.iter().cloned());
+            }
+            let all: BTreeSet<Value> = all.into_iter().collect();
+            one_kind(env, &all, span)?;
+            Ok(Value::Set(Arc::new(all)))
+        }
+        JoinLists => {
+            let mut all = Vec::new();
+            for part in elements(env, &a0, span)? {
+                all.extend(elements(env, &part, span)?);
+            }
+            Ok(Value::list(all))
+        }
+        JoinMaps => {
+            let mut all = Vec::new();
+            for part in elements(env, &a0, span)? {
+                if let Value::Map(m) = part {
+                    all.extend(m.iter().map(|(k, v)| (k.clone(), v.clone())));
+                }
+            }
+            // The last one for a key counts.
+            let all: BTreeMap<Value, Value> = all.into_iter().collect();
+            one_kind(env, all.keys(), span)?;
+            Ok(Value::Map(Arc::new(all)))
+        }
         Closure | Reachable => {
             let rel = set_of(env, a0, span)?;
             let mut edges: BTreeSet<(Value, Value)> = BTreeSet::new();

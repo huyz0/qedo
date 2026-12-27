@@ -1,0 +1,19 @@
+Checking model
+  ✓ "a name before it" holds
+  ✓ "union" holds
+  ✓ "list order" holds
+  ✓ "the last value for a key" holds
+  ✓ "keys from both" holds
+  ✓ "three" holds
+  ✓ "same name" holds
+  ✓ "two names" holds
+  ✓ "a condition before it" holds
+  ✓ "nothing" holds
+  ✓ "messages" holds
+  ✓ "seen" holds
+  ✗ "wrong" fails after 0 steps:
+    0. initial state: x = 0, pair = (0, 0), seen = {(P[1], P[1]): 0, (P[1], P[2]): 0, (P[2], P[1]): 0, (P[2], P[2]): 0}, P[1].s = 0, P[2].s = 0, net = []
+  ✓ no runtime errors
+45 reachable states, 129 steps, longest shortest path 5.
+Never happened: Send.
+  Send always waits for `x == 3` (line 28)

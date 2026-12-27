@@ -74,7 +74,7 @@ Quantifiers, which must be parenthesised inside a larger expression: `all x in S
 
 `fold t from e for x in S: b` goes through S in order and gives `t` the value of `b` each time: `fold t from 1 for i in 1..n: t * i` is a factorial. It takes several names and `where` too. Both need parentheses inside a larger expression.
 
-Comprehensions look like Python: `{f(x) for x in S if P}`, `[x * 2 for x in l]`, `{k: 0 for k in Names}`. With several names they also take every combination, so `for a, b in S` does not take a pair apart as in Python.
+Comprehensions look like Python: `{f(x) for x in S if P}`, `[x * 2 for x in l]`, `{k: 0 for k in Names}`. With several names they also take every combination, so `for a, b in S` does not take a pair apart as in Python. A second `for` goes through another collection for each value of the first and can use its name: `{(a, b) for a in S if P for b in f(a)}`; `{x for s in Sets for x in s}` is the union of a set of sets.
 
 ## Built-ins
 

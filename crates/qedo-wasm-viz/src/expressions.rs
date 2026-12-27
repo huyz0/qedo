@@ -144,7 +144,7 @@ impl Tree {
             E::Quantifier { .. } | E::Fold { .. } => "quantifier",
             E::Index { .. } => "index",
             E::Field { .. } => "field",
-            E::Comprehension { .. } => "comprehension",
+            E::Comprehension { .. } | E::Joined(..) => "comprehension",
             E::Record { .. } => "record",
             E::MapLit(_) => "map",
             E::List(_) => "list",
@@ -160,6 +160,12 @@ impl Tree {
             e.span.start, e.span.end
         )
         .unwrap();
+        self.parts(e);
+        self.0.push_str("]]");
+    }
+
+    fn parts(&mut self, e: &Expr) {
+        use ExprKind as E;
         match &e.kind {
             E::Binary { lhs, rhs, .. } | E::Seq { lhs, rhs, .. } => {
                 self.add("Left", lhs);
@@ -250,9 +256,24 @@ impl Tree {
                 self.add("Actor", subject);
                 self.add("Message", message)
             }
+            // Its parts are not in the file by themselves.
+            E::Joined(_, all) => {
+                if let E::Comprehension {
+                    element,
+                    domain,
+                    filter,
+                    ..
+                } = &all.kind
+                {
+                    self.parts(element);
+                    self.add("Domain", domain);
+                    if let Some(f) = filter {
+                        self.add("Filter", f)
+                    }
+                }
+            }
             _ => (),
         }
-        self.0.push_str("]]");
     }
 }
 #[test]
@@ -265,4 +286,25 @@ fn expression_ranges() {
     )));
     assert_eq!(result.matches("\"binary\"").count(), 3);
     assert_eq!(expressions("var x:"), "null");
+}
+
+/// The parts of a collection with several `for` are those in the file.
+#[test]
+fn several_for() {
+    let src = "expect \"x\": always {a + b for a in 0..1 if a > 0 for b in 2..3} != {}";
+    let result = expressions(src);
+    assert_eq!(result.matches("\"comprehension\"").count(), 1, "{result}");
+    let mut at = 0;
+    for (role, text) in [
+        ("Element", "a + b"),
+        ("Domain", "2..3"),
+        ("Domain", "0..1"),
+        ("Filter", "a > 0"),
+    ] {
+        let start = src.find(text).unwrap();
+        let part = format!("[\"{role}\",\"binary\",{start},{}", start + text.len());
+        at += result[at..]
+            .find(&part)
+            .unwrap_or_else(|| panic!("{part} in {result}"));
+    }
 }

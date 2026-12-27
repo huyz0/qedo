@@ -576,6 +576,7 @@ impl Detailed {
                     }
                 }
             }
+            ExprKind::Joined(_, all) => self.kind_of(all, bound, seen)?.inside()?,
             ExprKind::Quantifier {
                 kind,
                 names,
@@ -1002,6 +1003,7 @@ fn parts(e: &Expr) -> (Vec<&Expr>, Vec<String>, Vec<&Expr>) {
         | ExprKind::IsAt { subject: e, .. }
         | ExprKind::IsDone(e)
         | ExprKind::Expired(e)
+        | ExprKind::Joined(_, e)
         | ExprKind::LastStep(e) => (vec![e], vec![], vec![]),
         ExprKind::Index { base: a, index: b }
         | ExprKind::Binary { lhs: a, rhs: b, .. }

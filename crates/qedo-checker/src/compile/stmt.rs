@@ -60,6 +60,15 @@ impl Compiler<'_> {
                 filter: None,
                 ..
             } => return self.never_empty(domain),
+            K::Builtin(Builtin::JoinSets | Builtin::JoinLists | Builtin::JoinMaps, args) => {
+                // Each part has to hold something too.
+                return match &args[0].k {
+                    K::Comprehension { element, .. } => {
+                        self.never_empty(&args[0]) && self.never_empty(element)
+                    }
+                    _ => false,
+                };
+            }
             K::Binary(ast::BinaryOp::Add | ast::BinaryOp::Union, a, b) => {
                 return self.never_empty(a) || self.never_empty(b)
             }

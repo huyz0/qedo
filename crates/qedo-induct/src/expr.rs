@@ -1793,6 +1793,7 @@ impl<'a> Cx<'a> {
                     }
                 }
             }
+            E::Joined(kind, all) => return self.join_parts(env, *kind, all, span),
             E::Quantifier {
                 kind,
                 names,
@@ -1993,6 +1994,72 @@ impl<'a> Cx<'a> {
             }
         }
         Ok(Val::Set(Box::new(self.items(elem, all))))
+    }
+
+    /// `{e for name in domain if filter for …}`: what the inner parts hold.
+    #[inline(never)]
+    fn join_parts(&mut self, env: &Env, kind: CollectionKind, all: &Expr, span: Span) -> R<Val> {
+        if kind == CollectionKind::List {
+            let mut out = vec![];
+            let Val::List(parts) = self.eval(env, all)? else {
+                return self.stop(span, "a second `for` in this list");
+            };
+            for part in parts {
+                match part {
+                    Val::List(items) => out.extend(items),
+                    _ => return self.stop(span, "a second `for` in this list"),
+                }
+            }
+            return Ok(Val::List(out));
+        }
+        let E::Comprehension {
+            element,
+            names,
+            domain,
+            filter,
+            ..
+        } = &all.kind
+        else {
+            return self.stop(span, "a second `for` here");
+        };
+        if kind == CollectionKind::Map {
+            return self.stop(span, "a map with a second `for`");
+        }
+        let [name] = names.as_slice() else {
+            return self.stop(span, "a comprehension with several names");
+        };
+        let domain = self.eval(env, domain)?;
+        let domain = self.set(domain, span)?;
+        let Some(items) = domain.items else {
+            let what = "a second `for` where the values of the first have no known list";
+            return self.stop(span, what);
+        };
+        let mut out = self.items(Ty::Int, vec![]);
+        for (item, held) in items {
+            let env = env.bind(&name.name, Val::Term(domain.elem.clone(), item));
+            let (cond, part) = self.under(held.clone(), |cx| {
+                let cond = match filter {
+                    Some(f) => cx.truth(&env, f)?,
+                    None => "true".into(),
+                };
+                let part = cx.under(cond.clone(), |cx| cx.eval(&env, element))?;
+                Ok((cond, part))
+            })?;
+            let cond = smt::and([held, cond]);
+            let mut part = self.set(part, span)?;
+            let Some(items) = part.items.take() else {
+                let what = "a second `for` whose values have no known list";
+                return self.stop(span, what);
+            };
+            let items = items.into_iter();
+            let items = items.map(|(i, c)| (i, smt::and([&cond, &c]))).collect();
+            let part = self.items(part.elem, items);
+            out = match self.combine(B::Union, out, part, span)? {
+                Val::Set(all) => *all,
+                _ => return self.stop(span, "a second `for` here"),
+            };
+        }
+        Ok(Val::Set(Box::new(out)))
     }
 
     /// `{element for name in domain if filter}`

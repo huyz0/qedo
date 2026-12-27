@@ -33,6 +33,44 @@ fn builtin(name: &str) -> Option<(Builtin, usize, usize)> {
         .map(|&(_, b, min, max)| (b, min, max))
 }
 
+/// Whether each key of the maps that `all` puts together comes from one choice
+/// of its names: it is a tuple with each of them, and with those of `outer`.
+fn own_keys(all: &E, outer: &mut Vec<Local>) -> bool {
+    match &all.k {
+        K::Comprehension {
+            kind: Comp::Map,
+            element,
+            binds,
+            ..
+        } => {
+            outer.extend(binds);
+            crate::symmetry::has_all(element, outer)
+        }
+        K::Comprehension { element, binds, .. } => {
+            outer.extend(binds);
+            own_keys(element, outer)
+        }
+        K::Builtin(Builtin::JoinMaps, args) => own_keys(&args[0], outer),
+        _ => false,
+    }
+}
+
+/// Makes the lists of maps in `all` sets.
+fn any_order(all: &mut E) {
+    match &mut all.k {
+        K::Comprehension {
+            kind: kind @ Comp::List,
+            element,
+            ..
+        } => {
+            *kind = Comp::Set;
+            any_order(element);
+        }
+        K::Builtin(Builtin::JoinMaps, args) => args.iter_mut().for_each(any_order),
+        _ => {}
+    }
+}
+
 impl Compiler<'_> {
     fn lit(&self, v: Value, e: &ast::Expr) -> E {
         E::new(K::Lit(v), e.span)
@@ -196,6 +234,20 @@ impl Compiler<'_> {
                     ast::CollectionKind::Map => Comp::Map,
                 };
                 K::Comprehension { kind, element: b(element), value, binds, domain: b(domain), filter }
+            }
+            ExprKind::Joined(kind, all) => {
+                let mut all = self.expr(cx, all);
+                let join = match kind {
+                    ast::CollectionKind::List => Builtin::JoinLists,
+                    ast::CollectionKind::Set => Builtin::JoinSets,
+                    ast::CollectionKind::Map => {
+                        if own_keys(&all, &mut vec![]) {
+                            any_order(&mut all);
+                        }
+                        Builtin::JoinMaps
+                    }
+                };
+                K::Builtin(join, vec![all])
             }
             ExprKind::Quantifier { kind, names, domain, filter, body } => {
                 if *kind == QuantKind::ForEach {

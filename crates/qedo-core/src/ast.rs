@@ -664,6 +664,10 @@ pub enum ExprKind {
         domain: Box<Expr>,
         filter: Option<Box<Expr>>,
     },
+    /// `[e for x in S for y in T]`: a comprehension of comprehensions, one for
+    /// each `x`, and what is in them put together. For a map, the outer one is
+    /// a list, as the last of several values for a key counts.
+    Joined(CollectionKind, Box<Expr>),
     /// `all x in S: P`, `for each p, q in Phil where p != q: F`, …
     Quantifier {
         kind: QuantKind,
@@ -882,6 +886,7 @@ pub fn sexpr(e: &Expr) -> String {
             s + &format!(" {})", sexpr(body))
         }
         ExprKind::IsAt { subject, step } => format!("(is-at {} {})", sexpr(subject), step.name),
+        ExprKind::Joined(_, all) => format!("(joined {})", sexpr(all)),
         ExprKind::IsDone(s) => format!("(is-done {})", sexpr(s)),
         ExprKind::Expired(s) => format!("(expired {})", sexpr(s)),
         ExprKind::Message {

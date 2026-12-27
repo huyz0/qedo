@@ -1663,6 +1663,7 @@ impl<'n> Names<'n> {
                 self.expr(otherwise);
             }
             ExprKind::Tuple(es) | ExprKind::List(es) | ExprKind::Set(es) => self.exprs(es),
+            ExprKind::Joined(_, all) => self.expr(all),
             ExprKind::MapLit(pairs) => {
                 for (key, value) in pairs {
                     self.expr(key);

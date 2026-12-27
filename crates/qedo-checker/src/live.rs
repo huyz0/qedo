@@ -1424,7 +1424,13 @@ fn parts(m: &Model, condition: &E, calls: usize) -> Option<Parts> {
             K::Fold { .. }
             | K::Enabled(_)
             | K::Builtin(
-                Builtin::Range | Builtin::Powerset | Builtin::Closure | Builtin::Reachable,
+                Builtin::Range
+                | Builtin::Powerset
+                | Builtin::Closure
+                | Builtin::Reachable
+                | Builtin::JoinSets
+                | Builtin::JoinLists
+                | Builtin::JoinMaps,
                 _,
             ) => None,
             _ => Some(part(0, 1)),

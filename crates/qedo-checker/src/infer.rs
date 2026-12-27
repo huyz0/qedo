@@ -150,6 +150,9 @@ fn known(m: &Model, e: &E, local: &dyn Fn(Local) -> Option<Ty>, wide: Option<Wid
             match &e.k {
                 K::Builtin(Builtin::First | Builtin::Last, args) => element_ty(ty(&args[0])?),
                 K::Builtin(Builtin::Rest, args) => ty(&args[0]),
+                K::Builtin(Builtin::JoinSets | Builtin::JoinLists, args) => {
+                    element_ty(ty(&args[0])?)
+                }
                 K::Comprehension {
                     kind: kind @ (Comp::Set | Comp::List),
                     element,
