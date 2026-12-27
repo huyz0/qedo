@@ -550,6 +550,11 @@ fn all_maps<'x>(m: &'x Model, def: &'x Def) -> Option<&'x Value> {
     def.value.as_ref()?.built.get_or_init(make).as_ref()
 }
 
+/// Whether a set of all maps that needs no state has a map in it.
+pub fn has_maps(m: &Model, e: &E) -> bool {
+    choices(&Env::new(m, &[]), e, &mut vec![]).is_ok_and(|all| all.any())
+}
+
 /// A set for `in`. All subsets of a set, or all maps from one to another, are
 /// too many to build, and it is easy to say what is one of them.
 #[derive(Clone, Debug)]
@@ -569,6 +574,14 @@ impl Choices {
                 map.keys().eq(keys.iter()) && map.values().all(|v| values.has(v))
             }
             _ => false,
+        }
+    }
+
+    fn any(&self) -> bool {
+        match self {
+            Choices::Of(all) => !all.is_empty(),
+            Choices::Subsets(_) => true,
+            Choices::Maps(keys, values) => keys.is_empty() || values.any(),
         }
     }
 
@@ -1971,19 +1984,17 @@ action A:
 ";
         let parsed = qedo_core::parse(src);
         assert!(!parsed.has_errors(), "{:?}", parsed.diagnostics);
-        // `counted` is worked out while compiling, so by a copy of `few`.
         let compiled = crate::compile::compile(src, &parsed.model);
         let mut m = compiled.expect("compiles").remove(0);
         let find = |m: &Model, name: &str| m.defs.iter().position(|d| d.name == name).unwrap();
         let (few, many) = (find(&m, "few"), find(&m, "too_many"));
         assert!(m.defs[find(&m, "of_state")].value.is_none());
-        let fresh = |m: &mut Model, i: usize| m.defs[i].value.as_mut().unwrap().built.take();
-        assert!(fresh(&mut m, few).is_some_and(|made| made.is_some()));
-        fresh(&mut m, many);
         let call = |i| E::new(K::Call(i as u32, vec![]), Span::default());
         let state = [Value::Int(0)];
         let env = Env::new(&m, &state);
         let made = |i: usize| m.defs[i].value.as_ref().unwrap().built.get();
+        // `counted` is worked out while compiling, but does not keep the set.
+        assert_eq!((made(few), made(many)), (None, None));
         eval(&env, &call(find(&m, "looked")), &mut vec![]).unwrap();
         assert_eq!((made(few), made(many)), (None, None));
         assert!(eval(&env, &call(many), &mut vec![]).is_err());

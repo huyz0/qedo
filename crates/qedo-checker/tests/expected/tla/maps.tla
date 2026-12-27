@@ -77,6 +77,9 @@ without_the_set == [i \in 1..50 |-> 0] \in huge /\ 1..40 \in SUBSET (1..50)
 \* with an argument
 with_an_argument == [i \in 1..x |-> 1] \in upto(x)
 
+\* before the step, without the set
+before_the_step_without_the_set == plan \notin huge /\ [i \in 1..50 |-> 0] \in huge
+
 \* before the step
 before_the_step == plan \in [{1, 2} -> {was_x, 2}] \/ plan = was_plan
 
@@ -121,6 +124,7 @@ INVARIANT the_type
 INVARIANT through_a_name
 INVARIANT without_the_set
 INVARIANT with_an_argument
+INVARIANT before_the_step_without_the_set
 INVARIANT before_the_step
 INVARIANT written_out
 INVARIANT no_key

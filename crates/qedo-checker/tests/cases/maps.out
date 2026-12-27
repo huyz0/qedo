@@ -3,6 +3,7 @@ Checking "Maps"
   ✓ "through a name" holds
   ✓ "without the set" holds
   ✓ "with an argument" holds
+  ✓ "before the step, without the set" holds
   ✓ "before the step" holds
   ✓ "written out" holds
   ✓ "no key" holds

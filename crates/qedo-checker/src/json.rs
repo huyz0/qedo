@@ -40,6 +40,8 @@ fn render_document(src: &str, reports: &[Report], positions: bool) -> String {
     w.key("models");
     w.open('[');
     for r in reports {
+        // Sets of all maps that this makes go with the copy.
+        let r = &r.clone();
         w.item();
         model(&mut w, src, &lines, r, &view, positions);
     }

@@ -2296,6 +2296,7 @@ impl<'a> Compiler<'a> {
             }
         }
         self.m.syms = self.syms;
+        self.m.forget_sets();
         self.m
     }
 
