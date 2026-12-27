@@ -218,6 +218,7 @@ fn fair_lines() {
     has_error("fair: (Go when x or y) or Go\n", condition);
     has_error("fair: Go when x implies y or Go\n", condition);
     has_error("fair: Go when x implies y implies z or Go\n", condition);
+    has_error("fair: Go when x if y else z or Go\n", condition);
     has_error(
         "fair: Go when\n",
         "expected an expression, found end of line",

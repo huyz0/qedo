@@ -182,7 +182,7 @@ impl<'a> Parser<'a> {
         // First only to see where it ends.
         let (start, chained, errors) = (self.pos, self.chained, self.diags.len());
         let mut read = self.expr_before_or().is_ok();
-        while read && self.eat(T::Implies) {
+        while read && (self.eat(T::Implies) || self.eat(T::If) || self.eat(T::Else)) {
             read = self.expr_before_or().is_ok();
         }
         if read && self.at(T::Or) {

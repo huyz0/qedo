@@ -7,6 +7,7 @@
 //! while giving every fairness unit its due. The run is returned as a lasso.
 
 use crate::eval::{eval_const, EvalError};
+use crate::exec::{narrowed_successors, Outcome};
 use crate::explore::{
     holds, Exploration, Graph, State, Trace, TraceStep, Verdict, STAY_EVENTS, STUTTER,
 };
@@ -349,6 +350,8 @@ struct Narrow {
     /// By state and unit, for a step that has no edge because of an error or a
     /// limit.
     cut: FxHashMap<(u32, u32), Vec<u32>>,
+    /// Those of `cut` where a limit is a reason, and not only an error.
+    limited: FxHashMap<(u32, u32), Vec<u32>>,
 }
 
 impl Narrow {
@@ -391,6 +394,7 @@ fn narrow(m: &Model, g: &Graph, changes: &[bool], workers: usize) -> Result<Narr
             let promises = same.iter().map(|(_, promise)| *promise).collect();
             match same[0].0 {
                 Fit::Cut(unit) => drop(all.cut.insert((s, unit), promises)),
+                Fit::Limited(unit) => drop(all.limited.insert((s, unit), promises)),
                 Fit::Edge(ei) if changes[ei as usize] => {
                     let next = numbers.len() as u32;
                     all.edges[ei as usize] = *numbers.entry(promises).or_insert(next);
@@ -412,6 +416,8 @@ enum Fit {
     Edge(u32),
     /// A step of this unit without an edge.
     Cut(u32),
+    /// The same, because of a limit.
+    Limited(u32),
 }
 
 /// The steps from state `s` that a promise asks for, with its number. For each
@@ -444,18 +450,22 @@ fn fits_in(
         }
         for &(promise, only) in &of_unit[u as usize] {
             let narrowed = &m.narrowed[only as usize];
-            let steps = crate::exec::narrowed_successors(m, &state, u as usize, narrowed);
+            let steps = narrowed_successors(m, &state, u as usize, narrowed);
             let steps = steps.map_err(|e| {
                 let place = &m.promises[promise as usize].place;
                 format!("`fair` in {place} could not be evaluated: {}", e.message)
             })?;
             for outcome in steps {
-                let crate::exec::Outcome::Next {
-                    state: to, events, ..
-                } = outcome
-                else {
-                    found.push((Fit::Cut(u), promise));
-                    continue;
+                let (to, events) = match outcome {
+                    Outcome::Next { state, events, .. } => (state, events),
+                    Outcome::Error(_) => {
+                        found.push((Fit::Cut(u), promise));
+                        continue;
+                    }
+                    Outcome::IntBound => {
+                        found.extend([Fit::Cut(u), Fit::Limited(u)].map(|fit| (fit, promise)));
+                        continue;
+                    }
                 };
                 for (ei, real) in edges.get(&short(ignored, &to)).into_iter().flatten() {
                     let did = &g.events[g.edges[*ei as usize].ev as usize].0;
@@ -579,16 +589,14 @@ impl<'a> Dues<'a> {
         unit == due || unit != STUTTER && self.paid(unit, ei).any(|paid| paid == due)
     }
 
-    /// Whether `unit` would pay the promise `due` in state `s`, and not only
-    /// with an error.
+    /// Whether `unit` would pay `due` in state `s`, and not only with an error.
+    /// The promise `due` asks for just a part of the steps of `unit`.
     fn asked(&self, s: u32, unit: u32, due: u32) -> bool {
         let own = |ei: &u32| self.g.edges[*ei as usize].unit == unit;
         let mut own = self.g.out_range(s).filter(own);
-        let mut cut = self
-            .g
-            .cut_units(s)
-            .filter(|&(u, fails)| u == unit && !fails);
-        own.any(|ei| self.pays(ei, due)) || cut.any(|_| self.cut(unit, s).any(|d| d == due))
+        let limited = self.changes.narrowed.limited.get(&(s, unit));
+        let promise = due - self.about.len() as u32;
+        own.any(|ei| self.pays(ei, due)) || limited.is_some_and(|all| all.contains(&promise))
     }
 
     /// Whether something in state `s` would pay `due`.

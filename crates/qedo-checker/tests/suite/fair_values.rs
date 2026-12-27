@@ -576,10 +576,10 @@ expect "r": eventually x > 0
              `fair` in line 11 asks for, so that does not force them{hint}"
         )
     );
-    // What the line asks for can only go wrong.
-    assert_eq!(
-        find(
-            r#"var x: 0..2 = 0
+    // What the line asks for can only go wrong, also where another value leaves
+    // the range.
+    for src in [
+        r#"var x: 0..2 = 0
 var b: bool = false
 action Go(k: 1..2):
     when k == 1 or b
@@ -590,11 +590,29 @@ action T:
 fair: T
 fair: Go(2)
 expect "r": eventually x > 0
-"#
-        ),
-        "Go could happen while this repeats, but never with a change that `fair` in line 10 \
-         asks for"
-    );
+"#,
+        r#"var n: int = 0
+var b: bool = false
+action Go(k: 1..3):
+    when k == 1 or b
+    assert k != 2
+    n = 3 * k
+action T:
+    b = not b
+fair: T
+fair: Go(2)
+expect "r": eventually n > 0
+check:
+    int in 0..4
+    deadlock off
+"#,
+    ] {
+        assert_eq!(
+            find(src),
+            "Go could happen while this repeats, but never with a change that `fair` in line 10 \
+             asks for"
+        );
+    }
     // The whole action is also in the line.
     assert_eq!(
         find(
