@@ -533,10 +533,25 @@ impl Ty {
             }
             Ty::Set(t) => format!("set of {}", t.show(n)),
             Ty::List(t, ANY_LENGTH) => format!("list of {}", t.show(n)),
-            Ty::List(t, max) => format!("list of {} max {max}", t.show(n)),
+            Ty::List(t, max) => match t.takes_max() {
+                true => format!("list of ({}) max {max}", t.show(n)),
+                false => format!("list of {} max {max}", t.show(n)),
+            },
             Ty::Map(k, v) => format!("map {} to {}", k.show(n), v.show(n)),
-            Ty::Optional(t) => format!("{} or none", t.show(n)),
+            Ty::Optional(t) => match **t {
+                Ty::Set(_) | Ty::List(..) | Ty::Map(..) => format!("({}) or none", t.show(n)),
+                _ => format!("{} or none", t.show(n)),
+            },
             Ty::Actor { actor, .. } => n.actor_name(*actor).to_string(),
+        }
+    }
+
+    /// Whether a `max` written after the type would belong to a list in it.
+    fn takes_max(&self) -> bool {
+        match self {
+            Ty::List(_, max) => *max == ANY_LENGTH,
+            Ty::Set(t) | Ty::Map(_, t) => t.takes_max(),
+            _ => false,
         }
     }
 }
@@ -935,6 +950,35 @@ mod tests {
         assert_eq!(Ty::List(boxed(&empty), usize::MAX).count(), Ok(1));
         let one = Ty::Map(boxed(&Ty::Range(1, 20)), boxed(&Ty::Bool));
         assert_eq!(one.count(), Ok(MAX_ENUMERATION));
+    }
+
+    #[test]
+    fn shown_as_it_is_written() {
+        for ty in [
+            "list of int",
+            "list of int max 2",
+            "list of list of int",
+            "list of list of int max 2",
+            "list of (list of int) max 2",
+            "list of list of int max 3 max 2",
+            "list of (set of list of int) max 2",
+            "list of (map 1..2 to list of int) max 2",
+            "list of set of list of int max 2",
+            "list of int or none",
+            "(list of int) or none",
+            "(list of int max 2) or none",
+            "list of (list of int) or none max 2",
+            "(set of int) or none",
+            "set of int or none",
+            "(map 1..2 to int) or none",
+            "map 1..2 to int or none",
+        ] {
+            let src = format!("const E = {{}}\nvar x: {ty} = any of E\n");
+            let m = crate::compile::compile(&src, &qedo_core::parse(&src).model)
+                .unwrap()
+                .remove(0);
+            assert_eq!(m.slots[0].ty.show(&m), ty);
+        }
     }
 
     #[test]

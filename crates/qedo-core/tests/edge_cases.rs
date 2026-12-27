@@ -401,3 +401,24 @@ fn a_definition_named_next() {
     ));
     assert!(!other.contains("call"), "{other}");
 }
+
+/// A list takes the first `max`, so the hint for the channel shows the brackets.
+#[test]
+fn a_channel_of_lists_needs_two_limits() {
+    for (ty, of_a_list) in [
+        ("Msg", false),
+        ("list of Msg", false),
+        ("list of Msg max 3", true),
+        ("set of list of Msg max 3", true),
+        ("map 1..2 to list of Msg max 3", true),
+        ("set of Msg", false),
+    ] {
+        let parsed = qedo_core::parse(&format!("channel net: {ty}\n"));
+        let message = &parsed.diagnostics[0].message;
+        let want = match of_a_list {
+            true => "and a capacity after that of the list, like `(list of Msg) max 3`",
+            false => "and a capacity, like `Msg max 3`",
+        };
+        assert!(message.contains(want), "{ty}: {message}");
+    }
+}

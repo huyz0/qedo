@@ -6,7 +6,7 @@
 //! accepting and fair: such a component holds a run that breaks the property
 //! while giving every fairness unit its due. The run is returned as a lasso.
 
-use crate::eval::{eval_const, named, EvalError};
+use crate::eval::{eval_const, EvalError};
 use crate::exec::{narrowed_successors, Outcome};
 use crate::explore::{holds, Exploration, Graph, Trace, TraceStep, Verdict, STAY_EVENTS, STUTTER};
 use crate::fxhash::FxHashMap;
@@ -1412,7 +1412,7 @@ fn parts(m: &Model, condition: &E, calls: usize) -> Option<Parts> {
     let mut all = Some(part(0, 1));
     crate::visit::walk(condition, &mut |e| {
         if let K::Binary(BinaryOp::In | BinaryOp::NotIn, _, set) = &e.k {
-            if matches!(named(m, set).k, K::Binary(BinaryOp::Range, ..)) {
+            if matches!(set.k, K::Binary(BinaryOp::Range, ..)) {
                 compared.push(&**set);
             }
         }
@@ -1581,6 +1581,7 @@ mod tests {
         assert_eq!(of("was x in 2..1"), Some(6 * 9));
         assert_eq!(of("was x in 1..9000000000000000000"), Some(6 * 9));
         assert_eq!(of("was x not in 1..x"), Some(6 * 8));
+        assert_eq!(of("was x in Two"), Some((4 + 1) * 10));
         let empty = "(some i in 2..1: i == 1) or (some i in Few: i == was x)";
         assert_eq!(of(empty), Some(14 * 3 * 14));
         // With the parts of the definition.

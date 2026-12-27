@@ -22,7 +22,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 /// More items than any list has, but still a `max`.
-const HUGE: usize = i32::MAX as usize;
+const HUGE: i64 = i32::MAX as i64;
 
 const NO_RANGE: &str = "`int in` needs a range, like `int in -8..8`";
 
@@ -981,9 +981,8 @@ impl<'a> Compiler<'a> {
                     self.error(t.span, "a list's maximum length cannot be negative");
                     return None;
                 }
-                // In a browser, a `usize` may be too small for it.
-                let max = usize::try_from(max).unwrap_or(HUGE);
-                Some(Ty::List(Box::new(e), max))
+                // In a browser, a `usize` is too small for more.
+                Some(Ty::List(Box::new(e), max.min(HUGE) as usize))
             }
             TypeKind::Map { key, value } => {
                 let k = self.ty(key)?;

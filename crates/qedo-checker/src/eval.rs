@@ -616,12 +616,8 @@ impl Choices {
     fn some(&self) -> BTreeSet<Value> {
         match self {
             Choices::Of(all) => all.as_ref().clone(),
-            // As many as a set may have, or enough to say what they are.
-            Choices::Range(lo, hi) => {
-                let few = hi.saturating_sub(*lo) <= WIDEST;
-                let hi = if few { *hi } else { *lo };
-                (*lo..=hi).map(Value::Int).collect()
-            }
+            // The first ten say what they are.
+            Choices::Range(lo, hi) => (*lo..=*hi).take(10).map(Value::Int).collect(),
             Choices::Subsets(all) => [Value::Set(all.clone())].into(),
             Choices::Maps(keys, values) => {
                 let all = values.some().into_iter();
@@ -1796,7 +1792,10 @@ fn builtin(env: &Env, b: Builtin, mut args: Vec<Value>, span: Span) -> R<Value> 
         },
         Values => match &a0 {
             // A list in key order, so `sum v in values(m): v` counts repeats.
-            Value::Map(m) => Ok(Value::list(m.values().cloned().collect())),
+            Value::Map(m) => {
+                may_have(m.len(), span)?;
+                Ok(Value::list(m.values().cloned().collect()))
+            }
             Value::Set(s) if s.is_empty() => Ok(Value::list(vec![])),
             v => err(span, format!("`values` needs a map, got {}", env.show(v))),
         },

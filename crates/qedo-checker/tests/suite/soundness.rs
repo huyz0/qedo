@@ -1030,8 +1030,18 @@ fn a_list_cannot_fill_the_memory() {
     for (value, fits) in [
         (all.to_owned(), true),
         ("[0 for i in 1..1001 for j in 1..1000]".into(), false),
+        ("[i for i in 1..1000000]".into(), true),
+        ("[i for i in 0..1000000]".into(), false),
         (format!("append(rest({all}), 1)"), true),
         (format!("append({all}, 1)"), false),
+        (
+            "values({(i, j): 0 for i in 1..1000 for j in 1..1000})".into(),
+            true,
+        ),
+        (
+            "values({(i, j): 0 for i in 1..1001 for j in 1..1000})".into(),
+            false,
+        ),
         (format!("{all} + []"), true),
         (format!("{all} + [1]"), false),
         (format!("[v for p in [{all}, []] for v in p]"), true),

@@ -1,0 +1,16 @@
+type R = { l: list of 0..1 max 2 }
+var r: R = R { l: [] }
+action Go:
+    r = R { l: [1] }
+=====
+refines "simple.qed"
+type R = { l: list of 0..1 }
+var r: R = R { l: [] }
+action Go:
+    r = R { l: [1] }
+=====
+error: simple.qed declares `R` differently
+ --> 1:9
+  |
+1 | refines "simple.qed"
+  |         ^^^^^^^^^^^^
