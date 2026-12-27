@@ -1569,7 +1569,7 @@ impl Writer<'_> {
         let [l] = binds else {
             return Err(super::Why::new(
                 element.span,
-                "a map with several names has no counterpart in TLA+, unless its keys are just these names",
+                "a map with several names has no counterpart in TLA+, unless its keys are tuples with all of these names",
             ));
         };
         if !matches!(

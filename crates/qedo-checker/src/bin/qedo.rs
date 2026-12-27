@@ -135,27 +135,13 @@ fn run(args: &[String]) -> ExitCode {
     }
 }
 
-/// Runs `work` with more stack than the main thread has: definitions with deep
-/// expressions that use each other are written out for the solver.
-#[cfg(not(target_family = "wasm"))]
-fn with_stack(work: impl FnOnce() -> ExitCode + Send) -> ExitCode {
-    std::thread::scope(|scope| {
-        let thread = std::thread::Builder::new().stack_size(256 << 20);
-        let thread = thread.spawn_scoped(scope, work);
-        let thread = thread.expect("the system allows another thread");
-        thread
-            .join()
-            .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
-    })
-}
-
 #[cfg(not(target_family = "wasm"))]
 fn native_command(cmd: &str, rest: &[String]) -> ExitCode {
     match cmd {
         "models" => models::list(rest),
         "resolve" => resolve::run(rest, false),
         "prove" => prove::run(rest),
-        "induct" => with_stack(|| induct::run(rest)),
+        "induct" => induct::run(rest),
         "export" => export::run(rest),
         "patterns" => built_in("pattern", "patterns", &qedo_core::patterns::ALL, rest),
         "library" => built_in("library", "library", &qedo_core::library::ALL, rest),

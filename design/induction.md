@@ -269,7 +269,7 @@ It does not cover:
 - monitors, and with one in the model, `no step fails`
 - a second `for` in a map, or in a set where the values that it goes through
   have no known list, such as `{x for s in Sets for x in s}` with a variable
-  `Sets`;
+  `Sets`
 - `powerset` of a set without a known list of at most 16 possible members, such
   as a range with ends that are not numbers (`0..x`), or the copies of an actor
   with a swept count
