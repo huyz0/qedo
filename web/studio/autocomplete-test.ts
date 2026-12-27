@@ -93,8 +93,8 @@ export async function testAutocomplete(page: Page) {
   await keys.press("Escape");
   await keys.type("k.Up when ");
   await keys.press("Alt+/");
-  const values = await labels();
-  assert.ok(values.includes("fair") && values.includes("k"), values.join());
+  const offered = await labels();
+  assert.ok(offered.includes("fair") && offered.includes("k"), offered.join());
   await keys.press("Escape");
   await set(kid + "strongly fair for each k in Kid: ");
   await keys.type("k.Up or Go");

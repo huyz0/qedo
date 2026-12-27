@@ -360,6 +360,12 @@ impl Compiler<'_> {
                 steps: inner,
             } = steps
             {
+                if let Some(any) = new.iter().find(|n| n.name == "_") {
+                    let what = "`_` stands for any value in a `fair` line, so it is no name here";
+                    self.error_help(any.span, what, "write a name, like `for each p in Phil`");
+                    known = false;
+                    break;
+                }
                 match self.grow(&bindings, new, domain, filter.as_ref()) {
                     Some(grown) => bindings = grown,
                     None => {

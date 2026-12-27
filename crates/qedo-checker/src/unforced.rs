@@ -57,6 +57,9 @@ enum Why {
     NotAsAsked {
         promise: usize,
         never: bool,
+        /// The same line has other promises about the step, of which this says
+        /// nothing.
+        others: bool,
     },
 }
 
@@ -155,6 +158,8 @@ pub(crate) fn unforced(m: &Model, cycle: Cycle) -> Vec<String> {
             (Fairness::Unfair, None) if promise.is_some() => {
                 let (i, promise) = promise.expect("there is one");
                 let line = line_of(promise);
+                let same = m.promises.iter().filter(|other| other.line == promise.line);
+                let same = same.filter(|other| other.is_about(unit)).count();
                 let asks_for_part = part(promise);
                 let never = asks_for_part && never(i);
                 match paid[m.units.len() + i] {
@@ -162,6 +167,7 @@ pub(crate) fn unforced(m: &Model, cycle: Cycle) -> Vec<String> {
                     _ if asks_for_part => Why::NotAsAsked {
                         promise: line,
                         never,
+                        others: !never && same > 1,
                     },
                     _ => Why::Rarely {
                         promise: line,
@@ -269,14 +275,21 @@ fn line(m: &Model, why: Why, who: &[&Unit]) -> Option<String> {
                  `strongly fair` would not allow this run"
             )
         }
-        Why::NotAsAsked { promise, never } => {
+        Why::NotAsAsked {
+            promise,
+            never,
+            others,
+        } => {
             let place = &m.promises[promise].place;
+            let (changes, that) = match others {
+                true => ("some changes", "them"),
+                false => ("a change", it),
+            };
             match never {
                 true => format!("never with a change that `fair` in {place} asks for"),
                 false => format!(
-                    "only now and then with a change that `fair` in {place} asks for, so that does \
-                     not force {it}; \
-                     `strongly fair` would not allow this run"
+                    "only now and then with {changes} that `fair` in {place} asks for, so that \
+                     does not force {that}; `strongly fair` would not allow this run"
                 ),
             }
         }

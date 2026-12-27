@@ -579,11 +579,15 @@ impl<'a> Dues<'a> {
         unit == due || unit != STUTTER && self.paid(unit, ei).any(|paid| paid == due)
     }
 
-    /// Whether `unit` would pay the promise `due` in state `s`.
+    /// Whether `unit` would pay the promise `due` in state `s`, and not only
+    /// with an error.
     fn asked(&self, s: u32, unit: u32, due: u32) -> bool {
         let own = |ei: &u32| self.g.edges[*ei as usize].unit == unit;
         let mut own = self.g.out_range(s).filter(own);
-        let mut cut = self.g.cut_units(s).filter(|&(u, _)| u == unit);
+        let mut cut = self
+            .g
+            .cut_units(s)
+            .filter(|&(u, fails)| u == unit && !fails);
         own.any(|ei| self.pays(ei, due)) || cut.any(|_| self.cut(unit, s).any(|d| d == due))
     }
 

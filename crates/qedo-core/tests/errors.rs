@@ -216,6 +216,8 @@ fn fair_lines() {
     let condition = "it is not clear whether this `or` belongs to the condition";
     has_error("fair: Go when x or Go\n", condition);
     has_error("fair: (Go when x or y) or Go\n", condition);
+    has_error("fair: Go when x implies y or Go\n", condition);
+    has_error("fair: Go when x implies y implies z or Go\n", condition);
     has_error(
         "fair: Go when\n",
         "expected an expression, found end of line",

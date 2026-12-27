@@ -681,14 +681,12 @@ Values and conditions can use variables, a `def`, [what is in a channel](messagi
 
 **Watch out:** if a value or condition makes no sense, such as `wish[next]` while `next` is `none`, Qedo can’t check any rule about whole runs, and says which `fair` line it is. It looks only where the action is possible. The condition comes first, so `when` can keep such a value away: `fair: Take(next, wish[next]) when next != none`.
 
-If a rule fails, a line below the story can say what happens instead:
+If a rule fails, a line below the story can say what is missing for such a promise:
 
-| Text                                                                                             | What it means                                                                                              |
-| ------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
-| ``Take happens while this repeats, but not with a change that `fair` in line 9 asks for``        | It happens with other values, or while the condition is false, or it changes nothing                       |
-| ``Take happens while this repeats, but not with every change that `fair` in line 9 asks for``    | The line makes a promise for each value, and some of them are not kept                                     |
-| ``Take could happen while this repeats, but never with a change that `fair` in line 9 asks for`` | It never happens there. If it did, it would not help this line                                             |
-| ``… but only now and then with a change that `fair` in line 9 asks for``                         | It could help this line, but not all the time, so the promise allows this story. `strongly fair` would not |
+- ``Take happens while this repeats, but not with a change that `fair` in line 9 asks for``: it happens with other values, or while the condition is false, or it changes nothing.
+- ``… but not with every change that `fair` in line 9 asks for``: the line makes a promise for each value, and some of them are not kept.
+- ``Take could happen while this repeats, but never with a change that `fair` in line 9 asks for``: it never happens there. If it did, it would not help this line.
+- ``… but only now and then with a change that `fair` in line 9 asks for``: it could help this line, but not all the time, so the promise allows this story. `strongly fair` would not. If the line makes a promise for each value, it says `with some changes`, because this need not be true for all of them.
 
 In TLA+, `fair: Take(ana, wish[ana]) when open` is `WF_vars(open /\ Take(ana, wish[ana]))`. TLC looks at a value only when it needs it, so it may accept one that Qedo complains about. There is no line for a condition about the state after the step, and none for a promise about only some of the variables.
 

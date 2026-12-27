@@ -181,7 +181,11 @@ impl<'a> Parser<'a> {
         self.bump();
         // First only to see where it ends.
         let (start, chained, errors) = (self.pos, self.chained, self.diags.len());
-        if self.expr_before_or().is_ok() && self.at(T::Or) {
+        let mut read = self.expr_before_or().is_ok();
+        while read && self.eat(T::Implies) {
+            read = self.expr_before_or().is_ok();
+        }
+        if read && self.at(T::Or) {
             let span = self.span();
             return Err(self.error_help(
                 span,

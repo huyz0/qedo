@@ -553,6 +553,48 @@ expect "r": eventually x == 1
     let a = "A could happen while this repeats, but never with a change that `fair` in line 11 \
              asks for";
     assert_eq!(lines, [&b, a]);
+    // One promise of the line is kept by another action, though this one could
+    // always keep it.
+    assert_eq!(
+        find(
+            r#"var x: 0..2 = 0
+var y: 0..1 = 0
+var b: bool = false
+action A(k: 1..2):
+    x = k
+action B:
+    y = 1 - y
+action T:
+    b = not b
+fair: T
+fair for each k in 1..2: (A(k) when (k == 1 or b)) or (B when k == 1)
+expect "r": eventually x > 0
+"#
+        ),
+        format!(
+            "A could happen while this repeats, but only now and then with some changes that \
+             `fair` in line 11 asks for, so that does not force them{hint}"
+        )
+    );
+    // What the line asks for can only go wrong.
+    assert_eq!(
+        find(
+            r#"var x: 0..2 = 0
+var b: bool = false
+action Go(k: 1..2):
+    when k == 1 or b
+    assert k != 2
+    x = k
+action T:
+    b = not b
+fair: T
+fair: Go(2)
+expect "r": eventually x > 0
+"#
+        ),
+        "Go could happen while this repeats, but never with a change that `fair` in line 10 \
+         asks for"
+    );
     // The whole action is also in the line.
     assert_eq!(
         find(
@@ -683,6 +725,10 @@ fn mistakes() {
     let each = "`for each` has to come first in a `fair` line";
     let truth = |not: &str| format!("the condition after `when` must be true or false, not {not}");
     for (line, want) in [
+        (
+            "fair for each _ in 1..2: Take(_, {1})",
+            "`_` stands for any value in a `fair` line, so it is no name here",
+        ),
         ("fair: Take(1)", "`Take` takes 2 value(s), not 1"),
         ("fair: Take()", "`Take` takes 2 value(s), not 0"),
         ("fair: Go(1)", "`Go` takes 0 value(s), not 1"),
