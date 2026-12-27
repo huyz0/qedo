@@ -147,15 +147,7 @@ impl<'a> Parser<'a> {
         if self.at(T::For) && self.nth_is_word(1, "each") {
             self.bump();
             self.bump();
-            let names = self.bound_names()?;
-            let (domain, filter) = self.domain()?;
-            let steps = self.nested(|p| p.after_colon(Self::fair_steps))?;
-            return Ok(FairSteps::ForEach {
-                names,
-                domain,
-                filter,
-                steps: Box::new(steps),
-            });
+            return self.fair_bind(true);
         }
         let first = self.fair_part()?;
         let mut parts = vec![first];
@@ -209,9 +201,28 @@ impl<'a> Parser<'a> {
         Ok(FairSteps::When(Box::new(parts.remove(0)), condition))
     }
 
-    /// One action of a `fair` line, or several in brackets.
+    /// `p in Phil where p != q: …` after `for each` or `some`. It reaches as far
+    /// as it can.
+    fn fair_bind(&mut self, each: bool) -> PResult<FairSteps> {
+        let names = self.bound_names()?;
+        let (domain, filter) = self.domain()?;
+        let steps = self.nested(|p| p.after_colon(Self::fair_steps))?;
+        Ok(FairSteps::Bind {
+            each,
+            names,
+            domain,
+            filter,
+            steps: Box::new(steps),
+        })
+    }
+
+    /// One action of a `fair` line, `some p in S: …`, or several in brackets.
     fn fair_part(&mut self) -> PResult<FairSteps> {
-        // `some p in S: …` is no action, which is said later.
+        if self.at(T::KwSome) {
+            self.bump();
+            return self.fair_bind(false);
+        }
+        // `all p in S: …` is no action, which is said later.
         if let Some(e) = self.far_reaching() {
             return Ok(FairSteps::Action(e?));
         }

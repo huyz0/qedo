@@ -806,8 +806,8 @@ impl Compiler<'_> {
     fn comparable(&mut self, cx: &Cx, op: BinaryOp, l: (&ast::Expr, &E), r: (&ast::Expr, &E)) {
         // A named constant may well be chosen so that a comparison is always
         // false (`const Limit = none`), and `for each` goes through values
-        // that differ from each other.
-        if self.is_const(cx, l.0) || self.is_const(cx, r.0) {
+        // that differ from each other. Without the values nobody knows.
+        if cx.open || self.is_const(cx, l.0) || self.is_const(cx, r.0) {
             return;
         }
         let items = self.item_ty(cx, r.0, r.1).filter(|t| !may_vary(t));

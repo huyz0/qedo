@@ -677,7 +677,18 @@ Now the rule holds. With `when`, the promise is only for the time when a conditi
 | `fair: (GiveBack(ana) when open) or Close` | One of the two is enough. `GiveBack(ana)` counts only while it is open |
 | `fair: (Take or Give) when open`           | The condition is for both                                              |
 
-Values and conditions can use variables, a `def`, [what is in a channel](messaging.md#look) and the names of `for each`. Qedo looks at them before the step. They can’t use the parameters of the action, `was`, `last step is`, `enabled` or what a monitor remembers. Without brackets after the action, any values will do. If you write them, write one value or `_` for each parameter.
+**One of several values.** `for each` makes a promise for every value. With `some`, there is one promise, and any of the values can keep it:
+
+| Line                                                       | What it says                                                          |
+| ---------------------------------------------------------- | --------------------------------------------------------------------- |
+| `fair: some kid in Name: Take(kid, wish[kid])`             | Some kid takes what they wish for. It may be Ana every time           |
+| `fair: some kid in Name where kid != ana: GiveBack(kid)`   | A kid other than Ana gives the book back. Nobody promises it for Ana  |
+| `fair: some kid in Name: (GiveBack(kid) when kid in late)` | If somebody late can give the book back all the time, a late kid does |
+| `fair: (some kid in Name: GiveBack(kid)) or Close`         | One of all these is enough                                            |
+
+After `in` and `where`, `some` can’t use variables, just like `for each`, but it can use the names before it: `some day in Days: some hour in Hours[day]: …` for a constant map `Hours`. If a set of the model says who it is about, as `late` does here, ask for it with `when`. `some` reaches to the end of the line or of the brackets around it, and nothing outside of them knows its name.
+
+Values and conditions can use variables, a `def`, [what is in a channel](messaging.md#look) and the names of `for each` and `some`. Qedo looks at them before the step. They can’t use the parameters of the action, `was`, `last step is`, `enabled` or what a monitor remembers. Without brackets after the action, any values will do. If you write them, write one value or `_` for each parameter.
 
 **Watch out:** if a value or condition makes no sense, such as `wish[next]` while `next` is `none`, Qedo can’t check any rule about whole runs, and says which `fair` line it is. It looks only where the action is possible. The condition comes first, so `when` can keep such a value away: `fair: Take(next, wish[next]) when next != none`.
 
@@ -688,7 +699,7 @@ If a rule fails, a line below the story can say what is missing for such a promi
 - ``Take could happen while this repeats, but never with a change that `fair` in line 9 asks for``: it never happens there. If it did, it would not help this line.
 - ``… but only now and then with a change that `fair` in line 9 asks for``: it could help this line, but not all the time, so the promise allows this story. `strongly fair` would not. If the line makes several promises about the same action, one for each value, it says `with some changes`, because this need not be true for all of them.
 
-In TLA+, `fair: Take(ana, wish[ana]) when open` is `WF_vars(open /\ Take(ana, wish[ana]))`. TLC looks at a value only when it needs it, so it may accept one that Qedo complains about. There is no line for a condition about the state after the step, and none for a promise about only some of the variables.
+In TLA+, `fair: Take(ana, wish[ana]) when open` is `WF_vars(open /\ Take(ana, wish[ana]))`, and `fair: some kid in Name: GiveBack(kid)` is `WF_vars(\E kid \in Name: GiveBack(kid))`. TLC looks at a value only when it needs it, so it may accept one that Qedo complains about. There is no line for a condition about the state after the step, and none for a promise about only some of the variables.
 
 ### To whom the promise goes {#fair-units}
 

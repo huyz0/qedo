@@ -27,6 +27,7 @@ actor Kid count 2:
 fair for each c in 1..2: Back(c, held[c]) when not free(c)
 strongly fair: (Get(1, _) when lamp) or Get(2, 2)
 fair: Switch
+fair: some c in 1..2: (some n in 1..2 where n != c: Back(c, n)) when lamp
 fair for each k in Kid: k.Call(k.id)
 
 expect "everything comes back": for each c in 1..2: held[c] > 0 leads to held[c] == 0

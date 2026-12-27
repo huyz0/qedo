@@ -262,7 +262,7 @@ fn copies() {
         assert!(!holds(&kids(line)), "{line}");
     }
     // Nobody wrote `(unfair)`.
-    let left_out = "Kid[2].Up could happen while this repeats, but no `fair` line is about it, so \
+    let left_out = "Kid[2].Up could happen while this repeats, but no `fair` line promises anything about it, so \
                     nothing forces it";
     for line in [
         "fair: Kid[1].Up",
@@ -273,7 +273,8 @@ fn copies() {
     }
     let empty = report(&kids("fair for each k in Kid where k != k: k.Up"));
     let note =
-        "`fair` in line 7 promises nothing, because its `for each` has no values to go through.";
+        "`fair` in line 7 promises nothing about `Kid.Up`, because its `for each` has no values to \
+         go through.";
     assert!(
         empty.model.notes.iter().any(|n| n == note),
         "{:?}",
@@ -502,13 +503,12 @@ fn mistakes() {
             "fair for each a in A where a is done: a.Down",
             "this needs the current state, so it cannot be used here",
         ),
-        ("fair: some a in A: a.Down", takes),
         ("fair: all a in A: a.Down", takes),
         (
             "fair for each a in A: all b in A where b == a: b.Down",
             takes,
         ),
-        ("fair: Go or (some a in A: a.Down)", takes),
+        ("fair: Go or (all a in A: a.Down)", takes),
         ("fair: count a in A: a.Down", takes),
         ("fair: A[1].x.Down", "`A` has no variable `x`"),
         (

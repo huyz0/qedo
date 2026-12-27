@@ -687,6 +687,9 @@ pub struct Settings {
 /// Steps per run when simulating without `max depth`.
 pub const DEFAULT_SIM_DEPTH: usize = 100;
 
+/// A promise names so many copies of an actor, and not more.
+const COPIES: usize = 3;
+
 impl Settings {
     /// The variables that are not part of a state's identity. A simulated
     /// run goes on from its own last state, not from a stored one that
@@ -784,16 +787,27 @@ impl Model {
     }
 
     /// The actions that a promise is about, like `Take or Give`. If its line
-    /// makes one for each copy, this says `Phil.Take` for all of them.
+    /// makes one for each copy, or if it is about many copies, this says
+    /// `Phil.Take` for all of them.
     pub fn promised(&self, promise: &Promise) -> String {
         let same = self.promises.iter().filter(|p| p.line == promise.line);
         let one = same.count() == 1;
         let mut names: Vec<String> = Vec::new();
         for step in &promise.steps {
             let name = self.syms.name(step.name);
+            // Of `some p in Phil:`, not each copy.
+            let actor = step.who.map(|(a, _)| a);
+            let alike = promise.steps.iter().filter(|other| {
+                let theirs = other.who.map(|(a, _)| a);
+                theirs == actor && other.name == step.name
+            });
+            let copies: HashSet<_> = alike.map(|other| other.who).collect();
+            let few = copies.len() <= COPIES;
             let name = match step.who {
                 None => name.to_owned(),
-                Some((a, Some(c))) if one => format!("{}.{name}", self.actor_copy_name(a, c)),
+                Some((a, Some(c))) if one && few => {
+                    format!("{}.{name}", self.actor_copy_name(a, c))
+                }
                 Some((a, _)) => format!("{}.{name}", self.actors[a as usize].name),
             };
             if !names.contains(&name) {

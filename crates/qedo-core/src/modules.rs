@@ -1564,11 +1564,12 @@ impl<'n> Names<'n> {
 
     fn fair_steps(&mut self, steps: &mut FairSteps) {
         match steps {
-            FairSteps::ForEach {
+            FairSteps::Bind {
                 names,
                 domain,
                 filter,
                 steps,
+                ..
             } => {
                 self.expr(domain);
                 self.within(|s| {

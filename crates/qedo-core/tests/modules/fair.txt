@@ -20,6 +20,7 @@ var x: 0..1 = 0
 ===== values.qed
 fair for each c in Name where c != who: (Give(c, y) when y > 0) or Give(_, c) or ((Kid[1].Go or Kid.Go) when free(c))
 strongly fair for each y in 1..2: Kid[y].Set(y, _) when y == 1
+fair: (some c in Name where c != who: Give(c, y)) or some y in Kid: y.Set(_, y.id)
 type Name = ana | bo
 var y: 0..1 = 0
 const who = ana
@@ -70,6 +71,7 @@ actor L.User count 2:
 var y: 0..1 = 0
 fair (for-each [V.c in V.Name] where (!= V.c V.who) (or ((call V.Give V.c V.y) when (> V.y 0)) (call V.Give _ V.c) ((or (. ([] V.Kid 1) Go) (. V.Kid Go)) when (call V.free V.c))))
 strongly fair (for-each [V.y in (.. 1 2)] ((call (. ([] V.Kid V.y) Set) V.y _) when (== V.y 1)))
+fair (or (some [V.c in V.Name] where (!= V.c V.who) (call V.Give V.c V.y)) (some [V.y in V.Kid] (call (. V.y Set) _ (. V.y id))))
 type V.Name = V.ana | V.bo
 var V.y: 0..1 = 0
 const V.who = V.ana

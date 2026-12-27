@@ -73,6 +73,7 @@ Worker_critical(self) ==
 | leaving a type | `TypeOK`, or an `Assert` inside the step |
 | `explore only where`, `ignore` | `CONSTRAINT`, `VIEW` |
 | `int in a..b` | `IF … ELSE UNCHANGED vars`: a step that leaves the range leads nowhere |
+| `fair: some c in 1..2: Take(c)` | one `Fair_Take` for each value, joined by `\/` in one `WF_model` |
 | unfair steps | `FairStep` holds the others: a run may stop where none of them is possible |
 
 In a rule such as `eventually C`, TLC gives a wrong answer if it sees that `C`

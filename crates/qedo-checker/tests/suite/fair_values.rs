@@ -727,6 +727,254 @@ fn what_a_rule_relies_on() {
     );
 }
 
+/// `some c in 1..2: …` is one promise, which a step for any value keeps.
+#[test]
+fn some_value() {
+    let back = |c: u32| format!("held[{c}] > 0 leads to held[{c}] == 0");
+    // A client that comes back at once can keep the promise alone.
+    let line = "fair: some c in 1..2: Back(c, held[c]) when held[c] > 0";
+    assert!(!holds(&held(line, BACK)));
+    assert!(holds(&held(&line.replace(": some", " for each"), BACK)));
+    assert!(holds(&held(
+        line,
+        "always eventually (held[1] == 0 or held[2] == 0)"
+    )));
+    // Each way to write what `Back(1, _) or Back(2, _)` says.
+    for (line, one, two) in [
+        ("some c in 1..2 where c != 1: Back(c, _)", false, true),
+        ("some c in 1..2 where c != 1: Back(3 - c, _)", true, false),
+        ("some c, d in 1..2 where c < d: Back(c, _)", true, false),
+        (
+            "some c in 1..2: some d in 1..2 where c < d: Back(d, _)",
+            false,
+            true,
+        ),
+        ("some d in 1..2: Back(1, _)", true, false),
+        ("(some c in {}: Back(c, _)) or Back(1, _)", true, false),
+        (
+            "(some c in 1..2: Back(c, _)) when held[1] == 0",
+            false,
+            false,
+        ),
+        ("some c in 1..2: (Back(c, _) when c == 2)", false, true),
+        ("some c in 1..2: Back(c, _)", false, false),
+    ] {
+        let line = format!("fair: {line}");
+        assert_eq!(holds(&held(&line, &back(1))), one, "{line}");
+        assert_eq!(holds(&held(&line, &back(2))), two, "{line}");
+    }
+    // A promise for each `c`, and a choice of `d` in each.
+    for (line, want) in [
+        ("some d in 1..2: Back(c, d)", true),
+        ("some d in 1..2 where d != c: Back(d, _)", true),
+        ("some d in 1..2 where d == 1: Back(c, d)", false),
+        ("some d in 1..2 where d > c: Back(d, _)", false),
+    ] {
+        let line = format!("fair for each c in 1..2: {line}");
+        assert_eq!(holds(&held(&line, BACK)), want, "{line}");
+    }
+}
+
+#[test]
+fn some_copy() {
+    let src = |count: u32, line: &str, rule: &str| {
+        format!(
+            "actor Kid count {count}:\n    var n: 0..1 = 0\n    action Up:\n        n = 1 - n\n\
+             {line}\nexpect \"r\": {rule}\n"
+        )
+    };
+    let all = "for each k in Kid: eventually k.n == 1";
+    let any = "eventually some k in Kid: k.n == 1";
+    let line = "fair: some k in Kid: k.Up";
+    assert!(holds(&src(2, line, any)));
+    assert!(!holds(&src(2, line, all)));
+    assert!(holds(&src(2, "fair for each k in Kid: k.Up", all)));
+    // Many copies are not all named.
+    let first = "eventually Kid[1].n == 1 and Kid[1].n == 0";
+    let line = |max: u32| format!("fair: some k in Kid where k.id <= {max}: k.Up");
+    let relies = |max| {
+        let report = report(&src(4, &line(max), any));
+        let found = report.results.iter().find(|r| r.name == "r").unwrap();
+        found.relies.clone().unwrap_or_default()
+    };
+    assert!(!holds(&src(4, &line(4), first)));
+    let about =
+        |names: &str| format!("a change by {names} (line 5) happens some day if it stays possible");
+    assert_eq!(relies(3), about("Kid[1].Up or Kid[2].Up or Kid[3].Up"));
+    assert_eq!(relies(4), about("Kid.Up"));
+    // Only the copies of the same action count.
+    let line = "fair: (some k in Kid where k.id < 4: k.Up) or Kid[4].Down";
+    let down = "    action Down:\n        n = 0\n";
+    let found = report(&src(4, line, any).replace(line, &format!("{down}{line}")));
+    let found = found.results.into_iter().find(|r| r.name == "r").unwrap();
+    let relies = found.relies.unwrap_or_default();
+    assert!(
+        relies.contains("Kid[1].Up or Kid[2].Up or Kid[3].Up or Kid[4].Down"),
+        "{relies}"
+    );
+    // The same copy counts once.
+    let line = "fair: some x in 1..5: (Kid[1].Up when Kid[2].n < x)";
+    let rule = "eventually Kid[1].n == 1";
+    let report = report(&src(2, line, rule));
+    let found = report.results.iter().find(|r| r.name == "r").unwrap();
+    let want = "a change by Kid[1].Up as line 5 asks happens some day if it stays possible";
+    assert_eq!(found.relies.as_deref(), Some(want));
+}
+
+/// The note names the use of a file, whose constants may differ.
+#[test]
+fn some_of_nothing_in_a_file() {
+    let file = "const S = {1, 2}\nvar a: 0..2 = 0\naction Go(k: 1..2):\n    a = k\n\
+        fair: some k in S: Go(k)\n";
+    let options = Options {
+        load: Some(std::sync::Arc::new(|_: &str| Ok(file.to_owned()))),
+        ..Options::default()
+    };
+    let note = |name: &str| {
+        format!(
+            "`fair` in line 5 of k.qed promises nothing about `{name}.Go`, because its `some` \
+             has no values to choose from."
+        )
+    };
+    let notes = |b: &str| {
+        let src = format!(
+            "use \"k.qed\" as A with S = {{}}\nuse \"k.qed\" as B{b}\nexpect \"r\": eventually B.a > 0\n"
+        );
+        let report = qedo_checker::check_with(&src, &options).unwrap().remove(0);
+        let all = report.model.notes.into_iter();
+        all.filter(|n| n.contains("nothing")).collect::<Vec<_>>()
+    };
+    assert_eq!(notes(""), [note("A")]);
+    assert_eq!(notes(" with S = {}"), [note("A"), note("B")]);
+}
+
+#[test]
+fn some_of_nothing_for_an_actor() {
+    let src = "actor Kid count 2:\n    var n: 0..1 = 0\n    action Up:\n        n = 1\n\
+        var up: bool = false\naction Flip:\n    up = not up\n\
+        fair: (some k in Kid where k.id > 2: k.Up) or Flip\n\
+        expect \"r\": eventually some k in Kid: k.n == 1\n";
+    let kid = "`fair` in line 8 promises nothing about `Kid.Up`, because its `some` has no values \
+        to choose from.";
+    let notes = notes(src);
+    assert!(notes.iter().any(|n| n == kid), "{notes:?}");
+    let last = why(src).pop().unwrap();
+    let nothing = "but no `fair` line promises anything about them, so nothing forces them";
+    assert!(last.ends_with(nothing), "{last}");
+}
+
+/// Each part of a line knows the names around it, and no others. A name hides
+/// a variable, a constant or another name only there.
+#[test]
+fn names_of_some() {
+    let src = |line: &str| {
+        format!(
+            "const s = {{2}}\nvar held: map 1..2 to 0..1 = {{1: 0, 2: 0}}\nvar c: 0..2 = 2\n\
+             action Get(k: 1..2) (unfair):\n    held[k] = 1\n\
+             action Back(k: 1..2):\n    when held[k] == 1\n    held[k] = 0\n{line}\n\
+             expect \"r\": held[1] == 1 leads to held[1] == 0\n"
+        )
+    };
+    for (line, want) in [
+        // `c` after the brackets is the variable, which is 2.
+        ("fair: (some c in {1}: Back(c)) when c == 2", true),
+        ("fair: (some c in {1}: Back(c)) when c == 1", false),
+        ("fair: some c in {1}: (Back(c) when c == 1)", true),
+        ("fair: some c in {1}: (Back(c) when c == 2)", false),
+        (
+            "fair: (some c in {1}: Back(c) when c == 1) when c == 2",
+            true,
+        ),
+        (
+            "fair: some c in {1}: (some c in {c}: Back(c)) when c == 1",
+            true,
+        ),
+        // The `c` of `for each`.
+        (
+            "fair for each c in 1..2: (some c in {3 - c}: Back(c)) when c == 2",
+            true,
+        ),
+        (
+            "fair for each c in 1..2: (some c in {3 - c}: Back(c)) when c == 1",
+            false,
+        ),
+        // The set of a `some` can use the names around it.
+        ("fair: some s in {{1}}: some i in s: Back(i)", true),
+        ("fair: some i in s: Back(i)", false),
+        ("fair for each s in {{1}, {2}}: some i in s: Back(i)", true),
+        (
+            "fair for each s in {{1}, {2}}: for each i in s: Back(i)",
+            true,
+        ),
+        (
+            "fair: some n in 1..2: some i in 1..n where i == n - 1: Back(i)",
+            true,
+        ),
+    ] {
+        assert_eq!(holds(&src(line)), want, "{line}");
+    }
+    // A definition without variables is fine.
+    let line = "fair: some i in both where one(i): Back(i)";
+    let defs = "def both = 1..2\ndef one(i: 1..2) = i == 1\n";
+    assert!(holds(&src(line).replace(line, &format!("{defs}{line}"))));
+    let nested = "expect \"r\": for each t in {{1}, {}}: for each i in t: \
+                  held[i] == 1 leads to held[i] == 0\n";
+    let src = src("fair for each i in 1..2: Back(i)").replace("expect \"r\"", "expect \"q\"");
+    assert!(holds(&format!("{src}{nested}")));
+}
+
+/// An action that `some` names twice is one step of the promise.
+#[test]
+fn some_without_its_name() {
+    let src = held("fair: some c in 1..2: Back or Back(c, _) or Skip", "true");
+    let model = report(&src).model;
+    assert_eq!(model.promises.len(), 1);
+    assert_eq!(model.promises[0].steps.len(), 4);
+}
+
+#[test]
+fn some_of_nothing() {
+    let note = |line: &str| {
+        let all = notes(&held(line, "true"));
+        let all: Vec<_> = all.into_iter().filter(|n| n.contains("nothing")).collect();
+        all.join("|")
+    };
+    let about = |names: &str| {
+        format!(
+            "`fair` in line 11 promises nothing about {names}, because its `some` has no \
+             values to choose from."
+        )
+    };
+    let some = &*about("`Back`");
+    let each = &some.replace(
+        "`some` has no values to choose from",
+        "`for each` has no values to go through",
+    );
+    for (line, want) in [
+        ("fair: some c in {}: Back(c, _)", some),
+        ("fair: some c in 1..2 where c > 2: Back(c, _)", some),
+        ("fair for each d in 1..2: some c in {}: Back(c, d)", some),
+        ("fair for each d in {}: some c in {}: Back(c, d)", each),
+        ("fair: (some c in {}: Back(c, _)) or Skip", some),
+        (
+            "fair for each d in 1..2: (some c in {}: Back(c, d) or Get(c, d) or Back(d, c)) or Skip",
+            &about("`Back` or `Get`"),
+        ),
+        // `Back` is there with other values, or for the other `d`.
+        ("fair: (some c in {}: Back(c, _)) or Back(1, _)", ""),
+        (
+            "fair for each d in 1..2: (some c in 1..2 where c > d: Back(c, _)) or Skip",
+            "",
+        ),
+        (
+            "fair for each c in 1..2: some d in 1..2 where d > c: Back(d, _)",
+            "",
+        ),
+    ] {
+        assert_eq!(note(line), want, "{line}");
+    }
+}
+
 #[test]
 fn notes_about_values() {
     let note = |line: &str| {
@@ -847,6 +1095,66 @@ fn mistakes() {
             "`_` is no value: it is for a `case` pattern, or for a whole value in a `fair` line",
         ),
         ("fair: (for each v in 1..2: Take(v, _)) when lit", each),
+        ("fair: some v in 1..2: for each w in 1..2: Take(v, _)", each),
+        (
+            "fair: some _ in 1..2: Take(_, {1})",
+            "`_` stands for any value in a `fair` line, so it is no name here",
+        ),
+        // A `when` after the brackets of `some` does not know its name.
+        (
+            "fair: (some v in 1..2: Take(v, _)) when v == 1",
+            "`v` is not defined",
+        ),
+        (
+            "fair: (some v in 1..2: (some w in 1..2: Take(v, {w})) when w == v) when lit",
+            "`w` is not defined",
+        ),
+        (
+            "fair for each v in {}: some w in Nope: Take(v, _)",
+            "`Nope` is not defined",
+        ),
+        (
+            "fair for each v in {} where Nope: Take(v, _)",
+            "`Nope` is not defined",
+        ),
+        (
+            "fair: some s in {{1}, 2}: some i in s: Take(i, _)",
+            "`some` needs a fixed collection, not 2",
+        ),
+        (
+            "fair: some v in 1: Take(v, _)",
+            "`some` needs a fixed collection, not 1",
+        ),
+        (
+            "fair for each v in 1: Take(v, _)",
+            "`for each` needs a fixed collection, not 1",
+        ),
+        (
+            "fair: some v in 1..x: Take(v, _)",
+            "`x` is a variable, so it cannot be used here",
+        ),
+        ("fair: some v in {}: Take(Nope, _)", "`Nope` is not defined"),
+        (
+            "fair: some v in 1..2 where v: Take(v, _)",
+            "a `where` condition must be true or false",
+        ),
+        (
+            "fair: (some v in 1..2: Take(v, _)) or Take(v, _)",
+            "`v` is not defined",
+        ),
+        ("fair: some k in Kid: k.Up(k.id)", "(the model compiled)"),
+        (
+            "fair for each v in {}: some w in 1..2: some u in Nope: Take(w, _)",
+            "`Nope` is not defined",
+        ),
+        (
+            "fair: some v in {}: some w in {v} where w == Nope: Take(w, _)",
+            "`Nope` is not defined",
+        ),
+        (
+            "fair for each v in {}: some w in {v} where w != v: Take(w, _)",
+            "(the model compiled)",
+        ),
         ("fair: Go or (for each v in 1..2: Take(v, _))", each),
         (
             "fair: Go when lit or Take(1, _)",
@@ -859,6 +1167,39 @@ fn mistakes() {
     ] {
         assert_eq!(first_error(&format!("{pre}{line}\n")), want, "{line}");
     }
+    // A set and a `where` read no variable through a definition, whatever the
+    // values of the other names are.
+    let state = "this needs the current state, so it cannot be used here";
+    for each in ["{}", "1..2"] {
+        for line in [
+            "fair for each z in {each}: some k in busy: Take(k, _)",
+            "fair for each z in {each}: for each k in busy: Take(k, _)",
+            "fair for each z in {each} where big(z): Take(z, _)",
+            "expect \"q\": for each z in {each}: for each k in busy: always x == k",
+        ] {
+            let line = line.replace("{each}", each);
+            let defs = "def busy = {x}\ndef big(z: 1..2) = z > x\n";
+            let errors = qedo_checker::check(&format!("{pre}{defs}{line}\n")).expect_err(&line);
+            let errors: Vec<_> = errors.iter().map(|e| e.message.as_str()).collect();
+            assert_eq!(errors, [state], "{line}");
+        }
+    }
+    // Kinds are compared with the values, never without them.
+    for line in [
+        "expect \"q\": for each a in {none, 1, 2} where none not in {a, 1}: always x < 3",
+        "expect \"q\": for each p in Kid where Kid[1] in {p, 1}: always x < 3",
+        "expect \"q\": for each a in {}: for each b in {1} where none in {a, 1}: always x < 3",
+        "fair for each v in {none, 1}: for each w in {none, 1} where w != v and none in {v, 1}: Go",
+        "fair: some v in {none, 1} where none in {v, 1}: Go",
+        "fair for each v in {none, 1}: Go when none in {v, 1}",
+        "fair for each v in {}: some k in {1} where none in {v, 1}: Go",
+    ] {
+        let what = first_error(&format!("{pre}{line}\n"));
+        assert_eq!(what, "(the model compiled)", "{line}");
+    }
+    let never = "these can never be equal: the left side is Kid, the right side is 1";
+    let line = "fair: some v in 1..2: Go when Kid[v] == 1";
+    assert_eq!(first_error(&format!("{pre}{line}\n")), never);
     // One mistake does not hide the next.
     let line = "fair: Take(1) or Go(2) or (Go when Nope) or Kid[1].Up(Nope)\n";
     let errors = qedo_checker::check(&format!("{pre}{line}")).expect_err("mistakes");
@@ -872,6 +1213,30 @@ fn mistakes() {
             "`Nope` is not defined",
         ]
     );
+    // Nor is one said twice.
+    let red = |line: &str| {
+        let src = format!("{pre}type Colour = red | blue\n{line}\n");
+        let errors = qedo_checker::check(&src).expect_err(line);
+        errors.into_iter().map(|e| e.message).collect::<Vec<_>>()
+    };
+    let never = "these can never be equal: the left side is 0..2, the right side is";
+    let (red_, none) = (format!("{never} red"), format!("{never} none"));
+    for each in ["fair:", "fair for each v in 1..2:", "fair: some v in 1..2:"] {
+        let line = format!("{each} (Go when x == red) or (Take(1, _) when x == none)");
+        assert_eq!(red(&line), [&*red_, &none], "{line}");
+        let line = format!("{each} (Go when x == red) or (Go when x)");
+        assert_eq!(red(&line), [&*red_, &truth("0..2")], "{line}");
+        let line = format!("{each} Go when len({{x == red}})");
+        assert_eq!(red(&line), [&*red_], "{line}");
+        let line = format!("{each} Take(x == red, _)");
+        assert_eq!(red(&line), [&*red_], "{line}");
+    }
+    for each in ["fair:", "fair for each w in {}:", "fair for each w in {1}:"] {
+        let line = "(some v in Nope: Take(v, _) or Go) or (some v in Non: Go)";
+        let line = format!("{each} {line}");
+        let want = ["`Nope` is not defined", "`Non` is not defined"];
+        assert_eq!(red(&line), want, "{line}");
+    }
 }
 
 #[test]
@@ -883,6 +1248,12 @@ fn one_message_with_help() {
     let found = errors("fair: Go(1)");
     assert_eq!(found[0].help.as_deref(), Some("leave the brackets out"));
     // Not one for each value.
-    let found = errors("fair for each c in 1..3: Go when c");
-    assert_eq!(found.len(), 1, "{found:?}");
+    for line in [
+        "fair for each c in 1..3: Go when c",
+        "fair: some c in 1..3: Go when c",
+        "fair for each d in 1..3: some c in 1..3 where c: Go",
+    ] {
+        let found = errors(line);
+        assert_eq!(found.len(), 1, "{found:?}");
+    }
 }

@@ -107,6 +107,24 @@ Fair_Get_2 ==
               /\ UNCHANGED <<lamp, n, net>>
               /\ Record(<<[kind |-> "step", actor |-> none, id |-> none, name |-> "Get"]>>, FALSE)
 
+Fair_Back_3 ==
+    /\ lamp
+    /\ \E c \in {x_ \in {1, 2}: x_ = 1}:
+         /\ \E n_1 \in {x_ \in {1, 2}: x_ = 2}:
+              /\ held[c] = n_1
+              /\ held' = [held EXCEPT ![c] = 0]
+              /\ UNCHANGED <<lamp, n, net>>
+              /\ Record(<<[kind |-> "step", actor |-> none, id |-> none, name |-> "Back"]>>, FALSE)
+
+Fair_Back_4 ==
+    /\ lamp
+    /\ \E c \in {x_ \in {1, 2}: x_ = 2}:
+         /\ \E n_1 \in {x_ \in {1, 2}: x_ = 1}:
+              /\ held[c] = n_1
+              /\ held' = [held EXCEPT ![c] = 0]
+              /\ UNCHANGED <<lamp, n, net>>
+              /\ Record(<<[kind |-> "step", actor |-> none, id |-> none, name |-> "Back"]>>, FALSE)
+
 Fair_Call(self) ==
     /\ \E k \in {x_ \in {1, 2}: x_ = 1}:
          /\ n' = [n EXCEPT ![self] = 1 - n[self]]
@@ -127,6 +145,7 @@ FairStep ==
     \/ <<Fair_Back_2>>_model
     \/ <<Fair_Get \/ Fair_Get_2>>_model
     \/ <<Switch>>_model
+    \/ <<Fair_Back_3 \/ Fair_Back_4>>_model
     \/ <<Fair_Call(1)>>_model
     \/ <<Kid_Fair_Call(2)>>_model
 
@@ -145,6 +164,7 @@ Fairness ==
     /\ WF_model(Fair_Back_2)
     /\ SF_model(Fair_Get \/ Fair_Get_2)
     /\ WF_model(Switch)
+    /\ WF_model(Fair_Back_3 \/ Fair_Back_4)
     /\ WF_model(Fair_Call(1))
     /\ WF_model(Kid_Fair_Call(2))
     /\ (WF_vars(Finish) \/ []<><<Next>>_vars \/ []<>(ENABLED (Get /\ UNCHANGED vars)) \/ []<>(ENABLED (Back /\ UNCHANGED vars)) \/ []<>(ENABLED (Switch /\ UNCHANGED vars)) \/ []<>(ENABLED ((\E self \in Kid: Call(self)) /\ UNCHANGED vars)))
