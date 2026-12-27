@@ -82,6 +82,7 @@ export const elements: Record<string, Record<string, Record<string, string>>> = 
       "`keys(m)`, `values(m)`": "language/functions#keys-values",
       "`range(a, b)`": "language/functions#range",
       "`powerset(S)`": "language/functions#powerset",
+      "`maps(S, T)`": "language/functions#maps",
       "`closure(R)`, `reachable(R, a, b)`": "language/functions#closure-reachable",
     },
   },

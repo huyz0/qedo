@@ -133,7 +133,10 @@ pub fn run(m: Model) -> Report {
 /// and settings that override the model's `check:` block. All models of a sweep
 /// take from the same `left`, which starts with [`EFFORT`].
 pub fn run_with(m: Model, opts: &explore::Options, left: &mut u64) -> Report {
-    run_inner(m, opts, left, None)
+    let mut report = run_inner(m, opts, left, None);
+    // The other models of a sweep may have large ones too.
+    report.model.forget_sets();
+    report
 }
 
 /// Keep the encoded exploration for interactive grouping and on-demand queries.

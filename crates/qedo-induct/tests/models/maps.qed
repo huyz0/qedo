@@ -1,0 +1,42 @@
+# `x in maps(S, T)`.
+model "Maps"
+
+const S = 1..3
+actor P count 2:
+    var s: 0..1 = 0
+var x: 0..3 = 0
+var maybe: (map S to 0..1) or none = none
+var f: map S to 0..3 = {i: 0 for i in S}
+var g: map P to P = {p: p for p in P}
+var h: map 1..2 to map S to 0..3 = {i: {j: 1 for j in S} for i in 1..2}
+var seen: map S to 0..3 or none = {i: none for i in S}
+
+action Go:
+    pick v from 0..1
+    pick k from S
+    f[k] = v
+    seen[k] = v
+    x = v
+
+action Keep:
+    h[1] = f
+    maybe = f
+
+expect "the type": always f in maps(S, 0..1)
+expect "not in": always f not in maps(S, {2, 3})
+expect "other keys": always f not in maps(1..2, 0..3)
+expect "of the state": always {i: x for i in S} in maps(S, {x})
+expect "copies": always g in maps(P, P)
+expect "maps in maps": always h in maps(1..2, maps(S, 0..1))
+expect "sets in maps": always {i: {f[i]} for i in S} in maps(S, powerset(0..1))
+expect "sets of all": always {i: {x} for i in S} in maps(S, {{f[1]}, {x}})
+expect "or none": always seen in maps(S, {none, 0, 1})
+expect "wrong at the start": always seen in maps(S, 0..1)
+expect "wrong later": always f in maps(S, {0})
+expect "error inside": always f in maps(S, {1 / x})
+expect "the size": always len(maps(S, {0, 1})) == 8
+expect "through a name": always f in all_maps
+expect "no map": always none not in maps(S, 0..1)
+expect "some map": always maybe == none or maybe in maps(S, 0..1)
+expect "a map or none": always maybe in maps(S, 0..1)
+def all_maps = maps(S, 0..1)

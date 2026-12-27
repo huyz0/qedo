@@ -480,6 +480,12 @@ class Model:
             return "{" + ", ".join(sorted(some)) + "}"
         return self.one(have) if have else self.literal(t)
 
+    def maps(self, key, value, scope, d):
+        """`maps(S, T)`, mostly with a value for each key."""
+        some = self.set(set_of(value), scope, d) if self.often(60) else self.domain(value)
+        keys = self.domain(key) if self.often(90) else self.set(set_of(key), scope, d)
+        return f"maps({keys}, {some})"
+
     def several(self, scope, d):
         """`for x in S for y in T if c`, and what is in scope before it."""
         parts = ""
@@ -573,6 +579,14 @@ class Model:
                 return f"({self.set(t, scope, d - 1)} in powerset({n}))"
             if self.often(80):
                 return f"({n} subset of {self.set(t, scope, d - 1)})"
+        maps = [(n, t) for n, t in scope.reads if t.kind == "map"]
+        if maps and self.often(15):
+            n, t = self.one(maps)
+            way = self.one(["in", "in", "not in"])
+            if t.of[1].kind != "map":
+                return f"({n} {way} {self.maps(t.of[0], t.of[1], scope, d - 1)})"
+            inner = self.maps(t.of[1].of[0], t.of[1].of[1], scope, d - 1)
+            return f"({n} {way} maps({self.domain(t.of[0])}, {inner}))"
         vars = [(n, t) for n, t in scope.reads if t.kind != "bool"]
         if not vars:
             return self.one(["true", "false"])
@@ -641,6 +655,10 @@ class Model:
                 return scope.plus(x, t)
         if r < 0.31:
             t, x = self.small(), self.local("p", scope)
+            if self.often(15):
+                key = self.key()
+                self.line(i, f"pick {x} from {self.maps(key, t, scope, 1)}")
+                return scope.plus(x, map_of(key, t))
             s = self.domain(t) if self.often(60) else self.set(set_of(t), scope, 1)
             self.line(i, f"pick {x} from {s}")
             return scope.plus(x, t)

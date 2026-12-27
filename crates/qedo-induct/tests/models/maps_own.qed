@@ -1,0 +1,10 @@
+# An actor's own `maps` hides the function.
+var x: 0..2 = 0
+actor A:
+    def maps(a: 0..2, b: 0..2) = {a, b}
+    action Go:
+        when 1 in maps(0, 1)
+        pick y from maps(0, 1)
+        when y in maps(0, 1)
+        x = y
+expect "small": always x <= 1

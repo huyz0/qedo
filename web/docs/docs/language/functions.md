@@ -19,7 +19,7 @@ New to words such as `action` and `when`? See [Words in the examples](types.md#w
 | numbers, or a group of numbers | [`min` and `max`](#min-max), [`abs`](#abs)                                                             |
 | lists                          | [`first`, `last` and `rest`](#first-last-rest), [`append`](#append), [`range`](#range)                 |
 | sets                           | [`with` and `without`](#with-without), [`first` and `last`](#first-last-rest), [`powerset`](#powerset) |
-| maps                           | [`keys` and `values`](#keys-values)                                                                    |
+| maps                           | [`keys` and `values`](#keys-values), [`maps`](#maps)                                                   |
 | arrows between things          | [`closure` and `reachable`](#closure-reachable)                                                        |
 
 You can write [your own](expressions.md#helpers) with `def`, and there are more in [the library](../generated/library.md).
@@ -219,7 +219,35 @@ action ComeHome:
     away = {}
 ```
 
-**Watch out:** one more thing in `S` makes twice as many sets. 10 things give 1024 sets, and with more than 16 things Qedo refuses.
+**Watch out:** one more thing in `S` makes twice as many sets. 10 things give 1024 sets, and with more than 16 things Qedo refuses. Only `g in powerset(S)` works for any size, because Qedo does not make the sets to answer that.
+
+## Every possible map: `maps` {#maps}
+
+`maps(S, T)` has all the maps that give each thing in `S` something from `T`:
+
+| Write                              | You get                                                    | In words                                        |
+| ---------------------------------- | ---------------------------------------------------------- | ----------------------------------------------- |
+| `maps({1, 2}, {5, 6})`             | `{{1: 5, 2: 5}, {1: 5, 2: 6}, {1: 6, 2: 5}, {1: 6, 2: 6}}` | 1 and 2 each get 5 or 6                         |
+| `{1: 5, 2: 5} in maps(1..2, 0..9)` | `true`                                                     | has it these keys, and only values from 0 to 9? |
+| `{1: 5} in maps(1..2, 0..9)`       | `false`                                                    | there is no value for 2                         |
+
+Use it to let Qedo try every way to share things out. Here each friend gets a seat, and no two get the same one:
+
+```qedo
+const Names = {ana, ben, cleo}
+var seat: map Names to 0..3 = {n: 0 for n in Names}
+
+action SitDown:
+    when all n in Names: seat[n] == 0
+    pick plan from {p for p in maps(Names, 1..3) if (all a, b in Names where a != b: p[a] != p[b])}
+    seat = plan
+
+action StandUp:
+    when some n in Names: seat[n] != 0
+    seat = {n: 0 for n in Names}
+```
+
+**Watch out:** 3 friends and 3 seats make 3 × 3 × 3 = 27 maps, but 10 friends and 10 seats make 10,000,000,000. With more than 1,000,000 maps Qedo refuses. Only `m in maps(S, T)` works for any size, also if you give `maps(S, T)` a name with `def`.
 
 ## Follow the arrows: `closure` and `reachable` {#closure-reachable}
 

@@ -700,6 +700,10 @@ impl Detailed {
             "with" => first()?.join(kinds.get(1)?.clone()?.set()),
             "append" => first()?.join(Kind::List(Box::new(kinds.get(1)?.clone()?))),
             "powerset" => first()?.set(),
+            "maps" => {
+                let values = kinds.get(1)?.clone()?.inside()?;
+                Kind::Map(Box::new((first()?.inside()?, values))).set()
+            }
             "keys" => first()?.inside()?.set(),
             "values" => match first()? {
                 Kind::Map(both) => Kind::List(Box::new(both.1)),

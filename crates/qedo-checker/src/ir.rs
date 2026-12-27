@@ -36,6 +36,7 @@ pub enum Builtin {
     Values,
     Range,
     Powerset,
+    Maps,
     Closure,
     Reachable,
     /// The members of the sets in a set.
@@ -303,6 +304,9 @@ pub struct Def {
     /// The names of the locals, as written in the model.
     pub names: Vec<String>,
     pub body: E,
+    /// The value, if it is always the same set of all maps. Another value that
+    /// is always the same stands in `body`.
+    pub value: Option<crate::eval::AllMaps>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

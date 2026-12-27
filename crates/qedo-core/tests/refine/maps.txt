@@ -1,0 +1,16 @@
+var x: 0..9 = 0
+var plan: map 1..2 to 0..9 = {1: 0, 2: 0}
+action A:
+    pick p from maps(1..2, {x, 1})
+    when plan in maps(1..2, {0}) and (choose q in maps({x}, {plan}): true)[x][1] == 0
+    plan = p
+=====
+var y: 0..9 = 0
+var plan: map 1..2 to 0..9 = {1: 0, 2: 0}
+refines "simple.qed" where:
+    x means y
+=====
+var y: 0..9 = 0
+var plan: map (1..2) to (0..9) = (map 1: 0 2: 0)
+expect "starts like simple.qed": (and (== y 0) (== plan (map 1: 0 2: 0)))
+expect "each step is a step of simple.qed": (always (or (and (== y (was y)) (== plan (was plan))) (some [p'1 in (call maps (.. 1 2) (set (was y) 1))] (and (and (in (was plan) (call maps (.. 1 2) (set 0))) (== ([] ([] (choose [q'2 in (call maps (set (was y)) (set (was plan)))] true) (was y)) 1) 0)) (and (and (all [k'3 in p'1] (and (in k'3 (.. 1 2)) (in ([] p'1 k'3) (.. 0 9)))) (all [k'4 in (.. 1 2)] (in k'4 p'1))) (and (== y (was y)) (== plan p'1)))))))

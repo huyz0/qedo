@@ -646,6 +646,7 @@ impl<'a> Compiler<'a> {
                         frame: 0,
                         names: vec![],
                         body: E::new(K::Lit(Value::None), d.span),
+                        value: None,
                     });
                     self.declare(&d.name, G::Def(id));
                 }
@@ -1649,6 +1650,7 @@ impl<'a> Compiler<'a> {
                         frame: 0,
                         names: vec![],
                         body: E::new(K::Lit(Value::None), d.span),
+                        value: None,
                     });
                     self.actor_scopes[a].defs.insert(d.name.name.clone(), id);
                 }
@@ -1694,6 +1696,7 @@ impl<'a> Compiler<'a> {
             frame: cx.frame as usize,
             names: cx.names,
             body,
+            value: None,
         };
     }
 
@@ -2293,6 +2296,7 @@ impl<'a> Compiler<'a> {
             }
         }
         self.m.syms = self.syms;
+        self.m.forget_sets();
         self.m
     }
 
@@ -2307,6 +2311,10 @@ impl<'a> Compiler<'a> {
                 continue;
             }
             let mut frame = vec![Value::None; self.m.defs[i].frame];
+            if eval::is_maps(&self.m, &body) {
+                self.m.defs[i].value = eval::AllMaps::new(&self.m, &body, &mut frame);
+                continue;
+            }
             if let Ok(v) = eval::eval_const(&self.m, &body, &mut frame) {
                 self.m.defs[i].body = E::new(K::Lit(v), body.span);
             }

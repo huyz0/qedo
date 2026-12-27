@@ -2449,6 +2449,7 @@ impl<'a> Cx<'a> {
                 let set = self.only_set(s.clone(), span)?;
                 self.combine(op, set, one, span)?
             }
+            ("maps", _) => return self.stop(span, "`maps` other than after `in`"),
             ("powerset", [v]) => {
                 let set = self.only_set(v.clone(), span)?;
                 self.powerset(set, span)?
@@ -2577,6 +2578,17 @@ impl<'a> Cx<'a> {
             }));
         }
         let a = self.eval(env, lhs)?;
+        if let (B::In | B::NotIn, Some([keys, values])) = (op, self.maps(env, rhs)) {
+            if self.m.refined.contains(&span) {
+                return self.stop(
+                    span,
+                    "`maps` where a constant of the simpler model may mean another kind of value",
+                );
+            }
+            let all = self.choices(env, keys, values)?;
+            let held = self.chosen(&all, &a, span)?;
+            return Ok(Val::bool(if op == B::In { held } else { smt::not(&held) }));
+        }
         let b = self.eval(env, rhs)?;
         if self.m.refined.contains(&span) {
             self.same_kinds(op, &a, &b, span)?;
@@ -2684,6 +2696,64 @@ impl<'a> Cx<'a> {
         }
     }
 
+    /// `S` and `T` of `maps(S, T)`, if that is what an expression is.
+    fn maps<'e>(&self, env: &Env, e: &'e Expr) -> Option<[&'e Expr; 2]> {
+        let E::Call { callee, args } = &e.kind else {
+            return None;
+        };
+        let (E::Name(n), [keys, values]) = (&callee.kind, args.as_slice()) else {
+            return None;
+        };
+        let own = env.me.as_ref().map(|(a, _)| &self.m.actors[*a].defs);
+        let hidden = own.is_some_and(|defs| defs.contains_key("maps"))
+            || matches!(
+                self.m.names.get("maps"),
+                Some(Name::Def(_) | Name::Variant(..))
+            );
+        (n.name == "maps" && !hidden).then_some([&keys.value, &values.value])
+    }
+
+    fn choices(&mut self, env: &Env, keys: &Expr, values: &Expr) -> R<Choices> {
+        let all = self.eval(env, keys)?;
+        let values = match self.maps(env, values) {
+            Some([keys, values]) => self.choices(env, keys, values)?,
+            None => {
+                let all = self.eval(env, values)?;
+                Choices::Of(self.only_set(all, values.span)?)
+            }
+        };
+        let keys = self.only_set(all, keys.span)?;
+        Ok(Choices::Maps(keys, Box::new(values)))
+    }
+
+    /// Whether a value is one of these.
+    fn chosen(&mut self, all: &Choices, v: &Val, span: Span) -> R<String> {
+        let (keys, values) = match all {
+            // A copy is not its name inside of a map.
+            Choices::Of(set) => return self.exactly(|cx| cx.contains(set, v, span)),
+            Choices::Maps(keys, values) => (keys, values),
+        };
+        match v {
+            Val::None => Ok("false".into()),
+            Val::Term(Ty::Opt(t), term) => {
+                let inner = Val::Term((**t).clone(), some(term));
+                let held = self.chosen(all, &inner, span)?;
+                Ok(smt::and([smt::not(&is_none(term)), held]))
+            }
+            Val::Map { .. } | Val::Term(Ty::Map(..), _) => {
+                let own = self.set(v.clone(), span)?;
+                let same = self.exactly(|cx| cx.same_members(&own, keys, span))?;
+                let sort = sort(self.m, &own.elem);
+                let held = self.each(&own, &sort, |cx, key| {
+                    let value = cx.at(v, key, span)?;
+                    cx.chosen(values, &value, span)
+                })?;
+                Ok(smt::and([same, held]))
+            }
+            _ => self.stop(span, "this value in a set of maps"),
+        }
+    }
+
     fn compare(&mut self, op: B, a: &Val, b: &Val, span: Span) -> R<String> {
         let symbol = match op {
             B::Lt => "<",
@@ -2740,6 +2810,12 @@ pub fn is_none(term: &str) -> String {
         // `(_ is none)` is ambiguous with optional values of several types.
         format!("(match {term} ((none true) ((some some!) false)))")
     }
+}
+
+/// `T` or `maps(S, T)`, where `T` can be of maps again.
+enum Choices {
+    Of(Set),
+    Maps(Set, Box<Choices>),
 }
 
 /// What a quantifier goes through: a set, or the positions of a list.

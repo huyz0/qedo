@@ -1,0 +1,81 @@
+# TLC compares `[S -> T]` by S and T: wrong where both sets are empty, or have
+# only the empty map. So sets of maps inside of others are made from members.
+model "MapsInside"
+var x: 0..1 = 0
+var maybe: (set of 0..2) or none = none
+def A = maps({1}, {})
+def B(n: 0..1) = maps({2 + n}, {})
+def C = A
+def only(n: 0..1) = maps({n} - {n}, {n})
+def z0(n: 0..1) = maps({n}, {})
+def z1(n: 0..1) = z0(n)
+def z2(n: 0..1) = z1(n)
+def z3(n: 0..1) = z2(n)
+def z4(n: 0..1) = z3(n)
+def z5(n: 0..1) = z4(n)
+def z6(n: 0..1) = z5(n)
+def z7(n: 0..1) = z6(n)
+def z8(n: 0..1) = z7(n)
+def z9(n: 0..1) = z8(n)
+def z10(n: 0..1) = z9(n)
+def z11(n: 0..1) = z10(n)
+def z12(n: 0..1) = z11(n)
+def z13(n: 0..1) = z12(n)
+def z14(n: 0..1) = z13(n)
+def z15(n: 0..1) = z14(n)
+def z16(n: 0..1) = z15(n)
+def z17(n: 0..1) = z16(n)
+def z18(n: 0..1) = z17(n)
+def z19(n: 0..1) = z18(n)
+def z20(n: 0..1) = z19(n)
+def z21(n: 0..1) = z20(n)
+def z22(n: 0..1) = z21(n)
+def n0(n: 0..1) = n
+def n1(n: 0..1) = n0(n)
+def n2(n: 0..1) = n1(n)
+def n3(n: 0..1) = n2(n)
+def n4(n: 0..1) = n3(n)
+def n5(n: 0..1) = n4(n)
+def n6(n: 0..1) = n5(n)
+def n7(n: 0..1) = n6(n)
+def n8(n: 0..1) = n7(n)
+def n9(n: 0..1) = n8(n)
+def n10(n: 0..1) = n9(n)
+def n11(n: 0..1) = n10(n)
+def n12(n: 0..1) = n11(n)
+def n13(n: 0..1) = n12(n)
+def n14(n: 0..1) = n13(n)
+def n15(n: 0..1) = n14(n)
+def n16(n: 0..1) = n15(n)
+def n17(n: 0..1) = n16(n)
+def n18(n: 0..1) = n17(n)
+def n19(n: 0..1) = n18(n)
+def n20(n: 0..1) = n19(n)
+def n21(n: 0..1) = n20(n)
+def n22(n: 0..1) = n21(n)
+def huge = maps(1..40, 0..9)
+
+action Go:
+    x = 1 - x
+    maybe = {x} if x == 1 else none
+
+expect "written": always maps({1}, {}) == maps({2 + x}, {})
+expect "named": always A == B(x) and C == B(x) and C == was B(x)
+expect "tuple": always (maps({1}, {}), 1) == (maps({2 + x}, {}), 1) and (A, 1) == (B(x), 1)
+expect "set": always {maps({1}, {})} == {maps({2 + x}, {})} and len({A, B(x)}) == 1
+expect "list": always [maps({1}, {})] == [maps({2 + x}, {})] and [C] == [B(x)]
+expect "map": always {1: maps({1}, {})} == {1: maps({2 + x}, {})} and {1: A} == {1: B(x)}
+expect "subsets": always powerset(maps({1}, {})) == powerset(maps({2 + x}, {})) and powerset(A) == powerset(B(x))
+expect "in": always maps({1}, {}) in {maps({2 + x}, {})} and A in {B(x)}
+expect "members": always {s for s in {A, B(x)}} == {A} and (some s in {A}: s == B(x))
+expect "values": always {1: A} in maps({1}, {B(x)}) and maps({1}, {A}) == maps({1}, {B(x)})
+expect "keys": always maps({A}, {1}) == maps({B(x)}, {1}) and {A: 1} in maps({B(x)}, {1})
+expect "either": always (A if x == 1 else B(x)) == (B(x) if x == 1 else A)
+expect "empty map": always only(x) == only(1 - x) and {only(0)} == {only(1)}
+expect "subset of": always {A} subset of {B(x)} and powerset(A) subset of powerset(B(x))
+expect "without": always {A} - {B(x)} == {} and {A} & {B(x)} == {B(x)}
+expect "big": always {i: 1 for i in 1..40} in huge
+expect "big before": always {i: 1 for i in 1..40} in was huge and {i: 1 for i in 1..39} not in was huge
+expect "many names": always z22(x) == B(1) and {z22(0)} == {z22(1)} and n22(x) == x
+expect "none": always (maybe in powerset({1, 2})) == (x == 1) and (maybe not in powerset({1, 2})) == (x == 0)
+expect "wrong": always {A} != {B(x)} or x == 0

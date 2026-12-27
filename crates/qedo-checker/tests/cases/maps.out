@@ -1,0 +1,24 @@
+Checking "Maps"
+  ✓ "the type" holds
+  ✓ "through a name" holds
+  ✓ "without the set" holds
+  ✓ "with an argument" holds
+  ✓ "before the step, without the set" holds
+  ✓ "before the step" holds
+  ✓ "written out" holds
+  ✓ "no key" holds
+  ✓ "no value" holds
+  ✓ "each key" holds
+  ✓ "no map" holds
+  ✓ "maps in maps" holds
+  ✓ "sets in maps" holds
+  ✓ "a copy" holds
+  ✓ "constants" holds
+  ✓ "or none" holds
+  ✗ "wrong" fails after 1 step:
+    0. initial state: some_of = {}, x = 0, plan = {1: 0, 2: 0}, paint = {P[1]: red, P[2]: red}, P[1].s = 0, P[2].s = 0
+    1. Go: x = 1, plan = {1: 0, 2: 2}
+  ✓ no runtime errors
+  ✓ no deadlock
+63 reachable states, 419 steps, longest shortest path 5.
+Note: symmetry: the copies of `P` are interchangeable, so states that differ only in which copy is which were checked once (`symmetry off` checks every one).

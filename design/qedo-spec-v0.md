@@ -134,7 +134,7 @@ Comparisons do not chain (`a < b < c` is an error). **Quantifier-like forms** `a
 
 **Built-ins:** `len`, `min`, `max`, `abs`, `first`, `last` (of a list, or the smallest and largest of a set), `rest`, `append(l, x)`, `with(s, x)` / `without(s, x)` (pure set update), `keys` (a set), `values` (a list in key order, so repeated values are kept), `range(a, b)`.
 
-**Collections:** set union `a | b`, intersection `a & b`, difference `a - b`, `a subset of b`, `powerset(S)`. Comprehensions work like Python: `{p.id for p in Phil if p is at eat}`, `[x * 2 for x in l]`, `{k: 0 for k in Names}`, also with more than one `for`: `{(a, b) for a in S if P for b in T}`.
+**Collections:** set union `a | b`, intersection `a & b`, difference `a - b`, `a subset of b`, `powerset(S)`, `maps(S, T)` (all maps that give each value of S one of T). Comprehensions work like Python: `{p.id for p in Phil if p is at eat}`, `[x * 2 for x in l]`, `{k: 0 for k in Names}`, also with more than one `for`: `{(a, b) for a in S if P for b in T}`.
 
 **Relations and graphs:** a relation is a `set of (T, T)`. `closure(R)` is its transitive closure and `reachable(R, a, b)` asks whether `b` can be reached from `a` (Alloy's `^`). Useful for "no cycles in the wait-for graph" or "every node is connected".
 

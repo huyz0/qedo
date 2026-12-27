@@ -2911,6 +2911,7 @@ mod tests {
             frame: 0,
             names: vec![],
             body,
+            value: None,
         };
         let call = |i: u32| e(K::Call(i, vec![]));
         let defs = [def(was()), def(call(0)), def(call(2)), def(lit())];
@@ -2977,6 +2978,7 @@ mod engine_tests {
             frame: 0,
             names: vec![],
             body: e(K::Lit(Value::list(vec![Value::Int(42)]))),
+            value: None,
         });
         let env = Env::new(&m, &[]);
         let call = e(K::Call(id, vec![]));

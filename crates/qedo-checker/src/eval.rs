@@ -10,7 +10,7 @@ use qedo_core::Span;
 use std::borrow::Cow;
 use std::cell::Cell;
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 /// A runtime error: a violation with the line that caused it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -465,6 +465,195 @@ impl Kind {
     }
 }
 
+/// What `was` sees: the state before the step.
+fn before<'x>(env: &Env<'x>) -> Env<'x> {
+    Env {
+        m: env.m,
+        state: env.prev.into(),
+        prev: env.prev,
+        me: env.me,
+        events: &[],
+        progress: false,
+        int_bound: env.int_bound,
+        depth: Cell::new(env.depth.get()),
+        reads: None,
+    }
+}
+
+/// Evaluates the body of a definition with `with`.
+#[inline(always)]
+fn call<'x, T>(
+    env: &Env<'x>,
+    id: u32,
+    args: &'x [E],
+    span: Span,
+    frame: &mut Vec<Value>,
+    with: impl FnOnce(&Env<'x>, &'x E, &mut Vec<Value>) -> R<T>,
+) -> R<T> {
+    let def = &env.m.defs[id as usize];
+    let mut f = take_frame(def.frame.max(args.len()));
+    for (i, a) in args.iter().enumerate() {
+        match eval(env, a, frame) {
+            Ok(v) => f[i] = v,
+            Err(e) => {
+                give_frame(f);
+                return Err(e);
+            }
+        }
+    }
+    let d = env.depth.get();
+    if d > 200 {
+        give_frame(f);
+        return err(span, format!("`{}` calls itself too deeply", def.name));
+    }
+    env.depth.set(d + 1);
+    let r = with(env, &def.body, &mut f);
+    env.depth.set(d);
+    give_frame(f);
+    r
+}
+
+/// As many as TLC makes.
+const MOST_MAPS: u64 = 1_000_000;
+
+/// A set of all maps that is always the same: the value of a definition.
+#[derive(Clone, Debug)]
+pub struct AllMaps {
+    choices: Choices,
+    /// The set itself, once something needs more than `in`. None if it is too
+    /// large. It does not matter who asks first, or how deep in other calls.
+    built: OnceLock<Option<Value>>,
+}
+
+impl AllMaps {
+    /// None if `e` has no value without a state.
+    pub fn new(m: &Model, e: &E, frame: &mut Vec<Value>) -> Option<AllMaps> {
+        let choices = choices(&Env::new(m, &[]), e, frame).ok()?;
+        let built = OnceLock::new();
+        Some(AllMaps { choices, built })
+    }
+}
+
+impl Model {
+    /// Frees the sets that were made for definitions. A later use makes them again.
+    pub fn forget_sets(&mut self) {
+        for all in self.defs.iter_mut().filter_map(|d| d.value.as_mut()) {
+            all.built.take();
+        }
+    }
+}
+
+/// The set that a definition stands for, if it is one of all maps that is
+/// always the same.
+fn all_maps<'x>(m: &'x Model, def: &'x Def) -> Option<&'x Value> {
+    let make = || eval_const(m, &def.body, &mut vec![Value::None; def.frame]).ok();
+    def.value.as_ref()?.built.get_or_init(make).as_ref()
+}
+
+/// Whether a set of all maps that needs no state has a map in it.
+pub fn has_maps(m: &Model, e: &E) -> bool {
+    choices(&Env::new(m, &[]), e, &mut vec![]).is_ok_and(|all| all.any())
+}
+
+/// A set for `in`. All subsets of a set, or all maps from one to another, are
+/// too many to build, and it is easy to say what is one of them.
+#[derive(Clone, Debug)]
+enum Choices {
+    Of(Arc<BTreeSet<Value>>),
+    Subsets(Arc<BTreeSet<Value>>),
+    Maps(Arc<BTreeSet<Value>>, Box<Choices>),
+}
+
+impl Choices {
+    /// Whether the set, if it was built, had this very value in it.
+    fn has(&self, x: &Value) -> bool {
+        match (self, x) {
+            (Choices::Of(all), x) => all.contains(x),
+            (Choices::Subsets(all), Value::Set(some)) => some.is_subset(all),
+            (Choices::Maps(keys, values), Value::Map(map)) => {
+                map.keys().eq(keys.iter()) && map.values().all(|v| values.has(v))
+            }
+            _ => false,
+        }
+    }
+
+    fn any(&self) -> bool {
+        match self {
+            Choices::Of(all) => !all.is_empty(),
+            Choices::Subsets(_) => true,
+            Choices::Maps(keys, values) => keys.is_empty() || values.any(),
+        }
+    }
+
+    /// Few of them, but with a value of each kind that is in all of them.
+    fn some(&self) -> BTreeSet<Value> {
+        match self {
+            Choices::Of(all) => all.as_ref().clone(),
+            Choices::Subsets(all) => [Value::Set(all.clone())].into(),
+            Choices::Maps(keys, values) => {
+                let all = values.some().into_iter();
+                let same = |v: Value| keys.iter().map(|k| (k.clone(), v.clone())).collect();
+                all.map(|v| Value::Map(Arc::new(same(v)))).collect()
+            }
+        }
+    }
+}
+
+/// Whether a set is that of all subsets or maps, also through definitions.
+fn has_choices(m: &Model, e: &E) -> bool {
+    matches!(
+        named(m, e).k,
+        K::Builtin(Builtin::Powerset | Builtin::Maps, _)
+    )
+}
+
+/// Whether a set is that of all maps, also through definitions.
+pub(crate) fn is_maps(m: &Model, e: &E) -> bool {
+    matches!(named(m, e).k, K::Builtin(Builtin::Maps, _))
+}
+
+/// What an expression is, if it is a call of a definition or in `was`.
+pub(crate) fn named<'m>(m: &'m Model, mut e: &'m E) -> &'m E {
+    // One that calls itself has no end.
+    for _ in 0..20 {
+        e = match &e.k {
+            K::Call(id, _) => &m.defs[*id as usize].body,
+            K::Was(x) => x,
+            _ => return e,
+        };
+    }
+    e
+}
+
+/// The same set as from [`eval`], or the same error, but not built.
+#[inline(never)]
+fn choices<'x>(env: &Env<'x>, e: &'x E, frame: &mut Vec<Value>) -> R<Choices> {
+    let set = |v: Value| set_of(env, v, e.span);
+    match &e.k {
+        K::Builtin(Builtin::Powerset, args) => {
+            Ok(Choices::Subsets(set(eval(env, &args[0], frame)?)?))
+        }
+        K::Builtin(Builtin::Maps, args) => {
+            let keys = eval(env, &args[0], frame)?;
+            if has_choices(env.m, &args[1]) {
+                let values = choices(env, &args[1], frame)?;
+                return Ok(Choices::Maps(set(keys)?, Box::new(values)));
+            }
+            let values = eval(env, &args[1], frame)?;
+            Ok(Choices::Maps(
+                set(keys)?,
+                Box::new(Choices::Of(set(values)?)),
+            ))
+        }
+        K::Call(id, args) => match &env.m.defs[*id as usize].value {
+            Some(all) => Ok(all.choices.clone()),
+            None => call(env, *id, args, e.span, frame, choices),
+        },
+        K::Was(x) => choices(&before(env), x, frame),
+        _ => Ok(Choices::Of(set(eval(env, e, frame)?)?)),
+    }
+}
+
 fn contains(env: &Env, coll: &Value, x: &Value, span: Span) -> R<bool> {
     let key = || match x {
         Value::Actor(a, c) => env.key(*a, *c),
@@ -834,8 +1023,9 @@ pub fn eval_ref<'x>(env: &Env<'x>, e: &'x E, frame: &mut Vec<Value>) -> R<Cow<'x
         // Constant definitions are folded to literals. Borrow their shared
         // collections without taking a call frame or changing the Arc count.
         K::Call(id, args) if args.is_empty() && env.depth.get() <= 200 => {
-            match &env.m.defs[*id as usize].body.k {
-                K::Lit(v) => Ok(Cow::Borrowed(v)),
+            let def = &env.m.defs[*id as usize];
+            match (&def.body.k, all_maps(env.m, def)) {
+                (K::Lit(v), _) | (_, Some(v)) => Ok(Cow::Borrowed(v)),
                 _ => eval(env, e, frame).map(Cow::Owned),
             }
         }
@@ -934,29 +1124,10 @@ pub fn eval(env: &Env, e: &E, frame: &mut Vec<Value>) -> R<Value> {
                 eval(env, o, frame)
             }
         }
-        K::Call(id, args) => {
-            let def = &env.m.defs[*id as usize];
-            let mut f = take_frame(def.frame.max(args.len()));
-            for (i, a) in args.iter().enumerate() {
-                match eval(env, a, frame) {
-                    Ok(v) => f[i] = v,
-                    Err(e) => {
-                        give_frame(f);
-                        return Err(e);
-                    }
-                }
-            }
-            let d = env.depth.get();
-            if d > 200 {
-                give_frame(f);
-                return err(span, format!("`{}` calls itself too deeply", def.name));
-            }
-            env.depth.set(d + 1);
-            let r = eval(env, &def.body, &mut f);
-            env.depth.set(d);
-            give_frame(f);
-            r
-        }
+        K::Call(id, args) => match all_maps(env.m, &env.m.defs[*id as usize]) {
+            Some(v) => Ok(v.clone()),
+            None => call(env, *id, args, span, frame, eval),
+        },
         K::Builtin(b, args) => {
             let mut vals = Vec::with_capacity(args.len());
             for a in args {
@@ -1223,20 +1394,7 @@ pub fn eval(env: &Env, e: &E, frame: &mut Vec<Value>) -> R<Value> {
             let v = eval(env, t, frame)?;
             Ok(Value::Bool(v == Value::Int(0)))
         }
-        K::Was(x) => {
-            let before = Env {
-                m: env.m,
-                state: env.prev.into(),
-                prev: env.prev,
-                me: env.me,
-                events: &[],
-                progress: false,
-                int_bound: env.int_bound,
-                depth: Cell::new(env.depth.get()),
-                reads: None,
-            };
-            eval(&before, x, frame)
-        }
+        K::Was(x) => eval(&before(env), x, frame),
         K::LastStep(pat) => {
             if matches!(**pat, EventPat::Progress) {
                 return Ok(Value::Bool(env.progress));
@@ -1373,6 +1531,19 @@ fn binary<'x>(
         _ => {}
     }
     let a = eval_ref(env, l, frame)?;
+    let is_in = matches!(op, BinaryOp::In | BinaryOp::NotIn);
+    if is_in && has_choices(env.m, r) {
+        let all = choices(env, r, frame)?;
+        if env.m.looks_at(span) {
+            alike(env, op, &a, &Value::Set(Arc::new(all.some())), span)?;
+        }
+        let key = match &*a {
+            Value::Actor(a, c) => env.key(*a, *c),
+            _ => None,
+        };
+        let found = all.has(&a) || key.is_some_and(|k| all.has(&k));
+        return Ok(Value::Bool(found == (op == BinaryOp::In)));
+    }
     let b = eval_ref(env, r, frame)?;
     if env.m.looks_at(span) {
         alike(env, op, &a, &b, span)?;
@@ -1611,6 +1782,34 @@ fn builtin(env: &Env, b: Builtin, mut args: Vec<Value>, span: Span) -> R<Value> 
                 subsets.into_iter().map(|t| Value::Set(Arc::new(t))),
             ))
         }
+        Maps => {
+            let keys = set_of(env, a0, span)?;
+            let values = set_of(env, args[1].clone(), span)?;
+            // Without a key there is one map, the empty one.
+            let each = values.len() as u64;
+            let count = u32::try_from(keys.len())
+                .ok()
+                .and_then(|n| each.checked_pow(n));
+            let Some(count) = count.filter(|n| *n <= MOST_MAPS) else {
+                return err(
+                    span,
+                    "`maps` gives more than 1,000,000 maps here, which is too many. Only `in` can use so many, with `maps` right there or in a `def`",
+                );
+            };
+            let each = each as usize;
+            let values: Vec<&Value> = values.iter().collect();
+            // The digits of its number say which value each key has.
+            let one = |number: u64| {
+                let mut rest = number as usize;
+                let pairs = keys.iter().map(|k| {
+                    let v = values[rest % each];
+                    rest /= each;
+                    (k.clone(), v.clone())
+                });
+                Value::Map(Arc::new(pairs.collect()))
+            };
+            Ok(Value::set((0..count).map(one)))
+        }
         JoinSets => {
             let mut all = Vec::new();
             for part in elements(env, &a0, span)? {
@@ -1768,6 +1967,49 @@ pub fn match_event(env: &Env, pat: &EventPat, ev: &Event, frame: &mut Vec<Value>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A set of all maps with a name is made once, and only if something needs it.
+    #[test]
+    fn sets_that_are_made() {
+        let src = "\
+var x: 0..1 = 0
+def few = maps({1}, 0..1)
+def of_state = maps({1}, {x})
+def too_many = maps(1..99, 0..9)
+def looked = {1: 0} in few and {1: x} not in too_many
+def counted = len(few)
+def counted_all = len(too_many)
+action A:
+    x = 1 - x
+";
+        let parsed = qedo_core::parse(src);
+        assert!(!parsed.has_errors(), "{:?}", parsed.diagnostics);
+        let compiled = crate::compile::compile(src, &parsed.model);
+        let mut m = compiled.expect("compiles").remove(0);
+        let find = |m: &Model, name: &str| m.defs.iter().position(|d| d.name == name).unwrap();
+        let (few, many) = (find(&m, "few"), find(&m, "too_many"));
+        assert!(m.defs[find(&m, "of_state")].value.is_none());
+        let call = |i| E::new(K::Call(i as u32, vec![]), Span::default());
+        let state = [Value::Int(0)];
+        let env = Env::new(&m, &state);
+        let made = |i: usize| m.defs[i].value.as_ref().unwrap().built.get();
+        // `counted` is worked out while compiling, but does not keep the set.
+        assert_eq!((made(few), made(many)), (None, None));
+        eval(&env, &call(find(&m, "looked")), &mut vec![]).unwrap();
+        assert_eq!((made(few), made(many)), (None, None));
+        assert!(eval(&env, &call(many), &mut vec![]).is_err());
+        assert_eq!(made(many), Some(&None));
+        let Value::Set(set) = eval(&env, &call(few), &mut vec![]).unwrap() else {
+            panic!("a set");
+        };
+        assert_eq!(set.len(), 2);
+        let Value::Set(again) = eval(&env, &call(few), &mut vec![]).unwrap() else {
+            panic!("a set");
+        };
+        assert!(Arc::ptr_eq(&set, &again));
+        m.forget_sets();
+        assert_eq!(m.defs[few].value.as_ref().unwrap().built.get(), None);
+    }
 
     /// Values are in groups of the same kind, and `none` is in each.
     #[test]

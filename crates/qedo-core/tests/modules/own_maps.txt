@@ -1,0 +1,13 @@
+use "all.qed" as F
+def maps(n: 0..3) = n
+expect "own": always maps(1) == 1 and len(F.all_of) == 9
+===== all.qed
+const S = {1, 2}
+var x: 0..3 = 0
+def all_of = maps(S, 0..2)
+=====>
+error: all.qed, line 3: `maps` is built in here, but the model that uses this module declares its own, so give that another name
+ --> 1:5
+  |
+1 | use "all.qed" as F
+  |     ^^^^^^^^^

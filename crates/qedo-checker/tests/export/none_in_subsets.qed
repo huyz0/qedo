@@ -1,0 +1,26 @@
+# TLC cannot say whether `none` is in `SUBSET S`, so that is asked before.
+model "NoneInSubsets"
+var x: 0..1 = 0
+var maybe: (set of 0..2) or none = none
+actor P count 2:
+    var held: (set of 0..1) or none = none
+    action Take:
+        when held == none
+        held = {me.id - 1}
+    action Check:
+        when held != none
+        assert {held} subset of powerset({0, 1})
+        held = none
+def f(s: set of set of 0..2) = s
+action Go:
+    x = 1 - x
+    maybe = {x} if x == 1 else none
+
+expect "in": always (maybe in powerset({1, 2})) == (x == 1)
+expect "not in": always (maybe not in powerset({1, 2})) == (x == 0)
+expect "an argument": always (maybe in f(powerset({1}))) == (x == 1)
+expect "or none": always maybe in powerset({1}) | {none} or x == 1
+expect "guarded": always maybe != none implies {maybe} subset of powerset({1}) and {maybe} - powerset({1}) == {}
+expect "left out": always {s for s in {maybe} if s != none} subset of powerset({1})
+expect "in maps": always maybe != none implies {1: maybe} in maps({1}, powerset({1}))
+expect "some keys": always {p: p.held for p in P if p.held != none} in maps({p for p in P if p.held != none}, powerset({0, 1}))

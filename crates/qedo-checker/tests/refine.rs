@@ -1256,6 +1256,53 @@ fn kinds_in_more_than_one_for() {
     }
 }
 
+/// `in` finds values of another kind also in a set of maps or of sets, and
+/// does not make all of them for that.
+#[test]
+fn kinds_in_all_maps() {
+    let detailed = "actor Client count 2\nvar x: 0..1 = 0\naction Up:\n    x = 1 - x\n\
+                    refines \"simple.qed\" where Boss means Client[1]\n";
+    let verdict = |e: &str| {
+        let simple = format!(
+            "const Boss = 1\nvar x: 0..1 = 0\naction Up:\n    x = 1 - x\n\
+             def big = maps(1..50, 0..9)\nexpect \"r\": always {e}\n"
+        );
+        let reports = reports(&simple, detailed).unwrap();
+        match &reports[0].result("r (simple.qed)").unwrap().verdict {
+            Verdict::Holds => String::new(),
+            other => format!("{other:?}"),
+        }
+    };
+    let of = |e: &str, all: &str| {
+        [
+            format!("{e} in {all}"),
+            format!("{e} in {{g for g in {all}}}"),
+        ]
+    };
+    for (e, all, mixed) in [
+        ("{1: x}", "maps({1}, {0, 1})", false),
+        ("{1: x}", "maps({Boss}, {0, 1})", true),
+        ("{Boss: x}", "maps({Boss}, {0, 1})", false),
+        ("{1: Boss}", "maps({1}, {2})", true),
+        ("{1: Boss}", "maps({1}, {none})", false),
+        ("{1: Boss}", "maps({1}, {none, 3})", true),
+        ("{1: {Boss}}", "maps({1}, powerset({2}))", true),
+        ("{Boss}", "powerset({1, 2})", true),
+        ("{Boss}", "powerset({Boss})", false),
+        ("{Boss: 1}", "maps({}, {1})", false),
+        ("Boss", "maps({}, {})", false),
+        ("{1: {2: Boss}}", "maps({1}, maps({2}, {0}))", true),
+        ("{1: {2: Boss}}", "maps({1}, maps({2}, {Boss}))", false),
+    ] {
+        for text in of(e, all) {
+            let rule = format!("({text}) or true");
+            assert_eq!(verdict(&rule).contains("compares"), mixed, "{text}");
+        }
+    }
+    assert_eq!(verdict("{i: 0 for i in 1..50} in big"), "");
+    assert!(verdict("{i: Boss for i in 1..50} not in big").contains("compares"));
+}
+
 /// An action that sets a part of a map at a key of another kind cannot happen.
 #[test]
 fn a_key_of_another_kind() {

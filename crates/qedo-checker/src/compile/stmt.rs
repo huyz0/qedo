@@ -73,7 +73,13 @@ impl Compiler<'_> {
                 return self.never_empty(a) || self.never_empty(b)
             }
             K::Cond(_, a, b) => return self.never_empty(a) && self.never_empty(b),
+            // Without a key there is the empty map.
+            K::Builtin(Builtin::Maps, args) if self.never_empty(&args[1]) => return true,
             _ => {}
+        }
+        if eval::is_maps(&self.m, e) {
+            // There may be very many, also with a name.
+            return self.is_constant(e) && eval::has_maps(&self.m, e);
         }
         match self.constant(e) {
             Some(Ok(Value::Set(s))) => !s.is_empty(),
@@ -86,6 +92,12 @@ impl Compiler<'_> {
     /// The value of an expression that is the same in every state and step, or
     /// why it has none. `None` if it reads a variable or a name of the step.
     fn constant(&mut self, e: &E) -> Option<Result<Value, eval::EvalError>> {
+        self.is_constant(e)
+            .then(|| eval::eval_const(&self.m, e, &mut vec![]))
+    }
+
+    /// Whether an expression reads no variable and no name of the step.
+    fn is_constant(&mut self, e: &E) -> bool {
         // The names from outside of the expression have no value here.
         let (mut used, mut bound) = (vec![], vec![]);
         visit::walk(e, &mut |e| match &e.k {
@@ -97,11 +109,8 @@ impl Compiler<'_> {
             }
             _ => {}
         });
-        if used.iter().any(|l| !bound.contains(l)) || !explore::state_free(&self.m.defs, e) {
-            return None;
-        }
         self.synced();
-        Some(eval::eval_const(&self.m, e, &mut vec![]))
+        used.iter().all(|l| bound.contains(l)) && explore::state_free(&self.m.defs, e)
     }
 
     /// The weights of `pick … from domain weighted e`, as a literal map from
