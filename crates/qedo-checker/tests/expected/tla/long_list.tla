@@ -16,7 +16,7 @@ TypeOK ==
     /\ (m.type = "Some" /\ m.l \in Seq(0..1)) \/ m.type = "Bare"
 
 Init ==
-    /\ l = LET s == [i \in 1..998 |-> i] IN [i \in DOMAIN s |-> LET x == s[i] IN 0]
+    /\ l = (LET s == [i \in 1..998 |-> i] IN [i \in DOMAIN s |-> LET x == s[i] IN 0])
     /\ m = [type |-> "Bare"]
 
 Up ==

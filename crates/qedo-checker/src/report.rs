@@ -113,8 +113,19 @@ impl Report {
 
 /// Why a model without initial states is not worth checking: everything would
 /// hold in it.
-pub(crate) const NO_START: &str =
-    "no initial state satisfies the `assume` conditions, so there is nothing to check";
+pub(crate) fn no_start(m: &Model) -> String {
+    format!("{}, so there is nothing to check", why_no_start(m))
+}
+
+pub fn why_no_start(m: &Model) -> &'static str {
+    let later = m.followers();
+    let whole = |state| explore::Starts::new(m, &later, state).any(|s| matches!(s, Ok(Some(_))));
+    let choices = explore::first_values(m).unwrap_or_default();
+    match m.assumes.is_empty() || !explore::combinations(&choices).any(whole) {
+        true => "there is no initial state, because some variable has no value to start with",
+        false => "no initial state satisfies the `assume` conditions",
+    }
+}
 
 /// What it may take to find out which fairness the rules of all models of a
 /// sweep rely on (see [`run_with`]). This does not depend on the computer, so
@@ -161,12 +172,15 @@ fn run_inner(
     opts.apply(&mut m.settings);
     let init = match explore::initial_states(&m) {
         // In a sweep, `assume` may rule out some combinations of constants.
-        Ok(i) if i.is_empty() && m.sweep.is_empty() => return Report::failed(m, NO_START.into()),
+        Ok(i) if i.is_empty() && m.sweep.is_empty() => {
+            let why = no_start(&m);
+            return Report::failed(m, why);
+        }
         Ok(i) => i,
         Err(e) => return Report::failed(m, e.0.message),
     };
     if init.is_empty() {
-        m.notes.push(format!("{NO_START}."));
+        m.notes.push(format!("{}.", no_start(&m)));
     }
     let mut init = init;
     if m.settings.symmetry {

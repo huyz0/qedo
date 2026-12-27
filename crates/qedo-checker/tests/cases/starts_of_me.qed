@@ -1,0 +1,15 @@
+# `me` is the only copy of the actor that says it.
+actor A:
+    var i: 1..3 = me.id
+    action Go:
+        i = 3
+
+actor B:
+    var a: set of B = {me}
+    var b: B = me
+    var c: bool = me in a and me == b
+    action Go:
+        c = false
+
+expect "itself": always B.b == B and A.i in {1, 3}
+done when not B.c

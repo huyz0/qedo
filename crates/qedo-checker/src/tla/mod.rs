@@ -1122,11 +1122,12 @@ impl<'m> Writer<'m> {
     fn start(&mut self) -> R<Vec<String>> {
         let span = Span::default();
         let mut out = vec![];
-        for v in self.vars.clone() {
+        for (i, v) in self.vars.clone().iter().enumerate() {
             let name = &v.name;
             let me = v.per.map(|a| (a, "self".to_string()));
-            let single = self.m.actors.iter().enumerate().find(|(_, a)| a.single);
-            let me = me.or(single.map(|(a, _)| (a as u32, "1".to_string())));
+            let mut actors = self.m.actors.iter().zip(&self.first);
+            let own = actors.position(|(a, first)| (*first..first + a.vars.len()).contains(&i));
+            let me = me.or(own.map(|a| (a as u32, "1".to_string())));
             let mut cx = Cx::new(View::now(), me, &[]);
             let copies = v.per.map(|a| self.copies(a));
             let each = |s: &str| match &copies {
@@ -1135,7 +1136,10 @@ impl<'m> Writer<'m> {
             };
             out.push(match &v.init {
                 Start::Text(s) => each(s),
-                Start::Var(Init::Value(e)) => each(&self.expr(e, &mut cx, Some(&v.ty))?.s),
+                Start::Var(Init::Value(e)) => {
+                    let x = self.expr(e, &mut cx, Some(&v.ty))?;
+                    each(&x.at(if copies.is_some() { OPEN } else { OPERATOR }))
+                }
                 Start::Var(init) => {
                     let set = self.start_set(init, &v.ty, &mut cx, span)?;
                     let mut own = false;

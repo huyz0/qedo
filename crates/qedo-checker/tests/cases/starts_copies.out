@@ -1,0 +1,5 @@
+Checking "Copies in turn"
+  ✓ "r" holds
+  ✓ no runtime errors
+  ✓ no deadlock
+All 3 properties hold in all 2 reachable states.

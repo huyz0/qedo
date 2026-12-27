@@ -5,7 +5,9 @@
 
 use crate::compile::compile_at;
 use crate::exec::{some_successors, Only, Outcome};
-use crate::explore::{assumed, combinations, holds, initial_values, Trace, TraceStep};
+use crate::explore::{
+    assumed, combinations, holds, initial_values, Starts as Filled, Trace, TraceStep,
+};
 use crate::ir::{Check, Init, Instance, Model, Property, SlotInfo, SlotInit, UnitKind, E, K};
 use crate::report::render_trace;
 use crate::ty::Ty;
@@ -152,14 +154,27 @@ impl Size {
         });
         let next: Vec<_> = next.collect();
         let (one, all) = tries(&fitting, checks.len());
-        let one = one_changed(&fitting).take(one);
-        let starts = in_turn(one, some_of_all(&fitting, all));
+        let first = one_changed(&fitting).take(one);
+        let later = m.followers();
+        let keep = |slot: usize, value: &Value| {
+            let info = &m.slots[slot];
+            let found = parts.get(&info.name);
+            found.is_none_or(|found| match known(m, &info.ty, found) {
+                Some(shown) => shown == *value,
+                None => is(m, found, value),
+            })
+        };
+        let filled = in_turn(first, some_of_all(&fitting, all))
+            .flat_map(|state| Filled::new(m, &later, state).keep(&keep));
+        // A place without a value counts as well: it took time.
+        let starts = filled.take(one.saturating_add(all));
         let last = Instant::now() + LONGEST;
         let end = end.min(last);
         let mut in_time = (0..)
             .zip(starts)
             .take_while(|(tried, _)| *tried == 0 || time_left(end));
         let steps = in_time.find_map(|(_, state)| {
+            let state = state.ok()??;
             if !matches!(assumed(m, &state), Ok(true)) {
                 return None;
             }
@@ -189,6 +204,9 @@ impl Size {
         end: Instant,
     ) -> Option<Rc<Vec<Value>>> {
         let (m, info) = (&self.m, &self.m.slots[slot]);
+        if info.follows {
+            return Some(Rc::new(vec![Value::None]));
+        }
         let shown = found.and_then(|found| known(m, &info.ty, found));
         let only = |fits: bool, value| Some(Rc::new(Vec::from_iter(fits.then_some(value))));
         // Most types have too many values to list them.
@@ -236,7 +254,7 @@ impl Size {
             Some(values) => values,
             None if many && enough() => return None,
             None => {
-                let values = initial_values(&self.m, &slots[slot]).ok()?;
+                let values = initial_values(&self.m, &slots[slot], &[]).ok()?;
                 self.total += values.iter().map(size).sum::<usize>();
                 Rc::new(values)
             }
@@ -768,7 +786,7 @@ var l: list of 0..2 max 3 = [2, 0]
             ),
         ] {
             let slot = m.slots.iter().find(|s| s.name == slot).unwrap();
-            let value = &initial_values(&m, slot).unwrap()[0];
+            let value = &initial_values(&m, slot, &[]).unwrap()[0];
             let known = |found: &Found| known(&m, &slot.ty, found);
             for found in same {
                 assert!(is(&m, &found, value), "{}: {found}", slot.name);
@@ -822,6 +840,41 @@ var l: list of 0..2 max 3 = [2, 0]
         assert!(!breaks("big", 1, 2, 1));
         assert!(breaks("big", 2, 2, 1));
         assert!(!breaks("seen", 1, 1, 1));
+    }
+
+    /// An example does not show `y` or `z`, or shows a value that they cannot
+    /// have with this `x`.
+    #[test]
+    fn starts_that_depend_on_others() {
+        let src = "var x: 0..3 = any\nvar y: 0..9 = any of {k for k in 0..9 if k > 2 * x}\n\
+                   var z: 0..9 = y - x\nassume x > 0\n\
+                   expect \"few\": always z < 6\nexpect \"more\": always z > x\n\
+                   expect \"nine\": always y < 9\n";
+        let parsed = qedo_core::parse(src);
+        assert!(!parsed.has_errors(), "{:?}", parsed.diagnostics);
+        let breaks = |rule: &str, shown: &[(&str, i128)]| {
+            let held = shown.iter().map(|(name, value)| Held {
+                part: Part::Variable((*name).into()),
+                copy: None,
+                value: Found::Int(*value),
+            });
+            let example = Example {
+                sizes: BTreeMap::new(),
+                before: held.collect(),
+                step: None,
+                error: None,
+            };
+            Starts::new(src, &parsed.model).break_rule(rule, &example)
+        };
+        assert!(breaks("few", &[("x", 1), ("y", 7), ("z", 6)]));
+        assert!(!breaks("few", &[("x", 1), ("y", 7), ("z", 7)]));
+        assert!(!breaks("few", &[("x", 1), ("y", 6), ("z", 5)]));
+        assert!(!breaks("few", &[("x", 0), ("y", 7), ("z", 7)]));
+        assert!(breaks("few", &[("x", 1)]));
+        assert!(breaks("few", &[("z", 8)]));
+        assert!(!breaks("few", &[("x", 3), ("z", 7)]));
+        assert!(!breaks("more", &[("x", 1)]));
+        assert!(breaks("nine", &[]));
     }
 
     #[test]
@@ -1311,7 +1364,7 @@ var l: list of 0..2 max 3 = [2, 0]
         for (list, info) in lists.iter().zip(&some.m.slots) {
             assert_eq!(
                 **list,
-                initial_values(&some.m, info).unwrap(),
+                initial_values(&some.m, info, &[]).unwrap(),
                 "{}",
                 info.name
             );
@@ -1359,7 +1412,7 @@ var l: list of 0..2 max 3 = [2, 0]
         let m = compiled(MODEL);
         let of = |name: &str| {
             let slot = m.slots.iter().find(|s| s.name == name).unwrap();
-            size(&initial_values(&m, slot).unwrap()[0])
+            size(&initial_values(&m, slot, &[]).unwrap()[0])
         };
         let sizes = ["n", "bye", "hi", "r", "t", "s", "m", "l"].map(of);
         assert_eq!(sizes, [1, 1, 3, 3, 3, 3, 5, 3]);

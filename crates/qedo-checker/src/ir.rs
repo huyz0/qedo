@@ -644,6 +644,8 @@ pub struct SlotInfo {
     pub name: String,
     pub ty: Ty,
     pub init: SlotInit,
+    /// Its initial value reads variables, which come before it.
+    pub follows: bool,
 }
 
 impl SlotInfo {
@@ -790,6 +792,24 @@ pub struct Model {
 }
 
 impl Model {
+    /// The parts of the state whose initial values depend on others, in the
+    /// order in which they get them: a variable of an actor gets its value in
+    /// all copies before the next variable, as in TLA+ and in the prover.
+    pub fn followers(&self) -> Vec<usize> {
+        let slots = self.slots.iter().enumerate();
+        let follows = slots.filter(|(_, s)| s.follows).map(|(k, _)| k);
+        let mut follows: Vec<_> = follows.collect();
+        // Actors have their slots one after the other, copy by copy.
+        follows.sort_by_key(|&k| match self.slots[k].init {
+            SlotInit::Var(_, Some((a, c))) => {
+                let actor = &self.actors[a as usize];
+                (actor.base as usize, k - actor.slot(c, 0), c)
+            }
+            _ => (k, 0, 0),
+        });
+        follows
+    }
+
     /// Whether an expression of a rule that `refines` made fails if it compares
     /// different kinds of values. It is at the empty place where the name of
     /// the file starts then.
@@ -834,5 +854,23 @@ impl Model {
     pub fn settles(&self, span: Span) -> bool {
         let ends = |at: &Span| (at.end, at.end) == (span.start, span.end);
         self.refined.iter().any(ends)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// All copies have a value of a variable before the next variable gets one.
+    #[test]
+    fn followers_go_variable_by_variable() {
+        let src = "var x: 0..1 = any\nactor K count 3:\n    var a: 0..1 = x\n    \
+                   var free: 0..1 = 0\n    var b: 0..1 = a\n    action Go:\n        a = b\n";
+        let parsed = qedo_core::parse(src);
+        let m = crate::compile::compile(src, &parsed.model)
+            .unwrap()
+            .remove(0);
+        let names = m.followers().into_iter().map(|k| m.slots[k].name.clone());
+        let names: Vec<_> = names.collect();
+        let expected = ["K[1].a", "K[2].a", "K[3].a", "K[1].b", "K[2].b", "K[3].b"];
+        assert_eq!(names, expected);
     }
 }

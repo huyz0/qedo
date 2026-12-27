@@ -1,0 +1,2 @@
+Checking "Which one"
+  Model error: division by zero, in the initial value of `A[1].z`

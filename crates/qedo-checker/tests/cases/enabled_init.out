@@ -1,2 +1,5 @@
-Checking "Too early"
-  Model error: `enabled` needs a state, so it cannot be used here
+error: the initial value of `early` can read variables, but nothing else of the state
+ --> 6:19
+  |
+6 | var early: bool = ready
+  |                   ^^^^^

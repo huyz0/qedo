@@ -41,12 +41,12 @@ Only a step can change a variable, and a step changes only what it names. Everyt
 
 All three parts are required. Without a first value, Qedo doesn’t know where to begin, and says `` `jar` has no initial value ``. If you don’t want to choose one, use [`any`](#any).
 
-The first value can be a calculation with constants, but not with other variables:
+The first value can be a calculation with constants and with the [variables above it](#above):
 
 ```qedo
 const Size = 3
 var jar: 0..Size = Size
-var plates: 0..6 = 2 * Size
+var plates: 0..6 = 2 * jar
 ```
 
 **Watch out:** the first value has to fit the type. Otherwise the check stops before the first step:
@@ -130,6 +130,41 @@ expect "starts full": jar == 3 or jar == 6
 The cookies come in boxes of 3, so the jar starts with 3 or with 6. Later it can have any number from 0 to 6. A rule without a word such as `always` is about the beginnings only, so this one holds.
 
 You can also give a range, as in `any of 1..3`.
+
+## It starts with something about another variable {#above}
+
+Some values belong together from the start. A first value can use the variables above it, also after `any of`:
+
+```qedo
+const Kids = 1..3
+
+var baker: Kids = any
+var hat: map Kids to bool = map k in Kids: k == baker
+var helper: Kids = any of {k for k in Kids if k != baker}
+
+action Swap:
+    let before = baker
+    baker = helper
+    helper = before
+    hat = map k in Kids: k == baker
+
+done when false
+
+expect "one hat": always (count k in Kids: hat[k]) == 1
+expect "the baker has it": always hat[baker]
+expect "two kids": always baker != helper
+```
+
+Each of the 3 kids can be the baker. The hat follows from that, and one of the 2 others helps. So there are 6 beginnings.
+
+- Qedo gives the first values from top to bottom. A variable can’t use one below it: that one has no value yet.
+- A variable of an [actor](actors.md) can use all variables outside of actors, and those above it in the same copy. It names them alone, as `plate`: `me.plate` and `Kid[1].plate` don’t work here.
+- One of a [monitor](../events.md#monitors) can use the same, and those above it in the monitor.
+- Outside of actors and monitors, you can’t use a variable from a [file that you `use`](modules.md): those come after your own.
+- What is in a channel, what a timer shows and where a process is can’t be used either.
+- If a variable [starts again later](../messaging.md#restart), its first value can’t use other variables. The same is true for every variable of an actor with a [`pool`](actors.md#pool).
+
+If `any of` has no value to choose from, Qedo leaves out that beginning.
 
 ## Only these beginnings: `assume` {#assume}
 

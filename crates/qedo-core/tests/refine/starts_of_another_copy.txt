@@ -1,0 +1,16 @@
+actor A count 2:
+    var u: 0..3 = 1
+    var v: 0..3 = A[1].u
+action Go:
+    when true
+=====
+actor A count 2:
+    var u: 0..3 = 1
+    var v: 0..3 = 1
+refines "simple.qed"
+=====
+error: simple.qed, line 3: `refines` does not support a first value that reads a copy of an actor
+ --> 4:9
+  |
+4 | refines "simple.qed"
+  |         ^^^^^^^^^^^^

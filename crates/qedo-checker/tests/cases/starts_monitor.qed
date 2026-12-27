@@ -1,0 +1,15 @@
+# A name in a first value of a monitor is the nearest one that has a value.
+model "The same names"
+
+var top: 0..3 = 1
+var low: 0..3 = 2
+
+monitor "names":
+    var top: 0..3 = top
+    var low: 0..3 = 3
+    var both: 0..9 = top + low
+    on Go:
+        assert both == 4 and low == 3 and top == 1
+
+action Go:
+    low = 0

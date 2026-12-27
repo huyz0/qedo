@@ -156,7 +156,7 @@ pub fn check_with(src: &str, opts: &explore::Options) -> Result<Vec<Report>, Vec
     // Some combinations of a sweep may have nothing to check, but not all.
     if reports.iter().all(|r| r.error.is_none() && r.states == 0) {
         for r in &mut reports {
-            r.error = Some(report::NO_START.into());
+            r.error = Some(report::no_start(&r.model));
         }
     }
     Ok(reports)

@@ -1,0 +1,4 @@
+Checking "No beginning" (N = 1)
+  Model error: there is no initial state, because some variable has no value to start with, so there is nothing to check
+Checking "No beginning" (N = 2)
+  Model error: there is no initial state, because some variable has no value to start with, so there is nothing to check

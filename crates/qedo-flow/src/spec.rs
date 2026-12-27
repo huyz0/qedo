@@ -193,18 +193,17 @@ impl Spec {
     }
 
     pub fn initial(&self) -> Result<Terms, String> {
-        let empty = Terms::new();
-        self.vars
-            .iter()
-            .map(|v| {
-                let init = v
-                    .init
-                    .as_ref()
-                    .ok_or_else(|| format!("{} needs one initial value", v.name))?;
-                let (_, term) = self.scope(&empty, false).term(init)?;
-                Ok((v.name.clone(), term))
-            })
-            .collect()
+        // A value can depend on the variables above it.
+        let mut terms = Terms::new();
+        for v in &self.vars {
+            let init = v
+                .init
+                .as_ref()
+                .ok_or_else(|| format!("{} needs one initial value", v.name))?;
+            let (_, term) = self.scope(&terms, false).term(init)?;
+            terms.insert(v.name.clone(), term);
+        }
+        Ok(terms)
     }
 
     pub fn constants(&self) -> Result<Vec<String>, String> {

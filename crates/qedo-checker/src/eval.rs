@@ -117,6 +117,8 @@ pub struct Env<'a> {
     pub events: &'a [Event],
     /// Whether the most recent step was marked `(progress)`.
     pub progress: bool,
+    /// This is an initial value: other copies may have no value yet.
+    pub start: bool,
     pub depth: Cell<u32>,
     /// Takes notes of what is read, if somebody asks for them.
     pub(crate) reads: Option<&'a Reads>,
@@ -131,6 +133,7 @@ impl<'a> Env<'a> {
             me: None,
             events: &[],
             progress: false,
+            start: false,
             depth: Cell::new(0),
             reads: None,
         }
@@ -499,6 +502,7 @@ fn before<'x>(env: &Env<'x>) -> Env<'x> {
         me: env.me,
         events: &[],
         progress: false,
+        start: false,
         depth: Cell::new(env.depth.get()),
         reads: None,
     }
@@ -791,6 +795,14 @@ pub fn field(env: &Env, v: &Value, f: Sym, span: Span) -> R<Value> {
                 return Ok(env.key(*a, *c).unwrap_or(Value::Int(*c as i64 + 1)));
             }
             match actor.var_index.get(&f) {
+                Some(_) if env.start => err(
+                    span,
+                    format!(
+                        "`{}` of `{}` cannot be read, because a copy may have no value yet",
+                        env.m.syms.name(f),
+                        env.show(v)
+                    ),
+                ),
                 Some(&var) => read(env, actor.slot(*c, var), span),
                 None => err(
                     span,

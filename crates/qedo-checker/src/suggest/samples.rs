@@ -5,7 +5,7 @@ use super::reads::{reads, repeats};
 use crate::compile::compile;
 use crate::eval::{eval, Env};
 use crate::exec::{some_successors, Only, Outcome};
-use crate::explore::{assumed, combinations, holds, initial_values, Rng};
+use crate::explore::{assumed, combinations, first_values, holds, initial_values, Rng, Starts};
 use crate::fxhash::FxBuild;
 use crate::ir::{Delivery, Model, E};
 use crate::ty::Ty;
@@ -383,11 +383,10 @@ impl Sized {
     /// The initial states, or some of them if there are very many or no time is
     /// left.
     fn starts(&self, most: usize, rng: &mut Rng, end: Instant) -> Vec<State> {
-        let slots = self.m.slots.iter();
-        let choices: Result<Vec<_>, _> = slots.map(|slot| initial_values(&self.m, slot)).collect();
-        let Ok(choices) = choices else {
+        let Ok(choices) = first_values(&self.m) else {
             return vec![];
         };
+        let later = self.m.followers();
         if choices.iter().any(Vec::is_empty) {
             return vec![];
         }
@@ -401,15 +400,26 @@ impl Sized {
             (few || found.len() < most) && !over(end)
         };
         if few {
-            combinations(&choices).all(add);
+            let filled =
+                combinations(&choices).flat_map(|state| Starts::new(&self.m, &later, state));
+            let mut states = filled.take(MOST_STARTS).filter_map(|state| state.ok()?);
+            states.all(add);
         } else {
-            let of = choices.iter();
             let any = || {
-                of.clone()
-                    .map(|of| of[rng.below(of.len())].clone())
-                    .collect()
+                let first = choices.iter().map(|of| of[rng.below(of.len())].clone());
+                let mut state: State = first.collect();
+                for &slot in &later {
+                    let info = &self.m.slots[slot];
+                    let values = initial_values(&self.m, info, &state).ok()?;
+                    if values.is_empty() {
+                        return None;
+                    }
+                    state[slot] = values[rng.below(values.len())].clone();
+                }
+                Some(state)
             };
-            std::iter::repeat_with(any).take(MOST_STARTS).all(&mut add);
+            let states = std::iter::repeat_with(any).take(MOST_STARTS);
+            states.flatten().all(&mut add);
         }
         found
     }
@@ -866,6 +876,37 @@ mod tests {
         };
         assert_eq!(run(1000), (0, LONGEST));
         assert_eq!(run(1000), (LONGEST, LONGEST));
+    }
+
+    /// Few and very many beginnings, with values that depend on others.
+    #[test]
+    fn starts_that_depend_on_others() {
+        for (high, count) in [(3, 10), (99_999, 500)] {
+            let src = format!(
+                "var a: 0..{high} = any\nvar b: 0..{high} = any\nvar c: 0..{high} = any of {{k for k in {{0, 1}} if k < a}}\n\
+                 var d: 0..{high} = max(a, b)\nassume b < 2\naction Go:\n    a = 0\nexpect \"r\": always d >= b\n"
+            );
+            let src = match high {
+                3 => src,
+                _ => src.replace("assume b < 2", "assume a > 9"),
+            };
+            let (_, sized) = all(&src);
+            let one = &sized[0];
+            let starts = one.starts(500, &mut Rng::new(1), soon());
+            // With `a` 1 there is one `c`, with 2 and 3 there are two.
+            assert_eq!(starts.len(), count);
+            for s in &starts {
+                let n = |k: usize| match s[k] {
+                    Value::Int(n) => n,
+                    _ => panic!("a number"),
+                };
+                assert!(n(2) < n(0) && n(3) == n(0).max(n(1)), "{s:?}");
+                assert!(assumed(&one.m, s).unwrap());
+            }
+        }
+        let (_, sized) = all("var a: 0..99999 = any\nvar b: 0..99999 = any\nvar c: 0..3 = any of {k for k in {0} if a < 0}\n\
+                              action Go:\n    a = 0\nexpect \"r\": always a >= 0\n");
+        assert!(sized[0].starts(500, &mut Rng::new(1), soon()).is_empty());
     }
 
     #[test]

@@ -386,6 +386,17 @@ fn every_initial_state_counts() {
     proved("var n: 0..5 = any of {1, 3}\nassume n > 1", "n == 3");
     proved("var n: int = N", "n >= 2");
     broken("var n: int = N", "n == 2");
+    // A value that depends on one above it.
+    proved(
+        "var m: 0..3 = any\nvar n: 0..4 = m + 1",
+        "n == m + 1 and n > 0",
+    );
+    broken("var m: 0..3 = any\nvar n: 0..4 = m + 1", "n > 1");
+    proved(
+        "var m: 0..3 = 2\nvar n: 0..4 = any of {m, m + 1}",
+        "n in 2..3",
+    );
+    broken("var m: 0..3 = 2\nvar n: 0..4 = any of {m, m + 1}", "n == m");
     proved("var n: 1..N = 2", "(all a in A: a.k in 1..N)");
     broken("var n: 1..N = 2", "(some a in A: a.k > 2)");
 }
@@ -3274,4 +3285,68 @@ fn a_rule_that_is_too_long_after_a_step_helps_no_other() {
     let (long, x) = found.split_once('\n').unwrap();
     assert!(long.starts_with("long: skipped: "), "{found}");
     assert_eq!(x, "x: not proved");
+}
+
+/// Values at the start that can go wrong, only for some of the values above
+/// them, or only for those that an `assume` leaves out.
+#[test]
+fn starts_that_go_wrong() {
+    let verdict = |start: &str| {
+        let src = format!("{start}action Go:\n    x = x\nexpect \"r\": always x == x\n");
+        let rules = report(&src).unwrap().rules;
+        let outcome = rules.into_iter().find(|o| o.name == "no step fails");
+        outcome.expect("the rule").verdict
+    };
+    for (start, right) in [
+        ("var x: 0..3 = any\nvar y: 0..4 = x + 1\n", true),
+        ("var x: 0..3 = any\nvar y: 0..3 = x + 1\n", false),
+        ("var x: 0..3 = 1\nvar y: 0..3 = x + 1\n", true),
+        ("var x: 0..3 = any\nvar y: 0..6 = 6 / (x + 1)\n", true),
+        ("var x: 0..3 = any\nvar y: 0..6 = 6 / x\n", false),
+        // The value is made before the `assume` is looked at.
+        ("var x: 0..3 = any\nassume x > 0\nvar y: 0..6 = 6 / x\n", false),
+        ("var x: 0..3 = any\nassume x > 0\nassume 6 / x > 1\n", true),
+        ("var x: 0..3 = any\nassume 6 / x > 1\nassume x > 0\n", false),
+        ("var x: 0..3 = 0\nactor A count 2:\n    var a: 0..3 = x + me.id\n    var b: 0..3 = a + 1\n", true),
+        ("var x: 0..1 = any\nactor A count 2:\n    var a: 0..3 = x + me.id\n    var b: 0..3 = a + 1\n", false),
+        ("var x: 0..3 = 1\nvar y: 0..3 = any of {x, 2 * x}\n", true),
+        ("var x: 0..3 = 2\nvar y: 0..3 = any of {x, 2 * x}\n", false),
+    ] {
+        let found = verdict(start);
+        assert_eq!(matches!(found, Verdict::Proved), right, "{start}{found:?}");
+    }
+}
+
+/// What the checker refuses is not proved: a first value that reads a copy. An
+/// actor gives one variable a value in all copies before the next.
+#[test]
+fn starts_that_read_copies() {
+    let of = |own: &str, rule: &str| {
+        let src = format!(
+            "var x: 0..1 = any\nactor Kid count 2:\n    {own}\n    action Go:\n        x = x\n\
+             expect \"r\": always {rule}\n"
+        );
+        match report(&src) {
+            Ok(report) => {
+                let all = report.rules.iter();
+                let proved = all.map(|o| matches!(o.verdict, Verdict::Proved).to_string());
+                proved.collect::<Vec<_>>().join(" ")
+            }
+            Err((why, _)) => why,
+        }
+    };
+    let copy = "induction does not support an initial value that reads a copy of an actor yet";
+    for own in [
+        "var a: 0..3 = 1\n    var b: bool = all k in Kid: k.a > 0",
+        "var a: 0..3 = 1\n    var b: 0..3 = Kid[1].a",
+        "var b: bool = some k in Kid: k.id != me.id and k.b",
+        "var a: 0..3 = 1\n    def one(k: Kid) = k.a\n    var b: 0..3 = one(me)",
+    ] {
+        assert_eq!(of(own, "x in 0..1"), copy, "{own}");
+    }
+    let turn =
+        "var a: 0..3 = any of {k for k in 0..3 if k + me.id < 2 + x}\n    var b: 0..3 = 1 / x";
+    assert_eq!(of(turn, "x == 1"), "true true true");
+    let id = "var a: bool = some k in Kid: k.id == me.id\n    var b: bool = a";
+    assert_eq!(of(id, "all k in Kid: k.b"), "true true true");
 }

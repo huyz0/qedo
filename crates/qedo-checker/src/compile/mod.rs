@@ -408,6 +408,8 @@ pub(crate) struct Cx {
     pub copy: Option<String>,
     /// Inside `enabled`, where names in patterns are values.
     pub asks: bool,
+    /// The variable that has this as its initial value.
+    pub start: Option<String>,
     /// Nothing has run yet in the current process step.
     pub fresh: bool,
     /// Some names stand for values that are not known yet, of any kind.
@@ -418,6 +420,19 @@ pub(crate) struct Cx {
     /// not check them, and a constant may leave out values for one size, so they
     /// are kept apart: most mistakes are not reported from them.
     pub loose_tys: HashMap<Local, Ty>,
+}
+
+/// An initial value, `own` if of an actor, reads a variable of a copy, other
+/// than by the name alone.
+fn reads_copy(name: &str, field: &str, own: bool, span: Span) -> Diagnostic {
+    let msg = format!(
+        "the initial value of `{name}` cannot read `{field}` of an actor: a copy may have no value yet"
+    );
+    let error = Diagnostic::error(span, msg);
+    match own {
+        true => error.with_help("an initial value cannot look into a copy, not even into its own"),
+        false => error,
+    }
 }
 
 impl Cx {
@@ -438,6 +453,7 @@ impl Cx {
             message: false,
             copy: None,
             asks: false,
+            start: None,
             fresh: true,
             open: false,
             local_tys: HashMap::new(),
@@ -1062,13 +1078,14 @@ impl<'a> Compiler<'a> {
         }
         self.compile_defs();
         self.defs_ready = true;
+        self.start_values();
         self.compile_units();
         self.steps_read_no_queue();
+        self.starts_read_above();
         self.compile_rest();
     }
 
-    /// Reports steps and initial values that look into a channel through a
-    /// definition.
+    /// Reports steps that look into a channel through a definition.
     fn steps_read_no_queue(&mut self) {
         let mut found = vec![];
         for ins in self.m.programs.iter().flat_map(|p| &p.code) {
@@ -1077,14 +1094,6 @@ impl<'a> Compiler<'a> {
                     found.push(e.span);
                 }
             });
-        }
-        for slot in &self.m.slots {
-            if let SlotInit::Var(Init::Value(e) | Init::AnyOf(e), _) = &slot.init {
-                // Each copy of an actor has the same initial value.
-                if crate::explore::reads_queue(&self.m.defs, e) && !found.contains(&e.span) {
-                    found.push(e.span);
-                }
-            }
         }
         for span in found {
             self.error(
@@ -1453,11 +1462,11 @@ impl<'a> Compiler<'a> {
                 } else {
                     self.globals.insert(v.name.name.clone(), G::Var(slot));
                 }
-                let init = self.init_expr(&mut Cx::new(None), v, &ty);
                 self.m.slots.push(SlotInfo {
                     name: v.name.name.clone(),
                     ty,
-                    init: SlotInit::Var(init, None),
+                    init: SlotInit::Var(Init::Any, None),
+                    follows: false,
                 });
                 slot += 1;
             }
@@ -1465,42 +1474,8 @@ impl<'a> Compiler<'a> {
         // Actor slots (variables, then pc, alive, crashed).
         for a in 0..self.m.actors.len() {
             let actor = self.m.actors[a].clone();
-            let item = self.actor_scopes[a].item;
-            let ItemKind::Actor(decl) = &ast.items[item].kind else {
-                unreachable!()
-            };
-            let decls: Vec<&ast::VarDecl> = decl
-                .items
-                .iter()
-                .filter_map(|i| match i {
-                    ast::ActorItem::Var(v) => Some(v),
-                    _ => None,
-                })
-                .collect();
-            // Initial values are compiled once per actor; `me` is bound per copy.
-            let mut inits = Vec::new();
-            for (vi, var) in actor.vars.iter().enumerate() {
-                if actor.timers.contains(&(vi as u32)) {
-                    inits.push(Init::Value(E::new(K::Lit(Value::None), decl.span)));
-                    continue;
-                }
-                let d = decls
-                    .iter()
-                    .find(|d| self.syms.get(&d.name.name) == Some(var.name));
-                let init = match d {
-                    Some(d) => {
-                        let mut cx = Cx::new(Some(a as u32));
-                        self.init_expr(&mut cx, d, &var.ty)
-                    }
-                    None => Init::Any,
-                };
-                inits.push(init);
-            }
-            for (vi, init) in inits.iter().enumerate() {
-                self.m.actors[a].vars[vi].init = init.clone();
-            }
             for copy in 0..actor.copies {
-                for (vi, var) in actor.vars.iter().enumerate() {
+                for var in &actor.vars {
                     let name = format!(
                         "{}.{}",
                         self.m.actor_copy(a as u32, copy),
@@ -1509,7 +1484,8 @@ impl<'a> Compiler<'a> {
                     self.m.slots.push(SlotInfo {
                         name,
                         ty: var.ty.clone(),
-                        init: SlotInit::Var(inits[vi].clone(), Some((a as u32, copy))),
+                        init: SlotInit::Var(Init::Any, Some((a as u32, copy))),
+                        follows: false,
                     });
                 }
                 if actor.pc.is_some() {
@@ -1517,6 +1493,7 @@ impl<'a> Compiler<'a> {
                         name: format!("{} step", self.m.actor_copy(a as u32, copy)),
                         ty: Ty::Int,
                         init: SlotInit::Fixed(Value::Int(0)),
+                        follows: false,
                     });
                 }
                 if actor.alive.is_some() {
@@ -1524,6 +1501,7 @@ impl<'a> Compiler<'a> {
                         name: format!("{} alive", self.m.actor_copy(a as u32, copy)),
                         ty: Ty::Bool,
                         init: SlotInit::Fixed(Value::Bool(false)),
+                        follows: false,
                     });
                 }
                 if actor.crashed.is_some() {
@@ -1531,15 +1509,209 @@ impl<'a> Compiler<'a> {
                         name: format!("{} crashed", self.m.actor_copy(a as u32, copy)),
                         ty: Ty::Bool,
                         init: SlotInit::Fixed(Value::Bool(false)),
+                        follows: false,
                     });
                 }
             }
         }
     }
 
+    /// Compiles the initial values. They can use every definition, and the
+    /// variables above them.
+    fn start_values(&mut self) {
+        let ast = self.ast;
+        let mut slot = 0;
+        for item in &ast.items {
+            if let ItemKind::Var(v) = &item.kind {
+                self.start_value(&mut Cx::new(None), v, slot);
+                slot += 1;
+            }
+        }
+        for a in 0..self.m.actors.len() {
+            let item = self.actor_scopes[a].item;
+            let ItemKind::Actor(decl) = &ast.items[item].kind else {
+                unreachable!()
+            };
+            let actor = self.m.actors[a].clone();
+            for (var, v) in actor.vars.iter().enumerate() {
+                // Compiled once; `me` is bound per copy.
+                let init = if actor.timers.contains(&(var as u32)) {
+                    Init::Value(E::new(K::Lit(Value::None), decl.span))
+                } else {
+                    let declared = decl.items.iter().find_map(|i| match i {
+                        ast::ActorItem::Var(d) if self.syms.get(&d.name.name) == Some(v.name) => {
+                            Some(d)
+                        }
+                        _ => None,
+                    });
+                    declared.map_or(Init::Any, |d| {
+                        self.init_expr(&mut Cx::new(Some(a as u32)), d, &v.ty)
+                    })
+                };
+                for copy in 0..actor.copies {
+                    let slot = actor.slot(copy, var as u32);
+                    self.m.slots[slot].init = SlotInit::Var(init.clone(), Some((a as u32, copy)));
+                }
+                self.m.actors[a].vars[var].init = init;
+            }
+        }
+        let monitors = ast.items.iter().filter_map(|item| match &item.kind {
+            ItemKind::Monitor(mon) => Some(mon),
+            _ => None,
+        });
+        let vars = monitors.enumerate().flat_map(|(idx, mon)| {
+            let vars = mon.items.iter().filter_map(|item| match item {
+                ast::MonitorItem::Var(v) => Some(v),
+                _ => None,
+            });
+            vars.map(move |v| (idx, v))
+        });
+        // They have the last slots.
+        let vars: Vec<_> = vars.collect();
+        let first = self.m.slots.len() - vars.len();
+        for (k, (idx, v)) in vars.into_iter().enumerate() {
+            let mut cx = Cx::new(None);
+            cx.monitor = Some(idx);
+            // Another thing with the name of a variable that has no value yet is
+            // meant here, as in `var top: 0..3 = top`.
+            let own = self.monitor_vars[idx].clone();
+            let globals = &self.globals;
+            self.monitor_vars[idx]
+                .retain(|name, slot| (*slot as usize) < first + k || !globals.contains_key(name));
+            self.start_value(&mut cx, v, first + k);
+            self.monitor_vars[idx] = own;
+        }
+    }
+
+    fn start_value(&mut self, cx: &mut Cx, v: &ast::VarDecl, slot: usize) {
+        let ty = self.m.slots[slot].ty.clone();
+        self.m.slots[slot].init = SlotInit::Var(self.init_expr(cx, v, &ty), None);
+    }
+
+    /// Reports initial values that read something without a value at that
+    /// time, and notes which ones read a variable.
+    fn starts_read_above(&mut self) {
+        let mut wrong = vec![];
+        for slot in 0..self.m.slots.len() {
+            if let SlotInit::Var(init, None) = &self.m.slots[slot].init {
+                let (follows, error) = self.start_reads(init, None, slot);
+                self.m.slots[slot].follows = follows;
+                wrong.extend(error);
+            }
+        }
+        for (a, actor) in self.m.actors.clone().iter().enumerate() {
+            for (var, v) in actor.vars.iter().enumerate() {
+                let (follows, error) = self.start_reads(&v.init, Some(a), var);
+                for copy in 0..actor.copies {
+                    let slot = actor.slot(copy, var as u32);
+                    self.m.slots[slot].follows = follows;
+                }
+                wrong.extend(error);
+            }
+        }
+        self.diags.extend(wrong);
+    }
+
+    /// Whether the initial value of variable `at` of an actor, or of slot `at`,
+    /// reads a variable, and what is wrong with that.
+    fn start_reads(
+        &self,
+        init: &Init,
+        owner: Option<usize>,
+        at: usize,
+    ) -> (bool, Option<Diagnostic>) {
+        let (Init::Value(e) | Init::AnyOf(e)) = init else {
+            return (false, None);
+        };
+        let (m, actor) = (&self.m, owner.map(|a| &self.m.actors[a]));
+        let of_slot = |slot: usize| m.slots[slot].name.trim_end_matches(" (monitor)");
+        let of_actor = |actor: &Actor, var: usize| self.syms.name(actor.vars[var].name).to_owned();
+        let name = match actor {
+            Some(actor) => of_actor(actor, at),
+            None => of_slot(at).to_owned(),
+        };
+        let reset = |unit: &Unit| match &unit.kind {
+            UnitKind::Restart { reset } => {
+                let owner = unit.owner.map(|(a, _)| a as usize) == owner;
+                owner && reset.contains(&(at as u32))
+            }
+            _ => false,
+        };
+        let again = match actor {
+            Some(actor) if actor.pool => Some("spawn"),
+            _ if m.units.iter().any(reset) => Some("restart"),
+            _ => None,
+        };
+        let mut follows = false;
+        let mut error = None;
+        crate::explore::parts(&m.defs, e, &mut |x, span| {
+            let (other, above) = match &x.k {
+                // Those of actors come after all others, but for monitors.
+                K::Global(slot) => {
+                    let slot = *slot as usize;
+                    (of_slot(slot).to_owned(), owner.is_some() || slot < at)
+                }
+                K::Own { actor, var } if !m.actors[*actor as usize].timers.contains(var) => {
+                    let var = *var as usize;
+                    (of_actor(&m.actors[*actor as usize], var), var < at)
+                }
+                K::Field(copy, f) if self.syms.name(*f) != "id" => {
+                    // A name in a definition can be a copy too. Then `eval::field`
+                    // finds out.
+                    let ty = crate::infer::ty_of(m, copy, &|_| None);
+                    if matches!(copy.k, K::Me) || matches!(ty, Some(Ty::Actor { .. })) {
+                        error.get_or_insert_with(|| {
+                            reads_copy(&name, self.syms.name(*f), owner.is_some(), span)
+                        });
+                    }
+                    return;
+                }
+                K::Own { .. }
+                | K::Queue(..)
+                | K::IsAt(..)
+                | K::IsDone(_)
+                | K::Expired(_)
+                | K::Was(_)
+                | K::LastStep(_)
+                | K::Enabled(_) => {
+                    error.get_or_insert_with(|| {
+                        let msg = format!(
+                            "the initial value of `{name}` can read variables, but nothing else of the state"
+                        );
+                        Diagnostic::error(span, msg)
+                    });
+                    return;
+                }
+                _ => return,
+            };
+            follows = true;
+            if let (true, Some(again)) = (above, again) {
+                error.get_or_insert_with(|| {
+                    let msg = format!(
+                        "the initial value of `{name}` cannot read a variable, because `{again}` uses it again later"
+                    );
+                    Diagnostic::error(span, msg)
+                });
+            }
+            if !above {
+                error.get_or_insert_with(|| {
+                    let why = match other == name {
+                        true => "it has no value yet".to_owned(),
+                        false => format!("`{other}` gets its value later"),
+                    };
+                    let msg = format!("the initial value of `{name}` cannot read `{other}`: {why}");
+                    Diagnostic::error(span, msg).with_help(
+                        "variables get their values from top to bottom, those of modules after the others",
+                    )
+                });
+            }
+        });
+        (follows, error)
+    }
+
     /// Compiles a variable's initial value.
     fn init_expr(&mut self, cx: &mut Cx, v: &ast::VarDecl, ty: &Ty) -> Init {
-        cx.state = false;
+        cx.start = Some(v.name.name.clone());
         match &v.init {
             None => {
                 if cx.actor.is_none() {
@@ -1624,6 +1796,7 @@ impl<'a> Compiler<'a> {
                     name,
                     ty: Ty::List(Box::new(ch.msg_ty.clone()), capacity),
                     init: SlotInit::Fixed(Value::list(vec![])),
+                    follows: false,
                 });
             }
             slot += instances;
@@ -1643,14 +1816,13 @@ impl<'a> Compiler<'a> {
             for mi in &mon.items {
                 if let ast::MonitorItem::Var(v) = mi {
                     let ty = self.ty(&v.ty).unwrap_or(Ty::Bool);
-                    let mut cx = Cx::new(None);
-                    let init = self.init_expr(&mut cx, v, &ty);
                     let slot = self.m.slots.len() as Slot;
                     self.monitor_vars[idx].insert(v.name.name.clone(), slot);
                     self.m.slots.push(SlotInfo {
                         name: format!("{} (monitor)", v.name.name),
                         ty,
-                        init: SlotInit::Var(init, None),
+                        init: SlotInit::Var(Init::Any, None),
+                        follows: false,
                     });
                 }
             }
@@ -2356,6 +2528,7 @@ impl<'a> Compiler<'a> {
                     name: format!("{} local {l}", self.m.actor_copy(a, copy)),
                     ty: Ty::Int,
                     init: SlotInit::Fixed(Value::None),
+                    follows: false,
                 });
             }
         }

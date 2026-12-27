@@ -394,19 +394,29 @@ pub struct Exploration {
 #[derive(Clone, Debug)]
 pub struct InitError(pub EvalError);
 
-/// Every value that a part of the state can start with.
-pub fn initial_values(m: &Model, slot: &SlotInfo) -> Result<Vec<Value>, InitError> {
+/// Every value that a part of the state can start with, given the values in
+/// `state` of the parts that it reads. Parts that come later need no value.
+pub fn initial_values(
+    m: &Model,
+    slot: &SlotInfo,
+    state: &[Value],
+) -> Result<Vec<Value>, InitError> {
+    let named = |e: EvalError| {
+        let message = format!("{}, in the initial value of `{}`", e.message, slot.name);
+        InitError(EvalError { message, ..e })
+    };
     let (init, me) = match &slot.init {
         SlotInit::Fixed(v) => return Ok(vec![v.clone()]),
         SlotInit::Var(init, me) => (init, me),
     };
     let env = Env {
         me: *me,
-        ..Env::new(m, &[])
+        start: true,
+        ..Env::new(m, state)
     };
     let mut frame = Vec::new();
     let raw = match init {
-        Init::Value(e) => vec![eval(&env, e, &mut frame).map_err(InitError)?],
+        Init::Value(e) => vec![eval(&env, e, &mut frame).map_err(named)?],
         Init::Any => slot.ty.values().map_err(|e| {
             InitError(EvalError::new(
                 Default::default(),
@@ -414,8 +424,8 @@ pub fn initial_values(m: &Model, slot: &SlotInfo) -> Result<Vec<Value>, InitErro
             ))
         })?,
         Init::AnyOf(e) => {
-            let v = eval(&env, e, &mut frame).map_err(InitError)?;
-            eval::elements(&env, &v, e.span).map_err(InitError)?
+            let v = eval(&env, e, &mut frame).map_err(named)?;
+            eval::elements(&env, &v, e.span).map_err(named)?
         }
     };
     let key = |a: u32, c: u32| {
@@ -455,32 +465,131 @@ pub fn initial_values(m: &Model, slot: &SlotInfo) -> Result<Vec<Value>, InitErro
     Ok(out)
 }
 
+/// For each part of the state every value that it can start with, or just
+/// `none` if that depends on the parts before it. [`Starts`] fills those in.
+pub fn first_values(m: &Model) -> Result<Vec<Vec<Value>>, InitError> {
+    let values = |slot: &SlotInfo| match slot.follows {
+        true => Ok(vec![Value::None]),
+        false => initial_values(m, slot, &[]),
+    };
+    m.slots.iter().map(values).collect()
+}
+
 /// Every initial state.
 pub fn initial_states(m: &Model) -> Result<Vec<Vec<Value>>, InitError> {
-    let choices = m.slots.iter().map(|slot| initial_values(m, slot));
-    let choices = choices.collect::<Result<Vec<_>, _>>()?;
+    let choices = first_values(m)?;
     let mut counts = choices.iter().map(|c| c.len() as u128);
     let total = match choices.iter().any(|c| c.is_empty()) {
         true => Some(0),
         false => counts.try_fold(1u128, |total, n| total.checked_mul(n)),
     };
-    if total.is_none_or(|total| total > m.settings.max_states as u128) {
+    let most = m.settings.max_states;
+    let too_many = |msg| Err(InitError(EvalError::new(Default::default(), msg)));
+    if total.is_none_or(|total| total > most as u128) {
         let total = total.map_or("over 10^38".into(), |total| total.to_string());
-        return Err(InitError(EvalError::new(
-            Default::default(),
-            format!(
-                "there are {total} initial states, more than the limit of {}",
-                m.settings.max_states
-            ),
-        )));
+        return too_many(format!(
+            "there are {total} initial states, more than the limit of {most}"
+        ));
     }
     let mut out = Vec::new();
+    let later = m.followers();
+    let mut tried = 0;
     for state in combinations(&choices) {
-        if assumed(m, &state).map_err(InitError)? {
-            out.push(state);
+        for state in Starts::new(m, &later, state) {
+            tried += 1;
+            if tried > most {
+                return too_many(format!(
+                    "there are more than {most} ways to give the variables their initial values, and {most} is the limit"
+                ));
+            }
+            match state? {
+                Some(state) if assumed(m, &state).map_err(InitError)? => out.push(state),
+                _ => {}
+            }
         }
     }
     Ok(out)
+}
+
+/// Whether a part of the state may have a value.
+type Keep<'m> = &'m dyn Fn(usize, &Value) -> bool;
+
+/// Goes through the initial states that have the values of `state`, except for
+/// the parts `later`, whose values depend on the parts before them. It gives
+/// `None` where such a part has no value, so that nobody waits long for it.
+pub struct Starts<'m> {
+    m: &'m Model,
+    later: &'m [usize],
+    state: Vec<Value>,
+    /// The values that are left, for each of `later` that has one now.
+    left: Vec<std::vec::IntoIter<Value>>,
+    /// The next part needs its values.
+    down: bool,
+    /// Only these values of `later` count.
+    keep: Option<Keep<'m>>,
+}
+
+impl<'m> Starts<'m> {
+    pub fn new(m: &'m Model, later: &'m [usize], state: Vec<Value>) -> Starts<'m> {
+        Starts {
+            m,
+            later,
+            state,
+            left: Vec::new(),
+            down: true,
+            keep: None,
+        }
+    }
+
+    /// Leaves out the values of a part for which `keep` is false.
+    pub fn keep(self, keep: Keep<'m>) -> Starts<'m> {
+        Starts {
+            keep: Some(keep),
+            ..self
+        }
+    }
+}
+
+impl Iterator for Starts<'_> {
+    type Item = Result<Option<Vec<Value>>, InitError>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        loop {
+            if std::mem::take(&mut self.down) {
+                let Some(&slot) = self.later.get(self.left.len()) else {
+                    // Without parts to fill in, this is the only one.
+                    let state = match self.later.is_empty() {
+                        true => std::mem::take(&mut self.state),
+                        false => self.state.clone(),
+                    };
+                    return Some(Ok(Some(state)));
+                };
+                let values = initial_values(self.m, &self.m.slots[slot], &self.state);
+                let kept = values.map(|mut values| {
+                    values.retain(|value| self.keep.is_none_or(|keep| keep(slot, value)));
+                    values
+                });
+                match kept {
+                    Ok(values) if values.is_empty() => return Some(Ok(None)),
+                    Ok(values) => self.left.push(values.into_iter()),
+                    Err(e) => {
+                        self.left.clear();
+                        return Some(Err(e));
+                    }
+                }
+            }
+            let at = self.later[self.left.len().checked_sub(1)?];
+            match self.left.last_mut()?.next() {
+                Some(value) => {
+                    self.state[at] = value;
+                    self.down = true;
+                }
+                None => {
+                    self.left.pop();
+                }
+            }
+        }
+    }
 }
 
 /// Every state with one of these values for each part, the last part first to
@@ -549,6 +658,7 @@ pub fn holds<'a>(
         me: None,
         events,
         progress,
+        start: false,
         depth: Cell::new(0),
         reads: None,
     };
@@ -601,23 +711,27 @@ pub fn reads_queue(defs: &[Def], e: &E) -> bool {
 /// Whether some part of `e`, or of a definition it calls (directly or not),
 /// satisfies `hit`.
 pub(crate) fn reaches(defs: &[Def], e: &E, hit: &dyn Fn(&E) -> bool) -> bool {
+    let mut found = false;
+    parts(defs, e, &mut |x, _| found |= hit(x));
+    found
+}
+
+/// Every part of `e` and of the definitions that it calls, directly or not,
+/// each with its place in `e`.
+pub(crate) fn parts(defs: &[Def], e: &E, f: &mut dyn FnMut(&E, qedo_core::Span)) {
     let mut seen = vec![false; defs.len()];
-    let mut todo = vec![e];
-    while let Some(e) = todo.pop() {
-        let mut found = false;
+    let mut todo = vec![(e, None)];
+    while let Some((e, call)) = todo.pop() {
         crate::visit::walk(e, &mut |x| {
-            found |= hit(x);
+            let span = call.unwrap_or(x.span);
+            f(x, span);
             if let K::Call(id, _) = x.k {
                 if !std::mem::replace(&mut seen[id as usize], true) {
-                    todo.push(&defs[id as usize].body);
+                    todo.push((&defs[id as usize].body, Some(span)));
                 }
             }
         });
-        if found {
-            return true;
-        }
     }
-    false
 }
 
 /// One state-level check run during exploration.
@@ -2649,6 +2763,7 @@ fn step_matches(
         me: None,
         events,
         progress,
+        start: false,
         depth: Cell::new(0),
         reads: None,
     };

@@ -42,6 +42,7 @@ export const elements: Record<string, Record<string, Record<string, string>>> = 
       "`var x: 0..3 = 0`": "language/variables#var",
       "`var x: Colour = any`": "language/variables#any",
       "`var x: 0..3 = any of {1, 2}`": "language/variables#any-of",
+      "`var y: 0..4 = x + 1`": "language/variables#above",
       "`assume P`": "language/variables#assume",
     },
     "Statements (in an action, handler or process step)": {
@@ -343,6 +344,10 @@ action Eat:
     jra -= 1
 `,
   `
+var jar: 0..3 = plates
+var plates: 0..3 = 3
+`,
+  `
 var jar: 0..3 = 3
 actor Kid count 2:
     var eaten: 0..3 = 0
@@ -434,6 +439,9 @@ type T = 0..top
 var jar: 0..3 = any
 assume jar > 2
 assume jar < 2
+`,
+  `
+var jar: 0..3 = any of {}
 `,
   `
 var jar: 0..3 = 3

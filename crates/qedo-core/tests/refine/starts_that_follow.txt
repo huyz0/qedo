@@ -1,0 +1,26 @@
+var lead: 1..2 = any
+var y: 0..4 = any of {lead, lead + 1}
+actor C count 2:
+    var u: 0..4 = lead
+    var v: 0..4 = u + y
+action Go:
+    y = 0
+=====
+var lead: 1..2 = any
+var y: 0..4 = lead
+actor C count 2:
+    var u: 0..4 = lead
+    var v: 0..4 = 2 * lead
+action Go:
+    y = 0
+refines "simple.qed"
+=====
+var lead: 1..2 = any
+var y: 0..4 = lead
+actor C count 2:
+  var u: 0..4 = lead
+  var v: 0..4 = (* 2 lead)
+action Go:
+  y = 0
+expect "starts like simple.qed": (and (and (and (in lead (.. 1 2)) (and (in y (set lead (+ lead 1))) (in y (.. 0 4)))) (all [me'3 in C] (and (== ([] (map-of [c'1 in C] (. c'1 u)) me'3) lead) (in ([] (map-of [c'1 in C] (. c'1 u)) me'3) (.. 0 4))))) (all [me'4 in C] (and (== ([] (map-of [c'2 in C] (. c'2 v)) me'4) (+ ([] (map-of [c'1 in C] (. c'1 u)) me'4) y)) (in ([] (map-of [c'2 in C] (. c'2 v)) me'4) (.. 0 4)))))
+expect "each step is a step of simple.qed": (always (or (and (and (and (== lead (was lead)) (== y (was y))) (== (map-of [c'1 in C] (. c'1 u)) (was (map-of [c'1 in C] (. c'1 u))))) (== (map-of [c'2 in C] (. c'2 v)) (was (map-of [c'2 in C] (. c'2 v))))) (and (in 0 (.. 0 4)) (and (and (and (== lead (was lead)) (== y 0)) (== (map-of [c'1 in C] (. c'1 u)) (was (map-of [c'1 in C] (. c'1 u))))) (== (map-of [c'2 in C] (. c'2 v)) (was (map-of [c'2 in C] (. c'2 v))))))))

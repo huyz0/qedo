@@ -531,6 +531,7 @@ pub(crate) fn can_step(env: &Env, pat: &EventPat, frame: &mut Vec<Value>) -> R<b
         me: env.me,
         events: env.events,
         progress: env.progress,
+        start: false,
         depth: Cell::new(env.depth.get()),
         reads: None,
     };

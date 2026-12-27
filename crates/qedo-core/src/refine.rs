@@ -243,6 +243,7 @@ fn refines(
         before: false,
         typed: Cell::new(MOST_NAMES),
         open: RefCell::default(),
+        read: Cell::new(false),
         failed: 0,
         strict: false,
         loose: false,
@@ -506,6 +507,8 @@ struct Simple<'a> {
     typed: Cell<usize>,
     /// The names whose types it looks for now.
     open: RefCell<BTreeSet<String>>,
+    /// Whether the first value that is being written out reads a variable.
+    read: Cell<bool>,
     /// The paths of a process so far that end in `fail`.
     failed: usize,
     /// Something is of another kind in the detailed model, so a rule must not
@@ -596,6 +599,11 @@ struct Env {
     vars: BTreeMap<String, Expr>,
     locals: Vec<Local>,
     me: Option<Me>,
+    /// This is for a first value: it cannot read a variable of a copy, except by
+    /// the name alone.
+    start: bool,
+    /// Variables without a value yet.
+    late: BTreeSet<String>,
     /// Variables that an earlier statement gave a value with copies in it that
     /// may have to turn into their ids.
     unclear: BTreeSet<String>,
@@ -1539,18 +1547,31 @@ impl Simple<'_> {
     fn start(&mut self, model: &Model) -> Res<Expr> {
         let now = self.state(|_, meaning| meaning);
         let mut parts = vec![];
-        for var in self.vars.clone() {
+        for (at, var) in self.vars.clone().iter().enumerate() {
+            // A value can only depend on the variables above, as in the simpler
+            // model itself.
+            let mut now = now.clone();
+            now.start = true;
+            for (k, other) in self.vars.iter().enumerate() {
+                let above = match &other.actor {
+                    None => k < at || var.actor.is_some(),
+                    same => k < at && *same == var.actor,
+                };
+                if !above {
+                    now.late.insert(other.key.clone());
+                }
+            }
             let Some(actor) = &var.actor else {
-                parts.extend(self.starts(&var, var.meaning.clone(), &now)?);
+                parts.extend(self.starts(var, var.meaning.clone(), &now)?);
                 continue;
             };
             let (copy, env) = self.copy(actor, &now);
             let Some((name, set)) = copy else {
-                parts.extend(self.starts(&var, var.meaning.clone(), &env)?);
+                parts.extend(self.starts(var, var.meaning.clone(), &env)?);
                 continue;
             };
             let value = self.index(var.meaning.clone(), self.name(&name.name));
-            if let Some(starts) = self.starts(&var, value, &env)? {
+            if let Some(starts) = self.starts(var, value, &env)? {
                 parts.push(self.over(QuantKind::All, name, set, starts));
             }
         }
@@ -1564,7 +1585,9 @@ impl Simple<'_> {
 
     /// The condition for `value` to be an initial value of `var`.
     fn starts(&mut self, var: &Var, value: Expr, env: &Env) -> Res<Option<Expr>> {
-        Ok(Some(match &var.init {
+        self.read.set(false);
+        let whole = value.clone();
+        let first = match &var.init {
             Some(Init::Value(e)) => {
                 let first = self.expr(e, env)?;
                 let (value, first) = self.comparable(value, first);
@@ -1589,7 +1612,15 @@ impl Simple<'_> {
                 };
                 return self.fits(&var.ty, value, by);
             }
-        }))
+        };
+        // One that depends on others may miss its type in some states only.
+        let typed = match self.read.get() {
+            true => self.fits(&var.ty, whole, By::Simple)?,
+            false => None,
+        };
+        Ok(Some(
+            self.all_of([first].into_iter().chain(typed).collect()),
+        ))
     }
 
     /// The rules of the simpler model about every state and step. They follow
@@ -2006,6 +2037,10 @@ impl Simple<'_> {
                 }
             }
             ExprKind::Field { base, field } => match self.actor_of(base, &field.name, env) {
+                Some(_) if env.start && field.name != "id" => {
+                    return self
+                        .unsupported(field.span, "a first value that reads a copy of an actor");
+                }
                 Some(actor) => {
                     let copy = self.expr(base, env)?;
                     (Some(actor), field, Some(copy))
@@ -3187,6 +3222,10 @@ impl Simple<'_> {
         let Some(value) = env.vars.get(&var.key).cloned() else {
             return self.unsupported(span, "a variable here");
         };
+        if env.late.contains(&var.key) {
+            return self.unsupported(span, "a first value that reads a variable without one");
+        }
+        self.read.set(true);
         if env.unclear.contains(&var.key) {
             let what = "a variable that this step gave a copy of an actor before";
             return self.unsupported(span, what);

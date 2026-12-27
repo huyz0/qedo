@@ -57,6 +57,9 @@ pub struct Env<'e> {
     /// The copy that takes the step.
     pub me: Option<(usize, String)>,
     pub locals: Vec<(String, Val)>,
+    /// This is an initial value: it cannot read a variable of a copy, except by
+    /// the name alone.
+    pub start: bool,
     depth: usize,
 }
 
@@ -67,6 +70,7 @@ impl<'e> Env<'e> {
             before: None,
             me: None,
             locals: vec![],
+            start: false,
             depth: 0,
         }
     }
@@ -1660,6 +1664,10 @@ impl<'a> Cx<'a> {
             E::Name(n) => return self.name(env, &n.name, span),
             E::Field { base, field } => {
                 let base = self.eval(env, base)?;
+                let copy = matches!(base, Val::Term(Ty::Actor(_), _));
+                if env.start && copy && field.name != "id" {
+                    return self.stop(span, "an initial value that reads a copy of an actor");
+                }
                 return self.field(env, &base, &field.name, span);
             }
             E::Index { base, index } => {

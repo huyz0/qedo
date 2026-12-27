@@ -1,0 +1,51 @@
+# What an initial value cannot read.
+model "Too early"
+
+var low: 0..3 = high
+var high: 0..3 = 1
+var own: 0..3 = own
+def hidden(b: bool) = low if b else last
+var deep: 0..3 = hidden(true)
+var before: bool = was high == 1
+var able: bool = enabled Go
+var other: 0..3 = Kid[1].plate
+var full: bool = some k in Kid: k.id == 1
+var empty: bool = some k in Kid: k.plate == 0
+var friends: set of Kid = {}
+var hungry: bool = some k in friends: k.plate == 0
+var gone: bool = done
+def done = all k in Kid: k is done
+
+action Go:
+    high = 2
+
+actor Kid count 2:
+    timer egg: 0..2
+    var plate: 0..3 = spoon
+    var spoon: 0..3 = high
+    var soft: bool = egg expired
+    var off: bool = egg == none
+    var cup: 0..3 = cup
+    var mine: 0..3 = me.plate
+    var same: 0..3 = again
+    def again = me.plate
+    process:
+        then eat
+        plate = 0
+
+actor Cook (may crash, restart resetting pan):
+    var pan: 0..3 = high
+    var pot: 0..3 = pan
+
+actor Helper pool 2:
+    var job: 0..3 = high
+    process:
+        job = 0
+
+monitor "later":
+    var a: 0..3 = b
+    var b: 0..3 = high
+    on Go:
+        a = 1
+
+var last: 0..3 = 1

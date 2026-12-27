@@ -1,0 +1,98 @@
+error: the initial value of `low` cannot read `high`: `high` gets its value later
+ --> 4:17
+  |
+4 | var low: 0..3 = high
+  |                 ^^^^
+  = help: variables get their values from top to bottom, those of modules after the others
+error: the initial value of `own` cannot read `own`: it has no value yet
+ --> 6:17
+  |
+6 | var own: 0..3 = own
+  |                 ^^^
+  = help: variables get their values from top to bottom, those of modules after the others
+error: the initial value of `deep` cannot read `last`: `last` gets its value later
+ --> 8:18
+  |
+8 | var deep: 0..3 = hidden(true)
+  |                  ^^^^^^^^^^^^
+  = help: variables get their values from top to bottom, those of modules after the others
+error: the initial value of `before` can read variables, but nothing else of the state
+ --> 9:20
+  |
+9 | var before: bool = was high == 1
+  |                    ^^^^^^^^
+error: `enabled` is only allowed in properties and definitions
+  --> 10:18
+   |
+10 | var able: bool = enabled Go
+   |                  ^^^^^^^^^^
+error: the initial value of `other` cannot read `plate` of an actor: a copy may have no value yet
+  --> 11:19
+   |
+11 | var other: 0..3 = Kid[1].plate
+   |                   ^^^^^^^^^^^^
+error: the initial value of `empty` cannot read `plate` of an actor: a copy may have no value yet
+  --> 13:34
+   |
+13 | var empty: bool = some k in Kid: k.plate == 0
+   |                                  ^^^^^^^
+error: the initial value of `hungry` cannot read `plate` of an actor: a copy may have no value yet
+  --> 15:39
+   |
+15 | var hungry: bool = some k in friends: k.plate == 0
+   |                                       ^^^^^^^
+error: the initial value of `gone` can read variables, but nothing else of the state
+  --> 16:18
+   |
+16 | var gone: bool = done
+   |                  ^^^^
+error: the initial value of `plate` cannot read `spoon`: `spoon` gets its value later
+  --> 24:23
+   |
+24 |     var plate: 0..3 = spoon
+   |                       ^^^^^
+   = help: variables get their values from top to bottom, those of modules after the others
+error: the initial value of `soft` can read variables, but nothing else of the state
+  --> 26:22
+   |
+26 |     var soft: bool = egg expired
+   |                      ^^^^^^^^^^^
+error: the initial value of `off` can read variables, but nothing else of the state
+  --> 27:21
+   |
+27 |     var off: bool = egg == none
+   |                     ^^^
+error: the initial value of `cup` cannot read `cup`: it has no value yet
+  --> 28:21
+   |
+28 |     var cup: 0..3 = cup
+   |                     ^^^
+   = help: variables get their values from top to bottom, those of modules after the others
+error: the initial value of `mine` cannot read `plate` of an actor: a copy may have no value yet
+  --> 29:22
+   |
+29 |     var mine: 0..3 = me.plate
+   |                      ^^^^^^^^
+   = help: an initial value cannot look into a copy, not even into its own
+error: the initial value of `same` cannot read `plate` of an actor: a copy may have no value yet
+  --> 30:22
+   |
+30 |     var same: 0..3 = again
+   |                      ^^^^^
+   = help: an initial value cannot look into a copy, not even into its own
+error: the initial value of `pan` cannot read a variable, because `restart` uses it again later
+  --> 37:21
+   |
+37 |     var pan: 0..3 = high
+   |                     ^^^^
+error: the initial value of `job` cannot read a variable, because `spawn` uses it again later
+  --> 41:21
+   |
+41 |     var job: 0..3 = high
+   |                     ^^^^
+error: the initial value of `a` cannot read `b`: `b` gets its value later
+  --> 46:19
+   |
+46 |     var a: 0..3 = b
+   |                   ^
+   = help: variables get their values from top to bottom, those of modules after the others

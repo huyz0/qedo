@@ -1,0 +1,8 @@
+# There are 6 pairs, and one beginning without a value for `y`.
+model "Too many pairs"
+
+var x: 0..3 = any
+var y: 0..3 = any of {k for k in 0..3 if k < x}
+
+check:
+    max states 6

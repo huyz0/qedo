@@ -1,0 +1,2 @@
+Checking "Too high"
+  Model error: the initial value of `y` is 4, outside its type 0..3

@@ -585,28 +585,29 @@ error: `jra` is not defined
 
 These are the ones that you will meet most often:
 
-| Qedo says                                                                         | You may have written      | What to do                                                             |
-| --------------------------------------------------------------------------------- | ------------------------- | ---------------------------------------------------------------------- |
-| `jra is not defined`                                                              | `jra -= 1`                | Look for a typing mistake.                                             |
-| `eaten is not defined`                                                            | `always eaten < 3`        | The variable belongs to an actor. Say whose: `Kid[1].eaten`.           |
-| `expected the end of the line, found '='`                                         | `expect "a": jar = 3`     | One `=` stores a value. To compare, write `==`.                        |
-| `expected ':' after the action's name, found end of line`                         | `action Eat`              | Put a colon at the end: `action Eat:`.                                 |
-| `this line is indented more than the line before it`                              | `jar -= 1`                | Lines that belong together start at the same place.                    |
-| `comparisons do not chain`                                                        | `0 < jar < 3`             | Write `0 < jar and jar < 3`.                                           |
-| `these can never be equal: the left side is {red, green}, the right side is 3`    | `light == 3`              | The two sides have different types. One of them is the wrong variable. |
-| `when must come before any change in a step`                                      | `when jar > 0`            | Move the `when` to the top of the step.                                |
-| `then is only allowed in a process`                                               | `then rest`               | Write [a process](language/actors.md#processes), or two actions.       |
-| `before was set in an earlier step; a let or pick lasts only until the next then` | `let before = jar`        | Keep the value in a `var` of the actor.                                |
-| `an actor may have only one process`                                              | `process:`                | Put both into one, or use actions.                                     |
-| `no process has a step named bed`                                                 | `Kid is at bed`           | Use a name that stands behind a `then`, or `start`.                    |
-| `Kid has no step named bake`                                                      | `Kid is at bake`          | The step belongs to another actor.                                     |
-| `always possible is about one state, so it cannot use was or last step is`        | `always possible was jar` | Use `always` or `never` for rules about steps.                         |
-| `defer is not supported by the checker yet`                                       | `defer A`                 | See [what doesn’t work yet](language/modules.md#not-supported-yet).    |
-| `jar is declared more than once`                                                  | `var jar: 0..3 = 4`       | Use another name for one of them.                                      |
-| `this case can never match: the value is always one of {red, green}`              | `case Order:`             | The name belongs to another type.                                      |
-| `any needs a type with a small, fixed set of values, but this type is unbounded`  | `int = any`               | Use a range, such as `0..3`.                                           |
-| `constants, types and sizes cannot use the definition top`                        | `type T = 0..top`         | Make `top` a `const`.                                                  |
-| `unknown check setting max deep`                                                  | `max deep 3`              | See [the settings](#the-check-block).                                  |
+| Qedo says                                                                         | You may have written      | What to do                                                                   |
+| --------------------------------------------------------------------------------- | ------------------------- | ---------------------------------------------------------------------------- |
+| `jra is not defined`                                                              | `jra -= 1`                | Look for a typing mistake.                                                   |
+| `eaten is not defined`                                                            | `always eaten < 3`        | The variable belongs to an actor. Say whose: `Kid[1].eaten`.                 |
+| `the initial value of jar cannot read plates: plates gets its value later`        | `var jar: 0..3 = plates`  | Put the line of `plates` [above that of `jar`](language/variables.md#above). |
+| `expected the end of the line, found '='`                                         | `expect "a": jar = 3`     | One `=` stores a value. To compare, write `==`.                              |
+| `expected ':' after the action's name, found end of line`                         | `action Eat`              | Put a colon at the end: `action Eat:`.                                       |
+| `this line is indented more than the line before it`                              | `jar -= 1`                | Lines that belong together start at the same place.                          |
+| `comparisons do not chain`                                                        | `0 < jar < 3`             | Write `0 < jar and jar < 3`.                                                 |
+| `these can never be equal: the left side is {red, green}, the right side is 3`    | `light == 3`              | The two sides have different types. One of them is the wrong variable.       |
+| `when must come before any change in a step`                                      | `when jar > 0`            | Move the `when` to the top of the step.                                      |
+| `then is only allowed in a process`                                               | `then rest`               | Write [a process](language/actors.md#processes), or two actions.             |
+| `before was set in an earlier step; a let or pick lasts only until the next then` | `let before = jar`        | Keep the value in a `var` of the actor.                                      |
+| `an actor may have only one process`                                              | `process:`                | Put both into one, or use actions.                                           |
+| `no process has a step named bed`                                                 | `Kid is at bed`           | Use a name that stands behind a `then`, or `start`.                          |
+| `Kid has no step named bake`                                                      | `Kid is at bake`          | The step belongs to another actor.                                           |
+| `always possible is about one state, so it cannot use was or last step is`        | `always possible was jar` | Use `always` or `never` for rules about steps.                               |
+| `defer is not supported by the checker yet`                                       | `defer A`                 | See [what doesn’t work yet](language/modules.md#not-supported-yet).          |
+| `jar is declared more than once`                                                  | `var jar: 0..3 = 4`       | Use another name for one of them.                                            |
+| `this case can never match: the value is always one of {red, green}`              | `case Order:`             | The name belongs to another type.                                            |
+| `any needs a type with a small, fixed set of values, but this type is unbounded`  | `int = any`               | Use a range, such as `0..3`.                                                 |
+| `constants, types and sizes cannot use the definition top`                        | `type T = 0..top`         | Make `top` a `const`.                                                        |
+| `unknown check setting max deep`                                                  | `max deep 3`              | See [the settings](#the-check-block).                                        |
 
 With messages, these come up too:
 
@@ -620,12 +621,13 @@ With messages, these come up too:
 | `the messages in post have no order, because the channel is reorder; use it with in, len, all, some or count` | `post[0]`             | Ask with `in` or `len`.                                |
 | `post never carries this message; its type is Order(n: 1..2) \| Bye`                                          | `on red from post:`   | The message belongs to another type.                   |
 
-Two mistakes show up only when Qedo starts the model. They begin with `Model error`:
+Three mistakes show up only when Qedo starts the model. They begin with `Model error`:
 
-| Qedo says                                                                                     | You may have written | What to do                                                        |
-| --------------------------------------------------------------------------------------------- | -------------------- | ----------------------------------------------------------------- |
-| `Model error: the initial value of jar is 5, outside its type 0..3`                           | `jar: 0..3 = 5`      | Change the first value or the type.                               |
-| `Model error: no initial state satisfies the assume conditions, so there is nothing to check` | `assume jar < 2`     | No beginning fits [every `assume`](language/variables.md#assume). |
+| Qedo says                                                                                                                | You may have written | What to do                                                                                    |
+| ------------------------------------------------------------------------------------------------------------------------ | -------------------- | --------------------------------------------------------------------------------------------- |
+| `Model error: the initial value of jar is 5, outside its type 0..3`                                                      | `jar: 0..3 = 5`      | Change the first value or the type.                                                           |
+| `Model error: there is no initial state, because some variable has no value to start with, so there is nothing to check` | `any of {}`          | In every beginning, some [`any of`](language/variables.md#any-of) has nothing to choose from. |
+| `Model error: no initial state satisfies the assume conditions, so there is nothing to check`                            | `assume jar < 2`     | No beginning fits [every `assume`](language/variables.md#assume).                             |
 
 ## Proofs for every size {#proofs-for-every-size}
 

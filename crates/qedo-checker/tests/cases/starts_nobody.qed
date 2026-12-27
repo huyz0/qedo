@@ -1,0 +1,7 @@
+# Nobody is in an empty set, so this reads no copy.
+actor Kid count 2:
+    var plate: 0..3 = 1
+    var hungry: bool = some k in {}: k.plate == 0
+    action Go:
+        plate = 1
+expect "nobody": always all k in Kid: not k.hungry

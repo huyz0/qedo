@@ -1,0 +1,4 @@
+Checking "The same names"
+  ✓ no runtime errors
+  ✓ no deadlock
+All 2 properties hold in all 2 reachable states.

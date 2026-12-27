@@ -1,0 +1,7 @@
+# The message says which first value goes wrong.
+model "Which one"
+
+var x: 0..3 = any
+var y: 0..3 = 3
+actor A count 2:
+    var z: 0..3 = y / x

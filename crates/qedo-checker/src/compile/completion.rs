@@ -455,6 +455,8 @@ pub fn complete(src: &str, from: usize, to: usize) -> Option<Completions> {
     if !found {
         return None;
     }
+    // The first value of a variable can only use the variables above it.
+    let first = line.first() == Some(&T::Var) && line.contains(&T::Assign);
     // The actions of a `fair` line can also be in a block below it.
     let start = if above.is_empty() { head } else { above_head };
     let mut whole = above.concat();
@@ -594,7 +596,12 @@ pub fn complete(src: &str, from: usize, to: usize) -> Option<Completions> {
         for scope in ["", p.owner.as_str()] {
             if let Some(table) = r.names.get(scope) {
                 for (name, &id) in table {
-                    visible.insert(name, Some(id));
+                    // In a monitor it still means the thing outside.
+                    let below = r.symbols[id].declaration.start as usize >= head;
+                    let outside = first && below && scope.starts_with('#');
+                    if !outside || !visible.contains_key(name.as_str()) {
+                        visible.insert(name, Some(id));
+                    }
                 }
             }
         }
@@ -622,9 +629,54 @@ pub fn complete(src: &str, from: usize, to: usize) -> Option<Completions> {
             }
         }
     }
+    let own = r.names.get(p.owner.as_str());
+    // The variable of this line, whose first value this is.
+    let this = before[head..].trim_start().strip_prefix("var");
+    let this = this.and_then(|this| this.split(':').next());
+    let this = this.and_then(|this| own?.get(this.trim()));
+    let again = this.is_some_and(|id| r.again.contains(id));
+    // An actor or monitor can use the variables outside of all actors, and its
+    // own above. Those of a module come after the others.
+    let has_value = |id: Id| {
+        let has = |table: Option<&HashMap<String, Id>>| {
+            let mut all = table.into_iter().flatten();
+            all.find(|(_, other)| **other == id)
+                .map(|(name, _)| name.contains('.'))
+        };
+        let above = (r.symbols[id].declaration.start as usize) < head;
+        let own = has(own).map(|module| above && !(module && p.owner.is_empty()));
+        !again && own.unwrap_or_else(|| has(r.names.get("")).is_some())
+    };
+    // A definition can be used if all that it uses can be.
+    let usable = |id: Id| {
+        let (mut seen, mut todo) = (HashSet::new(), vec![id]);
+        while let Some(id) = todo.pop() {
+            match r.symbols[id].kind {
+                "timer" | "channel" => return false,
+                "var" if !has_value(id) => return false,
+                _ => {}
+            }
+            for (_, body) in r.bodies.iter().filter(|(def, _)| *def == id) {
+                // Where a process is and what a step does say nothing yet.
+                let words = &text[body.start as usize..body.end as usize];
+                let mut words = words.split(|c: char| !c.is_alphanumeric() && c != '_');
+                if words.any(|word| matches!(word, "is" | "was" | "enabled")) {
+                    return false;
+                }
+                let inside = |n: &Span| body.start <= n.start && n.end <= body.end;
+                let used = (0..r.symbols.len()).filter(|k| r.symbols[*k].uses.iter().any(inside));
+                todo.extend(used.filter(|k| seen.insert(*k)));
+            }
+        }
+        true
+    };
     for (name, id) in visible {
         let Some(id) = id else { continue };
         let s = &r.symbols[id];
+        // Those of a copy have no value yet.
+        if first && (!usable(id) || mode == "member" && s.kind == "var") {
+            continue;
+        }
         // The probe lives in an expression or a private receiver context.
         // User declarations with the same spelling are still valid candidates.
         if s.ambiguous {
@@ -707,6 +759,67 @@ mod tests {
         assert!(has(&q, "ready") && has(&q, "waiting") && !has(&q, "Ping"));
         let q = query("type Phase = idle | busy\nvar state: Phase = ");
         assert!(q.symbols.iter().any(|s| s.name == "idle" && s.preferred));
+    }
+    #[test]
+    fn first_values_use_what_is_above() {
+        let below = "\nvar low: 0..3 = 0\naction Go:\n    low = 1\n";
+        let at = |before: &str| {
+            let src = format!("{before}{below}");
+            let found = complete(&src, before.len(), before.len()).unwrap();
+            let mut names: Vec<_> = found
+                .symbols
+                .into_iter()
+                .filter(|s| s.kind != "builtin")
+                .collect();
+            names.sort_by(|a, b| a.name.cmp(&b.name));
+            names
+                .into_iter()
+                .map(|s| s.name)
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        let top = "const N = 1\nchannel q: 0..1 max 1\nvar high: 0..3 = 0\n";
+        assert_eq!(at(&format!("{top}var mid: 0..3 = ")), "N high");
+        assert_eq!(at(&format!("{top}var mid: 0..3 = any of ")), "N high");
+        assert_eq!(at(&format!("{top}var mid: 0..3 = 1 + ")), "N high");
+        let kid =
+            format!("{top}actor Kid:\n    timer t: 0..1\n    var a: 0..3 = 0\n    var b: 0..3 = ");
+        assert_eq!(at(&kid), "Kid N a high low");
+        let late = format!("{top}monitor \"m\":\n    var a: 0..3 = 0\n    var b: 0..3 = ");
+        assert_eq!(at(&late), "N a high low");
+        // A name means the outer one until the monitor's own is above.
+        let hidden = format!("{top}monitor \"m\":\n    var b: 0..3 = ");
+        let src = format!("{hidden}\n    var high: 0..1 = 0{below}");
+        let found = complete(&src, hidden.len(), hidden.len()).unwrap();
+        let high = found.symbols.iter().find(|s| s.name == "high").unwrap();
+        assert_eq!(high.line, 3);
+        // It would get its value again later.
+        for (head, var) in [
+            ("actor Kid pool 2:", "b"),
+            ("actor Kid (may crash, restart resetting b):", "b"),
+        ] {
+            let kid = format!("{top}{head}\n    var a: 0..3 = 0\n    var {var}: 0..3 = ");
+            assert_eq!(at(&kid), "Kid N", "{head}");
+        }
+        let kid = format!("{top}actor Kid (may crash, restart resetting a):\n    var a: 0..3 = 0\n    var b: 0..3 = ");
+        assert_eq!(at(&kid), "Kid N a high low");
+        let copies =
+            format!("{top}actor Kid count 2:\n    var a: 0..3 = 0\n    var b: 0..3 = Kid[1].");
+        assert_eq!(at(&copies), "");
+        // So do definitions that use them, also through others.
+        let defs = "def hi = high\ndef lo = low\ndef most = lo + hi\ndef len = N\n\
+                    def past = was high\ndef can = enabled Go\n";
+        assert_eq!(at(&format!("{top}{defs}var mid: 0..3 = ")), "N hi high len");
+        let kid = |head: &str| {
+            let own = "var a: 0..3 = 0\n    def twice = b + a\n    def one = a";
+            at(&format!(
+                "{top}{defs}actor Kid{head}:\n    {own}\n    var b:0..3 = "
+            ))
+        };
+        assert_eq!(kid(""), "Kid N a hi high len lo low most one");
+        assert_eq!(kid(" pool 2"), "Kid N len");
+        // Other places keep all of them.
+        assert_eq!(at(&format!("{top}def d = ")), "N d high low q");
     }
     #[test]
     fn fair_lines() {

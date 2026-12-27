@@ -83,6 +83,20 @@ impl Compiler<'_> {
                     return self.bad(e, msg);
                 }
                 let base = self.expr(cx, base);
+                if let (Some(name), true) = (&cx.start, field.name != "id") {
+                    let is_copy = |ty| match ty {
+                        Ty::Actor { .. } => true,
+                        Ty::OneOf(all) if all.is_empty() => false,
+                        // As in `k in Kid`.
+                        Ty::OneOf(all) => all.iter().all(|v| matches!(v, Value::Actor(..))),
+                        _ => false,
+                    };
+                    if self.loose_ty_of(cx, &base).is_some_and(is_copy) {
+                        let error = super::reads_copy(name, &field.name, cx.actor.is_some(), span);
+                        self.diags.push(error);
+                        return E::new(K::Lit(Value::None), span);
+                    }
+                }
                 K::Field(b(base), self.syms.intern(&field.name))
             }
             ExprKind::Index { base, index } => {

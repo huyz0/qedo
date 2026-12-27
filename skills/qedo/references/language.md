@@ -52,6 +52,7 @@ type Msg = Request(from: Client)
 | `var x: 0..3 = 0` | one initial value (required) |
 | `var x: Colour = any` | one initial state per value of the type (finite types only) |
 | `var x: 0..3 = any of {1, 2}` | one initial state per listed value |
+| `var y: 0..4 = x + 1` | may read variables above it (an actor's: all outside of actors, and its own above it), also in `any of`; not other copies, channels or timers, and outside of actors no variables of a used module; not in a `pool` or for a variable that `restart resetting` names |
 | `assume P` | drop initial states (and swept constants) where P is false |
 
 ## Operators, tightest first
