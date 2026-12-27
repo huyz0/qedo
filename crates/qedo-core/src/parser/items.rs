@@ -198,6 +198,10 @@ impl<'a> Parser<'a> {
 
     /// One action of a `fair` line, or several in brackets.
     fn fair_part(&mut self) -> PResult<FairSteps> {
+        // `some p in S: …` is no action, which is said later.
+        if let Some(e) = self.far_reaching() {
+            return Ok(FairSteps::Action(e?));
+        }
         if !self.eat(T::LParen) {
             return Ok(FairSteps::Action(self.expr_before_or()?));
         }

@@ -10,7 +10,7 @@ use crate::eval::{eval_const, EvalError};
 use crate::explore::{holds, Exploration, Graph, Trace, TraceStep, Verdict, STAY_EVENTS, STUTTER};
 use crate::fxhash::{FxHashMap, FxHashSet};
 use crate::ir::*;
-use crate::unforced::unforced;
+use crate::unforced::{unforced, Cycle};
 use crate::value::{self, Value};
 use qedo_core::ast::BinaryOp;
 use std::collections::{BTreeSet, VecDeque};
@@ -1209,13 +1209,17 @@ pub fn check_ltl(
     }
     let waiting = unforced(
         m,
-        &leave_out,
-        &taken,
-        around.len(),
-        &moves,
-        &paid,
-        |i, possible| dues.enabled(around[i], possible),
-        |i, unit, promise| dues.asked(around[i], unit, (m.units.len() + promise) as u32),
+        Cycle {
+            states: around.len(),
+            taken: &taken,
+            leave_out: &leave_out,
+            moves: &moves,
+            paid: &paid,
+            possible: &|i, possible| dues.enabled(around[i], possible),
+            asked: &|i, unit, promise| {
+                dues.asked(around[i], unit, (m.units.len() + promise) as u32)
+            },
+        },
     );
     Verdict::Fails(Trace {
         steps,

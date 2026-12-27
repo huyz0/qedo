@@ -113,7 +113,7 @@ impl<'a> Parser<'a> {
     }
 
     /// `all x in S: P`, `fold …` and the like, which reach to the end of the line.
-    fn far_reaching(&mut self) -> Option<PResult<Expr>> {
+    pub(super) fn far_reaching(&mut self) -> Option<PResult<Expr>> {
         if self.at_word("fold") && self.nth(1) == T::Ident && self.nth(2) == T::From {
             return Some(self.fold());
         }

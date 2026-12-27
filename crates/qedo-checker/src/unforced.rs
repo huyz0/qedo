@@ -59,23 +59,35 @@ enum Why {
     },
 }
 
+/// A part of a run that repeats forever.
+pub(crate) struct Cycle<'a> {
+    pub states: usize,
+    /// The units that happen there.
+    pub taken: &'a [u32],
+    /// These and others to say nothing about.
+    pub leave_out: &'a [u32],
+    /// The units with a step there that changes something.
+    pub moves: &'a [bool],
+    /// Marks the units, and then the promises, that are kept there.
+    pub paid: &'a [bool],
+    /// Marks those that are possible in this state.
+    pub possible: &'a dyn Fn(usize, &mut [bool]),
+    /// Whether a unit is possible in this state as a promise asks.
+    pub asked: &'a dyn Fn(usize, u32, usize) -> bool,
+}
+
 /// A line for every reason, with the actions, processes and handlers that are
-/// possible in a cycle of `states` states, without those to `leave_out`, such as
-/// the ones that happen there: those are `taken`. `possible(i, ..)` marks the
-/// units, and then the promises, that are possible in state `i` of the cycle.
-/// `moves` are the units with a step there that changes something, and `paid`
-/// marks the promises that are kept there. `asked(i, u, p)` says whether unit
-/// `u` is possible in state `i` as promise `p` asks.
-pub(crate) fn unforced(
-    m: &Model,
-    leave_out: &[u32],
-    taken: &[u32],
-    states: usize,
-    moves: &[bool],
-    paid: &[bool],
-    possible: impl Fn(usize, &mut [bool]),
-    asked: impl Fn(usize, u32, usize) -> bool,
-) -> Vec<String> {
+/// possible in a cycle but do not happen there.
+pub(crate) fn unforced(m: &Model, cycle: Cycle) -> Vec<String> {
+    let Cycle {
+        states,
+        taken,
+        leave_out,
+        moves,
+        paid,
+        possible,
+        asked,
+    } = cycle;
     let mut often = vec![0; paid.len()];
     let mut flags = vec![false; paid.len()];
     for i in 0..states {
