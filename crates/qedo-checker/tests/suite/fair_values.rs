@@ -1213,6 +1213,24 @@ fn mistakes() {
             "`Nope` is not defined",
         ]
     );
+    // Nor is one said twice.
+    let red = |line: &str| {
+        let src = format!("{pre}type Colour = red | blue\n{line}\n");
+        let errors = qedo_checker::check(&src).expect_err(line);
+        errors.into_iter().map(|e| e.message).collect::<Vec<_>>()
+    };
+    let never = "these can never be equal: the left side is 0..2, the right side is";
+    let (red_, none) = (format!("{never} red"), format!("{never} none"));
+    for each in ["fair:", "fair for each v in 1..2:", "fair: some v in 1..2:"] {
+        let line = format!("{each} (Go when x == red) or (Take(1, _) when x == none)");
+        assert_eq!(red(&line), [&*red_, &none], "{line}");
+        let line = format!("{each} (Go when x == red) or (Go when x)");
+        assert_eq!(red(&line), [&*red_, &truth("0..2")], "{line}");
+        let line = format!("{each} Take(x == red, _)");
+        assert_eq!(red(&line), [&*red_], "{line}");
+    }
+    let nope = red("fair: some v in Nope: Take(v, _) or Go or Take(1, _)");
+    assert_eq!(nope, ["`Nope` is not defined"]);
 }
 
 #[test]

@@ -474,7 +474,9 @@ impl Compiler<'_> {
             for binding in &bindings {
                 let steps = actions.iter();
                 let steps = steps.map(|part| self.steps(part, &each, binding, &place));
-                let Some(steps) = steps.collect::<Option<Vec<_>>>() else {
+                // One mistake does not hide those in the other parts.
+                let steps: Vec<_> = steps.collect();
+                let Some(steps) = steps.into_iter().collect::<Option<Vec<_>>>() else {
                     break;
                 };
                 let steps = steps.concat();
@@ -888,8 +890,12 @@ impl Compiler<'_> {
             for (n, v) in &binding[..names] {
                 cx.bind_value(n, v.clone());
             }
+            let errors = self.diags.len();
             let condition = self.fair_value(&mut cx, e);
             cx.pop();
+            if self.diags.len() > errors {
+                continue;
+            }
             let ty = self.ty_of(&cx, &condition);
             if let Some(ty) = ty.filter(|ty| !infer::may_equal(&self.m, ty, &Ty::Bool)) {
                 let ty = kind_of(&ty, self.synced());
@@ -907,7 +913,11 @@ impl Compiler<'_> {
             if any_value(&arg.value) {
                 continue;
             }
+            let errors = self.diags.len();
             let value = self.fair_value(&mut cx, &arg.value);
+            if self.diags.len() > errors {
+                continue;
+            }
             let I::Pick(_, all, _) = &mut ins.i else {
                 unreachable!("an action starts with its parameters")
             };

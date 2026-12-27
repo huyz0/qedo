@@ -89,7 +89,7 @@ export async function testAutocomplete(page: Page) {
   assert.match(await cm.innerText(), /\nfair: Kid\[1\]\.Up$/);
   await set(kid + "strongly fair for each k in Kid: ");
   await keys.press("Alt+/");
-  assert.deepEqual((await labels()).sort(), ["Go", "Kid", "k"]);
+  assert.deepEqual((await labels()).sort(), ["Go", "Kid", "k", "some"]);
   await keys.press("Escape");
   await keys.type("k.Up when ");
   await keys.press("Alt+/");
