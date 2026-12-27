@@ -821,6 +821,33 @@ fn some_copy() {
     assert_eq!(found.relies.as_deref(), Some(want));
 }
 
+/// The note names the use of a file, whose constants may differ.
+#[test]
+fn some_of_nothing_in_a_file() {
+    let file = "const S = {1, 2}\nvar a: 0..2 = 0\naction Go(k: 1..2):\n    a = k\n\
+        fair: some k in S: Go(k)\n";
+    let options = Options {
+        load: Some(std::sync::Arc::new(|_: &str| Ok(file.to_owned()))),
+        ..Options::default()
+    };
+    let note = |name: &str| {
+        format!(
+            "`fair` in line 5 of k.qed promises nothing about `{name}.Go`, because its `some` \
+             has no values to choose from."
+        )
+    };
+    let notes = |b: &str| {
+        let src = format!(
+            "use \"k.qed\" as A with S = {{}}\nuse \"k.qed\" as B{b}\nexpect \"r\": eventually B.a > 0\n"
+        );
+        let report = qedo_checker::check_with(&src, &options).unwrap().remove(0);
+        let all = report.model.notes.into_iter();
+        all.filter(|n| n.contains("nothing")).collect::<Vec<_>>()
+    };
+    assert_eq!(notes(""), [note("A")]);
+    assert_eq!(notes(" with S = {}"), [note("A"), note("B")]);
+}
+
 #[test]
 fn some_of_nothing_for_an_actor() {
     let src = "actor Kid count 2:\n    var n: 0..1 = 0\n    action Up:\n        n = 1\n\
@@ -908,24 +935,26 @@ fn some_of_nothing() {
         let all: Vec<_> = all.into_iter().filter(|n| n.contains("nothing")).collect();
         all.join("|")
     };
-    let why = "`fair` in line 11 promises nothing, because its ";
-    let some = format!("{why}`some` has no values to choose from.");
-    let each = format!("{why}`for each` has no values to go through.");
-    let about = |name: &str| {
+    let about = |names: &str| {
         format!(
-            "`fair` in line 11 promises nothing about `{name}`, because its `some` has no \
+            "`fair` in line 11 promises nothing about {names}, because its `some` has no \
              values to choose from."
         )
     };
+    let some = &*about("`Back`");
+    let each = &some.replace(
+        "`some` has no values to choose from",
+        "`for each` has no values to go through",
+    );
     for (line, want) in [
-        ("fair: some c in {}: Back(c, _)", &*some),
-        ("fair: some c in 1..2 where c > 2: Back(c, _)", &some),
-        ("fair for each d in 1..2: some c in {}: Back(c, d)", &some),
-        ("fair for each d in {}: some c in {}: Back(c, d)", &each),
-        ("fair: (some c in {}: Back(c, _)) or Skip", &*about("Back")),
+        ("fair: some c in {}: Back(c, _)", some),
+        ("fair: some c in 1..2 where c > 2: Back(c, _)", some),
+        ("fair for each d in 1..2: some c in {}: Back(c, d)", some),
+        ("fair for each d in {}: some c in {}: Back(c, d)", each),
+        ("fair: (some c in {}: Back(c, _)) or Skip", some),
         (
             "fair for each d in 1..2: (some c in {}: Back(c, d) or Get(c, d) or Back(d, c)) or Skip",
-            &format!("{}|{}", about("Back"), about("Get")),
+            &about("`Back` or `Get`"),
         ),
         // `Back` is there with other values, or for the other `d`.
         ("fair: (some c in {}: Back(c, _)) or Back(1, _)", ""),

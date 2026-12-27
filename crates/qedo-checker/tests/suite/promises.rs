@@ -273,7 +273,8 @@ fn copies() {
     }
     let empty = report(&kids("fair for each k in Kid where k != k: k.Up"));
     let note =
-        "`fair` in line 7 promises nothing, because its `for each` has no values to go through.";
+        "`fair` in line 7 promises nothing about `Kid.Up`, because its `for each` has no values to \
+         go through.";
     assert!(
         empty.model.notes.iter().any(|n| n == note),
         "{:?}",

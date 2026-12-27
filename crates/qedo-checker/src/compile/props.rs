@@ -488,26 +488,23 @@ impl Compiler<'_> {
             false => "its `some` has no values to choose from",
         };
         let made = self.m.promises[first..].iter().flat_map(|p| &p.steps);
-        let mut made: Vec<_> = made
+        let made: Vec<_> = made
             .map(|step| (step.of_any_copy().who, step.name))
             .collect();
-        if made.is_empty() {
-            let note = format!("`fair` in {place} promises nothing, because {why}.");
-            self.m.note(span, note);
-            return;
-        }
+        let mut names = vec![];
         for FairPart { step, .. } in actions {
-            if made.contains(&(step.who, step.name)) {
-                continue;
-            }
-            // Once is enough.
-            made.push((step.who, step.name));
             let mut name = self.syms.name(step.name).to_owned();
             if let Some((actor, _)) = step.who {
                 name = format!("{}.{name}", self.m.actors[actor as usize].name);
             }
-            let about = format!("promises nothing about `{name}`");
-            let note = format!("`fair` in {place} {about}, because {why}.");
+            let name = format!("`{name}`");
+            if !made.contains(&(step.who, step.name)) && !names.contains(&name) {
+                names.push(name);
+            }
+        }
+        if !names.is_empty() {
+            let names = names.join(" or ");
+            let note = format!("`fair` in {place} promises nothing about {names}, because {why}.");
             self.m.note(span, note);
         }
     }
