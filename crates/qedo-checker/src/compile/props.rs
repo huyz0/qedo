@@ -391,7 +391,7 @@ impl Compiler<'_> {
             for binding in &bindings {
                 let steps = actions.iter().map(|part| {
                     let step = self.of_copy(part.step, part.action, binding)?;
-                    Some(self.only(step, part, binding, &place))
+                    self.only(step, part, binding, &place)
                 });
                 let Some(steps) = steps.collect() else {
                     break;
@@ -665,17 +665,18 @@ impl Compiler<'_> {
         part: &FairPart,
         binding: &[(String, Value)],
         line: &str,
-    ) -> PromisedStep {
+    ) -> Option<PromisedStep> {
         let mut values = part.values.into_iter().flatten();
         if values.all(|arg| any_value(&arg.value)) && part.conditions.is_empty() {
-            return step;
+            return Some(step);
         }
         let mut units = self.m.units.iter().filter(|unit| step.is(unit));
         let Some(UnitKind::Program { prog, .. }) = units.next().map(|unit| &unit.kind) else {
             // The program has an error elsewhere, so the action is not there.
-            return step;
+            return Some(step);
         };
         let mut program = self.m.programs[*prog as usize].clone();
+        let errors = self.diags.len();
         // The parameters and names of the action are not known here.
         let mut cx = Cx::new(None);
         cx.property = true;
@@ -722,6 +723,9 @@ impl Compiler<'_> {
             self.may_fit(&cx, part, param, (&arg.value, given, &value), all, line);
             values.push((given, value));
         }
+        if self.diags.len() > errors {
+            return None;
+        }
         program.frame = cx.frame as usize;
         program.names = cx.names;
         self.m.narrowed.push(Narrowed {
@@ -730,7 +734,7 @@ impl Compiler<'_> {
             program,
         });
         let only = Some(self.m.narrowed.len() as u32 - 1);
-        PromisedStep { only, ..step }
+        Some(PromisedStep { only, ..step })
     }
 
     /// Reports a value that parameter `param` never has. `fits` is the set of

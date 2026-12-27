@@ -883,6 +883,6 @@ fn one_message_with_help() {
     let found = errors("fair: Go(1)");
     assert_eq!(found[0].help.as_deref(), Some("leave the brackets out"));
     // Not one for each value.
-    let found = errors("fair for each c in 1..3: Go when c + 1");
+    let found = errors("fair for each c in 1..3: Go when c");
     assert_eq!(found.len(), 1, "{found:?}");
 }
