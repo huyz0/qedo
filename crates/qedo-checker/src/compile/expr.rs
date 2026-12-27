@@ -55,22 +55,6 @@ fn own_keys(all: &E, outer: &mut Vec<Local>) -> bool {
     }
 }
 
-/// Makes the lists of maps in `all` sets.
-fn any_order(all: &mut E) {
-    match &mut all.k {
-        K::Comprehension {
-            kind: kind @ Comp::List,
-            element,
-            ..
-        } => {
-            *kind = Comp::Set;
-            any_order(element);
-        }
-        K::Builtin(Builtin::JoinMaps, args) => args.iter_mut().for_each(any_order),
-        _ => {}
-    }
-}
-
 impl Compiler<'_> {
     fn lit(&self, v: Value, e: &ast::Expr) -> E {
         E::new(K::Lit(v), e.span)
@@ -241,8 +225,13 @@ impl Compiler<'_> {
                     ast::CollectionKind::List => Builtin::JoinLists,
                     ast::CollectionKind::Set => Builtin::JoinSets,
                     ast::CollectionKind::Map => {
+                        // Then the order does not matter. The maps that are
+                        // put together inside of it have such keys too, so
+                        // they are in a set already.
                         if own_keys(&all, &mut vec![]) {
-                            any_order(&mut all);
+                            if let K::Comprehension { kind, .. } = &mut all.k {
+                                *kind = Comp::Set;
+                            }
                         }
                         Builtin::JoinMaps
                     }
