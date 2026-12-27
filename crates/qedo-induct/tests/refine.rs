@@ -296,3 +296,11 @@ actor C count 2:
     let why = "induction does not support an expression that gets this long yet (line 22)";
     assert_eq!(rules[1].verdict, Verdict::Skipped(why.into()));
 }
+
+/// The kinds inside of all maps are not compared, so nothing is said there.
+#[test]
+fn all_maps_with_a_constant() {
+    let why = skipped("1", "{1: Boss} not in maps({1}, {2})", "Client[1]");
+    let refused = "`maps` where a constant of the simpler model may mean another kind of value";
+    assert!(why.as_ref().is_some_and(|w| w.contains(refused)), "{why:?}");
+}

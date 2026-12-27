@@ -13,7 +13,7 @@ P == 1..2
 VARIABLES some_of, x, plan, paint, s, was_x, was_plan
 vars == <<some_of, x, plan, paint, s, was_x, was_plan>>
 
-Plans == {(1 :> 0) @@ (2 :> 0), (1 :> 0) @@ (2 :> 1), (1 :> 0) @@ (2 :> 2), (1 :> 1) @@ (2 :> 0), (1 :> 1) @@ (2 :> 1), (1 :> 1) @@ (2 :> 2), (1 :> 2) @@ (2 :> 0), (1 :> 2) @@ (2 :> 1), (1 :> 2) @@ (2 :> 2)}
+Plans == [{1, 2} -> 0..2]
 huge == [1..50 -> 0..9]
 upto(n) == [1..n -> {0, 1}]
 
@@ -84,10 +84,10 @@ before_the_step == plan \in [{1, 2} -> {was_x, 2}] \/ plan = was_plan
 written_out == {f \in [{1, 2} -> {5, 6}]: TRUE} = {(2 :> 5) @@ (1 :> 5), (2 :> 6) @@ (1 :> 5), (2 :> 5) @@ (1 :> 6), (2 :> 6) @@ (1 :> 6)}
 
 \* no key
-no_key == {f \in [{} -> {1, 2}]: TRUE} = {[i \in 1..0 |-> 0]} /\ {f \in [{} -> {}]: TRUE} = [{} -> {1, 2}]
+no_key == {f \in [{} -> {1, 2}]: TRUE} = {[i \in 1..0 |-> 0]} /\ {f \in [{} -> {}]: TRUE} = {f \in [{} -> {1, 2}]: TRUE}
 
 \* no value
-no_value == [{1, 2} -> {}] = {} /\ {f \in [{1, 2} -> {}]: TRUE} = [{9} -> {}]
+no_value == {f \in [{1, 2} -> {}]: TRUE} = {} /\ {f \in [{1, 2} -> {}]: TRUE} = {f \in [{9} -> {}]: TRUE}
 
 \* each key
 each_key == (1 :> 0) \notin Plans /\ (3 :> 0) @@ (2 :> 0) @@ (1 :> 0) \notin Plans

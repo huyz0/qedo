@@ -1,0 +1,34 @@
+# TLC compares `[S -> T]` by S and T: wrong where both sets are empty, or have
+# only the empty map. So sets of maps inside of others are made from members.
+model "MapsInside"
+var x: 0..1 = 0
+var maybe: (set of 0..2) or none = none
+def A = maps({1}, {})
+def B(n: 0..1) = maps({2 + n}, {})
+def C = A
+def only(n: 0..1) = maps({n} - {n}, {n})
+def huge = maps(1..40, 0..9)
+
+action Go:
+    x = 1 - x
+    maybe = {x} if x == 1 else none
+
+expect "written": always maps({1}, {}) == maps({2 + x}, {})
+expect "named": always A == B(x) and C == B(x) and C == was B(x)
+expect "tuple": always (maps({1}, {}), 1) == (maps({2 + x}, {}), 1) and (A, 1) == (B(x), 1)
+expect "set": always {maps({1}, {})} == {maps({2 + x}, {})} and len({A, B(x)}) == 1
+expect "list": always [maps({1}, {})] == [maps({2 + x}, {})] and [C] == [B(x)]
+expect "map": always {1: maps({1}, {})} == {1: maps({2 + x}, {})} and {1: A} == {1: B(x)}
+expect "subsets": always powerset(maps({1}, {})) == powerset(maps({2 + x}, {})) and powerset(A) == powerset(B(x))
+expect "in": always maps({1}, {}) in {maps({2 + x}, {})} and A in {B(x)}
+expect "members": always {s for s in {A, B(x)}} == {A} and (some s in {A}: s == B(x))
+expect "values": always {1: A} in maps({1}, {B(x)}) and maps({1}, {A}) == maps({1}, {B(x)})
+expect "keys": always maps({A}, {1}) == maps({B(x)}, {1}) and {A: 1} in maps({B(x)}, {1})
+expect "either": always (A if x == 1 else B(x)) == (B(x) if x == 1 else A)
+expect "empty map": always only(x) == only(1 - x) and {only(0)} == {only(1)}
+expect "subset of": always {A} subset of {B(x)} and powerset(A) subset of powerset(B(x))
+expect "without": always {A} - {B(x)} == {} and {A} & {B(x)} == {B(x)}
+expect "big": always {i: 1 for i in 1..40} in huge
+expect "big before": always {i: 1 for i in 1..40} in was huge and {i: 1 for i in 1..39} not in was huge
+expect "none": always (maybe in powerset({1, 2})) == (x == 1) and (maybe not in powerset({1, 2})) == (x == 0)
+expect "wrong": always {A} != {B(x)} or x == 0

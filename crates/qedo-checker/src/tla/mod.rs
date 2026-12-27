@@ -1069,6 +1069,7 @@ impl<'m> Writer<'m> {
         let (mut cx, names) = self.enter(o.def, &o.params, me);
         let mut params: Vec<String> = own.then(|| "self".to_string()).into_iter().collect();
         params.extend(names);
+        cx.sought = true;
         let body = self.expr(&def.body, &mut cx, None)?;
         let ty = match self.operators[k].recursive {
             true => {

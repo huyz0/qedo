@@ -1595,6 +1595,7 @@ impl<'m> Writer<'m> {
                     // to choose.
                     self.settle(&mut path, &mut sink, None)?;
                     let from = d;
+                    path.cx.sought = true;
                     let d = self.expr(from, &mut path.cx, None)?;
                     self.compute((&mut path, &mut sink), from, &d)?;
                     self.pour(sink, &mut out);

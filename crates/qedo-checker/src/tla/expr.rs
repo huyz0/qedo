@@ -3,6 +3,7 @@
 use super::step::Doubt;
 use super::types::{self, fits, join, nothing, numbers, one_of, present, range};
 use super::{Changes, Helper, Src, View, Writer, R};
+use crate::eval::{is_maps, named};
 use crate::ir::*;
 use crate::ty::Ty;
 use crate::value::{Sym, Value};
@@ -94,6 +95,9 @@ pub(super) struct Cx {
     pub depth: usize,
     /// The next value goes where its whole type is checked.
     pub checked: bool,
+    /// The members of the next set are looked for or gone through, but the set
+    /// itself is not compared with another (see `Writer::made`).
+    pub sought: bool,
 }
 
 /// A set with at most this many elements is written out in its order.
@@ -125,6 +129,7 @@ impl Cx {
             doubts: vec![],
             depth: 0,
             checked: false,
+            sought: false,
         }
     }
 
@@ -511,6 +516,7 @@ impl Writer<'_> {
         let span = e.span;
         let fail = |why: &str| Err(super::Why::new(span, why));
         let checked = std::mem::take(&mut cx.checked);
+        let sought = std::mem::take(&mut cx.sought);
         Ok(match &e.k {
             K::Lit(v) => {
                 if let Value::Set(s) = v {
@@ -575,8 +581,20 @@ impl Writer<'_> {
                 let ty = self.kept(&x.ty, &y.ty, span)?;
                 X::new(format!("IF {} THEN {} ELSE {}", c.s, x.s, y.s), OPEN, ty)
             }
-            K::Call(id, args) => self.call(*id, args, cx, span)?,
-            K::Builtin(b, args) => self.builtin(*b, args, cx, want, span)?,
+            K::Call(id, args) => {
+                let x = self.call(*id, args, cx, span)?;
+                match !sought && self.by_parts(e) {
+                    true => self.made(x, cx),
+                    false => x,
+                }
+            }
+            K::Builtin(b, args) => {
+                let x = self.builtin((*b, sought), args, cx, want, span)?;
+                match !sought && *b == Builtin::Maps {
+                    true => self.made(x, cx),
+                    false => x,
+                }
+            }
             K::Variant(s, fields) => {
                 let mut out = format!("[type |-> {}", self.sym(*s));
                 let mut tys = vec![];
@@ -745,6 +763,7 @@ impl Writer<'_> {
             K::Was(x) => {
                 let before = cx.view.before();
                 let view = std::mem::replace(&mut cx.view, before);
+                cx.sought = sought;
                 let x = self.expr(x, cx, want);
                 cx.view = view;
                 x?
@@ -1019,28 +1038,13 @@ impl Writer<'_> {
                 }
                 self.joined(&x.ty, &y.ty, span)?;
                 let sign = if op == Eq { "=" } else { "#" };
-                let maps = |x: &X| {
-                    let ty = types::plain(self.m, &x.ty);
-                    matches!(ty, Some(Ty::Set(t)) if matches!(present(&t), Ty::Map(..)))
-                };
-                let left = match maps(&x) && maps(&y) {
-                    // For TLC `[S -> T]` is equal to `[U -> V]` only if S is U
-                    // and T is V, but not where both have no map, or only the
-                    // empty one. So it has to go through one of them.
-                    true => {
-                        let depth = cx.bound.len();
-                        let f = self.binder_around(cx, "f", &x.s);
-                        cx.bound.truncate(depth);
-                        format!("{{{f} \\in {}: TRUE}}", x.at(OPERATOR))
-                    }
-                    false => x.at(OPERATOR),
-                };
-                let s = format!("{left} {sign} {}", y.at(OPERATOR));
+                let s = format!("{} {sign} {}", x.at(OPERATOR), y.at(OPERATOR));
                 return Ok(bool_x(s, COMPARE));
             }
             _ => {}
         }
         let mut x = self.expr(a, cx, None)?;
+        cx.sought = matches!(op, In | NotIn | Subset);
         let mut y = self.expr(b, cx, None)?;
         let set = types::plain(self.m, &y.ty).is_some_and(|t| matches!(present(&t), Ty::Set(_)));
         if matches!(op, Subset | Intersect) || op == Sub && set {
@@ -1124,9 +1128,23 @@ impl Writer<'_> {
                     self.joined_in(&x.ty, t, top, span)?;
                 }
                 match kind {
-                    Some(Ty::Set(_)) => {
+                    Some(Ty::Set(of)) => {
+                        self.no_none(present(&x.ty), b, span)?;
                         let s = if op == In { "\\in" } else { "\\notin" };
-                        bool_x(sign(s), COMPARE)
+                        // TLC cannot tell whether `none` is in `SUBSET S`, so
+                        // that looks for `{}`, as S may go wrong there too.
+                        match (&x.ty, present(of)) {
+                            (Ty::Optional(_), Ty::Set(_)) if !matches!(**of, Ty::Optional(_)) => {
+                                let x = x.at(OPERATOR);
+                                let some = format!("(IF {x} # none THEN {x} ELSE {{}})");
+                                let held = format!("{some} {s} {}", y.at(OPERATOR));
+                                match op {
+                                    In => bool_x(format!("{held} /\\ {x} # none"), AND),
+                                    _ => bool_x(format!("{held} \\/ {x} = none"), OR),
+                                }
+                            }
+                            _ => bool_x(sign(s), COMPARE),
+                        }
                     }
                     Some(Ty::Map(..)) => {
                         let s = if op == In { "\\in" } else { "\\notin" };
@@ -1145,6 +1163,7 @@ impl Writer<'_> {
             }
             Subset => {
                 self.joined(&x.ty, &y.ty, span)?;
+                self.no_none_of(&x, b, span)?;
                 bool_x(sign("\\subseteq"), COMPARE)
             }
             Union => {
@@ -1153,10 +1172,13 @@ impl Writer<'_> {
             }
             Intersect => {
                 let ty = self.joined(&x.ty, &y.ty, span)?;
+                self.no_none_of(&x, b, span)?;
+                self.no_none_of(&y, a, span)?;
                 op2("\\cap", ty)
             }
             Sub if matches!(kind, Some(Ty::Set(_))) => {
                 self.joined(&x.ty, &y.ty, span)?;
+                self.no_none_of(&x, b, span)?;
                 op2("\\", x.ty.clone())
             }
             Add if matches!(kind, Some(Ty::List(..))) => {
@@ -1309,6 +1331,7 @@ impl Writer<'_> {
             }
         }
         inner.pending.clear();
+        inner.sought = true;
         let body = self.expr(&def.body, &mut inner, None)?;
         if lets.is_empty() {
             return Ok(body);
@@ -1344,6 +1367,7 @@ impl Writer<'_> {
         again: bool,
         cx: &mut Cx,
     ) -> R<(String, String, Ty)> {
+        cx.sought = true;
         let d = self.expr(domain, cx, None)?;
         let text = if again { d.s.as_str() } else { "" };
         let (set, ty) = self.as_set(&d, domain.span)?;
@@ -1389,7 +1413,10 @@ impl Writer<'_> {
         let bag = self.bag(domain, cx)?;
         let d = match bag.clone() {
             Some(bag) => bag,
-            None => self.expr(domain, cx, None)?,
+            None => {
+                cx.sought = true;
+                self.expr(domain, cx, None)?
+            }
         };
         let kind = types::plain(self.m, &d.ty);
         let count = count(kind.as_ref().map(present), binds.len());
@@ -1552,7 +1579,13 @@ impl Writer<'_> {
             let ty = Ty::Set(Box::new(x.ty));
             return Ok(match same {
                 true if filter.is_some() => X::tight(set, ty),
-                true => X::new(set, OPERATOR, ty),
+                true => {
+                    let all = X::new(set, OPERATOR, ty);
+                    match self.by_parts(domain) {
+                        true => self.made(all, cx),
+                        false => all,
+                    }
+                }
                 false => {
                     let x = element_text(&x.s);
                     X::tight(format!("{{{x}: {name} \\in {set}}}"), ty)
@@ -1652,6 +1685,7 @@ impl Writer<'_> {
     /// them, their type and how many there may be. Several names go through
     /// tuples.
     fn in_order(&mut self, binds: &[Local], domain: &E, cx: &mut Cx) -> R<(String, Ty, usize)> {
+        cx.sought = true;
         let d = self.expr(domain, cx, None)?;
         // The order of a set that never changes is known now.
         if let ([_], Ty::Set(ty)) = (binds, &d.ty) {
@@ -1783,6 +1817,54 @@ impl Writer<'_> {
         ))
     }
 
+    /// Whether a set is written as `[S -> T]` or `SUBSET [S -> T]`, also
+    /// through definitions.
+    fn by_parts<'e>(&'e self, mut e: &'e E) -> bool {
+        let m = self.m;
+        while let K::Builtin(Builtin::Powerset, args) = &named(m, e).k {
+            e = &args[0];
+        }
+        is_maps(m, e)
+    }
+
+    /// TLC stops with an error where it asks whether `none` is in `SUBSET S`.
+    /// Refuses to look for a value of type `ty` in `set` where that happens.
+    fn no_none(&self, ty: &Ty, set: &E, span: Span) -> R<()> {
+        let Some(ty) = types::plain(self.m, ty) else {
+            return Ok(());
+        };
+        let (of, inner) = match (&named(self.m, set).k, present(&ty)) {
+            (K::Builtin(Builtin::Powerset, _), _) if matches!(ty, Ty::Optional(_)) => {
+                return Err(super::Why::new(
+                    span,
+                    "TLC cannot look for `none` in a set of all subsets",
+                ))
+            }
+            (K::Builtin(Builtin::Powerset, args), Ty::Set(t)) => (t, &args[0]),
+            (K::Builtin(Builtin::Maps, args), Ty::Map(_, t)) => (t, &args[1]),
+            _ => return Ok(()),
+        };
+        self.no_none(of, inner, span)
+    }
+
+    /// `no_none` for each member of `some`, as `\cap` and others look for them.
+    fn no_none_of(&self, some: &X, set: &E, span: Span) -> R<()> {
+        match types::plain(self.m, &some.ty).as_ref().map(present) {
+            Some(Ty::Set(t)) => self.no_none(t, set, span),
+            _ => Ok(()),
+        }
+    }
+
+    /// The same set, made from its members. For TLC, `[S -> T]` equals
+    /// `[U -> V]` only if S is U and T is V, but not if neither has a member,
+    /// or both have only the empty map.
+    fn made(&mut self, all: X, cx: &mut Cx) -> X {
+        let depth = cx.bound.len();
+        let f = self.binder_around(cx, "f", &all.s);
+        cx.bound.truncate(depth);
+        X::tight(format!("{{{f} \\in {}: TRUE}}", all.at(OPERATOR)), all.ty)
+    }
+
     /// A set, and the type of its members. For TLC, `none` could have subsets.
     fn whole_set(&self, x: &X) -> Option<(X, Box<Ty>)> {
         let ty = types::plain(self.m, &x.ty)?;
@@ -1802,7 +1884,7 @@ impl Writer<'_> {
 
     fn builtin(
         &mut self,
-        b: Builtin,
+        (b, sought): (Builtin, bool),
         args: &[E],
         cx: &mut Cx,
         want: Option<&Ty>,
@@ -1816,7 +1898,19 @@ impl Writer<'_> {
                 return Ok(X::tight(format!("BagCardinality({})", bag.s), most));
             }
         }
-        let xs = self.exprs(args, cx)?;
+        let xs: Vec<X> = args
+            .iter()
+            .enumerate()
+            .map(|(i, arg)| {
+                cx.sought = match b {
+                    Len => true,
+                    Powerset => sought,
+                    Maps => i == 1,
+                    _ => false,
+                };
+                self.expr(arg, cx, None)
+            })
+            .collect::<R<_>>()?;
         let x = &xs[0];
         let kind = types::plain(self.m, &x.ty);
         let kind = kind.as_ref().map(present);

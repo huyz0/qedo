@@ -247,7 +247,7 @@ action StandUp:
     seat = {n: 0 for n in Names}
 ```
 
-**Watch out:** 3 friends and 3 seats make 3 × 3 × 3 = 27 maps, but 10 friends and 10 seats make 10,000,000,000. With more than 1,000,000 maps Qedo refuses. Only `m in maps(S, T)` works for any size.
+**Watch out:** 3 friends and 3 seats make 3 × 3 × 3 = 27 maps, but 10 friends and 10 seats make 10,000,000,000. With more than 1,000,000 maps Qedo refuses. Only `m in maps(S, T)` works for any size, also if you give `maps(S, T)` a name with `def`.
 
 ## Follow the arrows: `closure` and `reachable` {#closure-reachable}
 

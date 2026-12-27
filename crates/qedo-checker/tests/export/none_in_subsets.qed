@@ -1,0 +1,9 @@
+# TLC cannot say whether `none` is in `SUBSET S`.
+model "M"
+var x: 0..1 = 0
+var maybe: (set of 0..2) or none = none
+def f(s: set of set of 0..2) = s
+action Go:
+    x = 1 - x
+    maybe = {x} if x == 1 else none
+expect "a": always (maybe in f(powerset({1}))) == (x == 1)

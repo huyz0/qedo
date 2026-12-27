@@ -542,9 +542,6 @@ impl Choices {
         match self {
             Choices::Of(all) => all.as_ref().clone(),
             Choices::Subsets(all) => [Value::Set(all.clone())].into(),
-            Choices::Maps(keys, _) if keys.is_empty() => {
-                [Value::Map(Arc::new(BTreeMap::new()))].into()
-            }
             Choices::Maps(keys, values) => {
                 let all = values.some().into_iter();
                 let same = |v: Value| keys.iter().map(|k| (k.clone(), v.clone())).collect();
@@ -555,17 +552,29 @@ impl Choices {
 }
 
 /// Whether a set is that of all subsets or maps, also through definitions.
-fn has_choices<'m>(m: &'m Model, mut e: &'m E) -> bool {
+fn has_choices(m: &Model, e: &E) -> bool {
+    matches!(
+        named(m, e).k,
+        K::Builtin(Builtin::Powerset | Builtin::Maps, _)
+    )
+}
+
+/// Whether a set is that of all maps, also through definitions.
+pub(crate) fn is_maps(m: &Model, e: &E) -> bool {
+    matches!(named(m, e).k, K::Builtin(Builtin::Maps, _))
+}
+
+/// What an expression is, if it is a call of a definition or in `was`.
+pub(crate) fn named<'m>(m: &'m Model, mut e: &'m E) -> &'m E {
     // One that calls itself has no end.
     for _ in 0..20 {
         e = match &e.k {
-            K::Builtin(Builtin::Powerset | Builtin::Maps, _) => return true,
             K::Call(id, _) => &m.defs[*id as usize].body,
             K::Was(x) => x,
-            _ => return false,
+            _ => return e,
         };
     }
-    false
+    e
 }
 
 /// The same set as from [`eval`], or the same error, but not built.
@@ -1726,25 +1735,25 @@ fn builtin(env: &Env, b: Builtin, mut args: Vec<Value>, span: Span) -> R<Value> 
             let count = u32::try_from(keys.len())
                 .ok()
                 .and_then(|n| each.checked_pow(n));
-            if count.is_none_or(|n| n > MOST_MAPS) {
+            let Some(count) = count.filter(|n| *n <= MOST_MAPS) else {
                 return err(
                     span,
                     "`maps` gives more than 1,000,000 maps here, which is too many. Only `in` can use so many",
                 );
-            }
-            // Each key makes a map longer, once for each value.
-            let mut all = vec![BTreeMap::new()];
-            for k in keys.iter() {
-                let longer = |map: BTreeMap<Value, Value>| {
-                    values.iter().map(move |v| {
-                        let mut map = map.clone();
-                        map.insert(k.clone(), v.clone());
-                        map
-                    })
-                };
-                all = all.into_iter().flat_map(longer).collect();
-            }
-            Ok(Value::set(all.into_iter().map(|m| Value::Map(Arc::new(m)))))
+            };
+            let each = each as usize;
+            let values: Vec<&Value> = values.iter().collect();
+            // The digits of its number say which value each key has.
+            let one = |number: u64| {
+                let mut rest = number as usize;
+                let pairs = keys.iter().map(|k| {
+                    let v = values[rest % each];
+                    rest /= each;
+                    (k.clone(), v.clone())
+                });
+                Value::Map(Arc::new(pairs.collect()))
+            };
+            Ok(Value::set((0..count).map(one)))
         }
         JoinSets => {
             let mut all = Vec::new();

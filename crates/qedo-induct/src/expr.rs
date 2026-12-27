@@ -2579,11 +2579,15 @@ impl<'a> Cx<'a> {
         }
         let a = self.eval(env, lhs)?;
         if let (B::In | B::NotIn, Some([keys, values])) = (op, self.maps(env, rhs)) {
-            if !self.m.refined.contains(&span) {
-                let all = self.choices(env, keys, values)?;
-                let held = self.chosen(&all, &a, span)?;
-                return Ok(Val::bool(if op == B::In { held } else { smt::not(&held) }));
+            if self.m.refined.contains(&span) {
+                return self.stop(
+                    span,
+                    "`maps` where a constant of the simpler model may mean another kind of value",
+                );
             }
+            let all = self.choices(env, keys, values)?;
+            let held = self.chosen(&all, &a, span)?;
+            return Ok(Val::bool(if op == B::In { held } else { smt::not(&held) }));
         }
         let b = self.eval(env, rhs)?;
         if self.m.refined.contains(&span) {
@@ -2701,8 +2705,11 @@ impl<'a> Cx<'a> {
             return None;
         };
         let own = env.me.as_ref().map(|(a, _)| &self.m.actors[*a].defs);
-        let hidden =
-            own.is_some_and(|defs| defs.contains_key("maps")) || self.m.names.contains_key("maps");
+        let hidden = own.is_some_and(|defs| defs.contains_key("maps"))
+            || matches!(
+                self.m.names.get("maps"),
+                Some(Name::Def(_) | Name::Variant(..))
+            );
         (n.name == "maps" && !hidden).then_some([&keys.value, &values.value])
     }
 

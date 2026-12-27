@@ -1290,6 +1290,7 @@ fn kinds_in_all_maps() {
         ("{Boss}", "powerset({1, 2})", true),
         ("{Boss}", "powerset({Boss})", false),
         ("{Boss: 1}", "maps({}, {1})", false),
+        ("Boss", "maps({}, {})", false),
         ("{1: {2: Boss}}", "maps({1}, maps({2}, {0}))", true),
         ("{1: {2: Boss}}", "maps({1}, maps({2}, {Boss}))", false),
     ] {

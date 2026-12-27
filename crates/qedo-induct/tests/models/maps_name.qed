@@ -1,0 +1,6 @@
+# A variable named `maps` does not hide the function, as in the checker.
+var y: 0..1 = 0
+var maps: 0..1 = 0
+action Go:
+    y = 1 - y
+expect "a": always {1: y} in maps({1}, 0..1)
