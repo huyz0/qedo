@@ -1229,8 +1229,12 @@ fn mistakes() {
         let line = format!("{each} Take(x == red, _)");
         assert_eq!(red(&line), [&*red_], "{line}");
     }
-    let nope = red("fair: some v in Nope: Take(v, _) or Go or Take(1, _)");
-    assert_eq!(nope, ["`Nope` is not defined"]);
+    for each in ["fair:", "fair for each w in {}:", "fair for each w in {1}:"] {
+        let line = "(some v in Nope: Take(v, _) or Go) or (some v in Non: Go)";
+        let line = format!("{each} {line}");
+        let want = ["`Nope` is not defined", "`Non` is not defined"];
+        assert_eq!(red(&line), want, "{line}");
+    }
 }
 
 #[test]

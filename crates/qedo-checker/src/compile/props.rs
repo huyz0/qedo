@@ -466,9 +466,7 @@ impl Compiler<'_> {
             if bindings.is_empty() {
                 // Only for the mistakes.
                 for part in &actions {
-                    if self.choices(part, &each, vec![]).is_none() {
-                        break;
-                    }
+                    self.choices(part, &each, vec![]);
                 }
             }
             for binding in &bindings {
