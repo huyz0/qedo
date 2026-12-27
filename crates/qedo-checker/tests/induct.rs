@@ -637,3 +637,21 @@ fn a_hard_question_next_to_a_search() {
     assert!(text.contains("\nBROKEN start: "), "{text}");
     assert!(text.contains("\nexpect \"helper 1\": "), "{text}");
 }
+
+/// Definitions with many `for` that use each other don't need more stack than
+/// there is.
+#[test]
+fn definitions_with_deep_expressions() {
+    let file = std::env::temp_dir().join(format!("qedo-deep-{}.qed", std::process::id()));
+    let many = |from: &str| format!("{{a for a in {from}{}}}", " for a in {a}".repeat(40));
+    let mut src = "var x: 0..1 = 0\naction Go:\n    x = 1 - x\n".to_owned();
+    src += &format!("def d0 = {}\n", many("{x}"));
+    for i in 1..12 {
+        src += &format!("def d{i} = {}\n", many(&format!("d{}", i - 1)));
+    }
+    src += "expect \"one\": always d11 == {x}\n";
+    std::fs::write(&file, src).unwrap();
+    let (code, out, err) = induct(&[file.to_str().unwrap()]);
+    std::fs::remove_file(&file).unwrap();
+    assert!(out.contains("PROVED one"), "{code:?} {out} {err}");
+}

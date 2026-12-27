@@ -500,13 +500,13 @@ class Model:
             r = self.r.random()
             if r < 0.5:
                 return f"(append({l}, {item}) if len({l}) < {most} else {l})"
-            if r < 0.7:
-                return f"(rest({l}) if len({l}) > 0 else {l})"
             if r < 0.6 and d > 0:
                 inner, parts = self.several(scope, d)
                 new = f"[{self.expr(of, inner, d - 1)}{parts}]"
                 # It can get longer than the type allows.
                 return f"({new} if len({new}) <= {most} else {l})"
+            if r < 0.7:
+                return f"(rest({l}) if len({l}) > 0 else {l})"
             if r < 0.8:
                 x = self.local("x", scope)
                 keep = self.bool(scope.plus(x, of), d - 1)

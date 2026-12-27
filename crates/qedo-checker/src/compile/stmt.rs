@@ -61,13 +61,13 @@ impl Compiler<'_> {
                 ..
             } => return self.never_empty(domain),
             K::Builtin(Builtin::JoinSets | Builtin::JoinLists | Builtin::JoinMaps, args) => {
-                // Each part has to hold something too.
-                return match &args[0].k {
-                    K::Comprehension { element, .. } => {
-                        self.never_empty(&args[0]) && self.never_empty(element)
+                // Each part has to hold something too. If one may be empty, the
+                // whole can still be a constant that is not.
+                if let K::Comprehension { element, .. } = &args[0].k {
+                    if self.never_empty(&args[0]) && self.never_empty(element) {
+                        return true;
                     }
-                    _ => false,
-                };
+                }
             }
             K::Binary(ast::BinaryOp::Add | ast::BinaryOp::Union, a, b) => {
                 return self.never_empty(a) || self.never_empty(b)

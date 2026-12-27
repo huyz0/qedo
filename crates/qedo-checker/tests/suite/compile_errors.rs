@@ -909,6 +909,19 @@ fn conditions_after_branches() {
             "for i in {y: 0 for z in {x} for y in {z, x}}:\n    then a",
             then,
         ),
+        // Constants, where a part alone may be empty.
+        (
+            "for i in {y for z in 1..2 for y in 1..z}:\n    then a",
+            then,
+        ),
+        (
+            "for i in [y for z in 1..2 for y in 1..2 if y > z]:\n    then a",
+            then,
+        ),
+        (
+            "for i in {y: z for z in 1..2 for y in 3..z}:\n    then a",
+            late,
+        ),
         ("for i in {y for z in {x} for y in 1..z}:\n    then a", late),
         ("for i in {y for z in 1..x for y in {1}}:\n    then a", late),
         (
