@@ -377,8 +377,8 @@ pub struct PromisedStep {
 #[derive(Clone, Debug)]
 pub struct Narrowed {
     pub conditions: Vec<E>,
-    /// The values that are given.
-    pub values: Vec<E>,
+    /// The values that are given, and the locals of `program` that hold them.
+    pub values: Vec<(Local, E)>,
     /// The code of the action, which chooses only these values.
     pub program: Program,
 }

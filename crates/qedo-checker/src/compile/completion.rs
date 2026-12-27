@@ -301,10 +301,15 @@ fn end(line: &[T]) -> Option<usize> {
     })
 }
 
-/// Whether all brackets in `line` are closed.
-fn closed(line: &[T]) -> bool {
-    let count = |is: fn(&T) -> bool| line.iter().filter(|t| is(t)).count();
-    count(opens) == count(closes)
+/// Whether an `or` can come next in this condition: in brackets, or in what an
+/// `all x in S:` says.
+fn takes_or(condition: &[T]) -> bool {
+    let mut open = 0;
+    let far = condition.iter().any(|t| {
+        open += i32::from(opens(t)) - i32::from(closes(t));
+        open == 0 && matches!(t, T::All | T::KwSome)
+    });
+    far || open > 0
 }
 
 fn place(line: &[T]) -> Place<'_> {
@@ -455,9 +460,8 @@ pub fn complete(src: &str, from: usize, to: usize) -> Option<Completions> {
     };
     let mut words = words.to_vec();
     if let (true, Place::Value(part)) = (fair, &place) {
-        // An `or` after a condition needs brackets.
-        let clear = part[0] != T::When || !closed(&part[1..]);
-        words.retain(|word| *word != "enabled" && (clear || *word != "or"));
+        let or = part[0] != T::When || takes_or(&part[1..]);
+        words.retain(|word| *word != "enabled" && (or || *word != "or"));
     }
     let mut result = Completions {
         context: mode,
@@ -609,6 +613,8 @@ pub fn complete(src: &str, from: usize, to: usize) -> Option<Completions> {
             "channel" => s.kind == "channel",
             "message" | "case" => s.kind == "state",
             "member" if steps => s.kind == "action",
+            // In a value, an action is nothing.
+            "member" if fair => matches!(s.kind, "var" | "timer"),
             "fair" => matches!(s.kind, "action" | "actor" | "local"),
             "member" => matches!(s.kind, "var" | "action" | "then" | "timer"),
             "process" | "statement" => s.kind == "var",
@@ -792,6 +798,8 @@ mod tests {
             ("Go when (x ", true),
             ("Go when not (x == 1 and (x == 2) ", true),
             ("Go(x ", true),
+            ("Go when all k in Kid: k.n == 1 ", true),
+            ("Go when (all k in Kid: k.n == 1) ", false),
         ] {
             let q = at(&format!("fair: {part}"));
             assert_eq!(q.keywords.contains(&"or"), or, "{part}");

@@ -228,6 +228,15 @@ fn fair_lines() {
         "fair: Go when x when y\n",
         "there can only be one `when` here",
     );
+    // Without `each` it is no `for each`.
+    has_error(
+        "fair: for p in P: p.Go\n",
+        "expected an expression, found the keyword 'for'",
+    );
+    // The condition is read twice, but its length counts once.
+    let long = |n: usize| format!("{good}fair: Go when {}\n", vec!["x == 1"; n].join(" and "));
+    assert_eq!(messages(&long(900)), [""; 0]);
+    assert!(messages(&long(1100))[0].contains("this expression is too long"));
     has_error("fair: (Go)(1)\n", "expected the end of the line, found '('");
     has_error("fair: (Go when x\n", "expected ')' to close the bracket");
     // A mistake in a condition is reported once.

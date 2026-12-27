@@ -2189,6 +2189,10 @@ impl<'m> Writer<'m> {
                     let condition = self.expr(condition, &mut path.cx, None)?;
                     items.push(self.guard(&condition));
                 }
+                for (local, value) in only.iter().flat_map(|only| &only.values) {
+                    let value = self.expr(value, &mut path.cx, None)?;
+                    path.cx.set(*local, value);
+                }
                 let code = Code {
                     prog: program,
                     process: None,

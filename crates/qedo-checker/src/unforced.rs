@@ -117,19 +117,15 @@ pub(crate) fn unforced(m: &Model, cycle: Cycle) -> Vec<String> {
             let mut steps = promise.steps.iter().filter(|step| step.is(unit));
             steps.all(|step| step.only.is_some())
         };
-        // Every one of them allows the run. One that is not kept tells more,
-        // unless it never asks for this step here.
+        // Every one of them allows the run. One that is not kept tells more, and
+        // one that never asks for this step here tells least.
         let about = m.promises.iter().enumerate();
         let about = about.filter(|(_, promise)| promise.is_about(unit));
         let never = |i: usize| !(0..states).any(|state| asked(state, u as u32, i));
         let promise = about.min_by_key(|&(i, promise)| {
             let due = m.units.len() + i;
-            let rank = match paid[due] {
-                true => 1,
-                false if part(promise) && never(i) => 2,
-                false => 0,
-            };
-            (rank, often[due] == 0)
+            let little = part(promise) && never(i);
+            (little, paid[due], often[due] == 0)
         });
         // Those of one line are named together.
         let line_of = |promise: &Promise| {
@@ -159,13 +155,15 @@ pub(crate) fn unforced(m: &Model, cycle: Cycle) -> Vec<String> {
             (Fairness::Unfair, None) if promise.is_some() => {
                 let (i, promise) = promise.expect("there is one");
                 let line = line_of(promise);
+                let asks_for_part = part(promise);
+                let never = asks_for_part && never(i);
                 match paid[m.units.len() + i] {
-                    true => Why::Kept(line),
-                    false if part(promise) => Why::NotAsAsked {
+                    true if !never => Why::Kept(line),
+                    _ if asks_for_part => Why::NotAsAsked {
                         promise: line,
-                        never: never(i),
+                        never,
                     },
-                    false => Why::Rarely {
+                    _ => Why::Rarely {
                         promise: line,
                         always: times == states,
                     },

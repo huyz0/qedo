@@ -180,7 +180,7 @@ impl<'a> Parser<'a> {
         }
         self.bump();
         // First only to see where it ends.
-        let (start, errors) = (self.pos, self.diags.len());
+        let (start, chained, errors) = (self.pos, self.chained, self.diags.len());
         if self.expr_before_or().is_ok() && self.at(T::Or) {
             let span = self.span();
             return Err(self.error_help(
@@ -191,6 +191,7 @@ impl<'a> Parser<'a> {
             ));
         }
         self.pos = start;
+        self.chained = chained;
         self.diags.truncate(errors);
         let condition = self.expr()?;
         if self.at(T::When) {

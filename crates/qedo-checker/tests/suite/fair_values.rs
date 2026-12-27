@@ -461,6 +461,160 @@ fn kept_by_another_action() {
     );
 }
 
+/// No step of the action is left where it is possible, so nobody knows what
+/// comes after it.
+#[test]
+fn all_steps_cut() {
+    assert!(holds(
+        r#"var n: int = 0
+var b: bool = false
+action Go(k: 1..2):
+    n = 5 * k
+action T:
+    b = not b
+fair: T
+fair: Go(2)
+expect "r": eventually n == 5
+check:
+    int in 0..4
+    deadlock off
+"#
+    ));
+}
+
+/// Which line and which of its parts an explanation is about.
+#[test]
+fn the_most_useful_line() {
+    let find = |src: &str| why(src).join("\n");
+    let hint = "; `strongly fair` would not allow this run";
+    let never = "but never with a change that `fair` in line 7 asks for";
+    let seldom = "but only now and then with a change that `fair` in line";
+    let not = "but not with a change that `fair` in line 12 asks for";
+    // Another action keeps the promise, but this one never would.
+    let kept = r#"var x: 0..2 = 0
+var y: 0..1 = 0
+action A(k: 1..2):
+    x = k
+action B:
+    y = 1 - y
+fair: (A(1) when y == 3) or B
+expect "r": eventually x > 0
+"#;
+    let each = "fair for each k in 1..2: (A(k) when y == 3) or (B when k == 1)";
+    let each = kept.replace("fair: (A(1) when y == 3) or B", each);
+    for src in [kept, &each] {
+        assert_eq!(
+            find(src),
+            format!("A could happen while this repeats, {never}")
+        );
+    }
+    // The step that is asked for leaves the range.
+    assert_eq!(
+        find(
+            r#"var n: int = 0
+var b: bool = false
+action Go(k: 0..2):
+    n = 5 * k
+action T:
+    b = not b
+fair: T
+fair: Go(2) when b
+expect "r": eventually n == 5
+check:
+    int in 0..4
+    deadlock off
+"#
+        ),
+        format!(
+            "Go could happen while this repeats, {seldom} 8 asks for, so that does not force \
+             it{hint}"
+        )
+    );
+    // One line, but it asks for only one of the two.
+    let lines = find(
+        r#"var x: 0..1 = 0
+var b: bool = false
+var c: bool = false
+action A:
+    x = 1
+action B:
+    x = 1
+action T:
+    b = not b
+fair: T
+fair: (A when c) or (B when b)
+expect "r": eventually x == 1
+"#,
+    );
+    let lines: Vec<&str> = lines.lines().collect();
+    let b = format!(
+        "B could happen while this repeats, {seldom} 11 asks for, so that does not force it{hint}"
+    );
+    let a = "A could happen while this repeats, but never with a change that `fair` in line 11 \
+             asks for";
+    assert_eq!(lines, [&b, a]);
+    // The whole action is also in the line.
+    assert_eq!(
+        find(
+            r#"var x: 0..2 = 0
+var b: bool = false
+action A(k: 1..2):
+    when b
+    x = k
+action T:
+    b = not b
+fair: T
+fair: A(1) or A
+expect "r": eventually x > 0
+"#
+        ),
+        format!(
+            "A could happen while this repeats, but only now and then, so `fair` in line 9 does \
+             not force it{hint}"
+        )
+    );
+    // It keeps one line, and not the other one.
+    assert_eq!(
+        find(
+            r#"var x: 0..2 = 0
+var b: bool = false
+action A(k: 1..2):
+    x = k
+action R:
+    x = 0
+action T:
+    b = not b
+fair: R
+fair: T
+fair: A(1)
+fair: A(2) when b
+expect "r": eventually x == 2
+"#
+        ),
+        format!("A happens while this repeats, {not}{hint}")
+    );
+    // Both lines never ask for it, but the second one could be kept.
+    let lines = find(
+        r#"var x: 0..2 = 0
+var y: 0..1 = 0
+var b: bool = false
+action A(k: 0..2):
+    x = k
+action C:
+    y = 1
+action T:
+    b = not b
+fair: T
+fair: A(1) when x == 1
+fair: (A(2) when x == 2) or (C when b)
+expect "r": (always eventually last step is A) implies eventually x == 2 or y == 1
+"#,
+    );
+    let a = lines.lines().find(|l| l.starts_with("A "));
+    let wanted = format!("A happens while this repeats, {not}{hint}");
+    assert_eq!(a, Some(wanted.as_str()));
+}
+
 #[test]
 fn what_a_rule_relies_on() {
     let relies = |line: &str, rule: &str| {
@@ -472,6 +626,11 @@ fn what_a_rule_relies_on() {
     assert_eq!(
         relies(line, BACK),
         "a change by Back as line 11 asks happens some day if it stays possible"
+    );
+    let line = "fair for each c in 1..2: Back(c, _) or Skip";
+    assert_eq!(
+        relies(line, "eventually up or held[1] != 0 or held[2] != 0"),
+        "a change by Back or Skip as line 11 asks happens some day if it stays possible"
     );
 }
 

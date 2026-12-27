@@ -2,6 +2,7 @@
 
 use super::expr::{is_enabled, ENABLED_MESSAGE};
 use super::{BindKind, Compiler, Cx, G};
+use crate::eval::eval_const;
 use crate::infer;
 use crate::ir::*;
 use crate::ty::Ty;
@@ -699,9 +700,11 @@ impl Compiler<'_> {
             let I::Pick(_, all, _) = &mut ins.i else {
                 unreachable!("an action starts with its parameters")
             };
+            // The value is worked out once, before the step.
+            let given = cx.local("_", BindKind::Scoped);
             let one = cx.local("_", BindKind::Scoped);
             let is = |k| Box::new(E::new(k, value.span));
-            let equal = K::Binary(BinaryOp::Eq, is(K::Local(one)), Box::new(value.clone()));
+            let equal = K::Binary(BinaryOp::Eq, is(K::Local(one)), is(K::Local(given)));
             let domain = std::mem::replace(&mut all.k, K::Lit(Value::None));
             all.k = K::Comprehension {
                 kind: Comp::Set,
@@ -711,8 +714,8 @@ impl Compiler<'_> {
                 domain: Box::new(E::new(domain, all.span)),
                 filter: Some(is(equal)),
             };
-            self.may_fit(&cx, part, param, (&arg.value, &value), all, line);
-            values.push(value);
+            self.may_fit(&cx, part, param, (&arg.value, given, &value), all, line);
+            values.push((given, value));
         }
         if self.diags.len() > errors {
             return None;
@@ -735,7 +738,7 @@ impl Compiler<'_> {
         cx: &Cx,
         part: &FairPart,
         param: &ast::Param,
-        (arg, value): (&ast::Expr, &E),
+        (arg, given, value): (&ast::Expr, Local, &E),
         fits: &E,
         line: &str,
     ) {
@@ -758,13 +761,14 @@ impl Compiler<'_> {
         }
         self.sync_model();
         let mut frame = vec![Value::None; cx.frame as usize];
-        let mut fixed = |e: &E| crate::eval::eval_const(&self.m, e, &mut frame).ok();
-        if fixed(fits) != Some(Value::empty_set()) {
-            return;
-        }
-        let Some(value) = fixed(value) else {
+        let fixed = |e: &E, frame: &mut Vec<Value>| eval_const(&self.m, e, frame).ok();
+        let Some(value) = fixed(value, &mut frame) else {
             return;
         };
+        frame[given as usize] = value.clone();
+        if fixed(fits, &mut frame) != Some(Value::empty_set()) {
+            return;
+        }
         let about = format!("`fair` in {line} promises nothing about `{action}` with `{name}` = ");
         if !self.m.notes.iter().any(|note| note.starts_with(&about)) {
             let value = self.show(&value);

@@ -346,8 +346,8 @@ pub(crate) fn halts(m: &Model, state: &[Value], u: usize) -> Halts {
 #[derive(Clone, Copy)]
 struct Bounds<'a> {
     int: (i64, i64),
-    /// An action runs this code instead of its own.
-    program: Option<&'a Program>,
+    /// An action runs this code instead of its own, from these locals.
+    program: Option<(&'a Program, &'a [Value])>,
     /// An action takes these for its parameters, or every choice of them if
     /// there are none.
     args: &'a [Value],
@@ -448,18 +448,20 @@ pub(crate) fn narrowed_successors(
     u: usize,
     only: &Narrowed,
 ) -> R<Vec<Outcome>> {
-    let frame = only.program.frame;
+    let size = only.program.frame;
     for condition in &only.conditions {
-        if !crate::explore::holds(m, condition, frame, state, state, &[], false)? {
+        if !crate::explore::holds(m, condition, size, state, state, &[], false)? {
             return Ok(vec![]);
         }
     }
     let env = Env::new(m, state);
-    for value in &only.values {
-        eval::eval(&env, value, &mut new_frame(frame))?;
+    let mut frame = new_frame(size);
+    for (local, value) in &only.values {
+        let value = eval::eval(&env, value, &mut frame)?;
+        set_local(&mut frame, *local, value);
     }
     let bounds = Bounds {
-        program: Some(&only.program),
+        program: Some((&only.program, &frame)),
         ..Bounds::new(m)
     };
     let mut out = Vec::new();
@@ -608,7 +610,8 @@ fn unit_steps(m: &Model, state: &[Value], u: usize, bounds: Bounds, out: &mut Ve
             event,
             progress,
         } => {
-            let p = bounds.program.unwrap_or(&m.programs[*prog as usize]);
+            let own = (&m.programs[*prog as usize], &[][..]);
+            let (p, given) = bounds.program.unwrap_or(own);
             let mut r = Run {
                 m,
                 start: state,
@@ -629,7 +632,10 @@ fn unit_steps(m: &Model, state: &[Value], u: usize, bounds: Bounds, out: &mut Ve
                 patience: bounds.patience,
                 halts: bounds.halts,
             };
-            let mut frame = new_frame(p.frame);
+            let mut frame = match given {
+                [] => new_frame(p.frame),
+                given => given.to_vec(),
+            };
             for (ins, v) in p.code.iter().zip(bounds.args) {
                 let I::Pick(l, ..) = &ins.i else {
                     unreachable!("an action starts with its parameters")

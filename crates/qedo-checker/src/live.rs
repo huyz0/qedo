@@ -341,11 +341,11 @@ pub struct Changes {
 /// condition, by number, where a step would keep them.
 #[derive(Default)]
 struct Narrow {
-    /// For each edge that changes the model: where its promises start in
-    /// `promises`. They end where those of the next edge start. Empty if the
-    /// model has no such promise.
-    starts: Vec<usize>,
-    promises: Vec<u32>,
+    /// The different lists of promises, first the empty one.
+    lists: Vec<Vec<u32>>,
+    /// For each edge, which of `lists` it keeps. An edge that does not change
+    /// the model keeps none. Empty if the model has no such promise.
+    edges: Vec<u32>,
     /// By state and unit, for a step that has no edge because of an error or a
     /// limit.
     cut: FxHashMap<(u32, u32), Vec<u32>>,
@@ -353,11 +353,8 @@ struct Narrow {
 
 impl Narrow {
     fn of_edge(&self, ei: u32) -> &[u32] {
-        let ei = ei as usize;
-        match self.starts.get(ei..ei + 2) {
-            Some(ends) => &self.promises[ends[0]..ends[1]],
-            None => &[],
-        }
+        let list = self.edges.get(ei as usize);
+        list.map_or(&[], |&list| &self.lists[list as usize])
     }
 
     fn of_cut(&self, s: u32, unit: u32) -> &[u32] {
@@ -384,28 +381,28 @@ fn narrow(m: &Model, g: &Graph, changes: &[bool], workers: usize) -> Result<Narr
     let of_unit: Vec<Vec<(u32, u32)>> = of_unit.collect();
     let of_state = |s: usize| fits_in(m, g, &of_unit, s as u32);
     let found = crate::explore::par_map(workers, g.states.len(), 256, of_state);
-    all.starts.reserve(g.edges.len() + 1);
+    let mut numbers = FxHashMap::from_iter([(vec![], 0)]);
+    all.edges = vec![0; g.edges.len()];
     for (s, found) in (0..).zip(found) {
         let mut found = found?;
         found.sort_unstable();
         found.dedup();
-        let mut left = found.into_iter().peekable();
-        for ei in g.out_range(s) {
-            all.starts.push(all.promises.len());
-            while let Some((_, promise)) = left.next_if(|(at, _)| *at == Fit::Edge(ei)) {
-                if changes[ei as usize] {
-                    all.promises.push(promise);
+        for same in found.chunk_by(|a, b| a.0 == b.0) {
+            let promises = same.iter().map(|(_, promise)| *promise).collect();
+            match same[0].0 {
+                Fit::Cut(unit) => drop(all.cut.insert((s, unit), promises)),
+                Fit::Edge(ei) if changes[ei as usize] => {
+                    let next = numbers.len() as u32;
+                    all.edges[ei as usize] = *numbers.entry(promises).or_insert(next);
                 }
+                Fit::Edge(_) => {}
             }
         }
-        for (at, promise) in left {
-            let Fit::Cut(unit) = at else {
-                unreachable!("these are edges of the state")
-            };
-            all.cut.entry((s, unit)).or_default().push(promise);
-        }
     }
-    all.starts.push(all.promises.len());
+    all.lists = vec![vec![]; numbers.len()];
+    for (promises, number) in numbers {
+        all.lists[number as usize] = promises;
+    }
     Ok(all)
 }
 
@@ -454,18 +451,15 @@ fn fits_in(
             })?;
             for outcome in steps {
                 let crate::exec::Outcome::Next {
-                    state: to,
-                    events,
-                    progress,
+                    state: to, events, ..
                 } = outcome
                 else {
                     found.push((Fit::Cut(u), promise));
                     continue;
                 };
                 for (ei, real) in edges.get(&short(ignored, &to)).into_iter().flatten() {
-                    let (did, marked) = &g.events[g.edges[*ei as usize].ev as usize];
-                    let same = *did == events && *marked == progress;
-                    if same && same_but(ignored, &to, real) {
+                    let did = &g.events[g.edges[*ei as usize].ev as usize].0;
+                    if *did == events && same_but(ignored, &to, real) {
                         found.push((Fit::Edge(*ei), promise));
                     }
                 }
