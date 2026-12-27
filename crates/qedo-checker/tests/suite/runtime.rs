@@ -321,6 +321,15 @@ fn collections() {
             "`maps` gives more than 1,000,000 maps here, which is too many. Only `in` can use so many, with `maps` right there or in a `def`",
         );
     }
+    // One with a name is made at the last place where a call can still be.
+    let deep = |n: i32| {
+        format!(
+            "var x: 0..9 = 0\ndef all_maps = maps({{1}}, 1..3)\n\
+             def f(n: int) = len(all_maps) if n == 0 else f(n - 1)\n\
+             action A:\n    x = f({n})\n"
+        )
+    };
+    expect_error(&deep(200), "`all_maps` calls itself too deeply");
     for (maps, shown) in [("maps([1], {2})", "[1]"), ("maps({1}, 2)", "2")] {
         for of in [format!("len({maps}) == 1"), format!("{{1: 2}} in {maps}")] {
             expect_error(

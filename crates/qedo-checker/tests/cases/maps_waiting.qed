@@ -1,0 +1,26 @@
+# What a step waits for can come from a named set of all maps.
+model "MapsWaiting"
+
+var x: 0..1 = 0
+def Plans = maps(1..2, 0..1)
+
+action Some:
+    when some p in Plans: p[1] == x + 5
+    x = 1
+action Count:
+    when len(Plans) == x
+    x = 1
+action Chosen:
+    pick p from {p for p in Plans if p[1] > x + 1}
+    x = p[1]
+action Later:
+    pick p from Plans
+    when p[1] > x + 1
+    x = p[1]
+action In:
+    when {1: x, 2: x} not in Plans
+    x = 1
+actor Helper:
+    process:
+        when all p in Plans: p[2] == x
+        x = 1

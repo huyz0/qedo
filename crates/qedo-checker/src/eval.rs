@@ -10,7 +10,7 @@ use qedo_core::Span;
 use std::borrow::Cow;
 use std::cell::Cell;
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 /// A runtime error: a violation with the line that caused it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -518,6 +518,21 @@ fn call<'x, T>(
     r
 }
 
+/// The value of definition `id`, which is always the same.
+fn made_once<'x>(
+    env: &Env<'x>,
+    id: u32,
+    value: &'x OnceLock<Value>,
+    span: Span,
+    frame: &mut Vec<Value>,
+) -> R<&'x Value> {
+    if let Some(v) = value.get() {
+        return Ok(v);
+    }
+    let v = call(env, id, &[], span, frame, eval)?;
+    Ok(value.get_or_init(|| v))
+}
+
 /// As many as TLC makes.
 const MOST_MAPS: u64 = 1_000_000;
 
@@ -980,13 +995,7 @@ pub fn eval_ref<'x>(env: &Env<'x>, e: &'x E, frame: &mut Vec<Value>) -> R<Cow<'x
             let def = &env.m.defs[*id as usize];
             match (&def.body.k, &def.value) {
                 (K::Lit(v), _) => Ok(Cow::Borrowed(v)),
-                (_, Some(value)) => match value.get() {
-                    Some(v) => Ok(Cow::Borrowed(v)),
-                    None => {
-                        let v = call(env, *id, args, span, frame, eval)?;
-                        Ok(Cow::Borrowed(value.get_or_init(|| v)))
-                    }
-                },
+                (_, Some(value)) => made_once(env, *id, value, span, frame).map(Cow::Borrowed),
                 _ => eval(env, e, frame).map(Cow::Owned),
             }
         }
@@ -1085,10 +1094,10 @@ pub fn eval(env: &Env, e: &E, frame: &mut Vec<Value>) -> R<Value> {
                 eval(env, o, frame)
             }
         }
-        K::Call(id, _) if env.m.defs[*id as usize].value.is_some() => {
-            eval_ref(env, e, frame).map(Cow::into_owned)
-        }
-        K::Call(id, args) => call(env, *id, args, span, frame, eval),
+        K::Call(id, args) => match &env.m.defs[*id as usize].value {
+            Some(value) => made_once(env, *id, value, span, frame).cloned(),
+            None => call(env, *id, args, span, frame, eval),
+        },
         K::Builtin(b, args) => {
             let mut vals = Vec::with_capacity(args.len());
             for a in args {

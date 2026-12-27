@@ -1,0 +1,13 @@
+Checking "MapsWaiting"
+  ✓ no runtime errors
+  ✗ no deadlock fails after 0 steps:
+    0. initial state: x = 0, Helper is at start
+    no step is possible here, and this is not a finished state
+      Some waits for `some p in Plans: p[1] == x + 5` (line 8), but x = 0 since the start
+      Count waits for `len(Plans) == x` (line 11), but x = 0 since the start
+      Chosen waits for a value in `{p for p in Plans if p[1] > x + 1}` (line 14), but x = 0 since the start
+      Later waits for `p[1] > x + 1` (line 18), but x = 0 since the start
+      In waits for `{1: x, 2: x} not in Plans` (line 21), but x = 0 since the start
+      Helper at start waits for `all p in Plans: p[2] == x` (line 25), but x = 0 since the start
+1 reachable state, 0 steps, longest shortest path 0.
+Never happened: Some, Count, Chosen, Later, In, Helper process.
