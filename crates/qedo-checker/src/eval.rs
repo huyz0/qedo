@@ -619,6 +619,22 @@ impl Choices {
         }
     }
 
+    /// The text of all of them. It is short, however many they are.
+    fn show(&self, env: &Env) -> String {
+        match self {
+            Choices::Of(all) => env.show(&Value::Set(all.clone())),
+            Choices::Range(lo, hi) if hi.saturating_sub(*lo) >= SAMPLE => format!("{lo}..{hi}"),
+            Choices::Range(..) => env.show(&Value::Set(Arc::new(self.some()))),
+            Choices::Subsets(all) => {
+                format!("powerset({})", env.show(&Value::Set(all.clone())))
+            }
+            Choices::Maps(keys, values) => {
+                let keys = env.show(&Value::Set(keys.clone()));
+                format!("maps({keys}, {})", values.show(env))
+            }
+        }
+    }
+
     /// Few of them, but with a value of each kind that is in all of them.
     fn some(&self) -> BTreeSet<Value> {
         match self {
@@ -629,6 +645,10 @@ impl Choices {
                 (*lo..=hi).map(Value::Int).collect()
             }
             Choices::Subsets(all) => [Value::Set(all.clone())].into(),
+            // The map without a key has no values.
+            Choices::Maps(keys, _) if keys.is_empty() => {
+                [Value::Map(Arc::new([].into_iter().collect()))].into()
+            }
             Choices::Maps(keys, values) => {
                 let all = values.some().into_iter();
                 let same = |v: Value| keys.iter().map(|k| (k.clone(), v.clone())).collect();
@@ -1585,13 +1605,7 @@ fn binary<'x>(
         if env.m.looks_at(span) {
             let some = Value::Set(Arc::new(all.some()));
             if !are_alike(env, op, &a, &some) {
-                let text = match all {
-                    Choices::Range(lo, hi) if hi.saturating_sub(lo) >= SAMPLE => {
-                        format!("{lo}..{hi}")
-                    }
-                    _ => env.show(&some),
-                };
-                return differ_as(env.show(&a), text, span).map(|()| Value::None);
+                return differ_as(env.show(&a), all.show(env), span).map(|()| Value::None);
             }
         }
         let key = match &*a {

@@ -1303,6 +1303,44 @@ fn kinds_in_all_maps() {
     assert!(verdict("{i: Boss for i in 1..50} not in big").contains("compares"));
 }
 
+/// The message shows the set as it was written, not a part of it as if it were
+/// all. The one map without a key counts as well.
+#[test]
+fn a_set_of_choices_in_a_message() {
+    let detailed = |boss: &str| {
+        format!(
+            "actor Client count 2\nvar x: 0..1 = 0\naction Go:\n    x = 1\n\
+             def Team = {boss}\nrefines \"simple.qed\" where Boss means Team\n"
+        )
+    };
+    for (one, team, all, shown) in [
+        (
+            "{1: 1}",
+            "{1: Client[1]}",
+            "maps({1}, 1..40)",
+            "maps({1}, 1..40)",
+        ),
+        (
+            "{1: 1}",
+            "{1: Client[1]}",
+            "maps({1}, 1..2)",
+            "maps({1}, {1, 2})",
+        ),
+        ("{1}", "{{1..12}}", "powerset(1..3)", "powerset({1, 2, 3})"),
+        ("{}", "Client[1]", "maps({}, {})", "maps({}, {})"),
+        ("{}", "Client[1]", "maps({}, 2..1)", "maps({}, {})"),
+    ] {
+        let simple = format!(
+            "const Boss = {one}\nvar x: 0..1 = 0\naction Go:\n    x = 1\n\
+             expect \"r\": always (not (Boss in {all}))\n"
+        );
+        let reports = reports(&simple, &detailed(team)).unwrap();
+        let why = format!("{:?}", reports[0].result("r (simple.qed)").unwrap().verdict);
+        let text = format!("with {shown} here, which are different kinds");
+        assert!(why.contains(&text), "{team} in {all}: {why}");
+    }
+}
+
 /// A set is never in a range of numbers, also if it is that range or the part
 /// of it that stands for all its numbers. The message shows a long range as
 /// it was written.
