@@ -2055,6 +2055,29 @@ pub fn match_event(env: &Env, pat: &EventPat, ev: &Event, frame: &mut Vec<Value>
 mod tests {
     use super::*;
 
+    /// A long range is looked at through its first ten numbers.
+    #[test]
+    fn some_of_a_range() {
+        let some = |lo, hi| Choices::Range(lo, hi).some().len();
+        assert_eq!([some(1, 9), some(1, 10), some(1, 99)], [9, 10, 10]);
+    }
+
+    /// Equal values can be compared, also with values of two kinds inside. As a
+    /// member such a value has to be like the others.
+    #[test]
+    fn equal_values_are_alike() {
+        let src = "var x: 0..1 = 0\naction A:\n    x = 1 - x\n";
+        let parsed = qedo_core::parse(src);
+        let m = crate::compile::compile(src, &parsed.model)
+            .unwrap()
+            .remove(0);
+        let env = Env::new(&m, &[]);
+        let mixed = Value::set([Value::Int(1), Value::Bool(true)]);
+        let alike = |op, b: &Value| are_alike(&env, op, &mixed, b);
+        assert!(alike(BinaryOp::Eq, &mixed) && alike(BinaryOp::Ne, &mixed));
+        assert!(!alike(BinaryOp::In, &Value::set([mixed.clone()])));
+    }
+
     /// A set of all maps with a name is made once, and only if something needs it.
     #[test]
     fn sets_that_are_made() {
