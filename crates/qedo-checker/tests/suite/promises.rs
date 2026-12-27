@@ -502,13 +502,12 @@ fn mistakes() {
             "fair for each a in A where a is done: a.Down",
             "this needs the current state, so it cannot be used here",
         ),
-        ("fair: some a in A: a.Down", takes),
         ("fair: all a in A: a.Down", takes),
         (
             "fair for each a in A: all b in A where b == a: b.Down",
             takes,
         ),
-        ("fair: Go or (some a in A: a.Down)", takes),
+        ("fair: Go or (all a in A: a.Down)", takes),
         ("fair: count a in A: a.Down", takes),
         ("fair: A[1].x.Down", "`A` has no variable `x`"),
         (

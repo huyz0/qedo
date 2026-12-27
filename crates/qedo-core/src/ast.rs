@@ -347,8 +347,11 @@ pub enum CheckItem {
 /// The steps that a `fair` line is about.
 #[derive(Clone, Debug, PartialEq)]
 pub enum FairSteps {
-    /// `for each p in Phil where p != q: …`, around everything else
-    ForEach {
+    /// `for each p in Phil where p != q: …`, around everything else, or
+    /// `some p in Phil where p != q: …`
+    Bind {
+        /// `for each`: a promise for every choice, not one for all of them
+        each: bool,
         names: Vec<Ident>,
         domain: Expr,
         filter: Option<Expr>,

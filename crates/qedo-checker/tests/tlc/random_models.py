@@ -1070,8 +1070,12 @@ class Model:
                     name = f"({name} when {self.condition(scope, 1)})"
                 names.append(name)
             where = f" where x != {self.one(a['ref'].of)}" if each and self.often(20) else ""
-            head = f" for each x in {a['name']}{where}" if each else ""
+            head = ""
             names = " or ".join(names)
+            if each and self.often(40):
+                names = f"some x in {a['name']}{where}: {names}"
+            elif each:
+                head = f" for each x in {a['name']}{where}"
             if self.often(15):
                 names = f"({names}) when {self.condition(scope, 1)}"
             self.line(0, f"{strongly}fair{head}: {names}")

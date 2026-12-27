@@ -195,6 +195,11 @@ fn fair_lines() {
         "fair:\n    (Go or Go(1)) when x",
         "fair for each p in P where p != 1: for each q in P: (p.Go(q) when x) or q.Go",
         "fair for each p in P: (for each q in P: Go(q)) when p",
+        "fair: some p in P where p != 1: p.Go or Go(p) or some q in P: q.Go",
+        "fair: Go or some p, q in P: (p.Go(q) when all r in P: r == p or r == q) or q.Go",
+        "fair for each p in P: ((some q in P: p.Go(q) when x) or (some q in P: q.Go)) when p",
+        "fair: ((some p in P: Go) when x) or Go",
+        "fair:\n    some p in P:\n        some q in P: p.Go(q)",
     ] {
         assert_eq!(
             messages(&format!("{good}{line}\n{good}")),
@@ -219,6 +224,20 @@ fn fair_lines() {
     has_error("fair: Go when x implies y or Go\n", condition);
     has_error("fair: Go when x implies y implies z or Go\n", condition);
     has_error("fair: Go when x if y else z or Go\n", condition);
+    has_error("fair: some p in P: p.Go or Go when x\n", about);
+    has_error("fair: some p in P: p.Go when x or Go\n", condition);
+    has_error(
+        "fair: some p in P\n",
+        "expected ':' before the body, like `all x in S: P`, found end of line",
+    );
+    has_error(
+        "fair: some p: p.Go\n",
+        "expected 'in' after the bound name, like `all x in S: …`, found ':'",
+    );
+    has_error(
+        "fair: some p in P: p.Go and Go(\n",
+        "expected an expression, found end of line",
+    );
     has_error(
         "fair: Go when\n",
         "expected an expression, found end of line",

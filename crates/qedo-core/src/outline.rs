@@ -45,7 +45,8 @@ fn names(ns: &[Ident]) -> String {
 /// The steps of a `fair` line, in brackets like [`sexpr`].
 pub fn fair_steps(steps: &FairSteps) -> String {
     match steps {
-        FairSteps::ForEach {
+        FairSteps::Bind {
+            each,
             names,
             domain,
             filter,
@@ -54,7 +55,8 @@ pub fn fair_steps(steps: &FairSteps) -> String {
             let names: Vec<_> = names.iter().map(|n| n.name.as_str()).collect();
             let filter = filter.as_ref().map(|f| format!(" where {}", sexpr(f)));
             format!(
-                "(for-each [{} in {}]{} {})",
+                "({} [{} in {}]{} {})",
+                if *each { "for-each" } else { "some" },
                 names.join(" "),
                 sexpr(domain),
                 filter.unwrap_or_default(),

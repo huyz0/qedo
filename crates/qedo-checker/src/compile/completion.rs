@@ -250,7 +250,7 @@ fn context(parents: &[T], line: &[T]) -> (&'static str, &'static [&'static str])
 
 /// Where the cursor is in a line that starts with `fair`.
 enum Place<'a> {
-    /// Before the `:` of this `for each`.
+    /// Before the `:` of this `for each` or `some`.
     Header(&'a [T]),
     /// In `[…]` or in the brackets after an action, or in a condition. This is
     /// the part from the bracket or the `when` on.
@@ -267,8 +267,14 @@ fn closes(t: &T) -> bool {
     matches!(t, T::RParen | T::RBracket | T::RBrace)
 }
 
-/// What comes after the `for each x in S:` that `line` starts with, if its `:`
-/// is there.
+/// How many brackets `line` opens and does not close.
+fn left_open(line: &[T]) -> usize {
+    let opened = line.iter().filter(|t| opens(t)).count();
+    opened.saturating_sub(line.iter().filter(|t| closes(t)).count())
+}
+
+/// What comes after the `for each x in S:` or `some x in S:` that `line` starts
+/// with, if its `:` is there.
 fn after_header(line: &[T]) -> Option<&[T]> {
     // What is still open: brackets, and what waits for its `:`. In a `where`,
     // that can also be an `all x in S`. The `:` of `(count x in S: …)` closes
@@ -321,8 +327,13 @@ fn place(line: &[T]) -> Place<'_> {
         let rest = &line[at..];
         let called = at > 0 && matches!(line[at - 1], T::Ident | T::RBracket);
         at += match t {
-            T::For => match after_header(rest) {
-                Some(after) => rest.len() - after.len(),
+            T::For | T::KwSome => match after_header(rest) {
+                Some(after) => {
+                    // An `or` before it is over: it reaches as far as it can.
+                    ors.pop();
+                    ors.push(false);
+                    rest.len() - after.len()
+                }
                 None => return Place::Header(rest),
             },
             T::When => match end(&rest[1..]) {
@@ -361,7 +372,7 @@ fn fair_context(line: &[T]) -> (&'static str, &'static [&'static str]) {
     let or = match place(line) {
         Place::Header(part) => {
             return match part {
-                [_] | [_, _] => ("name", &[]),
+                [_] | [T::For, _] => ("name", &[]),
                 [.., T::Comma] if !part.contains(&T::In) => ("name", &[]),
                 _ => context(&[], part),
             }
@@ -373,7 +384,9 @@ fn fair_context(line: &[T]) -> (&'static str, &'static [&'static str]) {
     match line {
         [] => ("operator", &["fair"]),
         [_] => ("operator", &["for each"]),
-        [.., T::Colon | T::Or] | [.., T::Colon | T::Or | T::LParen, T::LParen] => ("fair", &[]),
+        [.., T::Colon | T::Or] | [.., T::Colon | T::Or | T::LParen, T::LParen] => {
+            ("fair", &["some"])
+        }
         // It would not be clear what it is about.
         [.., T::Ident | T::RParen | T::RBracket] if or => ("operator", &["or"]),
         [.., T::Ident | T::RParen | T::RBracket] => ("operator", &["or", "when"]),
@@ -453,7 +466,11 @@ pub fn complete(src: &str, from: usize, to: usize) -> Option<Completions> {
     let fair = !whole.is_empty() && (strongly || word == Some("fair"));
     let words_of_fair = &whole[usize::from(strongly).min(whole.len())..];
     let place = place(words_of_fair);
-    let header = matches!(place, Place::Header(_));
+    // How many brackets are open in a header, whose `:` is not there yet.
+    let header = match place {
+        Place::Header(part) if fair => Some(left_open(part)),
+        _ => None,
+    };
     let steps = fair && matches!(place, Place::Steps { .. });
     let (mode, words) = match fair {
         true => fair_context(words_of_fair),
@@ -529,15 +546,19 @@ pub fn complete(src: &str, from: usize, to: usize) -> Option<Completions> {
         // Complete a dangling expression or header, retaining later
         // declarations and the original line numbers.
         let suffix = after.find('\n').map_or("", |n| &after[n..]);
-        let closing: String = closes.iter().rev().collect();
+        // The `:` comes before the brackets around the header.
+        let around = header.map_or(0, |inside| closes.len().saturating_sub(inside));
+        let (around, inside) = closes.split_at(around);
+        let closing: String = inside.iter().rev().collect();
+        let around: String = around.iter().rev().collect();
         let tail = match line.first() {
-            _ if fair && header => ": __action",
+            _ if header.is_some() => ": __action",
             Some(T::If | T::Elif | T::For) => ": assert true",
             Some(T::Send | T::Broadcast) if !line.contains(&T::On) => " on __channel",
             Some(T::Receive) if !line.contains(&T::From) => " from __channel",
             _ => "",
         };
-        text = format!("{start}{closing}{tail}{suffix}");
+        text = format!("{start}{closing}{tail}{around}{suffix}");
         r = parse_at(&text);
     }
     let p = r.probe.take()?;
@@ -658,7 +679,7 @@ pub fn complete(src: &str, from: usize, to: usize) -> Option<Completions> {
 mod tests {
     use super::*;
     fn query(src: &str) -> Completions {
-        complete(src, src.len(), src.len()).expect("completion context")
+        complete(src, src.len(), src.len()).unwrap_or_else(|| panic!("nothing for {src}"))
     }
     fn has(q: &Completions, key: &str) -> bool {
         q.symbols.iter().any(|s| s.name == key)
@@ -848,6 +869,33 @@ mod tests {
         assert_eq!(at(&format!("{two}i, j ")).keywords, ["in"]);
         assert_eq!(names(&format!("{two}j in Kid: j.")), ["Up"]);
         assert_eq!(names("fair: (for each k in Kid: k."), ["Up"]);
+        // `some` is the same, and can stand where an action can.
+        for start in ["fair: ", "fair:\n    ", "fair: Go or ", "fair: (Go or ("] {
+            let q = at(start);
+            assert_eq!(
+                (names(start), &q.keywords[..]),
+                (["Go", "Kid"].map(String::from).to_vec(), &["some"][..])
+            );
+            let some = format!("{start}some ");
+            assert_eq!(at(&some).context, "name");
+            assert_eq!(at(&format!("{some}k ")).keywords, ["in"]);
+            assert_eq!(at(&format!("{some}j, ")).context, "name");
+            assert!(has(&at(&format!("{some}k in ")), "Kid"));
+            for part in ["k.", "(k.", "(k.n == 0) or len({1, k."] {
+                let q = at(&format!("{some}k in Kid where {part}"));
+                assert!(has(&q, "n"), "{part}");
+            }
+            let body = format!("{some}k in Kid where k.n == 0: ");
+            assert_eq!(names(&body), ["Go", "Kid", "k"]);
+            assert_eq!(at(&body).keywords, ["some"]);
+            assert_eq!(names(&format!("{body}k.")), ["Up"]);
+            assert!(has(&at(&format!("{body}k.Up(")), "k"));
+            // An `or` before it is not part of the same group.
+            assert_eq!(at(&format!("{body}k.Up ")).keywords, ["or", "when"]);
+            assert_eq!(at(&format!("{body}k.Up or Go ")).keywords, ["or"]);
+        }
+        assert_eq!(at("fair: Go or (some k in Kid: k.Up) ").keywords, ["or"]);
+        assert_eq!(at("fair: (some k in Kid: k.Up) ").keywords, ["or", "when"]);
         // These lines come before what they name, too.
         let first = "fair: ";
         let q = complete(&format!("{first}\n{base}"), first.len(), first.len()).unwrap();

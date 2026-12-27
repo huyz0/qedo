@@ -684,11 +684,12 @@ impl Index {
     }
     fn fair_steps(&mut self, cx: &mut Cx, steps: &FairSteps) {
         match steps {
-            FairSteps::ForEach {
+            FairSteps::Bind {
                 names,
                 domain,
                 filter,
                 steps,
+                ..
             } => {
                 let t = self.expr(cx, domain);
                 cx.push();

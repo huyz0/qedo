@@ -96,6 +96,10 @@ export async function testAutocomplete(page: Page) {
   const offered = await labels();
   assert.ok(offered.includes("fair") && offered.includes("k"), offered.join());
   await keys.press("Escape");
+  await set(kid + "fair: some k in Kid: k");
+  await keys.type(".");
+  assert.deepEqual(await labels(), ["Up"]);
+  await keys.press("Escape");
   await set(kid + "strongly fair for each k in Kid: ");
   await keys.type("k.Up or Go");
   const words = await page

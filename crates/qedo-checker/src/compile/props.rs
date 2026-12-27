@@ -15,8 +15,25 @@ const FAIR_TAKES: &str = "`fair` takes actions, like `fair: Take or Give` or \
 /// The values of the names of `for each`.
 type Binding = Vec<(String, Value)>;
 
+/// `p in S where …:` after `for each`, or after `some` in a `fair` line.
+#[derive(Clone, Copy)]
+struct Bind<'e> {
+    names: &'e [ast::Ident],
+    domain: &'e ast::Expr,
+    filter: Option<&'e ast::Expr>,
+}
+
+/// What is around a part of a `fair` line.
+#[derive(Clone, Default)]
+struct FairOuter<'e> {
+    some: Vec<Bind<'e>>,
+    conditions: Vec<&'e ast::Expr>,
+}
+
 /// An action in a `fair` line.
 struct FairPart<'e> {
+    /// The `some p in S:` around it, from the outside in.
+    some: Vec<Bind<'e>>,
     /// `Take` or `p.Take`, without the values.
     action: &'e ast::Expr,
     /// What is in the brackets after it, if they are there.
@@ -275,7 +292,12 @@ impl Compiler<'_> {
         let mut bindings = vec![vec![]];
         let mut body = formula;
         while let Some((names, domain, filter, inner)) = for_each(body) {
-            bindings = self.grow(&bindings, names, domain, filter)?;
+            let bind = Bind {
+                names,
+                domain,
+                filter,
+            };
+            bindings = self.grow("for each", &bindings, bind)?;
             body = inner;
         }
         Some((bindings, body))
@@ -284,10 +306,13 @@ impl Compiler<'_> {
     /// Each of the `bindings` with every choice of values for `names`.
     fn grow(
         &mut self,
+        word: &str,
         bindings: &[Binding],
-        names: &[ast::Ident],
-        domain: &ast::Expr,
-        filter: Option<&ast::Expr>,
+        Bind {
+            names,
+            domain,
+            filter,
+        }: Bind,
     ) -> Option<Vec<Binding>> {
         let dom = self.const_expr_value(domain)?;
         let values: Vec<Value> = match dom {
@@ -298,7 +323,7 @@ impl Compiler<'_> {
                 let shown = self.show(&other);
                 self.error(
                     domain.span,
-                    format!("`for each` needs a fixed collection, not {shown}"),
+                    format!("`{word}` needs a fixed collection, not {shown}"),
                 );
                 return None;
             }
@@ -353,49 +378,48 @@ impl Compiler<'_> {
             let mut names = vec![];
             let mut steps = steps;
             let mut known = true;
-            while let ast::FairSteps::ForEach {
+            while let ast::FairSteps::Bind {
+                each: true,
                 names: new,
                 domain,
                 filter,
                 steps: inner,
             } = steps
             {
-                if let Some(any) = new.iter().find(|n| n.name == "_") {
-                    let what = "`_` stands for any value in a `fair` line, so it is no name here";
-                    self.error_help(any.span, what, "write a name, like `for each p in Phil`");
-                    known = false;
-                    break;
-                }
-                match self.grow(&bindings, new, domain, filter.as_ref()) {
-                    Some(grown) => bindings = grown,
-                    None => {
+                let filter = filter.as_ref();
+                let bind = Bind {
+                    names: new,
+                    domain,
+                    filter,
+                };
+                let grown = self.fair_bind(bind, &mut names);
+                match grown.then(|| self.grow("for each", &bindings, bind)) {
+                    Some(Some(grown)) => bindings = grown,
+                    _ => {
                         known = false;
                         break;
                     }
                 }
-                let actor = self.promised_actor(&[], domain);
-                names.extend(new.iter().map(|n| (n.name.as_str(), actor)));
                 steps = inner;
             }
             if !known {
                 continue;
             }
             let mut actions = vec![];
-            self.fair_parts(&names, steps, &[], &mut actions);
+            let errors = self.diags.len();
+            let outer = FairOuter::default();
+            self.fair_parts(&names, steps, &outer, &mut actions);
             let place = self.line_of(span);
-            if bindings.is_empty() {
-                let why = "its `for each` has no values to go through";
-                let note = format!("`fair` in {place} promises nothing, because {why}.");
-                self.m.note(span, note);
-            }
+            let promises = self.m.promises.len();
             for binding in &bindings {
-                let steps = actions.iter().map(|part| {
-                    let step = self.of_copy(part.step, part.action, binding)?;
-                    self.only(step, part, binding, &place)
-                });
-                let Some(steps) = steps.collect() else {
+                let steps = actions.iter().map(|part| self.steps(part, binding, &place));
+                let Some(steps) = steps.collect::<Option<Vec<_>>>() else {
                     break;
                 };
+                let steps = steps.concat();
+                if steps.is_empty() {
+                    continue;
+                }
                 self.m.promises.push(Promise {
                     line,
                     place: place.clone(),
@@ -406,6 +430,14 @@ impl Compiler<'_> {
                     steps,
                 });
             }
+            if self.m.promises.len() == promises && self.diags.len() == errors {
+                let why = match bindings.is_empty() {
+                    true => "its `for each` has no values to go through",
+                    false => "its `some` has no values to choose from",
+                };
+                let note = format!("`fair` in {place} promises nothing, because {why}.");
+                self.m.note(span, note);
+            }
         }
         for unit in &mut self.m.units {
             if self.m.in_promises.iter().any(|step| step.is(unit)) {
@@ -414,18 +446,37 @@ impl Compiler<'_> {
         }
     }
 
-    /// Collects the actions in `steps`, with the `conditions` around them. This
-    /// does not ask for the values of `names`, which `for each` binds, so it is
+    /// Collects the actions in `steps`, with what is around them. This does not
+    /// ask for the values of `names`, which `for each` and `some` bind, so it is
     /// the same for all checked sizes.
     fn fair_parts<'e>(
         &mut self,
-        names: &[(&str, Option<u32>)],
+        names: &[(&'e str, Option<u32>)],
         steps: &'e ast::FairSteps,
-        conditions: &[&'e ast::Expr],
+        outer: &FairOuter<'e>,
         all: &mut Vec<FairPart<'e>>,
     ) {
         match steps {
-            ast::FairSteps::ForEach { domain, .. } => self.error_help(
+            ast::FairSteps::Bind {
+                each: false,
+                names: new,
+                domain,
+                filter,
+                steps,
+            } => {
+                let bind = Bind {
+                    names: new,
+                    domain,
+                    filter: filter.as_ref(),
+                };
+                let mut names = names.to_vec();
+                if self.fair_bind(bind, &mut names) && self.grow("some", &[], bind).is_some() {
+                    let mut outer = outer.clone();
+                    outer.some.push(bind);
+                    self.fair_parts(&names, steps, &outer, all);
+                }
+            }
+            ast::FairSteps::Bind { domain, .. } => self.error_help(
                 domain.span,
                 "`for each` has to come first in a `fair` line",
                 "write it around everything else, like `fair for each p in Phil: \
@@ -433,13 +484,13 @@ impl Compiler<'_> {
             ),
             ast::FairSteps::Or(parts) => {
                 for part in parts {
-                    self.fair_parts(names, part, conditions, all);
+                    self.fair_parts(names, part, outer, all);
                 }
             }
             ast::FairSteps::When(steps, condition) => {
-                let outer = conditions.iter().copied();
-                let conditions: Vec<_> = outer.chain([condition]).collect();
-                self.fair_parts(names, steps, &conditions, all);
+                let mut outer = outer.clone();
+                outer.conditions.push(condition);
+                self.fair_parts(names, steps, &outer, all);
             }
             ast::FairSteps::Action(e) => {
                 let (action, values) = match &e.kind {
@@ -450,9 +501,10 @@ impl Compiler<'_> {
                     return;
                 };
                 let part = FairPart {
+                    some: outer.some.clone(),
                     action,
                     values,
-                    conditions: conditions.to_vec(),
+                    conditions: outer.conditions.clone(),
                     params,
                     step,
                 };
@@ -461,6 +513,51 @@ impl Compiler<'_> {
                 }
             }
         }
+    }
+
+    /// Adds the names that `bind` binds, with the actor that they are copies of.
+    /// Reports names that cannot be used.
+    fn fair_bind<'e>(&mut self, bind: Bind<'e>, names: &mut Vec<(&'e str, Option<u32>)>) -> bool {
+        if let Some(any) = bind.names.iter().find(|n| n.name == "_") {
+            let what = "`_` stands for any value in a `fair` line, so it is no name here";
+            self.error_help(any.span, what, "write a name, like `for each p in Phil`");
+            return false;
+        }
+        let actor = self.promised_actor(&[], bind.domain);
+        for n in bind.names {
+            // A condition may stand around `some`, and is about the first one.
+            if names.iter().any(|(name, _)| *name == n.name) {
+                let what = format!("`{}` already has a value in this `fair` line", n.name);
+                self.error_help(n.span, what, "choose another name");
+                return false;
+            }
+            names.push((&n.name, actor));
+        }
+        true
+    }
+
+    /// The steps that `part` asks for with these values of `for each`: one for
+    /// every choice of its `some`.
+    fn steps(
+        &mut self,
+        part: &FairPart,
+        binding: &[(String, Value)],
+        line: &str,
+    ) -> Option<Vec<PromisedStep>> {
+        let mut bindings = vec![binding.to_vec()];
+        for bind in &part.some {
+            bindings = self.grow("some", &bindings, *bind)?;
+        }
+        let mut steps = vec![];
+        for binding in &bindings {
+            let step = self.of_copy(part.step, part.action, binding)?;
+            let step = self.only(step, part, binding, line)?;
+            // `Take` is the same for every choice.
+            if !steps.contains(&step) {
+                steps.push(step);
+            }
+        }
+        Some(steps)
     }
 
     /// Reports what is wrong with the values and conditions of `part`, whatever

@@ -727,6 +727,124 @@ fn what_a_rule_relies_on() {
     );
 }
 
+/// `some c in 1..2: …` is one promise, which a step for any value keeps.
+#[test]
+fn some_value() {
+    let back = |c: u32| format!("held[{c}] > 0 leads to held[{c}] == 0");
+    // A client that comes back at once can keep the promise alone.
+    let line = "fair: some c in 1..2: Back(c, held[c]) when held[c] > 0";
+    assert!(!holds(&held(line, BACK)));
+    assert!(holds(&held(&line.replace(": some", " for each"), BACK)));
+    assert!(holds(&held(
+        line,
+        "always eventually (held[1] == 0 or held[2] == 0)"
+    )));
+    // Each way to write what `Back(1, _) or Back(2, _)` says.
+    for (line, one, two) in [
+        ("some c in 1..2 where c != 1: Back(c, _)", false, true),
+        ("some c in 1..2 where c != 1: Back(3 - c, _)", true, false),
+        ("some c, d in 1..2 where c < d: Back(c, _)", true, false),
+        (
+            "some c in 1..2: some d in 1..2 where c < d: Back(d, _)",
+            false,
+            true,
+        ),
+        ("some d in 1..2: Back(1, _)", true, false),
+        ("(some c in {}: Back(c, _)) or Back(1, _)", true, false),
+        (
+            "(some c in 1..2: Back(c, _)) when held[1] == 0",
+            false,
+            false,
+        ),
+        ("some c in 1..2: (Back(c, _) when c == 2)", false, true),
+        ("some c in 1..2: Back(c, _)", false, false),
+    ] {
+        let line = format!("fair: {line}");
+        assert_eq!(holds(&held(&line, &back(1))), one, "{line}");
+        assert_eq!(holds(&held(&line, &back(2))), two, "{line}");
+    }
+    // A promise for each `c`, and a choice of `d` in each.
+    for (line, want) in [
+        ("some d in 1..2: Back(c, d)", true),
+        ("some d in 1..2 where d != c: Back(d, _)", true),
+        ("some d in 1..2 where d == 1: Back(c, d)", false),
+        ("some d in 1..2 where d > c: Back(d, _)", false),
+    ] {
+        let line = format!("fair for each c in 1..2: {line}");
+        assert_eq!(holds(&held(&line, BACK)), want, "{line}");
+    }
+}
+
+#[test]
+fn some_copy() {
+    let src = |count: u32, line: &str, rule: &str| {
+        format!(
+            "actor Kid count {count}:\n    var n: 0..1 = 0\n    action Up:\n        n = 1 - n\n\
+             {line}\nexpect \"r\": {rule}\n"
+        )
+    };
+    let all = "for each k in Kid: eventually k.n == 1";
+    let any = "eventually some k in Kid: k.n == 1";
+    let line = "fair: some k in Kid: k.Up";
+    assert!(holds(&src(2, line, any)));
+    assert!(!holds(&src(2, line, all)));
+    assert!(holds(&src(2, "fair for each k in Kid: k.Up", all)));
+    // Many copies are not all named.
+    let first = "eventually Kid[1].n == 1 and Kid[1].n == 0";
+    let line = |max: u32| format!("fair: some k in Kid where k.id <= {max}: k.Up");
+    let relies = |max| {
+        let report = report(&src(4, &line(max), any));
+        let found = report.results.iter().find(|r| r.name == "r").unwrap();
+        found.relies.clone().unwrap_or_default()
+    };
+    assert!(!holds(&src(4, &line(4), first)));
+    let about =
+        |names: &str| format!("a change by {names} (line 5) happens some day if it stays possible");
+    assert_eq!(relies(3), about("Kid[1].Up or Kid[2].Up or Kid[3].Up"));
+    assert_eq!(relies(4), about("Kid.Up"));
+    // The same copy counts once.
+    let line = "fair: some x in 1..5: (Kid[1].Up when Kid[2].n < x)";
+    let rule = "eventually Kid[1].n == 1";
+    let report = report(&src(2, line, rule));
+    let found = report.results.iter().find(|r| r.name == "r").unwrap();
+    let want = "a change by Kid[1].Up as line 5 asks happens some day if it stays possible";
+    assert_eq!(found.relies.as_deref(), Some(want));
+}
+
+/// An action that `some` names twice is one step of the promise.
+#[test]
+fn some_without_its_name() {
+    let src = held("fair: some c in 1..2: Back or Back(c, _) or Skip", "true");
+    let model = report(&src).model;
+    assert_eq!(model.promises.len(), 1);
+    assert_eq!(model.promises[0].steps.len(), 4);
+}
+
+#[test]
+fn some_of_nothing() {
+    let note = |line: &str| {
+        let all = notes(&held(line, "true"));
+        let all: Vec<_> = all.into_iter().filter(|n| n.contains("nothing")).collect();
+        all.join("|")
+    };
+    let why = "`fair` in line 11 promises nothing, because its ";
+    let some = format!("{why}`some` has no values to choose from.");
+    let each = format!("{why}`for each` has no values to go through.");
+    for (line, want) in [
+        ("fair: some c in {}: Back(c, _)", &*some),
+        ("fair: some c in 1..2 where c > 2: Back(c, _)", &some),
+        ("fair for each d in 1..2: some c in {}: Back(c, d)", &some),
+        ("fair for each d in {}: some c in {}: Back(c, d)", &each),
+        ("fair: (some c in {}: Back(c, _)) or Skip", ""),
+        (
+            "fair for each c in 1..2: some d in 1..2 where d > c: Back(d, _)",
+            "",
+        ),
+    ] {
+        assert_eq!(note(line), want, "{line}");
+    }
+}
+
 #[test]
 fn notes_about_values() {
     let note = |line: &str| {
@@ -847,6 +965,41 @@ fn mistakes() {
             "`_` is no value: it is for a `case` pattern, or for a whole value in a `fair` line",
         ),
         ("fair: (for each v in 1..2: Take(v, _)) when lit", each),
+        ("fair: some v in 1..2: for each w in 1..2: Take(v, _)", each),
+        (
+            "fair: some _ in 1..2: Take(_, {1})",
+            "`_` stands for any value in a `fair` line, so it is no name here",
+        ),
+        (
+            "fair for each v in 1..2: (some v in 1..2: Take(v, _)) when v == 1",
+            "`v` already has a value in this `fair` line",
+        ),
+        (
+            "fair: some v, v in 1..2: Take(v, _)",
+            "`v` already has a value in this `fair` line",
+        ),
+        (
+            "fair: some v in 1: Take(v, _)",
+            "`some` needs a fixed collection, not 1",
+        ),
+        (
+            "fair for each v in 1: Take(v, _)",
+            "`for each` needs a fixed collection, not 1",
+        ),
+        (
+            "fair: some v in 1..x: Take(v, _)",
+            "`x` is a variable, so it cannot be used here",
+        ),
+        ("fair: some v in {}: Take(Nope, _)", "`Nope` is not defined"),
+        (
+            "fair: some v in 1..2 where v: Take(v, _)",
+            "a `where` condition must be true or false",
+        ),
+        (
+            "fair: (some v in 1..2: Take(v, _)) or Take(v, _)",
+            "`v` is not defined",
+        ),
+        ("fair: some k in Kid: k.Up(k.id)", "(the model compiled)"),
         ("fair: Go or (for each v in 1..2: Take(v, _))", each),
         (
             "fair: Go when lit or Take(1, _)",
@@ -883,6 +1036,12 @@ fn one_message_with_help() {
     let found = errors("fair: Go(1)");
     assert_eq!(found[0].help.as_deref(), Some("leave the brackets out"));
     // Not one for each value.
-    let found = errors("fair for each c in 1..3: Go when c");
-    assert_eq!(found.len(), 1, "{found:?}");
+    for line in [
+        "fair for each c in 1..3: Go when c",
+        "fair: some c in 1..3: Go when c",
+        "fair for each d in 1..3: some c in 1..3 where c: Go",
+    ] {
+        let found = errors(line);
+        assert_eq!(found.len(), 1, "{found:?}");
+    }
 }

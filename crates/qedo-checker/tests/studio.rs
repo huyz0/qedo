@@ -344,6 +344,21 @@ fn fair_lines_name_actions_and_copies() {
     );
     assert_eq!(uses(at("Go(")), [at("Go\n")]);
     assert_eq!(uses(at("k: 1")), [at("k > 0")]);
+    // The names of each `some` end with its bracket.
+    let source = "fair: (some k in Kid where k != Kid[1]: k.Up) or some k in 1..2: Go(k)\n\
+        actor Kid count 2:\n    var n: 0..1 = 0\n    action Up:\n        n = 1\n\
+        action Go(k: 1..2):\n    assert k > 0\n";
+    let groups = resolve(source).unwrap();
+    let uses = |declared: usize| {
+        let mut all = groups.iter();
+        let symbol = all.find(|s| s.declaration.start as usize == declared);
+        let uses = symbol.unwrap().uses.iter();
+        uses.map(|span| span.start as usize).collect::<Vec<_>>()
+    };
+    let at = |text: &str| source.find(text).unwrap();
+    assert_eq!(uses(at("k in Kid")), [at("k != "), at("k.Up")]);
+    assert_eq!(uses(at("k in 1")), [at("k)\n")]);
+    assert_eq!(uses(at("Go(k:")), [at("Go(k)")]);
 }
 
 #[test]
