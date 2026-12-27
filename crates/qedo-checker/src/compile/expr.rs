@@ -377,7 +377,7 @@ impl Compiler<'_> {
                 .unwrap_or_else(|| self.lit(Value::None, e)),
             None => {
                 if n.name == "_" {
-                    return self.bad(e, "`_` only matches anything in a `case` pattern");
+                    return self.bad(e, "`_` is no value: it is for a `case` pattern, or for a whole value in a `fair` line");
                 }
                 let help = self
                     .suggest(&n.name)
@@ -846,7 +846,7 @@ impl Compiler<'_> {
     }
 
     /// Whether `e` is, or lists, a declared constant or a `for each` value.
-    fn is_const(&self, cx: &Cx, e: &ast::Expr) -> bool {
+    pub fn is_const(&self, cx: &Cx, e: &ast::Expr) -> bool {
         match &e.kind {
             ExprKind::Name(n) => match cx.lookup(&n.name) {
                 Some(b) => matches!(b, Bind::Value(_)),

@@ -792,18 +792,18 @@ class Model:
 
     def action(self, i, scope, prefix=""):
         name = self.fresh("Act")
-        param = ""
+        param, ty = "", None
         if self.often(20):
-            t, x = self.small(), self.local("q", scope)
-            param = f"({x}: {t.text})"
-            scope = scope.plus(x, t)
+            ty, x = self.small(), self.local("q", scope)
+            param = f"({x}: {ty.text})"
+            scope = scope.plus(x, ty)
         good = self.progress()
         self.line(i, f"action {name}{param}{self.options(*good)}:")
         start = len(self.out)
         self.guard(i + 1, scope)
         self.block(i + 1, scope, self.one([1, 2, 2, 3]))
         self.events.append(prefix + name)
-        self.actions.append((self.current, name))
+        self.actions.append((self.current, name, ty))
         if good and self.often(40):
             # The same step again, but not marked.
             body = self.out[start:]
@@ -1040,12 +1040,12 @@ class Model:
             self.line(1, "deadlock off")
         if not self.live and self.often(6):
             self.line(1, f"explore only where {self.bool(scope, 1)}")
-        self.out += self.shared_defs
         if self.live and self.actions and self.often(40):
-            self.fair()
+            self.fair(scope)
+        self.out += self.shared_defs
         self.text = "\n".join(self.out) + "\n"
 
-    def fair(self):
+    def fair(self, scope):
         """Lines that say of which actions a step has to happen."""
         for _ in range(self.one([1, 1, 2, 3])):
             strongly = "strongly " if self.often(35) else ""
@@ -1055,7 +1055,7 @@ class Model:
             if each:
                 some = [s for s in some if s[0] in (a, None)]
             names = []
-            for b, name in some:
+            for b, name, ty in some:
                 at = next(i for i, l in enumerate(self.out) if re.match(rf" *action {name}\b", l))
                 self.out[at] = re.sub(r" \((un|strongly )fair\)|, (un|strongly )fair", "", self.out[at])
                 if b and b["ref"]:
@@ -1063,10 +1063,18 @@ class Model:
                     name = f"{one}.{name}"
                 elif b:
                     name = f"{b['name']}.{name}"
+                if ty and self.often(70):
+                    value = "_" if self.often(20) else self.expr(ty, scope, self.one([0, 1, 1, 2]))
+                    name += f"({value})"
+                if self.often(30):
+                    name = f"({name} when {self.condition(scope, 1)})"
                 names.append(name)
             where = f" where x != {self.one(a['ref'].of)}" if each and self.often(20) else ""
             head = f" for each x in {a['name']}{where}" if each else ""
-            self.line(0, f"{strongly}fair{head}: {' or '.join(names)}")
+            names = " or ".join(names)
+            if self.often(15):
+                names = f"({names}) when {self.condition(scope, 1)}"
+            self.line(0, f"{strongly}fair{head}: {names}")
 
     def actor(self, a, scope):
         how = a["how"]

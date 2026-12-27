@@ -248,58 +248,135 @@ fn context(parents: &[T], line: &[T]) -> (&'static str, &'static [&'static str])
     )
 }
 
-/// The part of a `fair` line from its last `for each` on, if the cursor comes
-/// before the `:` of that `for each`.
-fn for_each(line: &[T]) -> Option<&[T]> {
-    let bracket = |t: &T| matches!(t, T::LParen | T::LBracket | T::LBrace);
+/// Where the cursor is in a line that starts with `fair`.
+enum Place<'a> {
+    /// Before the `:` of this `for each`.
+    Header(&'a [T]),
+    /// In `[…]` or in the brackets after an action, or in a condition. This is
+    /// the part from the bracket or the `when` on.
+    Value(&'a [T]),
+    /// Where the actions are. `or` if there is one before, in these brackets.
+    Steps { or: bool },
+}
+
+fn opens(t: &T) -> bool {
+    matches!(t, T::LParen | T::LBracket | T::LBrace)
+}
+
+fn closes(t: &T) -> bool {
+    matches!(t, T::RParen | T::RBracket | T::RBrace)
+}
+
+/// What comes after the `for each x in S:` that `line` starts with, if its `:`
+/// is there.
+fn after_header(line: &[T]) -> Option<&[T]> {
     // What is still open: brackets, and what waits for its `:`. In a `where`,
     // that can also be an `all x in S`. The `:` of `(count x in S: …)` closes
     // nothing here.
-    let mut open: Vec<usize> = vec![];
-    for (i, t) in line.iter().enumerate() {
+    let mut open: Vec<&T> = vec![];
+    let mut left = line.iter();
+    while let Some(t) = left.next() {
         match t {
-            T::For | T::All | T::KwSome => open.push(i),
-            t if bracket(t) => open.push(i),
-            T::Colon => drop(open.pop_if(|i| !bracket(&line[*i]))),
-            T::RParen | T::RBracket | T::RBrace => {
-                let at = open.iter().rposition(|i| bracket(&line[*i]));
+            T::For | T::All | T::KwSome => open.push(t),
+            t if opens(t) => open.push(t),
+            T::Colon => drop(open.pop_if(|t| !opens(t))),
+            t if closes(t) => {
+                let at = open.iter().rposition(|t| opens(t));
                 open.truncate(at.unwrap_or(0));
             }
             _ => {}
         }
+        if open.is_empty() {
+            return Some(left.as_slice());
+        }
     }
-    let start = open.into_iter().find(|i| line[*i] == T::For)?;
-    Some(&line[start..])
+    None
 }
 
-/// Whether the cursor is in `[…]`, as in `Kid[k.id]`.
-fn in_index(line: &[T]) -> bool {
+/// Where the first bracket in `line` is that nothing in it opens.
+fn end(line: &[T]) -> Option<usize> {
     let mut depth = 0;
-    line.iter().rev().any(|t| {
-        match t {
-            T::RBracket => depth += 1,
-            T::LBracket => depth -= 1,
-            _ => {}
-        }
+    line.iter().position(|t| {
+        depth += i32::from(opens(t)) - i32::from(closes(t));
         depth < 0
     })
 }
 
-/// The same as [`context`] in a line that starts with `fair`.
-fn fair_context(line: &[T]) -> (&'static str, &'static [&'static str]) {
-    if let Some(part) = for_each(line) {
-        return match part {
-            [_] | [_, _] => ("name", &[]),
-            [.., T::Comma] if !part.contains(&T::In) => ("name", &[]),
-            _ => context(&[], part),
+/// Whether an `or` can come next in this condition: in brackets, or in what an
+/// `all x in S:` says.
+fn takes_or(condition: &[T]) -> bool {
+    let mut open = 0;
+    let far = condition.iter().any(|t| {
+        open += i32::from(opens(t)) - i32::from(closes(t));
+        open == 0 && matches!(t, T::All | T::KwSome)
+    });
+    far || open > 0
+}
+
+fn place(line: &[T]) -> Place<'_> {
+    let mut at = 0;
+    // Whether there is an `or`, in each bracket around the cursor.
+    let mut ors = vec![false];
+    while let Some(t) = line.get(at) {
+        let rest = &line[at..];
+        let called = at > 0 && matches!(line[at - 1], T::Ident | T::RBracket);
+        at += match t {
+            T::For => match after_header(rest) {
+                Some(after) => rest.len() - after.len(),
+                None => return Place::Header(rest),
+            },
+            T::When => match end(&rest[1..]) {
+                Some(length) => length + 1,
+                None => return Place::Value(rest),
+            },
+            T::LBracket | T::LBrace | T::LParen if called || *t != T::LParen => {
+                match end(&rest[1..]) {
+                    Some(length) => length + 2,
+                    None => return Place::Value(rest),
+                }
+            }
+            T::LParen => {
+                ors.push(false);
+                1
+            }
+            T::RParen => {
+                ors.truncate((ors.len() - 1).max(1));
+                1
+            }
+            T::Or => {
+                ors.pop();
+                ors.push(true);
+                1
+            }
+            _ => 1,
         };
     }
+    Place::Steps {
+        or: ors.last() == Some(&true),
+    }
+}
+
+/// The same as [`context`] in a line that starts with `fair`.
+fn fair_context(line: &[T]) -> (&'static str, &'static [&'static str]) {
+    let or = match place(line) {
+        Place::Header(part) => {
+            return match part {
+                [_] | [_, _] => ("name", &[]),
+                [.., T::Comma] if !part.contains(&T::In) => ("name", &[]),
+                _ => context(&[], part),
+            }
+        }
+        // Not as a statement.
+        Place::Value(part) => return context(&[], &[&[T::Assign], &part[1..]].concat()),
+        Place::Steps { or } => or,
+    };
     match line {
-        _ if in_index(line) => context(&[], line),
         [] => ("operator", &["fair"]),
         [_] => ("operator", &["for each"]),
-        [.., T::Colon | T::Or] | [.., T::Colon | T::Or, T::LParen] => ("fair", &[]),
-        [.., T::Ident | T::RParen | T::RBracket] => ("operator", &["or"]),
+        [.., T::Colon | T::Or] | [.., T::Colon | T::Or | T::LParen, T::LParen] => ("fair", &[]),
+        // It would not be clear what it is about.
+        [.., T::Ident | T::RParen | T::RBracket] if or => ("operator", &["or"]),
+        [.., T::Ident | T::RParen | T::RBracket] => ("operator", &["or", "when"]),
         _ => context(&[], line),
     }
 }
@@ -375,16 +452,21 @@ pub fn complete(src: &str, from: usize, to: usize) -> Option<Completions> {
     let strongly = word == Some("strongly");
     let fair = !whole.is_empty() && (strongly || word == Some("fair"));
     let words_of_fair = &whole[usize::from(strongly).min(whole.len())..];
-    // Where the actions are, and not a value of `for each` or `Kid[…]`.
-    let header = for_each(words_of_fair).is_some();
-    let steps = fair && !header && !in_index(words_of_fair);
+    let place = place(words_of_fair);
+    let header = matches!(place, Place::Header(_));
+    let steps = fair && matches!(place, Place::Steps { .. });
     let (mode, words) = match fair {
         true => fair_context(words_of_fair),
         false => context(&parents, &line),
     };
+    let mut words = words.to_vec();
+    if let (true, Place::Value(part)) = (fair, &place) {
+        let or = part[0] != T::When || takes_or(&part[1..]);
+        words.retain(|word| *word != "enabled" && (or || *word != "or"));
+    }
     let mut result = Completions {
         context: mode,
-        keywords: words.to_vec(),
+        keywords: words,
         symbols: vec![],
         expected: None,
     };
@@ -532,6 +614,8 @@ pub fn complete(src: &str, from: usize, to: usize) -> Option<Completions> {
             "channel" => s.kind == "channel",
             "message" | "case" => s.kind == "state",
             "member" if steps => s.kind == "action",
+            // In a value, an action is nothing.
+            "member" if fair => matches!(s.kind, "var" | "timer"),
             "fair" => matches!(s.kind, "action" | "actor" | "local"),
             "member" => matches!(s.kind, "var" | "action" | "then" | "timer"),
             "process" | "statement" => s.kind == "var",
@@ -624,8 +708,8 @@ mod tests {
             assert_eq!(at(&line("fair ")).keywords, ["for each"]);
             assert_eq!(at(&line("fair for each k ")).keywords, ["in"]);
             assert_eq!(at(&line("fair for each ")).context, "name");
-            assert_eq!(at(&line("fair: Go ")).keywords, ["or"]);
-            assert_eq!(at(&line("fair: Kid[1] ")).keywords, ["or"]);
+            assert_eq!(at(&line("fair: Go ")).keywords, ["or", "when"]);
+            assert_eq!(at(&line("fair: Kid[1] ")).keywords, ["or", "when"]);
             assert!(at(&line("fair: Kid[1].")).keywords.is_empty());
             // In a block below.
             assert_eq!(names(&line("fair:\n    ")), ["Go", "Kid"]);
@@ -634,7 +718,7 @@ mod tests {
             let each = line("fair for each k in Kid:\n    ");
             assert_eq!(names(&each), ["Go", "Kid", "k"]);
             assert_eq!(names(&format!("{each}k.")), ["Up"]);
-            assert_eq!(at(&format!("{each}k.Up ")).keywords, ["or"]);
+            assert_eq!(at(&format!("{each}k.Up ")).keywords, ["or", "when"]);
             let two = format!("{each}for each j in Kid:\n        ");
             assert_eq!(names(&two), ["Go", "Kid", "j", "k"]);
             assert_eq!(names(&format!("{two}j.")), ["Up"]);
@@ -686,6 +770,72 @@ mod tests {
         assert_eq!(at("fair: Kid[1 + ").context, "expression");
         assert!(at("fair: Kid[x ").keywords.contains(&"mod"));
         assert_eq!(names("fair: Kid[[1, 2][0]]."), ["Up"]);
+        // An action is no value.
+        for part in ["Kid[1].Up(Kid[1].", "Kid[1].Up when Kid[1]."] {
+            assert_eq!(names(&format!("fair: {part}")), ["n"], "{part}");
+        }
+        // Values and conditions, with the names that they can use.
+        for part in [
+            "k.Up(",
+            "k.Up(1, ",
+            "k.Up when ",
+            "(k.Up when ",
+            "Go or (k.Up when x == 0 and ",
+            "((Go or k.Up) when (x == 0 or ",
+            "Go(len({j for j in Kid if j == ",
+            "k.Up({",
+            "k.Up when all j in Kid: ",
+        ] {
+            let q = at(&format!("fair for each k in Kid: {part}"));
+            assert_eq!(q.context, "expression", "{part}");
+            assert!(has(&q, "k") && has(&q, "x"), "{part}");
+            assert!(!q.keywords.contains(&"enabled"), "{part}");
+        }
+        for part in ["Go when x ", "Go(x ", "(Go when x "] {
+            let q = at(&format!("fair: {part}"));
+            assert!(q.keywords.contains(&"mod"), "{part}");
+        }
+        // An `or` in a condition needs brackets.
+        for (part, or) in [
+            ("Go when x ", false),
+            ("Go when x == len({1}) ", false),
+            ("(Go when x == 1 ", false),
+            ("Go when (x ", true),
+            ("Go when not (x == 1 and (x == 2) ", true),
+            ("Go(x ", true),
+            ("Go when all k in Kid: k.n == 1 ", true),
+            ("Go when (all k in Kid: k.n == 1) ", false),
+        ] {
+            let q = at(&format!("fair: {part}"));
+            assert_eq!(q.keywords.contains(&"or"), or, "{part}");
+        }
+        // After them come actions again.
+        for part in [
+            "Go(1) or ",
+            "Go(x, {1, 2}) or ",
+            "(Go when x == 0) or ",
+            "(Go(1) when (x == 0) or (x == 1)) or ",
+            "((Go when x == 0) or ",
+            "Go or (",
+            "((",
+        ] {
+            assert_eq!(names(&format!("fair: {part}")), ["Go", "Kid"], "{part}");
+        }
+        // `when` needs brackets after an `or`.
+        for (part, words) in [
+            ("Go(1) ", &["or", "when"][..]),
+            ("Go or Go ", &["or"]),
+            ("Go or (Go ", &["or", "when"]),
+            ("(Go or Go ", &["or"]),
+            ("(Go or Go) ", &["or", "when"]),
+            ("Go or (Go) ", &["or"]),
+            // The last bracket of a value or condition closes nothing else.
+            ("Go or (Go(1) ", &["or", "when"]),
+            ("Go or ((Go when (x == 0)) ", &["or", "when"]),
+            ("(Go when x == 0) ", &["or", "when"]),
+        ] {
+            assert_eq!(at(&format!("fair: {part}")).keywords, words, "{part}");
+        }
         // The `for` of a set is not a `for each`.
         let set = "fair: Kid[len({k for k in Kid})]";
         assert_eq!(names(&format!("{set}.")), ["Up"]);

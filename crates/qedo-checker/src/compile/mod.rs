@@ -102,6 +102,7 @@ impl Model {
             units: vec![],
             promises: vec![],
             in_promises: vec![],
+            narrowed: vec![],
             done_when: None,
             has_processes: false,
             monitors: vec![],
@@ -784,7 +785,7 @@ impl<'a> Compiler<'a> {
     }
 
     /// Keeps the model's interner and variant table current for evaluation.
-    fn sync_model(&mut self) {
+    pub fn sync_model(&mut self) {
         if self.m.syms.names.len() != self.syms.names.len() {
             self.m.syms = self.syms.clone();
         }

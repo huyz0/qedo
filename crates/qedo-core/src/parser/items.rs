@@ -78,8 +78,8 @@ impl<'a> Parser<'a> {
                 let strongly = self.eat_word("strongly");
                 self.bump();
                 let steps = match self.eat(T::Colon) {
-                    true => self.expr_after_colon()?,
-                    false if self.at(T::For) => self.expr()?,
+                    true => self.after_colon(Self::fair_steps)?,
+                    false if self.at(T::For) => self.fair_steps()?,
                     false => {
                         return Err(self.unexpected(
                             "':' and the actions, like `fair: Take or Give`, or `for each`",
@@ -139,17 +139,103 @@ impl<'a> Parser<'a> {
     ///     never (p is at eat and q is at eat)
     /// ```
     pub(super) fn expr_after_colon(&mut self) -> PResult<Expr> {
+        self.after_colon(Self::expr)
+    }
+
+    /// The steps of a `fair` line: `for each p in Phil: p.Take or p.Give`.
+    fn fair_steps(&mut self) -> PResult<FairSteps> {
+        if self.at(T::For) && self.nth_is_word(1, "each") {
+            self.bump();
+            self.bump();
+            let names = self.bound_names()?;
+            let (domain, filter) = self.domain()?;
+            let steps = self.nested(|p| p.after_colon(Self::fair_steps))?;
+            return Ok(FairSteps::ForEach {
+                names,
+                domain,
+                filter,
+                steps: Box::new(steps),
+            });
+        }
+        let first = self.fair_part()?;
+        let mut parts = vec![first];
+        while self.eat(T::Or) {
+            parts.push(self.fair_part()?);
+        }
+        let one = parts.len() == 1;
+        if !self.at(T::When) {
+            return Ok(match one {
+                true => parts.remove(0),
+                false => FairSteps::Or(parts),
+            });
+        }
+        if !one {
+            let span = self.span();
+            return Err(self.error_help(
+                span,
+                "it is not clear which actions this `when` is about",
+                "put brackets around them, like `Take or (Give when full)` or \
+                 `(Take or Give) when full`",
+            ));
+        }
+        self.bump();
+        // First only to see where it ends.
+        let (start, chained, errors) = (self.pos, self.chained, self.diags.len());
+        let mut read = self.expr_before_or().is_ok();
+        while read && (self.eat(T::Implies) || self.eat(T::If) || self.eat(T::Else)) {
+            read = self.expr_before_or().is_ok();
+        }
+        if read && self.at(T::Or) {
+            let span = self.span();
+            return Err(self.error_help(
+                span,
+                "it is not clear whether this `or` belongs to the condition",
+                "put brackets around the condition, like `Take when (hungry or late)`, or \
+                 around the action, like `(Take when hungry) or Give`",
+            ));
+        }
+        self.pos = start;
+        self.chained = chained;
+        self.diags.truncate(errors);
+        let condition = self.expr()?;
+        if self.at(T::When) {
+            let span = self.span();
+            return Err(self.error_help(
+                span,
+                "there can only be one `when` here",
+                "join the conditions, like `Take when hungry and full`",
+            ));
+        }
+        Ok(FairSteps::When(Box::new(parts.remove(0)), condition))
+    }
+
+    /// One action of a `fair` line, or several in brackets.
+    fn fair_part(&mut self) -> PResult<FairSteps> {
+        // `some p in S: …` is no action, which is said later.
+        if let Some(e) = self.far_reaching() {
+            return Ok(FairSteps::Action(e?));
+        }
+        if !self.eat(T::LParen) {
+            return Ok(FairSteps::Action(self.expr_before_or()?));
+        }
+        let steps = self.nested(Self::fair_steps)?;
+        self.expect(T::RParen, "to close the bracket")?;
+        Ok(steps)
+    }
+
+    /// What comes after a `:`, maybe on an indented next line.
+    fn after_colon<R>(&mut self, inner: impl FnOnce(&mut Self) -> PResult<R>) -> PResult<R> {
         if self.at(T::Newline) && self.nth(1) == T::Indent {
             self.bump();
             self.bump();
-            let e = self.expr()?;
+            let e = inner(self)?;
             self.eat(T::Newline);
             if !self.eat(T::Dedent) {
                 return Err(self.unexpected("the end of the indented expression"));
             }
             Ok(e)
         } else {
-            self.expr()
+            inner(self)
         }
     }
 

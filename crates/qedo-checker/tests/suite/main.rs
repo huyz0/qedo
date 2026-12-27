@@ -6,6 +6,7 @@ mod compile_errors;
 mod conform;
 mod disk;
 mod export;
+mod fair_values;
 mod golden;
 mod json;
 mod promises;

@@ -1,0 +1,36 @@
+Checking "Fair values"
+  ✓ "everything comes back" holds
+      relies on fairness: a change by Back as line 27 asks happens some day if it stays possible
+  ✓ "somebody gets one" holds
+      relies on fairness: a change by Get as line 28 asks happens some day if it stays possible
+  ✗ "client 1 gets one" fails after 9 steps (a run that repeats forever):
+    0. initial state: held = {1: 0, 2: 0}, lamp = false, Kid[1].n = 0, Kid[2].n = 0, net = []
+    1. Kid[1].Call, sent Hi(n: 1): Kid[1].n = 1, net = [Hi(n: 1)]
+    2. Get: held = {1: 0, 2: 2}
+    3. Switch: lamp = true
+    4. Kid[1].Call, sent Hi(n: 1): Kid[1].n = 0
+    5. Kid[2].Call, sent Hi(n: 2): Kid[2].n = 1
+    6. Back: held = {1: 0, 2: 0}
+    7. Switch: lamp = false
+    8. Kid[1].Call, sent Hi(n: 1): Kid[1].n = 1
+    9. Kid[2].Call, sent Hi(n: 1) (back to step 1; repeats forever)
+  ✓ "kid 1 calls with 1" holds
+      relies on fairness: a change by Kid.Call as line 30 asks happens some day if it stays possible
+  ✗ "kid 1 calls with 2" fails after 11 steps (a run that repeats forever):
+    0. initial state: held = {1: 0, 2: 0}, lamp = false, Kid[1].n = 0, Kid[2].n = 0, net = []
+    1. Kid[1].Call, sent Hi(n: 1): Kid[1].n = 1, net = [Hi(n: 1)]
+    2. Get: held = {1: 1, 2: 0}
+    3. Get: held = {1: 1, 2: 2}
+    4. Switch: lamp = true
+    5. Kid[1].Call, sent Hi(n: 1): Kid[1].n = 0
+    6. Kid[2].Call, sent Hi(n: 2): Kid[2].n = 1
+    7. Back: held = {1: 0, 2: 2}
+    8. Back: held = {1: 0, 2: 0}
+    9. Switch: lamp = false
+    10. Kid[1].Call, sent Hi(n: 1): Kid[1].n = 1
+    11. Kid[2].Call, sent Hi(n: 1) (back to step 1; repeats forever)
+  ✓ "kid 2 goes on" holds
+      relies on fairness: a change by Kid.Call as line 30 asks happens some day if it stays possible
+  ✓ no runtime errors
+  ✓ no deadlock
+162 reachable states, 1,242 steps, longest shortest path 5.

@@ -682,6 +682,49 @@ impl Index {
         self.block(cx, &h.body);
         cx.pop();
     }
+    fn fair_steps(&mut self, cx: &mut Cx, steps: &FairSteps) {
+        match steps {
+            FairSteps::ForEach {
+                names,
+                domain,
+                filter,
+                steps,
+            } => {
+                let t = self.expr(cx, domain);
+                cx.push();
+                for n in names {
+                    self.bind(cx, n, t.clone(), BindKind::Scoped);
+                }
+                if let Some(f) = filter {
+                    self.expr(cx, f);
+                }
+                self.fair_steps(cx, steps);
+                cx.pop();
+            }
+            FairSteps::Or(parts) => {
+                for part in parts {
+                    self.fair_steps(cx, part);
+                }
+            }
+            FairSteps::When(steps, condition) => {
+                self.fair_steps(cx, steps);
+                self.expr(cx, condition);
+            }
+            FairSteps::Action(e) => {
+                let (action, values) = match &e.kind {
+                    ExprKind::Call { callee, args } => (&**callee, args.as_slice()),
+                    _ => (e, &[][..]),
+                };
+                let asks = std::mem::replace(&mut self.asks, true);
+                self.expr(cx, action);
+                self.asks = asks;
+                for value in values {
+                    self.expr(cx, &value.value);
+                }
+            }
+        }
+    }
+
     fn item(&mut self, cx: &mut Cx, item: &ItemKind) {
         use ItemKind as I;
         match item {
@@ -693,11 +736,7 @@ impl Index {
                 self.expr(cx, value);
             }
             I::Scenario { pattern, .. } => self.event(cx, pattern),
-            I::Fair { steps, .. } => {
-                let asks = std::mem::replace(&mut self.asks, true);
-                self.expr(cx, steps);
-                self.asks = asks;
-            }
+            I::Fair { steps, .. } => self.fair_steps(cx, steps),
             I::Type { def, .. } => match def {
                 TypeDef::Alias(t) => self.ty(cx, t),
                 TypeDef::Record(fs) => {

@@ -379,7 +379,7 @@ pub struct Exploration {
     /// State conditions evaluated for the later checks.
     pub conds: StateConds,
     /// For the rules about whole runs, once one asks: see `live::changes`.
-    pub changes: std::sync::OnceLock<Vec<bool>>,
+    pub changes: std::sync::OnceLock<Result<crate::live::Changes, String>>,
 }
 
 /// A model error found while computing initial states.

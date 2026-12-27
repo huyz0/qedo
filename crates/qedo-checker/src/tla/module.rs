@@ -109,23 +109,31 @@ pub(super) fn write(
         true => w.global("model", None),
         false => String::new(),
     };
-    let promises = m.promises.iter().map(|promise| {
-        let steps = promise.steps.iter().flat_map(|step| {
+    let mut parts = vec![];
+    let mut promises = vec![];
+    for promise in m.promises.iter().filter(|_| live) {
+        let mut steps = vec![];
+        for step in &promise.steps {
             let whole = step.of_any_copy();
-            let units = units.iter().filter(move |unit| whole.is(&unit.of));
-            units.map(|unit| match (unit.each, step.who) {
-                (Some(_), Some((a, Some(c)))) => format!("{}({})", unit.name, w.copy(a, c)),
-                _ => call(&w, unit),
-            })
-        });
-        let steps: Vec<String> = steps.collect();
+            for unit in units.iter().filter(|unit| whole.is(&unit.of)) {
+                let part = match step.only {
+                    Some(only) => Some(w.narrowed(&unit.of, &m.narrowed[only as usize])?),
+                    None => None,
+                };
+                let unit = part.as_ref().unwrap_or(unit);
+                steps.push(match (unit.each, step.who) {
+                    (Some(_), Some((a, Some(c)))) => format!("{}({})", unit.name, w.copy(a, c)),
+                    _ => call(&w, unit),
+                });
+                parts.extend(part);
+            }
+        }
         let fair = match promise.fairness {
             Fairness::Strong => "SF",
             _ => "WF",
         };
-        (fair, steps.join(" \\/ "))
-    });
-    let promises = promises.collect();
+        promises.push((fair, steps.join(" \\/ ")));
+    }
     let shape = Shape {
         promises,
         units,
@@ -248,6 +256,13 @@ pub(super) fn write(
     }
     if units.is_empty() {
         out += "    FALSE\n";
+    }
+    if !parts.is_empty() {
+        out += "\n\\* The parts of steps that `fair` lines are about.";
+    }
+    for part in &parts {
+        let arg = if part.each.is_some() { "(self)" } else { "" };
+        out += &format!("\n{}{arg} ==\n{}", part.name, part.text);
     }
     let mut steps = "Next".to_string();
     if live && shape.owed() == "FairStep" {

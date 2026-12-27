@@ -42,7 +42,11 @@ pub(crate) fn relies(
             Some((_, all)) => all.push(i),
             None => {
                 let (steps, place) = (m.promised(promise), &promise.place);
-                groups.push((format!("a change by {steps} ({place})"), vec![i]));
+                let name = match promise.steps.iter().any(|step| step.only.is_some()) {
+                    true => format!("a change by {steps} as {place} asks"),
+                    false => format!("a change by {steps} ({place})"),
+                };
+                groups.push((name, vec![i]));
             }
         }
     }

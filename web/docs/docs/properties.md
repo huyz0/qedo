@@ -611,6 +611,85 @@ What [`ignore`](checking.md#ignore) names and what a [monitor](events.md#monitor
 
 If you know TLA+: `fair: A or B` is `WF_vars(A \/ B)`, and `strongly fair` is `SF_vars`.
 
+### Only for some values: `fair … when` {#fair-values}
+
+In a toy library, Ana and Ben each borrow a book and give it back. The line `fair: GiveBack` is not enough for this rule:
+
+```qedo
+model "Toy library"
+
+type Name = ana | ben
+
+var books: map Name to 0..1 = {ana: 0, ben: 0}
+
+action Borrow(kid: Name):
+    when books[kid] == 0
+    books[kid] = 1
+
+action GiveBack(kid: Name):
+    when books[kid] > 0
+    books[kid] = 0
+
+fair: GiveBack
+
+expect "Ana gives her book back": books[ana] > 0 leads to books[ana] == 0
+```
+
+```text
+✗ "Ana gives her book back" fails after 4 steps (a run that repeats forever):
+  0. initial state: books = {ana: 0, ben: 0}
+  1. Borrow: books = {ana: 1, ben: 0}
+  2. Borrow: books = {ana: 1, ben: 1}
+  3. GiveBack: books = {ana: 1, ben: 0}
+  4. Borrow (back to step 2; repeats forever)
+```
+
+Ben gives his book back again and again, and that keeps the promise. Ana never does. So make one promise for each kid, and write the kid in the brackets after the action:
+
+```qedo
+model "Toy library"
+
+type Name = ana | ben
+
+var books: map Name to 0..1 = {ana: 0, ben: 0}
+
+action Borrow(kid: Name):
+    when books[kid] == 0
+    books[kid] = 1
+
+action GiveBack(kid: Name):
+    when books[kid] > 0
+    books[kid] = 0
+
+fair for each kid in Name: GiveBack(kid)
+
+expect "Ana gives her book back": books[ana] > 0 leads to books[ana] == 0
+```
+
+Now the rule holds. With `when`, the promise is only for the time when a condition is true:
+
+| Line                                       | What it says                                                           |
+| ------------------------------------------ | ---------------------------------------------------------------------- |
+| `fair: GiveBack(ana)`                      | Ana gives her book back some day. Nobody promises it for Ben           |
+| `fair: Take(ana, _)`                       | Ana takes something some day. `_` stands for any value                 |
+| `fair: Take(ana, wish[ana])`               | Ana takes what she wishes for, if she can all the time                 |
+| `fair: GiveBack(ana) when open`            | If it is open all the time and Ana can give it back, she does          |
+| `fair: (GiveBack(ana) when open) or Close` | One of the two is enough. `GiveBack(ana)` counts only while it is open |
+| `fair: (Take or Give) when open`           | The condition is for both                                              |
+
+Values and conditions can use variables, a `def`, [what is in a channel](messaging.md#look) and the names of `for each`. Qedo looks at them before the step. They can’t use the parameters of the action, `was`, `last step is`, `enabled` or what a monitor remembers. Without brackets after the action, any values will do. If you write them, write one value or `_` for each parameter.
+
+**Watch out:** if a value or condition makes no sense, such as `wish[next]` while `next` is `none`, Qedo can’t check any rule about whole runs, and says which `fair` line it is. It looks only where the action is possible. The condition comes first, so `when` can keep such a value away: `fair: Take(next, wish[next]) when next != none`.
+
+If a rule fails, a line below the story can say what is missing for such a promise:
+
+- ``Take happens while this repeats, but not with a change that `fair` in line 9 asks for``: it happens with other values, or while the condition is false, or it changes nothing.
+- ``… but not with every change that `fair` in line 9 asks for``: the line makes a promise for each value, and some of them are not kept.
+- ``Take could happen while this repeats, but never with a change that `fair` in line 9 asks for``: it never happens there. If it did, it would not help this line.
+- ``… but only now and then with a change that `fair` in line 9 asks for``: it could help this line, but not all the time, so the promise allows this story. `strongly fair` would not. If the line makes several promises about the same action, one for each value, it says `with some changes`, because this need not be true for all of them.
+
+In TLA+, `fair: Take(ana, wish[ana]) when open` is `WF_vars(open /\ Take(ana, wish[ana]))`. TLC looks at a value only when it needs it, so it may accept one that Qedo complains about. There is no line for a condition about the state after the step, and none for a promise about only some of the variables.
+
 ### To whom the promise goes {#fair-units}
 
 Each of these has a promise of its own:
@@ -619,7 +698,7 @@ Each of these has a promise of its own:
 - the process of each copy
 - each `on` for messages, in each copy
 
-A **copy** is [one of several alike](language/actors.md#copies), such as `Kid[1]`. A value of a parameter, of a `pick` or in a message has no promise. `Eat(who: Names)` happens some day, but it may be Ana every time.
+A **copy** is [one of several alike](language/actors.md#copies), such as `Kid[1]`. A value of a parameter, of a `pick` or in a message has no promise. `Eat(who: Names)` happens some day, but it may be Ana every time. If each kid needs a promise, write [a `fair` line for each value](#fair-values).
 
 An action in a [`fair` line](#fair-lines) has none of its own. The line is one promise for all actions in it, or one for each value of its `for each`.
 
@@ -629,7 +708,7 @@ If such a rule fails, look at the lines with `could happen while this repeats`. 
 
 If a rule holds only because of promises, a line below it names them, as in the [last example](#strongly-fair). **Ask whether each of them is true in the real world.** In that example, the bus must really take Ana some day, and she must not stay in the garden for ever. `GoOut` is not in the line: the rule holds even if she never goes out.
 
-Qedo finds these by taking promises away, one after the other, as long as the rule still holds. So all that are named are needed together with the others. Sometimes a different set would do as well, and Qedo names only one. A [`fair` line](#fair-lines) is named with its place, as `a change by Take or Give (line 12)`. Copies are named once, as in `Kid.Eat`, and after three names Qedo only says how many more there are.
+Qedo finds these by taking promises away, one after the other, as long as the rule still holds. So all that are named are needed together with the others. Sometimes a different set would do as well, and Qedo names only one. A [`fair` line](#fair-lines) is named with its place, as `a change by Take or Give (line 12)`, or as `a change by Take as line 12 asks` if it is about [some values](#fair-values). Copies are named once, as in `Kid.Eat`, and after three names Qedo only says how many more there are.
 
 The line never names that time goes on, or that [ignored messages](messaging.md#ignore) go away, even if the rule needs it. Nobody wrote these as a step, so they have no name.
 

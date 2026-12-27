@@ -7,10 +7,11 @@
 //! while giving every fairness unit its due. The run is returned as a lasso.
 
 use crate::eval::{eval_const, EvalError};
+use crate::exec::{narrowed_successors, Outcome};
 use crate::explore::{holds, Exploration, Graph, Trace, TraceStep, Verdict, STAY_EVENTS, STUTTER};
 use crate::fxhash::FxHashMap;
 use crate::ir::*;
-use crate::unforced::unforced;
+use crate::unforced::{unforced, Cycle};
 use crate::value::{self, Value};
 use qedo_core::ast::BinaryOp;
 use std::collections::{BTreeSet, VecDeque};
@@ -325,54 +326,239 @@ fn changes(m: &Model, g: &Graph) -> Vec<bool> {
     all
 }
 
+/// What the `fair` lines of a model ask of its steps.
+#[derive(Default)]
+pub struct Changes {
+    /// See [`changes`].
+    all: Vec<bool>,
+    narrowed: Narrow,
+}
+
+/// The promises of [`Model::promises`] that ask for some values or have a
+/// condition, by number, where a step would keep them.
+#[derive(Default)]
+struct Narrow {
+    /// The different lists of promises, first the empty one.
+    lists: Vec<Vec<u32>>,
+    /// For each edge, which of `lists` it keeps. An edge that does not change
+    /// the model keeps none. Empty if the model has no such promise.
+    edges: Vec<u32>,
+    /// By state and unit, for a step that has no edge because of an error or a
+    /// limit.
+    cut: FxHashMap<(u32, u32), Vec<u32>>,
+    /// Those of `cut` where a limit is a reason, and not only an error.
+    limited: FxHashMap<(u32, u32), Vec<u32>>,
+}
+
+impl Narrow {
+    fn of_edge(&self, ei: u32) -> &[u32] {
+        let list = self.edges.get(ei as usize);
+        list.map_or(&[], |&list| &self.lists[list as usize])
+    }
+
+    fn of_cut(&self, s: u32, unit: u32) -> &[u32] {
+        self.cut.get(&(s, unit)).map_or(&[], Vec::as_slice)
+    }
+}
+
+/// Compares the steps of each state with those that the `fair` lines name. They
+/// are the same if they lead to the same state with the same events. An error is
+/// one in a value or condition, in words.
+fn narrow(m: &Model, g: &Graph, changes: &[bool], workers: usize) -> Result<Narrow, String> {
+    let mut all = Narrow::default();
+    if m.narrowed.is_empty() {
+        return Ok(all);
+    }
+    let of_unit = m.units.iter().map(|unit| {
+        let steps = (0..).zip(&m.promises);
+        let steps = steps.flat_map(|(i, p)| p.steps.iter().map(move |step| (i, step)));
+        let about = steps.filter(|(_, step)| step.is(unit));
+        about
+            .filter_map(|(i, step)| Some((i, step.only?)))
+            .collect()
+    });
+    let of_unit: Vec<Vec<(u32, u32)>> = of_unit.collect();
+    let of_state = |s: usize| fits_in(m, g, &of_unit, s as u32);
+    let found = crate::explore::par_map(workers, g.states.len(), 256, of_state);
+    let mut numbers = FxHashMap::from_iter([(vec![], 0)]);
+    all.edges = vec![0; g.edges.len()];
+    for (s, found) in (0..).zip(found) {
+        let mut found = found?;
+        found.sort_unstable();
+        found.dedup();
+        for same in found.chunk_by(|a, b| a.0 == b.0) {
+            let promises = same.iter().map(|(_, promise)| *promise).collect();
+            match same[0].0 {
+                Fit::Cut(unit) => drop(all.cut.insert((s, unit), promises)),
+                Fit::Limited(unit) => drop(all.limited.insert((s, unit), promises)),
+                Fit::Edge(ei) if changes[ei as usize] => {
+                    let next = numbers.len() as u32;
+                    all.edges[ei as usize] = *numbers.entry(promises).or_insert(next);
+                }
+                Fit::Edge(_) => {}
+            }
+        }
+    }
+    all.lists = vec![vec![]; numbers.len()];
+    for (promises, number) in numbers {
+        all.lists[number as usize] = promises;
+    }
+    Ok(all)
+}
+
+/// Where a step fits what a promise asks for.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Fit {
+    Edge(u32),
+    /// A step of this unit without an edge.
+    Cut(u32),
+    /// The same, because of a limit.
+    Limited(u32),
+}
+
+/// The steps from state `s` that a promise asks for, with its number. For each
+/// unit, `of_unit` has the promises about it, and which of [`Model::narrowed`]
+/// they ask for.
+fn fits_in(
+    m: &Model,
+    g: &Graph,
+    of_unit: &[Vec<(u32, u32)>],
+    s: u32,
+) -> Result<Vec<(Fit, u32)>, String> {
+    let mut found = vec![];
+    let taken = g.out(s).iter().map(|e| e.unit).filter(|&u| u != STUTTER);
+    let mut units: Vec<u32> = taken.chain(g.cut_units(s).map(|cut| cut.0)).collect();
+    units.retain(|&u| !of_unit[u as usize].is_empty());
+    units.sort_unstable();
+    units.dedup();
+    if units.is_empty() {
+        return Ok(found);
+    }
+    // Also in a simulation, which tells the states apart that differ there.
+    let ignored = &m.settings.ignore;
+    let state = g.state(s);
+    for u in units {
+        // The edges by where they lead, as there can be many.
+        let mut edges: FxHashMap<Vec<Value>, Vec<u32>> = FxHashMap::default();
+        for ei in g.out_range(s).filter(|&ei| g.edges[ei as usize].unit == u) {
+            let to = g.state(g.edges[ei as usize].to);
+            let to = without(ignored, to.to_vec());
+            edges.entry(to).or_default().push(ei);
+        }
+        for &(promise, only) in &of_unit[u as usize] {
+            let narrowed = &m.narrowed[only as usize];
+            let steps = narrowed_successors(m, &state, u as usize, narrowed);
+            let steps = steps.map_err(|e| {
+                let place = &m.promises[promise as usize].place;
+                format!("`fair` in {place} could not be evaluated: {}", e.message)
+            })?;
+            for outcome in steps {
+                let (to, events) = match outcome {
+                    Outcome::Next { state, events, .. } => (state, events),
+                    Outcome::Error(_) => {
+                        found.push((Fit::Cut(u), promise));
+                        continue;
+                    }
+                    Outcome::IntBound => {
+                        found.extend([Fit::Cut(u), Fit::Limited(u)].map(|fit| (fit, promise)));
+                        continue;
+                    }
+                };
+                for &ei in edges.get(&without(ignored, to)).into_iter().flatten() {
+                    if g.events[g.edges[ei as usize].ev as usize].0 == events {
+                        found.push((Fit::Edge(ei), promise));
+                    }
+                }
+            }
+        }
+    }
+    Ok(found)
+}
+
+/// The state without the values of `ignored` variables.
+fn without(ignored: &[Slot], mut state: Vec<Value>) -> Vec<Value> {
+    for &slot in ignored {
+        state[slot as usize] = Value::None;
+    }
+    state
+}
+
 /// What a run owes: a step of each unit, and of each promise of the model.
 /// The numbers after those of the units are promises.
 struct Dues<'a> {
     g: &'a Graph,
-    /// The promises about each unit, by number.
+    /// The promises about all steps of each unit that change the model, by
+    /// number. The others are in `changes`.
     about: Vec<Vec<u32>>,
     fairness: Vec<Fairness>,
-    /// See [`changes`]. Empty without promises.
-    changes: &'a [bool],
+    changes: &'a Changes,
 }
 
 impl<'a> Dues<'a> {
-    fn new(m: &Model, ex: &'a Exploration) -> Dues<'a> {
+    /// An error is one in a value or condition of a `fair` line, in words.
+    fn new(m: &Model, ex: &'a Exploration, workers: usize) -> Result<Dues<'a>, String> {
         let units = m.units.len();
         let about = m.units.iter().map(|unit| {
             let promises = (units as u32..).zip(&m.promises);
-            let about = promises.filter(|(_, p)| p.is_about(unit));
+            let steps = promises.flat_map(|(i, p)| p.steps.iter().map(move |step| (i, step)));
+            let about = steps.filter(|(_, step)| step.is(unit) && step.only.is_none());
             about.map(|(i, _)| i).collect()
         });
         let own = m.units.iter().map(|unit| unit.fairness);
-        Dues {
+        let changes = ex.changes.get_or_init(|| {
+            let all = changes(m, &ex.graph);
+            let narrowed = narrow(m, &ex.graph, &all, workers)?;
+            Ok(Changes { all, narrowed })
+        });
+        Ok(Dues {
             g: &ex.graph,
             about: about.collect(),
             fairness: own.chain(m.promises.iter().map(|p| p.fairness)).collect(),
-            changes: ex.changes.get_or_init(|| changes(m, &ex.graph)),
-        }
+            changes: changes.as_ref().map_err(Clone::clone)?,
+        })
     }
 
     /// Whether step `ei` changes the model, and is one that a promise is about.
     fn changing(&self, ei: u32) -> bool {
-        self.changes.get(ei as usize) == Some(&true)
+        self.changes.all.get(ei as usize) == Some(&true)
     }
 
-    /// Marks what a step of `unit` pays, if it `changes` the model.
-    fn pay(&self, unit: u32, changes: bool, flags: &mut [bool]) {
-        flags[unit as usize] = true;
-        if changes {
-            for &p in &self.about[unit as usize] {
-                flags[p as usize] = true;
-            }
-        }
+    /// The promises that step `ei` of `unit` pays.
+    fn paid(&self, unit: u32, ei: u32) -> impl Iterator<Item = u32> + '_ {
+        let about: &[u32] = match self.changing(ei) {
+            true => &self.about[unit as usize],
+            false => &[],
+        };
+        self.and_narrowed(about, self.changes.narrowed.of_edge(ei))
+    }
+
+    /// The promises that `unit` would pay in state `s` with a step that has no
+    /// edge.
+    fn cut(&self, unit: u32, s: u32) -> impl Iterator<Item = u32> + '_ {
+        let about = &self.about[unit as usize];
+        self.and_narrowed(about, self.changes.narrowed.of_cut(s, unit))
+    }
+
+    fn and_narrowed<'b>(
+        &self,
+        about: &'b [u32],
+        narrowed: &'b [u32],
+    ) -> impl Iterator<Item = u32> + 'b {
+        let units = self.about.len() as u32;
+        about
+            .iter()
+            .copied()
+            .chain(narrowed.iter().map(move |i| units + i))
     }
 
     /// Marks what edge `ei` pays.
     fn pay_edge(&self, ei: u32, flags: &mut [bool]) {
         let (unit, _) = step_of(self.g, ei);
         if unit != STUTTER {
-            self.pay(unit, self.changing(ei), flags);
+            flags[unit as usize] = true;
+            for due in self.paid(unit, ei) {
+                flags[due as usize] = true;
+            }
         }
     }
 
@@ -383,23 +569,34 @@ impl<'a> Dues<'a> {
         for ei in self.g.out_range(s) {
             self.pay_edge(ei, flags);
         }
-        for (u, _) in self.g.cut_units(s) {
-            self.pay(u, true, flags);
+        for (unit, _) in self.g.cut_units(s) {
+            flags[unit as usize] = true;
+            for due in self.cut(unit, s) {
+                flags[due as usize] = true;
+            }
         }
     }
 
     /// Whether edge `ei` pays `due`.
     fn pays(&self, ei: u32, due: u32) -> bool {
         let (unit, _) = step_of(self.g, ei);
-        unit == due
-            || unit != STUTTER && self.changing(ei) && self.about[unit as usize].contains(&due)
+        unit == due || unit != STUTTER && self.paid(unit, ei).any(|paid| paid == due)
+    }
+
+    /// Whether `unit` would keep this promise in state `s`, and not only with an
+    /// error. It asks for just a part of the steps of `unit`.
+    fn asked(&self, s: u32, unit: u32, promise: u32) -> bool {
+        let own = |ei: &u32| self.g.edges[*ei as usize].unit == unit;
+        let mut own = self.g.out_range(s).filter(own);
+        let limited = self.changes.narrowed.limited.get(&(s, unit));
+        let due = self.about.len() as u32 + promise;
+        own.any(|ei| self.pays(ei, due)) || limited.is_some_and(|all| all.contains(&promise))
     }
 
     /// Whether something in state `s` would pay `due`.
     fn possible(&self, s: u32, due: u32) -> bool {
-        let would = |u: u32| u == due || self.about[u as usize].contains(&due);
         self.g.out_range(s).any(|ei| self.pays(ei, due))
-            || self.g.cut_units(s).any(|(u, _)| would(u))
+            || (self.g.cut_units(s)).any(|(u, _)| u == due || self.cut(u, s).any(|d| d == due))
     }
 }
 
@@ -494,13 +691,12 @@ fn build_product(
     m: &Model,
     mut stay: Stay,
     ex: &Exploration,
-    b: &Buchi,
-    frame: usize,
+    dues: &Dues,
+    (b, frame, key): Rule,
     workers: usize,
-    conds: &[Option<usize>],
 ) -> Result<Product, EvalError> {
     let g = &ex.graph;
-    let dues = Dues::new(m, ex);
+    let conds = &ex.conds.of[&key];
     let mut flags = vec![false; dues.fairness.len()];
     let mut index: Vec<_> = b
         .nodes
@@ -651,7 +847,7 @@ fn build_product(
             }
         }
         // Staying counts as progress, so it never breaks a progress rule.
-        if source != Letters::Progress && (stays || may_stay(&dues, &stay, &mut flags, s)) {
+        if source != Letters::Progress && (stays || may_stay(dues, &stay, &mut flags, s)) {
             let mask = if let Some(mask) = stay_mask.get(s as usize) {
                 mask.clone()?
             } else if cache_masks {
@@ -963,14 +1159,17 @@ pub fn check_ltl(
     if b.atoms.len() > 63 {
         return Verdict::Unknown("this formula has too many conditions (at most 63)".into());
     }
-    let p = match build_product(m, Stay::Fair, ex, b, frame, workers, &ex.conds.of[&key]) {
+    let dues = match Dues::new(m, ex, workers) {
+        Ok(dues) => dues,
+        Err(why) => return Verdict::Unknown(why),
+    };
+    let p = match build_product(m, Stay::Fair, ex, &dues, (b, frame, key), workers) {
         Ok(p) => p,
         Err(e) => {
             return Verdict::Unknown(format!("a condition could not be evaluated: {}", e.message))
         }
     };
     let mut scratch = Scratch::new(&p);
-    let dues = Dues::new(m, ex);
     let mut left = u64::MAX;
     let found = fair_component(&dues.fairness, &dues, b, &p, None, &mut scratch, &mut left);
     let Some((comp, need)) = found else {
@@ -1059,7 +1258,8 @@ pub fn check_ltl(
     }
     let mut loop_start = steps.len() - 1;
     let mut paid = vec![false; dues.fairness.len()];
-    for &(_, ei) in &cycle {
+    let repeated: Vec<u32> = cycle.iter().map(|&(_, ei)| ei).collect();
+    for &ei in &repeated {
         dues.pay_edge(ei, &mut paid);
     }
     // The cycle ends at `entry`, the step `loop_start` points back to.
@@ -1103,12 +1303,20 @@ pub fn check_ltl(
     }
     let waiting = unforced(
         m,
-        &leave_out,
-        &taken,
-        around.len(),
-        &moves,
-        &paid,
-        |i, possible| dues.enabled(around[i], possible),
+        Cycle {
+            states: around.len(),
+            taken: &taken,
+            leave_out: &leave_out,
+            moves: &moves,
+            paid: &paid,
+            possible: &|i, possible| dues.enabled(around[i], possible),
+            asked: &|i, unit, promise| dues.asked(around[i], unit, promise as u32),
+            pays: &|unit, promise| {
+                let due = (m.units.len() + promise) as u32;
+                let mut own = repeated.iter().filter(|&&ei| step_of(g, ei).0 == unit);
+                own.any(|&ei| dues.pays(ei, due))
+            },
+        },
     );
     Verdict::Fails(Trace {
         steps,
@@ -1279,11 +1487,10 @@ pub(crate) fn needed_fairness(
     let (conditions, all) = estimate(size as u64, &automata, groups.len() as u64);
     left.checked_sub(all)?;
     *left -= conditions;
-    let dues = Dues::new(m, ex);
+    let dues = Dues::new(m, ex, workers).ok()?;
     let mut all = Vec::new();
     for &(b, frame, key) in rules {
-        let conds = &ex.conds.of[&key];
-        let p = build_product(m, Stay::Anywhere(left), ex, b, frame, workers, conds).ok()?;
+        let p = build_product(m, Stay::Anywhere(left), ex, &dues, (b, frame, key), workers).ok()?;
         let scratch = Scratch::new(&p);
         all.push((b, p, scratch));
     }
