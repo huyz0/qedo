@@ -38,6 +38,13 @@ pub enum Builtin {
     Powerset,
     Closure,
     Reachable,
+    /// The members of the sets in a set.
+    JoinSets,
+    /// The items of the lists in a list.
+    JoinLists,
+    /// The pairs of the maps in a list, of which the last for a key counts, or
+    /// in a set, if no key is in two of them.
+    JoinMaps,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -513,7 +513,9 @@ impl<'a> Scan<'a, '_> {
                 binds,
                 domain,
                 ..
-            } if !matches!((&element.k, &binds[..]), (K::Local(key), [l]) if key == l) => {
+            } if !matches!((&element.k, &binds[..]), (K::Local(key), [l]) if key == l)
+                && !has_all(element, binds) =>
+            {
                 self.order(domain)
             }
             K::Queue(c, copy) => self.queue(*c, copy.as_deref()),
@@ -1003,6 +1005,20 @@ fn permute_range(o: &mut Vec<u32>, end: usize, k: usize, f: &mut dyn FnMut(&mut 
         permute_range(o, end, k + 1, f);
         o.swap(k, i);
     }
+}
+
+/// Whether a key is a tuple with each of these names, so that different values
+/// for them give different keys.
+pub fn has_all(key: &E, names: &[Local]) -> bool {
+    let K::Tuple(parts) = &key.k else {
+        return false;
+    };
+    let is = |name: &Local| {
+        parts
+            .iter()
+            .any(|p| matches!(p.k, K::Local(l) if l == *name))
+    };
+    names.iter().all(is)
 }
 
 #[cfg(test)]

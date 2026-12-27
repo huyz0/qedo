@@ -1102,3 +1102,37 @@ fn weights_of_a_copy() {
     assert!(!reduced(&simulated));
     assert!(reduced(&simulated.replace(" weighted {N[1]: 5}", "")));
 }
+
+/// The order in which a map with more than one `for` is made decides only which
+/// of several values a key gets.
+#[test]
+fn maps_with_more_than_one_for() {
+    let reduced = |map: &str| {
+        let src = format!(
+            "actor P count 3:\n    var s: 0..1 = 0\n    action Go:\n        s = 1 - s\n\
+             expect \"r\": always len({map}) >= 0\n"
+        );
+        symmetry_of(&model(&src)).is_some()
+    };
+    for (map, kept) in [
+        ("{(a, b): a.s for a in P for b in P}", true),
+        (
+            "{(b, a): a.s for a in P if a.s == 0 for b in P if b != a}",
+            true,
+        ),
+        ("{(a, 0, b, c): a.s for a in P for b in P for c in P}", true),
+        ("{(a, b, c): c.s for a, b in P for c in P}", true),
+        ("{(a, b): a.s for a, b in P}", true),
+        ("{(a, i): a.s for a in P for i in 0..1}", true),
+        ("{a: b.s for a in P for b in P}", false),
+        ("{(b, b): a.s for a in P for b in P}", false),
+        ("{(a, a): b.s for a, b in P}", false),
+        ("{(a, b): c.s for a in P for b in P for c in P}", false),
+        ("{(a, c): b.s for a, b in P for c in P}", false),
+        ("{(a, a): 0 for a in P for a in P}", false),
+        ("[a.s for a in P for i in 0..1]", false),
+        ("{(a, b) for a in P for b in P}", true),
+    ] {
+        assert_eq!(reduced(map), kept, "{map}");
+    }
+}

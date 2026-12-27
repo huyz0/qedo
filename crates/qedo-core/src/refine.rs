@@ -2188,6 +2188,7 @@ impl Simple<'_> {
                     CollectionKind::Map => self.map(one?, self.find_type(value.as_ref()?, &inner)?),
                 })
             }
+            ExprKind::Joined(_, all) => self.element_of(all, env),
             ExprKind::Quantifier {
                 kind: QuantKind::Map,
                 names,
@@ -3043,6 +3044,16 @@ impl Simple<'_> {
                 }
                 let map = self.mk(ExprKind::MapLit(new));
                 return Ok(if odd { map } else { self.looked(map) });
+            }
+            ExprKind::Joined(kind, all) => {
+                let odd = *kind == CollectionKind::List
+                    || self.many(self.kind(e, env).and_then(Kind::inside), e.span)?;
+                // Values of different kinds count where they come together, not
+                // for the collections that they are in before.
+                let mut all = self.boxed(all, env)?;
+                all.span = self.file.span;
+                let all = self.mk(ExprKind::Joined(*kind, all));
+                return Ok(if odd { all } else { self.looked(all) });
             }
             ExprKind::Comprehension {
                 kind,

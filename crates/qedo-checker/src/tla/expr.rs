@@ -1522,6 +1522,8 @@ impl Writer<'_> {
             }
             _ => false,
         };
+        // Then the key says what the names stand for.
+        let whole = crate::symmetry::has_all(element, binds);
         let again = value.is_some() && !same;
         let (name, all, kt) = self.tuples(binds, domain, again, cx)?;
         let some = |w: &mut Self, name: &str, cx: &mut Cx| match filter {
@@ -1541,6 +1543,23 @@ impl Writer<'_> {
                 }
             });
         };
+        if let (true, K::Tuple(parts), Ty::Tuple(types)) = (whole && !same, &element.k, &x.ty) {
+            let key = self.binder_around(cx, "k", &format!("{set} {}", x.s));
+            let mut lets = String::new();
+            for l in binds {
+                let at = parts
+                    .iter()
+                    .position(|p| is(p, l))
+                    .expect("the key has each name");
+                let name = self.bind(cx, *l, types[at].clone());
+                lets += &format!("{name} == {key}[{}] ", at + 1);
+            }
+            let v = self.expr(value, cx, None)?;
+            let ty = Ty::Map(Box::new(x.ty.clone()), Box::new(v.ty));
+            let keys = format!("{{{}: {name} \\in {set}}}", element_text(&x.s));
+            let text = format!("[{key} \\in {keys} |-> LET {lets}IN {}]", v.s);
+            return Ok(X::tight(text, ty));
+        }
         let v = self.expr(value, cx, None)?;
         let ty = Ty::Map(Box::new(x.ty.clone()), Box::new(v.ty));
         if same {
@@ -1550,7 +1569,7 @@ impl Writer<'_> {
         let [l] = binds else {
             return Err(super::Why::new(
                 element.span,
-                "a map with several names has no counterpart in TLA+, unless its keys are just these names",
+                "a map with several names has no counterpart in TLA+, unless its keys are tuples with all of these names",
             ));
         };
         if !matches!(
@@ -1927,6 +1946,39 @@ impl Writer<'_> {
                 ),
                 _ => return Err(unclear()),
             },
+            JoinSets => match kind {
+                Some(Ty::Set(t)) => X::new(format!("UNION {}", x.atom()), OPERATOR, (**t).clone()),
+                _ => return Err(unclear()),
+            },
+            JoinLists | JoinMaps => {
+                let ty = match kind {
+                    Some(Ty::List(t, most)) => match (t.as_ref(), b) {
+                        (Ty::List(t, each), JoinLists) => {
+                            Ty::List(t.clone(), most.saturating_mul(*each))
+                        }
+                        (t @ Ty::Map(..), JoinMaps) => t.clone(),
+                        _ => return Err(unclear()),
+                    },
+                    Some(Ty::Set(t)) => {
+                        let h = self.helper(Helper::Merged);
+                        return Ok(X::tight(format!("{h}({})", x.s), (**t).clone()));
+                    }
+                    _ => return Err(unclear()),
+                };
+                let h = self.helper(Helper::Fold);
+                let depth = cx.bound.len();
+                let (p, q) = (self.binder(cx, "a"), self.binder(cx, "b"));
+                let k = self.binder(cx, "k");
+                cx.bound.truncate(depth);
+                let both = match b {
+                    JoinLists => format!("{p} \\o {q}"),
+                    _ => format!(
+                        "[{k} \\in DOMAIN {p} \\cup DOMAIN {q} |-> \
+                         IF {k} \\in DOMAIN {q} THEN {q}[{k}] ELSE {p}[{k}]]"
+                    ),
+                };
+                X::tight(format!("{h}({}, <<>>, LAMBDA {p}, {q}: {both})", x.s), ty)
+            }
             Closure => {
                 let pairs = match kind {
                     Some(Ty::Set(t)) => types::is_nothing(t) || types::is_tuple(self.m, t, 2),

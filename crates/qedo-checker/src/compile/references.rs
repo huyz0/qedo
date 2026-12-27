@@ -429,6 +429,7 @@ impl Index {
                 }
                 return result;
             }
+            E::Joined(_, all) => return self.expr(cx, all),
             E::Fold {
                 result,
                 first,

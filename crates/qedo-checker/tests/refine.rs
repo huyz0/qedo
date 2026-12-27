@@ -1210,6 +1210,52 @@ fn a_first_value_of_another_kind() {
     assert_eq!(failures(&simple, &detailed), ["starts like simple.qed"]);
 }
 
+/// Values of different kinds that come together through a second `for` are found
+/// where they do, and not where they are apart.
+#[test]
+fn kinds_in_more_than_one_for() {
+    let detailed = "actor Client count 2\nvar x: 0..1 = 0\naction Up:\n    x = 1 - x\n\
+                    refines \"simple.qed\" where Boss means Client[1]\n";
+    let verdict = |e: &str| {
+        let simple = format!(
+            "const Boss = 1\nvar x: 0..1 = 0\naction Up:\n    x = 1 - x\n\
+             expect \"r\": always {e}\n"
+        );
+        let reports = reports(&simple, detailed).unwrap();
+        match &reports[0].result("r (simple.qed)").unwrap().verdict {
+            Verdict::Holds => String::new(),
+            other => format!("{other:?}"),
+        }
+    };
+    let mixed = "compares 1 with Client[1]";
+    for (e, why) in [
+        ("len({k for s in [[1], [Boss]] for k in s}) > 0", mixed),
+        (
+            "len({k for a in {1} for s in [[1], [Boss]] for k in s}) > 0",
+            mixed,
+        ),
+        ("len({k: 1 for s in [[1], [Boss]] for k in s}) > 0", mixed),
+        ("len({k: s for s in [1, 2] for k in [1, Boss]}) > 0", mixed),
+        ("len([k for s in [[1], [Boss]] for k in s]) == 2", ""),
+        (
+            "len({a for s in [[1], [Boss]] for k in s for a in [3]}) == 1",
+            "",
+        ),
+        ("len({(k, s): 1 for s in [x] for k in [Boss]}) == 1", ""),
+        ("(all k in {a for a in {Boss} for b in {x}}: k == Boss)", ""),
+        (
+            "(all k in {a for a in {Boss} for b in {x}}: k == 1)",
+            "compares Client[1] with 1",
+        ),
+    ] {
+        let got = verdict(e);
+        assert!(
+            got.contains(why) && got.is_empty() == why.is_empty(),
+            "{e}: {got}"
+        );
+    }
+}
+
 /// An action that sets a part of a map at a key of another kind cannot happen.
 #[test]
 fn a_key_of_another_kind() {

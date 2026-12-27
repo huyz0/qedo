@@ -25,6 +25,10 @@ use crate::ast::*;
 use crate::lexer::TokenKind as T;
 use crate::span::Span;
 
+/// How many operators a second `for` in a collection counts as, so that an
+/// expression has at most 100 of them.
+const FOR_CHAINS: u32 = super::MAX_CHAIN / 100;
+
 impl<'a> Parser<'a> {
     fn mk(&self, kind: ExprKind, start: usize) -> Expr {
         Expr::new(kind, self.since(start))
@@ -757,7 +761,8 @@ impl<'a> Parser<'a> {
         Ok(items)
     }
 
-    /// `for x in S if c` and the closing bracket, after the element.
+    /// `for x in S if c`, once or more, and the closing bracket, after the
+    /// element.
     fn comprehension(
         &mut self,
         kind: CollectionKind,
@@ -766,27 +771,59 @@ impl<'a> Parser<'a> {
         close: T,
         start: usize,
     ) -> PResult<Expr> {
+        let mut parts = Vec::new();
         self.expect(T::For, "")?;
-        let names = self.ident_list("a name to bind")?;
-        self.expect(T::In, "after the bound name")?;
-        let domain = self.implies()?;
-        let filter = if self.eat(T::If) {
-            Some(Box::new(self.implies()?))
-        } else {
-            None
-        };
+        loop {
+            let names = self.ident_list("a name to bind")?;
+            self.expect(T::In, "after the bound name")?;
+            let domain = Box::new(self.implies()?);
+            let filter = match self.eat(T::If) {
+                true => Some(Box::new(self.implies()?)),
+                false => None,
+            };
+            parts.push((names, domain, filter));
+            if !self.eat(T::For) {
+                break;
+            }
+            // It nests without going through [`Parser::nested`], and with more
+            // in each level than an operator has.
+            for _ in 0..FOR_CHAINS {
+                self.chain()?;
+            }
+        }
         self.expect(close, "to close the comprehension")?;
-        Ok(self.mk(
+        let last = parts.pop().expect("at least one `for`");
+        let mut all = self.gather(kind, element, value, last, start);
+        let outer = match kind {
+            CollectionKind::Map => CollectionKind::List,
+            kind => kind,
+        };
+        for part in parts.into_iter().rev() {
+            let each = self.gather(outer, all, None, part, start);
+            all = self.mk(ExprKind::Joined(kind, Box::new(each)), start);
+        }
+        Ok(all)
+    }
+
+    fn gather(
+        &self,
+        kind: CollectionKind,
+        element: Expr,
+        value: Option<Expr>,
+        (names, domain, filter): (Vec<Ident>, Box<Expr>, Option<Box<Expr>>),
+        start: usize,
+    ) -> Expr {
+        self.mk(
             ExprKind::Comprehension {
                 kind,
                 element: Box::new(element),
                 value: value.map(Box::new),
                 names,
-                domain: Box::new(domain),
+                domain,
                 filter,
             },
             start,
-        ))
+        )
     }
 
     /// `Account { owner: ana, money: 5 }`, after the name.

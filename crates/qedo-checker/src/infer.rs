@@ -150,6 +150,9 @@ fn known(m: &Model, e: &E, local: &dyn Fn(Local) -> Option<Ty>, wide: Option<Wid
             match &e.k {
                 K::Builtin(Builtin::First | Builtin::Last, args) => element_ty(ty(&args[0])?),
                 K::Builtin(Builtin::Rest, args) => ty(&args[0]),
+                K::Builtin(Builtin::JoinSets | Builtin::JoinLists, args) => {
+                    element_ty(ty(&args[0])?)
+                }
                 K::Comprehension {
                     kind: kind @ (Comp::Set | Comp::List),
                     element,
@@ -423,7 +426,8 @@ mod tests {
         let src = "type M = Hi(n: 0..1) | End\nchannel net: M max 2\nvar x: 0..3 = 0\nvar y: 0..3 = 0\n\
                    var s: set of 0..3 = {}\nactor P count 2:\n    var k: 0..1 = 0\n\
                    def waiting = net\ndef both = {x, y}\ndef pair = [x, y]\ndef some_of = {i for i in s}\n\
-                   def as_list = [i for i in s]\ndef again(n: int) = again(n)\n\
+                   def as_list = [i for i in s]\n\
+                   def two_for = {j for i in both for j in {i}}\ndef list_for = [j for i in s for j in pair]\ndef again(n: int) = again(n)\n\
                    action Go:\n    x = 1\n";
         let parsed = qedo_core::parse(src);
         assert!(!parsed.has_errors(), "{:?}", parsed.diagnostics);
@@ -442,6 +446,8 @@ mod tests {
             ("pair", Some(Ty::List(range(), usize::MAX))),
             ("some_of", Some(Ty::Set(range()))),
             ("as_list", Some(Ty::List(range(), usize::MAX))),
+            ("two_for", Some(Ty::Set(range()))),
+            ("list_for", Some(Ty::List(range(), usize::MAX))),
             ("again", None),
         ] {
             let def = m.defs.iter().find(|d| d.name == name).expect(name);

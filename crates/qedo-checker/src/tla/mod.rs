@@ -79,10 +79,11 @@ enum Helper {
     Fold,
     Sum,
     Closure,
+    Merged,
 }
 
 impl Helper {
-    const ALL: [Helper; 12] = [
+    const ALL: [Helper; 13] = [
         Helper::Abs,
         Helper::Quot,
         Helper::Min,
@@ -95,6 +96,7 @@ impl Helper {
         Helper::Fold,
         Helper::Sum,
         Helper::Closure,
+        Helper::Merged,
     ];
 
     fn name(self) -> &'static str {
@@ -111,6 +113,7 @@ impl Helper {
             Helper::Fold => "Fold",
             Helper::Sum => "Sum",
             Helper::Closure => "Closure",
+            Helper::Merged => "Merged",
         }
     }
 
@@ -183,6 +186,13 @@ impl Helper {
                  p \\in {\n                \
                  <<R, {<<q[1][1], q[2][2]>>: q \\in {q \\in R \\X R: q[1][2] = q[2][1]}}>>:\n                    \
                  R \\in {set}}}: TRUE\n"
+            }
+            Helper::Merged => {
+                "\\* The maps in a set as one map. No key is in two of them.\n\
+                 Merged(maps) ==\n    \
+                 CHOOSE f \\in {\n        \
+                 [k \\in UNION {DOMAIN m: m \\in S} |-> (CHOOSE m \\in S: k \\in DOMAIN m)[k]]:\n            \
+                 S \\in {maps}}: TRUE\n"
             }
         }
     }

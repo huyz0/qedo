@@ -320,6 +320,15 @@ You can make a new group from another one. Read it from the word `for`: “go th
 | `map n in 1..2: 0`                  | `{1: 0, 2: 0}`                     | the same map, written in another way |
 | `{(a, b) for a, b in 1..2}`         | `{(1, 1), (1, 2), (2, 1), (2, 2)}` | every pair                           |
 
+With a second `for` you go through another group for each value of the first. It can use the names before it, and each `for` can have an `if`:
+
+| Write                                            | You get                            | In words                                     |
+| ------------------------------------------------ | ---------------------------------- | -------------------------------------------- |
+| `{(a, b) for a in 1..2 for b in 5..6}`           | `{(1, 5), (1, 6), (2, 5), (2, 6)}` | each value of one group with each of another |
+| `{(a, b) for a in 1..3 for b in 1..a if a != b}` | `{(2, 1), (3, 1), (3, 2)}`         | each pair with the larger number first       |
+| `[a * 10 + b for a in [2, 1] for b in [5, 6]]`   | `[25, 26, 15, 16]`                 | a list: the first `for` changes last         |
+| `{n for s in {{1, 2}, {2, 3}} for n in s}`       | `{1, 2, 3}`                        | all that is in these sets                    |
+
 In an action, this is how you change several values of a map at once:
 
 ```qedo

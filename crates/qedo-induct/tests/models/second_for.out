@@ -1,0 +1,18 @@
+for every: 
+a name before it: proved
+union: proved
+of the state: proved
+a condition before it: proved
+list: proved
+three: proved
+size: proved
+nothing: proved
+empty parts: proved
+of any size: skipped: induction does not support a second `for` where the values of the first have no known list yet (line 25)
+a map: skipped: induction does not support a map with a second `for` yet (line 26)
+wrong at the start: broken
+wrong later: not proved
+wrong size: broken
+error inside: broken
+no step fails: proved
+a step is always possible: not proved

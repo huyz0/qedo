@@ -1,0 +1,75 @@
+const Boss = 1
+var x: 0..1 = 0
+action Go:
+    when len({k for s in [[1], [Boss]] for k in s}) > 0
+    x = 1
+-----
+const Boss = 1
+var x: 0..1 = 0
+action Go:
+    when len([k for s in [[1], [Boss]] for k in s]) > 0
+    x = 1
+-----
+const Boss = 1
+var x: 0..1 = 0
+action Go:
+    when len({k: 1 for s in [[1], [Boss]] for k in s}) > 0
+    x = 1
+-----
+const Boss = 1
+var x: 0..1 = 0
+action Go:
+    when len({k for i in 1..2 for k in {1, x}}) > 0
+    x = 1
+-----
+const Boss = 1
+var x: 0..1 = 0
+action Go:
+    when [k for i in 1..2 for k in 0..x] != []
+    x = 1
+=====
+actor Client count 2
+var x: 0..1 = 0
+action Go:
+    x = 1
+refines "simple.qed" where Boss means Client[1]
+=====
+actor Client count 2:
+var x: 0..1 = 0
+action Go:
+  x = 1
+expect "starts like simple.qed": (== x 0)
+expect "each step is a step of simple.qed": (always (or (== x (was x)) (and (> (call len (joined (set-for (set-for k'2 [k'2 in s'1]) [s'1 in (list (list 1) (list ([] Client 1)))]))) 0) (and (in 1 (.. 0 1)) (== x 1)))))
+looks at the kinds of values 4 times
+-----
+actor Client count 2:
+var x: 0..1 = 0
+action Go:
+  x = 1
+expect "starts like simple.qed": (== x 0)
+expect "each step is a step of simple.qed": (always (or (== x (was x)) (and (> (call len (joined (list-for (list-for k'2 [k'2 in s'1]) [s'1 in (list (list 1) (list ([] Client 1)))]))) 0) (and (in 1 (.. 0 1)) (== x 1)))))
+looks at the kinds of values 2 times
+-----
+actor Client count 2:
+var x: 0..1 = 0
+action Go:
+  x = 1
+expect "starts like simple.qed": (== x 0)
+expect "each step is a step of simple.qed": (always (or (== x (was x)) (and (> (call len (joined (list-for (map-for k'2: 1 [k'2 in s'1]) [s'1 in (list (list 1) (list ([] Client 1)))]))) 0) (and (in 1 (.. 0 1)) (== x 1)))))
+looks at the kinds of values 4 times
+-----
+actor Client count 2:
+var x: 0..1 = 0
+action Go:
+  x = 1
+expect "starts like simple.qed": (== x 0)
+expect "each step is a step of simple.qed": (always (or (== x (was x)) (and (> (call len (joined (set-for (set-for k'2 [k'2 in (set 1 (was x))]) [i'1 in (.. 1 2)]))) 0) (and (in 1 (.. 0 1)) (== x 1)))))
+looks at the kinds of values 6 times
+-----
+actor Client count 2:
+var x: 0..1 = 0
+action Go:
+  x = 1
+expect "starts like simple.qed": (== x 0)
+expect "each step is a step of simple.qed": (always (or (== x (was x)) (and (!= (joined (list-for (list-for k'2 [k'2 in (.. 0 (was x))]) [i'1 in (.. 1 2)])) (list)) (and (in 1 (.. 0 1)) (== x 1)))))
+looks at the kinds of values 4 times

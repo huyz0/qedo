@@ -249,6 +249,10 @@ def firstClient = clients[1]
     assert!(names(&q).contains(&"local"));
     let q = query("actor Worker:\n    var flag: bool = false\n    process:\n        flag = |");
     assert_eq!(q.keywords, ["true", "false", "not"]);
+    let q = query("def f = {(first, b) for first in 1..2 for b in 0..|");
+    assert!(names(&q).contains(&"first"));
+    let q = query("def f = {(first, b) for first in 1..2 for b in 0..first if |}");
+    assert!(names(&q).contains(&"first") && names(&q).contains(&"b"));
     let q = query("def f = x + |\nvar later: bool = false");
     assert!(q.symbols.iter().any(|s| s.name == "later" && s.line == 2));
 }

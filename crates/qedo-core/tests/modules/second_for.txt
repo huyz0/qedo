@@ -1,0 +1,13 @@
+use "second.qed" as F
+expect "both": always len(F.every) > 0
+===== second.qed
+const S = {1, 2}
+var x: 0..3 = 0
+def every = {(i, j): x for i in S if i > x for j in 0..i if j != x}
+def over = {x for x in S for x in {x}} | {x}
+=====>
+expect "both": (always (> (call len F.every) 0))
+const F.S = (set 1 2)
+var F.x: 0..3 = 0
+def F.every = (joined (list-for (map-for (tuple F.i F.j): F.x [F.j in (.. 0 F.i)] if (!= F.j F.x)) [F.i in F.S] if (> F.i F.x)))
+def F.over = (| (joined (set-for (set-for F.x [F.x in (set F.x)]) [F.x in F.S])) (set F.x))

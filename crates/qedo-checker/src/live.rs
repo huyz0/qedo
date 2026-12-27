@@ -1424,7 +1424,13 @@ fn parts(m: &Model, condition: &E, calls: usize) -> Option<Parts> {
             K::Fold { .. }
             | K::Enabled(_)
             | K::Builtin(
-                Builtin::Range | Builtin::Powerset | Builtin::Closure | Builtin::Reachable,
+                Builtin::Range
+                | Builtin::Powerset
+                | Builtin::Closure
+                | Builtin::Reachable
+                | Builtin::JoinSets
+                | Builtin::JoinLists
+                | Builtin::JoinMaps,
                 _,
             ) => None,
             _ => Some(part(0, 1)),
@@ -1579,6 +1585,7 @@ mod tests {
             "was x == 1 and enabled Up",
             "{was x} in powerset({1, 2})",
             "(fold s from 0 for i in Few: s + i) == was x",
+            "was x in {i + j for i in Few for j in Few}",
         ] {
             assert_eq!(of(unclear), None);
         }

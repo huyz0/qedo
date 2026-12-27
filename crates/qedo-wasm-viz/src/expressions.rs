@@ -144,7 +144,7 @@ impl Tree {
             E::Quantifier { .. } | E::Fold { .. } => "quantifier",
             E::Index { .. } => "index",
             E::Field { .. } => "field",
-            E::Comprehension { .. } => "comprehension",
+            E::Comprehension { .. } | E::Joined(..) => "comprehension",
             E::Record { .. } => "record",
             E::MapLit(_) => "map",
             E::List(_) => "list",
@@ -160,6 +160,36 @@ impl Tree {
             e.span.start, e.span.end
         )
         .unwrap();
+        self.parts(e);
+        self.0.push_str("]]");
+    }
+
+    /// The parts of comprehension `e`, whose first `for` are `outer`.
+    fn comprehension(&mut self, e: &Expr, outer: &[(&Expr, Option<&Expr>)]) {
+        let ExprKind::Comprehension {
+            element,
+            value,
+            domain,
+            filter,
+            ..
+        } = &e.kind
+        else {
+            return;
+        };
+        self.add("Element", element);
+        if let Some(v) = value {
+            self.add("Value", v)
+        }
+        for (domain, filter) in outer.iter().chain(&[(&**domain, filter.as_deref())]) {
+            self.add("Domain", domain);
+            if let Some(f) = filter {
+                self.add("Filter", f)
+            }
+        }
+    }
+
+    fn parts(&mut self, e: &Expr) {
+        use ExprKind as E;
         match &e.kind {
             E::Binary { lhs, rhs, .. } | E::Seq { lhs, rhs, .. } => {
                 self.add("Left", lhs);
@@ -228,31 +258,34 @@ impl Tree {
                 }
                 self.add("Body", body);
             }
-            E::Comprehension {
-                element,
-                value,
-                domain,
-                filter,
-                ..
-            } => {
-                self.add("Element", element);
-                if let Some(v) = value {
-                    self.add("Value", v)
-                }
-                self.add("Domain", domain);
-                if let Some(f) = filter {
-                    self.add("Filter", f)
-                }
-            }
+            E::Comprehension { .. } => self.comprehension(e, &[]),
             E::Message {
                 subject, message, ..
             } => {
                 self.add("Actor", subject);
                 self.add("Message", message)
             }
+            // The comprehensions in it are not in the file by themselves.
+            E::Joined(_, all) => {
+                let (mut all, mut outer) = (all, vec![]);
+                while let E::Comprehension {
+                    element,
+                    domain,
+                    filter,
+                    ..
+                } = &all.kind
+                {
+                    outer.push((&**domain, filter.as_deref()));
+                    if let E::Joined(_, inner) = &element.kind {
+                        all = inner;
+                        continue;
+                    }
+                    self.comprehension(element, &outer);
+                    break;
+                }
+            }
             _ => (),
         }
-        self.0.push_str("]]");
     }
 }
 #[test]
@@ -265,4 +298,27 @@ fn expression_ranges() {
     )));
     assert_eq!(result.matches("\"binary\"").count(), 3);
     assert_eq!(expressions("var x:"), "null");
+}
+
+/// The parts of a collection with several `for` are those in the file.
+#[test]
+fn several_for() {
+    let src =
+        "expect \"x\": always {a + b for a in 0..1 if a > 0 for c in 4..5 for b in 2..3} != {}";
+    let result = expressions(src);
+    assert_eq!(result.matches("\"comprehension\"").count(), 1, "{result}");
+    let mut at = 0;
+    for (role, text) in [
+        ("Element", "a + b"),
+        ("Domain", "0..1"),
+        ("Filter", "a > 0"),
+        ("Domain", "4..5"),
+        ("Domain", "2..3"),
+    ] {
+        let start = src.find(text).unwrap();
+        let part = format!("[\"{role}\",\"binary\",{start},{}", start + text.len());
+        at += result[at..]
+            .find(&part)
+            .unwrap_or_else(|| panic!("{part} in {result}"));
+    }
 }
