@@ -829,6 +829,9 @@ mod tests {
             ("(Go or Go ", &["or"]),
             ("(Go or Go) ", &["or", "when"]),
             ("Go or (Go) ", &["or"]),
+            // The last bracket of a value or condition closes nothing else.
+            ("Go or (Go(1) ", &["or", "when"]),
+            ("Go or ((Go when (x == 0)) ", &["or", "when"]),
             ("(Go when x == 0) ", &["or", "when"]),
         ] {
             assert_eq!(at(&format!("fair: {part}")).keywords, words, "{part}");
