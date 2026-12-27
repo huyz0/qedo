@@ -289,11 +289,19 @@ fn settled(env: &Env, a: &Value, b: &Value) -> bool {
 /// number and a copy of an actor. This is for rules that `refines` made: a
 /// constant of the simpler model may stand for another kind of value.
 fn alike(env: &Env, op: BinaryOp, a: &Value, b: &Value, span: Span) -> R<()> {
-    match are_alike(env, op, a, b) {
-        true => Ok(()),
-        false => differ(env, a, b, span),
+    if are_alike(env, op, a, b) {
+        return Ok(());
     }
+    let part = match (op, b) {
+        (BinaryOp::In | BinaryOp::NotIn, Value::Map(_)) => "the keys of ",
+        (BinaryOp::In | BinaryOp::NotIn, _) => MEMBERS,
+        _ => "",
+    };
+    differ_as(env.show(a), format!("{part}{}", env.show(b)), span)
 }
+
+/// How a message speaks of the values of a set or list.
+const MEMBERS: &str = "the values in ";
 
 fn are_alike(env: &Env, op: BinaryOp, a: &Value, b: &Value) -> bool {
     let key = |v: &Value| match v {
@@ -619,7 +627,7 @@ impl Choices {
         }
     }
 
-    /// The text of all of them. It is short, however many they are.
+    /// Their text, without listing all subsets, maps or numbers of a range.
     fn show(&self, env: &Env) -> String {
         match self {
             Choices::Of(all) => env.show(&Value::Set(all.clone())),
@@ -1605,7 +1613,8 @@ fn binary<'x>(
         if env.m.looks_at(span) {
             let some = Value::Set(Arc::new(all.some()));
             if !are_alike(env, op, &a, &some) {
-                return differ_as(env.show(&a), all.show(env), span).map(|()| Value::None);
+                let all = format!("{MEMBERS}{}", all.show(env));
+                return differ_as(env.show(&a), all, span).map(|()| Value::None);
             }
         }
         let key = match &*a {

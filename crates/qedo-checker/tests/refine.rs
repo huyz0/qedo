@@ -1329,6 +1329,8 @@ fn a_set_of_choices_in_a_message() {
         ("{1}", "{{1..12}}", "powerset(1..3)", "powerset({1, 2, 3})"),
         ("{}", "Client[1]", "maps({}, {})", "maps({}, {})"),
         ("{}", "Client[1]", "maps({}, 2..1)", "maps({}, {})"),
+        ("1", "Client[1]", "{1: x}", "{1: 0}"),
+        ("1", "{1}", "{1}", "{1}"),
     ] {
         let simple = format!(
             "const Boss = {one}\nvar x: 0..1 = 0\naction Go:\n    x = 1\n\
@@ -1336,7 +1338,12 @@ fn a_set_of_choices_in_a_message() {
         );
         let reports = reports(&simple, &detailed(team)).unwrap();
         let why = format!("{:?}", reports[0].result("r (simple.qed)").unwrap().verdict);
-        let text = format!("with {shown} here, which are different kinds");
+        let part = if all == "{1: x}" {
+            "keys of"
+        } else {
+            "values in"
+        };
+        let text = format!("with the {part} {shown} here, which are different kinds");
         assert!(why.contains(&text), "{team} in {all}: {why}");
     }
 }
@@ -1370,7 +1377,7 @@ fn a_range_in_a_range() {
         ("1..2", "21..40", "21..40"),
     ] {
         let why = whys(team, range);
-        let text = format!("with {shown} here, which are different kinds");
+        let text = format!("with the values in {shown} here, which are different kinds");
         assert!(why.contains(&text), "{team} in {range}: {why}");
     }
 }
@@ -1627,7 +1634,7 @@ fn a_set_without_another_kind() {
     let simple = "const Boss = 1\nexpect \"r\": always without({1, 2}, Boss) == {2}\n";
     let detailed = "actor Client count 2\nrefines \"simple.qed\" where Boss means Client[1]\n";
     let reports = format!("{:?}", reports(simple, detailed));
-    let message = "the simpler model compares Client[1] with {1, 2} here";
+    let message = "the simpler model compares Client[1] with the values in {1, 2} here";
     assert!(reports.contains(message), "{reports}");
 }
 
