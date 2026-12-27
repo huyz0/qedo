@@ -326,12 +326,17 @@ impl Compiler<'_> {
         for name in outer {
             cx.local(name, BindKind::Scoped);
         }
-        self.expr(&mut cx, bind.domain);
+        let mut parts = vec![self.expr(&mut cx, bind.domain)];
         for n in bind.names {
             cx.local(&n.name, BindKind::Scoped);
         }
-        if let Some(filter) = bind.filter {
-            self.expr(&mut cx, filter);
+        parts.extend(bind.filter.map(|filter| self.expr(&mut cx, filter)));
+        for part in parts {
+            // Through a definition, as a variable itself is an error already.
+            if !crate::explore::state_free(&self.m.defs, &part) {
+                let what = "this needs the current state, so it cannot be used here";
+                self.error(part.span, what);
+            }
         }
         self.diags.len() == errors
     }

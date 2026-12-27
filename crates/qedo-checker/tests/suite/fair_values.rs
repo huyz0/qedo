@@ -913,6 +913,10 @@ fn names_of_some() {
     ] {
         assert_eq!(holds(&src(line)), want, "{line}");
     }
+    // A definition without variables is fine.
+    let line = "fair: some i in both where one(i): Back(i)";
+    let defs = "def both = 1..2\ndef one(i: 1..2) = i == 1\n";
+    assert!(holds(&src(line).replace(line, &format!("{defs}{line}"))));
     let nested = "expect \"r\": for each t in {{1}, {}}: for each i in t: \
                   held[i] == 1 leads to held[i] == 0\n";
     let src = src("fair for each i in 1..2: Back(i)").replace("expect \"r\"", "expect \"q\"");
@@ -1150,6 +1154,23 @@ fn mistakes() {
         ),
     ] {
         assert_eq!(first_error(&format!("{pre}{line}\n")), want, "{line}");
+    }
+    // A set and a `where` read no variable through a definition, whatever the
+    // values of the other names are.
+    let state = "this needs the current state, so it cannot be used here";
+    for each in ["{}", "1..2"] {
+        for line in [
+            "fair for each z in {each}: some k in busy: Take(k, _)",
+            "fair for each z in {each}: for each k in busy: Take(k, _)",
+            "fair for each z in {each} where big(z): Take(z, _)",
+            "expect \"q\": for each z in {each}: for each k in busy: always x == k",
+        ] {
+            let line = line.replace("{each}", each);
+            let defs = "def busy = {x}\ndef big(z: 1..2) = z > x\n";
+            let errors = qedo_checker::check(&format!("{pre}{defs}{line}\n")).expect_err(&line);
+            let errors: Vec<_> = errors.iter().map(|e| e.message.as_str()).collect();
+            assert_eq!(errors, [state], "{line}");
+        }
     }
     // One mistake does not hide the next.
     let line = "fair: Take(1) or Go(2) or (Go when Nope) or Kid[1].Up(Nope)\n";

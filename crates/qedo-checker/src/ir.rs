@@ -787,7 +787,8 @@ impl Model {
     }
 
     /// The actions that a promise is about, like `Take or Give`. If its line
-    /// makes one for each copy, this says `Phil.Take` for all of them.
+    /// makes one for each copy, or if it is about many copies, this says
+    /// `Phil.Take` for all of them.
     pub fn promised(&self, promise: &Promise) -> String {
         let same = self.promises.iter().filter(|p| p.line == promise.line);
         let one = same.count() == 1;

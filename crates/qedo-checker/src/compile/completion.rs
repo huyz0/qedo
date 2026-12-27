@@ -466,9 +466,9 @@ pub fn complete(src: &str, from: usize, to: usize) -> Option<Completions> {
     let fair = !whole.is_empty() && (strongly || word == Some("fair"));
     let words_of_fair = &whole[usize::from(strongly).min(whole.len())..];
     let place = place(words_of_fair);
-    // How many brackets are open in a header, whose `:` is not there yet.
+    // How many brackets are open in a header like `some x in S`, whose `:` is not there yet.
     let header = match place {
-        Place::Header(part) if fair => Some(left_open(part)),
+        Place::Header(part) => Some(left_open(part)),
         _ => None,
     };
     let steps = fair && matches!(place, Place::Steps { .. });
@@ -552,7 +552,7 @@ pub fn complete(src: &str, from: usize, to: usize) -> Option<Completions> {
         let closing: String = inside.iter().rev().collect();
         let around: String = around.iter().rev().collect();
         let tail = match line.first() {
-            _ if header.is_some() => ": __action",
+            _ if fair && header.is_some() => ": __action",
             Some(T::If | T::Elif | T::For) => ": assert true",
             Some(T::Send | T::Broadcast) if !line.contains(&T::On) => " on __channel",
             Some(T::Receive) if !line.contains(&T::From) => " from __channel",
