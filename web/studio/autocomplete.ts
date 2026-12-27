@@ -139,7 +139,11 @@ const builtins: Record<string, [string, string]> = {
   ],
   powerset: [
     "powerset(items)",
-    "Return all subsets of a set of up to 16 elements.",
+    "Return all subsets of a set of up to 16 elements. After `in` it can be of any size.",
+  ],
+  maps: [
+    "maps(keys, values)",
+    "Return all maps that give each key one of the values.",
   ],
   closure: [
     "closure(relation)",

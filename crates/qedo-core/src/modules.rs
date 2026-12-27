@@ -840,7 +840,7 @@ fn alias_of(e: &Expr) -> Option<TypeExpr> {
 }
 
 /// The functions of the language, which nothing declares.
-pub const FUNCTIONS: [&str; 16] = [
+pub const FUNCTIONS: [&str; 17] = [
     "len",
     "min",
     "max",
@@ -855,6 +855,7 @@ pub const FUNCTIONS: [&str; 16] = [
     "values",
     "range",
     "powerset",
+    "maps",
     "closure",
     "reachable",
 ];

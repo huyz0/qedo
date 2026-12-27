@@ -1,0 +1,45 @@
+# All maps from one set to another: `maps(S, T)`.
+model "Maps"
+
+type Colour = red | blue
+actor P count 2:
+    var s: 0..1 = 0
+    action Flip:
+        s = 1 - s
+const S = 1..2
+const Few = {0, 1}
+var some_of: (set of 0..1) or none = {}
+var x: 0..2 = 0
+var plan: map S to 0..2 = {1: 0, 2: 0}
+var paint: map P to Colour = {p: red for p in P}
+
+def Plans = maps(S, 0..2)
+def huge = maps(1..50, 0..9)
+def upto(n: 0..2) = maps(1..n, {0, 1})
+
+action Go:
+    when x < 2
+    pick p from maps(S, {x, 2})
+    plan = p
+    x = x + 1
+
+action Paint:
+    pick c from {c for c in maps(P, Colour) if (some p in P: c[p] == red)}
+    paint = c
+
+expect "the type": always plan in maps(S, 0..2) and paint in maps(P, Colour)
+expect "through a name": always plan in Plans and plan not in huge
+expect "without the set": always {i: 0 for i in 1..50} in huge and 1..40 in powerset(1..50)
+expect "with an argument": always {i: 1 for i in 1..x} in upto(x)
+expect "before the step": always plan in was maps(S, {x, 2}) or plan == was plan
+expect "written out": always maps(S, {5, 6}) == {{1: 5, 2: 5}, {1: 5, 2: 6}, {1: 6, 2: 5}, {1: 6, 2: 6}}
+expect "no key": always maps({}, S) == {{i: 0 for i in 1..0}} and maps({}, {}) == maps({}, S)
+expect "no value": always maps(S, {}) == {} and maps(S, {}) == maps({9}, {})
+expect "each key": always {1: 0} not in Plans and {1: 0, 2: 0, 3: 0} not in Plans
+expect "no map": always {1, 2} not in Plans and none not in Plans
+expect "maps in maps": always {p: plan for p in P} in maps(P, Plans)
+expect "sets in maps": always {p: {plan[1]} for p in P} in maps(P, powerset(0..2))
+expect "a copy": always all p in P: {1: p, 2: p} in maps(S, P)
+expect "constants": always {1: 0, 2: 1} in maps(S, Few)
+expect "or none": always {} in powerset(some_of) and {i: 0 for i in some_of} in maps(some_of, some_of | Few)
+expect "wrong": always plan in maps(S, 0..1)

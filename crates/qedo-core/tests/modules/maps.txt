@@ -1,0 +1,11 @@
+use "all.qed" as F
+expect "both": always len(F.all_of) == 9 and {1: 0} not in maps({1}, F.S)
+===== all.qed
+const S = {1, 2}
+var x: 0..3 = 0
+def all_of = maps(S, 0..2)
+=====>
+expect "both": (always (and (== (call len F.all_of) 9) (not-in (map 1: 0) (call maps (set 1) F.S))))
+const F.S = (set 1 2)
+var F.x: 0..3 = 0
+def F.all_of = (call maps F.S (.. 0 2))

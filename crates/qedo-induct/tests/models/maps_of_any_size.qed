@@ -1,0 +1,22 @@
+# `x in maps(S, T)` where S or T has no known list of values.
+model "Maps of any size"
+
+const N = 2
+actor P count N:
+    var next: P or none = none
+var x: int = 0
+var f: map P to int = {p: 0 for p in P}
+
+action Go:
+    pick p from P
+    x = x + 1
+    f[p] = x
+    p.next = p
+
+check:
+    N in 1..3
+
+expect "the type": always f in maps(P, 0..x)
+expect "up from 0": always x >= 0
+expect "keys of the state": always {i: 0 for i in 1..x} in maps(1..x, {0})
+expect "copies": always {p: p.next for p in P} in maps(P, {p for p in P} | {none})

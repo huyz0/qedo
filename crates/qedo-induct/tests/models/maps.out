@@ -1,0 +1,17 @@
+for every: 
+the type: proved
+not in: proved
+other keys: proved
+of the state: proved
+copies: proved
+maps in maps: proved
+sets in maps: proved
+sets of all: proved
+or none: proved
+wrong at the start: broken
+wrong later: not proved
+error inside: broken
+the size: skipped: induction does not support `maps` other than after `in` yet (line 35)
+through a name: skipped: induction does not support `maps` other than after `in` yet (line 37)
+no step fails: proved
+a step is always possible: proved

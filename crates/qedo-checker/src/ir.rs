@@ -36,6 +36,7 @@ pub enum Builtin {
     Values,
     Range,
     Powerset,
+    Maps,
     Closure,
     Reachable,
     /// The members of the sets in a set.

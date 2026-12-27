@@ -310,6 +310,25 @@ fn collections() {
         "var x: 0..3 = 0\naction A:\n    x = len(powerset({i for i in range(0, 20)}))\n",
         "`powerset` of more than 16 elements is too large",
     );
+    // At most a million maps, and an error before any is made.
+    for maps in [
+        "maps(1..20, 1..2)",
+        "maps(1..1000001, {1, 2})",
+        "maps({1}, 1..1000001)",
+    ] {
+        expect_error(
+            &format!("var x: 0..3 = 0\naction A:\n    x = len({maps})\n"),
+            "`maps` gives more than 1,000,000 maps here, which is too many. Only `in` can use so many",
+        );
+    }
+    for (maps, shown) in [("maps([1], {2})", "[1]"), ("maps({1}, 2)", "2")] {
+        for of in [format!("len({maps}) == 1"), format!("{{1: 2}} in {maps}")] {
+            expect_error(
+                &format!("var b: bool = false\naction A:\n    b = {of}\n"),
+                &format!("expected a set, got {shown}"),
+            );
+        }
+    }
 }
 
 #[test]
@@ -508,5 +527,8 @@ fn limits_are_inclusive() {
     );
     no_runtime_error(
         "var b: bool = false\naction A:\n    when not b\n    b = len(powerset({1, 2, 3})) == 8 and {1, 3} in powerset({1, 2, 3}) and {} in powerset({1})\n    assert b, \"powerset\"\n",
+    );
+    no_runtime_error(
+        "var b: bool = false\naction A:\n    when not b\n    b = len(maps(1..6, 0..9)) == 1000000\n    assert b, \"maps\"\n",
     );
 }

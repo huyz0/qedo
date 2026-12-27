@@ -2308,7 +2308,11 @@ impl<'a> Compiler<'a> {
             }
             let mut frame = vec![Value::None; self.m.defs[i].frame];
             if let Ok(v) = eval::eval_const(&self.m, &body, &mut frame) {
-                self.m.defs[i].body = E::new(K::Lit(v), body.span);
+                // Very many maps would take more memory than all states.
+                let many = |v: &Value| matches!(v, Value::Set(s) if s.len() > 10_000);
+                if !(matches!(body.k, K::Builtin(Builtin::Maps, _)) && many(&v)) {
+                    self.m.defs[i].body = E::new(K::Lit(v), body.span);
+                }
             }
         }
     }

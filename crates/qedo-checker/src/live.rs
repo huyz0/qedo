@@ -1426,6 +1426,7 @@ fn parts(m: &Model, condition: &E, calls: usize) -> Option<Parts> {
             | K::Builtin(
                 Builtin::Range
                 | Builtin::Powerset
+                | Builtin::Maps
                 | Builtin::Closure
                 | Builtin::Reachable
                 | Builtin::JoinSets
@@ -1584,6 +1585,7 @@ mod tests {
             "was x == d6",
             "was x == 1 and enabled Up",
             "{was x} in powerset({1, 2})",
+            "{1: was x} in maps({1}, Few)",
             "(fold s from 0 for i in Few: s + i) == was x",
             "was x in {i + j for i in Few for j in Few}",
         ] {

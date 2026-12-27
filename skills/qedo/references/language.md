@@ -89,7 +89,8 @@ Comprehensions look like Python: `{f(x) for x in S if P}`, `[x * 2 for x in l]`,
 | `with(s, x)`, `without(s, x)` | set with x added or removed |
 | `keys(m)`, `values(m)` | set of keys; list of values in key order |
 | `range(a, b)` | list `[a, …, b-1]` (half-open) |
-| `powerset(S)` | set of all subsets |
+| `powerset(S)` | set of all subsets, of at most 16 values, or any number after `in` |
+| `maps(S, T)` | set of all maps that give each value of S one of T; at most 1,000,000 maps, or any number after `in` |
 | `closure(R)`, `reachable(R, a, b)` | transitive closure of a relation `set of (T, T)`; can b be reached from a |
 
 ## Statements (in an action, handler or process step)

@@ -1019,7 +1019,23 @@ impl Writer<'_> {
                 }
                 self.joined(&x.ty, &y.ty, span)?;
                 let sign = if op == Eq { "=" } else { "#" };
-                let s = format!("{} {sign} {}", x.at(OPERATOR), y.at(OPERATOR));
+                let maps = |x: &X| {
+                    let ty = types::plain(self.m, &x.ty);
+                    matches!(ty, Some(Ty::Set(t)) if matches!(present(&t), Ty::Map(..)))
+                };
+                let left = match maps(&x) && maps(&y) {
+                    // For TLC `[S -> T]` is equal to `[U -> V]` only if S is U
+                    // and T is V, but not where both have no map, or only the
+                    // empty one. So it has to go through one of them.
+                    true => {
+                        let depth = cx.bound.len();
+                        let f = self.binder_around(cx, "f", &x.s);
+                        cx.bound.truncate(depth);
+                        format!("{{{f} \\in {}: TRUE}}", x.at(OPERATOR))
+                    }
+                    false => x.at(OPERATOR),
+                };
+                let s = format!("{left} {sign} {}", y.at(OPERATOR));
                 return Ok(bool_x(s, COMPARE));
             }
             _ => {}
@@ -1767,6 +1783,23 @@ impl Writer<'_> {
         ))
     }
 
+    /// A set, and the type of its members. For TLC, `none` could have subsets.
+    fn whole_set(&self, x: &X) -> Option<(X, Box<Ty>)> {
+        let ty = types::plain(self.m, &x.ty)?;
+        let Ty::Set(of) = present(&ty) else {
+            return None;
+        };
+        let of = of.clone();
+        let whole = match &x.ty {
+            Ty::Optional(ty) => {
+                let test = format!("{} # none", x.at(OPERATOR));
+                or_fail(&test, x, "there is no set here", ty.as_ref().clone())
+            }
+            _ => x.clone(),
+        };
+        Some((whole, of))
+    }
+
     fn builtin(
         &mut self,
         b: Builtin,
@@ -1938,14 +1971,22 @@ impl Writer<'_> {
                 };
                 X::tight(s, Ty::List(Box::new(range(ty)), most))
             }
-            Powerset => match kind {
-                Some(Ty::Set(_)) => X::new(
-                    format!("SUBSET {}", x.atom()),
+            Powerset => {
+                let (all, _) = self.whole_set(x).ok_or_else(unclear)?;
+                X::new(
+                    format!("SUBSET {}", all.atom()),
                     OPERATOR,
-                    Ty::Set(Box::new(x.ty.clone())),
-                ),
-                _ => return Err(unclear()),
-            },
+                    Ty::Set(Box::new(all.ty.clone())),
+                )
+            }
+            Maps => {
+                let (keys, k) = self.whole_set(x).ok_or_else(unclear)?;
+                let (values, v) = self.whole_set(&xs[1]).ok_or_else(unclear)?;
+                X::tight(
+                    format!("[{} -> {}]", keys.s, values.s),
+                    Ty::Set(Box::new(Ty::Map(k, v))),
+                )
+            }
             JoinSets => match kind {
                 Some(Ty::Set(t)) => X::new(format!("UNION {}", x.atom()), OPERATOR, (**t).clone()),
                 _ => return Err(unclear()),

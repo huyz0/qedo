@@ -22,6 +22,8 @@ labels_together: 106 questions, a58ddcabb9d578f1
 lock: 23 questions, 38bc056bea31fbe1
 lock_alone: 17 questions, 4f7475e3f49bd8b7
 loop_passes: 135 questions, 5b5da3fb3a03d48a
+maps: 70 questions, 5a3df3efeada3b90
+maps_of_any_size: 36 questions, 6d2a545f11e4e159
 monitor: 6 questions, 2174a1e1d4243196
 names_twice: 29 questions, 15c48b1c7e734c9b
 not_covered: 15 questions, 42358f0532ab38e4

@@ -465,6 +465,135 @@ impl Kind {
     }
 }
 
+/// What `was` sees: the state before the step.
+fn before<'x>(env: &Env<'x>) -> Env<'x> {
+    Env {
+        m: env.m,
+        state: env.prev.into(),
+        prev: env.prev,
+        me: env.me,
+        events: &[],
+        progress: false,
+        int_bound: env.int_bound,
+        depth: Cell::new(env.depth.get()),
+        reads: None,
+    }
+}
+
+/// Evaluates the body of a definition with `with`.
+#[inline(always)]
+fn call<'x, T>(
+    env: &Env<'x>,
+    id: u32,
+    args: &'x [E],
+    span: Span,
+    frame: &mut Vec<Value>,
+    with: impl FnOnce(&Env<'x>, &'x E, &mut Vec<Value>) -> R<T>,
+) -> R<T> {
+    let def = &env.m.defs[id as usize];
+    let mut f = take_frame(def.frame.max(args.len()));
+    for (i, a) in args.iter().enumerate() {
+        match eval(env, a, frame) {
+            Ok(v) => f[i] = v,
+            Err(e) => {
+                give_frame(f);
+                return Err(e);
+            }
+        }
+    }
+    let d = env.depth.get();
+    if d > 200 {
+        give_frame(f);
+        return err(span, format!("`{}` calls itself too deeply", def.name));
+    }
+    env.depth.set(d + 1);
+    let r = with(env, &def.body, &mut f);
+    env.depth.set(d);
+    give_frame(f);
+    r
+}
+
+/// As many as TLC makes.
+const MOST_MAPS: u64 = 1_000_000;
+
+/// A set for `in`. All subsets of a set, or all maps from one to another, are
+/// too many to build, and it is easy to say what is one of them.
+enum Choices {
+    Of(Arc<BTreeSet<Value>>),
+    Subsets(Arc<BTreeSet<Value>>),
+    Maps(Arc<BTreeSet<Value>>, Box<Choices>),
+}
+
+impl Choices {
+    /// Whether the set, if it was built, had this very value in it.
+    fn has(&self, x: &Value) -> bool {
+        match (self, x) {
+            (Choices::Of(all), x) => all.contains(x),
+            (Choices::Subsets(all), Value::Set(some)) => some.is_subset(all),
+            (Choices::Maps(keys, values), Value::Map(map)) => {
+                map.keys().eq(keys.iter()) && map.values().all(|v| values.has(v))
+            }
+            _ => false,
+        }
+    }
+
+    /// Few of them, but with a value of each kind that is in all of them.
+    fn some(&self) -> BTreeSet<Value> {
+        match self {
+            Choices::Of(all) => all.as_ref().clone(),
+            Choices::Subsets(all) => [Value::Set(all.clone())].into(),
+            Choices::Maps(keys, _) if keys.is_empty() => {
+                [Value::Map(Arc::new(BTreeMap::new()))].into()
+            }
+            Choices::Maps(keys, values) => {
+                let all = values.some().into_iter();
+                let same = |v: Value| keys.iter().map(|k| (k.clone(), v.clone())).collect();
+                all.map(|v| Value::Map(Arc::new(same(v)))).collect()
+            }
+        }
+    }
+}
+
+/// Whether a set is that of all subsets or maps, also through definitions.
+fn has_choices<'m>(m: &'m Model, mut e: &'m E) -> bool {
+    // One that calls itself has no end.
+    for _ in 0..20 {
+        e = match &e.k {
+            K::Builtin(Builtin::Powerset | Builtin::Maps, _) => return true,
+            K::Call(id, _) => &m.defs[*id as usize].body,
+            K::Was(x) => x,
+            _ => return false,
+        };
+    }
+    false
+}
+
+/// The same set as from [`eval`], or the same error, but not built.
+#[inline(never)]
+fn choices<'x>(env: &Env<'x>, e: &'x E, frame: &mut Vec<Value>) -> R<Choices> {
+    let set = |v: Value| set_of(env, v, e.span);
+    match &e.k {
+        K::Builtin(Builtin::Powerset, args) => {
+            Ok(Choices::Subsets(set(eval(env, &args[0], frame)?)?))
+        }
+        K::Builtin(Builtin::Maps, args) => {
+            let keys = eval(env, &args[0], frame)?;
+            if has_choices(env.m, &args[1]) {
+                let values = choices(env, &args[1], frame)?;
+                return Ok(Choices::Maps(set(keys)?, Box::new(values)));
+            }
+            let values = eval(env, &args[1], frame)?;
+            Ok(Choices::Maps(
+                set(keys)?,
+                Box::new(Choices::Of(set(values)?)),
+            ))
+        }
+        K::Call(id, args) => call(env, *id, args, e.span, frame, choices),
+        K::Was(x) => choices(&before(env), x, frame),
+        _ => Ok(Choices::Of(set(eval(env, e, frame)?)?)),
+    }
+}
+
 fn contains(env: &Env, coll: &Value, x: &Value, span: Span) -> R<bool> {
     let key = || match x {
         Value::Actor(a, c) => env.key(*a, *c),
@@ -934,29 +1063,7 @@ pub fn eval(env: &Env, e: &E, frame: &mut Vec<Value>) -> R<Value> {
                 eval(env, o, frame)
             }
         }
-        K::Call(id, args) => {
-            let def = &env.m.defs[*id as usize];
-            let mut f = take_frame(def.frame.max(args.len()));
-            for (i, a) in args.iter().enumerate() {
-                match eval(env, a, frame) {
-                    Ok(v) => f[i] = v,
-                    Err(e) => {
-                        give_frame(f);
-                        return Err(e);
-                    }
-                }
-            }
-            let d = env.depth.get();
-            if d > 200 {
-                give_frame(f);
-                return err(span, format!("`{}` calls itself too deeply", def.name));
-            }
-            env.depth.set(d + 1);
-            let r = eval(env, &def.body, &mut f);
-            env.depth.set(d);
-            give_frame(f);
-            r
-        }
+        K::Call(id, args) => call(env, *id, args, span, frame, eval),
         K::Builtin(b, args) => {
             let mut vals = Vec::with_capacity(args.len());
             for a in args {
@@ -1223,20 +1330,7 @@ pub fn eval(env: &Env, e: &E, frame: &mut Vec<Value>) -> R<Value> {
             let v = eval(env, t, frame)?;
             Ok(Value::Bool(v == Value::Int(0)))
         }
-        K::Was(x) => {
-            let before = Env {
-                m: env.m,
-                state: env.prev.into(),
-                prev: env.prev,
-                me: env.me,
-                events: &[],
-                progress: false,
-                int_bound: env.int_bound,
-                depth: Cell::new(env.depth.get()),
-                reads: None,
-            };
-            eval(&before, x, frame)
-        }
+        K::Was(x) => eval(&before(env), x, frame),
         K::LastStep(pat) => {
             if matches!(**pat, EventPat::Progress) {
                 return Ok(Value::Bool(env.progress));
@@ -1373,6 +1467,19 @@ fn binary<'x>(
         _ => {}
     }
     let a = eval_ref(env, l, frame)?;
+    let is_in = matches!(op, BinaryOp::In | BinaryOp::NotIn);
+    if is_in && has_choices(env.m, r) {
+        let all = choices(env, r, frame)?;
+        if env.m.looks_at(span) {
+            alike(env, op, &a, &Value::Set(Arc::new(all.some())), span)?;
+        }
+        let key = match &*a {
+            Value::Actor(a, c) => env.key(*a, *c),
+            _ => None,
+        };
+        let found = all.has(&a) || key.is_some_and(|k| all.has(&k));
+        return Ok(Value::Bool(found == (op == BinaryOp::In)));
+    }
     let b = eval_ref(env, r, frame)?;
     if env.m.looks_at(span) {
         alike(env, op, &a, &b, span)?;
@@ -1610,6 +1717,34 @@ fn builtin(env: &Env, b: Builtin, mut args: Vec<Value>, span: Span) -> R<Value> 
             Ok(Value::set(
                 subsets.into_iter().map(|t| Value::Set(Arc::new(t))),
             ))
+        }
+        Maps => {
+            let keys = set_of(env, a0, span)?;
+            let values = set_of(env, args[1].clone(), span)?;
+            // Without a key there is one map, the empty one.
+            let each = values.len() as u64;
+            let count = u32::try_from(keys.len())
+                .ok()
+                .and_then(|n| each.checked_pow(n));
+            if count.is_none_or(|n| n > MOST_MAPS) {
+                return err(
+                    span,
+                    "`maps` gives more than 1,000,000 maps here, which is too many. Only `in` can use so many",
+                );
+            }
+            // Each key makes a map longer, once for each value.
+            let mut all = vec![BTreeMap::new()];
+            for k in keys.iter() {
+                let longer = |map: BTreeMap<Value, Value>| {
+                    values.iter().map(move |v| {
+                        let mut map = map.clone();
+                        map.insert(k.clone(), v.clone());
+                        map
+                    })
+                };
+                all = all.into_iter().flat_map(longer).collect();
+            }
+            Ok(Value::set(all.into_iter().map(|m| Value::Map(Arc::new(m)))))
         }
         JoinSets => {
             let mut all = Vec::new();

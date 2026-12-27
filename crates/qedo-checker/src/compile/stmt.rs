@@ -73,6 +73,8 @@ impl Compiler<'_> {
                 return self.never_empty(a) || self.never_empty(b)
             }
             K::Cond(_, a, b) => return self.never_empty(a) && self.never_empty(b),
+            // Without a key there is the empty map.
+            K::Builtin(Builtin::Maps, args) if self.never_empty(&args[1]) => return true,
             _ => {}
         }
         match self.constant(e) {

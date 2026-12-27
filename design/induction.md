@@ -270,6 +270,7 @@ It does not cover:
 - a second `for` in a map, or in a set where the values that it goes through
   have no known list, such as `{x for s in Sets for x in s}` with a variable
   `Sets`
+- `maps(S, T)`, except in `x in maps(S, T)` and `x not in maps(S, T)`
 - `powerset` of a set without a known list of at most 16 possible members, such
   as a range with ends that are not numbers (`0..x`), or the copies of an actor
   with a swept count

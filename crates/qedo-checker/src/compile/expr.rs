@@ -23,6 +23,7 @@ pub(super) const BUILTINS: &[(&str, Builtin, usize, usize)] = &[
     ("values", Builtin::Values, 1, 1),
     ("range", Builtin::Range, 2, 2),
     ("powerset", Builtin::Powerset, 1, 1),
+    ("maps", Builtin::Maps, 2, 2),
     ("closure", Builtin::Closure, 1, 1),
     ("reachable", Builtin::Reachable, 3, 3),
 ];

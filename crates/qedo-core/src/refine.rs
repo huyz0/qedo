@@ -2325,6 +2325,11 @@ impl Simple<'_> {
                 Some(self.set(one))
             }),
             "powerset" => self.find_type(first, env).map(|t| self.set(t)),
+            "maps" => {
+                let key = Box::new(self.element_of(first, env)?);
+                let value = Box::new(self.element_of(&args.get(1)?.value, env)?);
+                Some(self.set(self.a(TypeKind::Map { key, value })))
+            }
             "keys" => self.element_of(first, env).map(|t| self.set(t)),
             "values" => match self.present(&self.find_type(first, env)?)?.kind {
                 TypeKind::Map { value, .. } => Some(self.set(*value)),

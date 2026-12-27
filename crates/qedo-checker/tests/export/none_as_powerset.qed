@@ -1,0 +1,13 @@
+const T = {1, 2}
+const S = {3, 4}
+var s: (set of 0..1) or none = {}
+var x: 0..2 = 0
+action Go:
+    when x == 0
+    s = {1}
+    x = 1
+action None:
+    when x == 1
+    s = none
+    x = 2
+expect "wrong powerset": always {} in powerset(s)
