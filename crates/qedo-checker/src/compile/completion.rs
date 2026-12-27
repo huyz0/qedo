@@ -770,6 +770,10 @@ mod tests {
         assert_eq!(at("fair: Kid[1 + ").context, "expression");
         assert!(at("fair: Kid[x ").keywords.contains(&"mod"));
         assert_eq!(names("fair: Kid[[1, 2][0]]."), ["Up"]);
+        // An action is no value.
+        for part in ["Kid[1].Up(Kid[1].", "Kid[1].Up when Kid[1]."] {
+            assert_eq!(names(&format!("fair: {part}")), ["n"], "{part}");
+        }
         // Values and conditions, with the names that they can use.
         for part in [
             "k.Up(",
