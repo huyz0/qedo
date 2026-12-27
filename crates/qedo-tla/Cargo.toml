@@ -1,0 +1,11 @@
+[package]
+name = "qedo-tla"
+description = "Reads TLA+ modules, for importing them into Qedo"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+qedo-core.workspace = true

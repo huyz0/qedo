@@ -337,6 +337,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "qedo-tla"
+version = "0.0.1"
+dependencies = [
+ "qedo-core",
+]
+
+[[package]]
 name = "qedo-trace"
 version = "0.0.1"
 dependencies = [

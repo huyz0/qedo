@@ -1,0 +1,733 @@
+error: this file has no TLA+ module
+ --> 1:1
+  |
+1 | MODULE without its line of dashes
+  | ^
+  = help: a module starts with `---- MODULE Name ----` and ends with `====`
+
+error: this file has no TLA+ module
+ --> 1:1
+  |
+1 | --- MODULE Three ----
+  | ^
+  = help: a module starts with `---- MODULE Name ----` and ends with `====`
+
+error: expected a definition or `====`, found the end of the module
+ --> 3:1
+  |
+3 | 
+  | ^
+  = help: a module ends with a line `====`
+
+error: expected a name, found a line of dashes
+ --> 1:13
+  |
+1 | ---- MODULE ----
+  |             ^^^^
+
+error: expected `----`, found `==`
+ --> 1:15
+  |
+1 | ---- MODULE x == 1
+  |               ^^
+  = help: `==` defines a name; to compare two values, write `=`
+
+error: expected a name, found `==`
+ --> 1:13
+  |
+1 | ---- MODULE == 1
+  |             ^^
+  = help: `==` defines a name; to compare two values, write `=`
+
+error: expected `==`, found `+`
+ --> 2:3
+  |
+2 | x +
+  |   ^
+
+error: expected `----` before this definition
+ --> 2:1
+  |
+2 | x == 1
+  | ^
+
+error: expected `==`, found `=`
+ --> 2:3
+  |
+2 | x = 1
+  |   ^
+  = help: a definition is written with `==`
+
+error: expected an expression, found the end of the module
+ --> 3:1
+  |
+3 | ====
+  | ^^^^
+
+error: expected `)`, found the end of the module
+ --> 3:1
+  |
+3 | ====
+  | ^^^^
+
+error: expected a definition or `====`, found `2`
+ --> 2:8
+  |
+2 | x == 1 2
+  |        ^
+
+error: TLA+ does not say whether `\/` or `/\` goes first here
+ --> 2:13
+  |
+2 | x == a \/ b /\ c
+  |             ^^
+  = help: put brackets around one of them
+
+error: TLA+ does not say which `=` goes first here
+ --> 2:12
+  |
+2 | x == a = b = c
+  |            ^
+  = help: put brackets around one of them
+
+error: TLA+ does not say whether `*` or `-` goes first here
+ --> 2:10
+  |
+2 | x == a * -b
+  |          ^
+  = help: put brackets around one of them
+
+error: TLA+ does not say whether `[]` or `'` goes first here
+ --> 2:9
+  |
+2 | x == []a'
+  |         ^
+  = help: put brackets around one of them
+
+error: versions of TLC disagree how `SUBSET` binds here
+ --> 2:6
+  |
+2 | x == SUBSET 1 .. 3
+  |      ^^^^^^
+  = help: put brackets around it and its operand
+
+error: inside `{`, TLC reads this `/\` as a part of the set after `\in`
+ --> 2:15
+  |
+2 | x == {a \in S /\ b}
+  |               ^^
+  = help: put brackets around the part with `\in`
+
+error: expected `}`, found `:`
+ --> 2:25
+  |
+2 | x == {a \in S : b \in T : c}
+  |                         ^
+
+error: expected `}`, found `:`
+ --> 2:17
+  |
+2 | x == {(a) \in S : b \in T}
+  |                 ^
+  = help: put brackets around the part before `:`
+
+error: expected `\in`, found `,`
+ --> 2:8
+  |
+2 | x == {a, b \in S : a}
+  |        ^
+  = help: `{x \in S : …}` binds one name; for more, use a tuple `<<x, y>> \in S \X T`
+
+error: expected `|->`, found `]`
+ --> 2:14
+  |
+2 | x == [a \in S]
+  |              ^
+
+error: `\in` in an argument needs brackets around it
+ --> 2:8
+  |
+2 | x == f[a \in S]
+  |        ^
+  = help: write `f[(x \in S)]`
+
+error: expected `->`, `EXCEPT` or `]_`, found `]`
+ --> 2:8
+  |
+2 | x == [f]
+  |        ^
+
+error: expected `=`, found `==`
+ --> 2:21
+  |
+2 | x == [f EXCEPT ![1] == 2]
+  |                     ^^
+  = help: `==` defines a name; to compare two values, write `=`
+
+error: expected `[` or `.`, found `=`
+ --> 2:18
+  |
+2 | x == [f EXCEPT ! = 2]
+  |                  ^
+
+error: expected `!`, found `[`
+ --> 2:16
+  |
+2 | x == [f EXCEPT [1] = 2]
+  |                ^
+
+error: TLC ignores the arguments of a name after `]_` or `>>_`
+ --> 2:12
+  |
+2 | x == [A]_f(1)
+  |            ^
+  = help: put brackets around the whole expression after `_`
+
+error: expected the variables after `_`, found `1`
+ --> 2:10
+  |
+2 | x == [A]_1
+  |          ^
+  = help: write a name, or put brackets around the expression
+
+error: expected a name after `!`, found `1`
+ --> 2:12
+  |
+2 | x == [A]_I!1
+  |            ^
+
+error: expected one action in `(` … `)`, found the end of the module
+ --> 3:1
+  |
+3 | ====
+  | ^^^^
+
+error: expected one action in `(` … `)`, found the end of the module
+ --> 3:1
+  |
+3 | ====
+  | ^^^^
+
+error: expected one action in `(` … `)`, found the end of the module
+ --> 3:1
+  |
+3 | ====
+  | ^^^^
+
+error: `LAMBDA` can only be an argument, or follow `<-`
+ --> 2:6
+  |
+2 | x == LAMBDA a : a
+  |      ^^^^^^
+
+error: expected an expression, found the end of the module
+ --> 3:1
+  |
+3 | ====
+  | ^^^^
+
+error: expected an expression, found `)`
+ --> 2:8
+  |
+2 | x == F()
+  |        ^
+
+error: expected an expression, found a new module
+ --> 3:1
+  |
+3 | ---- MODULE N ----
+  | ^^^^^^^^^^^
+
+error: expected a definition or `====`, found a string
+ --> 2:8
+  |
+2 | x == 1 "a"
+  |        ^^^
+
+error: expected `==` before the list around it ends
+ --> 4:1
+  |
+4 | + b == 1 IN 2
+  | ^
+  = help: a list of `/\` or `\/` ends here, because this text does not stand to the right of these signs
+
+error: expected a name after `!`, found `THEN`
+ --> 2:8
+  |
+2 | x == F!THEN
+  |        ^^^^
+
+error: without this label, the text after it would mean something else
+ --> 2:13
+  |
+2 | x == a /\ l :: b \/ c
+  |             ^^
+  = help: put brackets around the label and its expression
+
+error: `::` has to follow a label, such as `name` or `name(x)`
+ --> 2:8
+  |
+2 | x == 1 :: b
+  |        ^^
+
+error: `::` has to follow a label, such as `name` or `name(x)`
+ --> 2:11
+  |
+2 | x == F(1) :: b
+  |           ^^
+
+error: `::` has to follow a label, such as `name` or `name(x)`
+ --> 2:10
+  |
+2 | x == F!G :: b
+  |          ^^
+
+error: `::` has to follow a label, such as `name` or `name(x)`
+ --> 2:14
+  |
+2 | x == l(F(a)) :: b
+  |              ^^
+
+error: expected an expression, found the end of the module
+ --> 3:1
+  |
+3 | ====
+  | ^^^^
+
+error: expected `:`, found `b`
+ --> 2:17
+  |
+2 | x == \A a \in S b
+  |                 ^
+
+error: expected `\in`, found `=`
+ --> 2:11
+  |
+2 | x == \E a = 1 : b
+  |           ^
+
+error: expected `ELSE`, found the end of the module
+ --> 3:1
+  |
+3 | ====
+  | ^^^^
+
+error: expected `==`, found `->`
+ --> 2:37
+  |
+2 | x == CASE a -> 1 [] OTHER -> 2 [] b -> 3
+  |                                     ^^
+
+error: expected `)` before the list around it ends
+ --> 5:3
+  |
+5 |   /\ c)
+  |   ^^
+  = help: a list of `/\` or `\/` ends here, because this text does not stand to the right of these signs
+
+error: expected an expression before the list around it ends
+ --> 4:2
+  |
+4 |  b
+  |  ^
+  = help: a list of `/\` or `\/` ends at the first text that does not stand to the right of these signs; move this text to the right
+
+error: expected an expression before the list around it ends
+ --> 3:3
+  |
+3 |   1)
+  |   ^
+  = help: a list of `/\` or `\/` ends at the first text that does not stand to the right of these signs; move this text to the right
+
+error: expected a definition or `====`, found `LET`
+ --> 2:1
+  |
+2 | LET == 1
+  | ^^^
+
+error: `@` stands for the old value inside `EXCEPT` and cannot be a name
+ --> 2:1
+  |
+2 | @ == 1
+  | ^
+
+error: `@` stands for the old value inside `EXCEPT` and cannot be a name
+ --> 2:8
+  |
+2 | x == r.@
+  |        ^
+
+error: TLA+ has no sign `;`
+ --> 2:8
+  |
+2 | x == a ; b
+  |        ^
+
+error: TLA+ has no sign `�`
+ --> 2:8
+  |
+2 | x == a � b
+  |        ^
+
+error: this string does not end on its line
+ --> 2:6
+  |
+2 | x == "abc
+  |      ^
+
+error: after `\`, a string allows only `n`, `t`, `r`, `f`, `\` and `"`
+ --> 2:8
+  |
+2 | x == "a\qb"
+  |        ^
+
+error: this comment does not end
+ --> 2:6
+  |
+2 | x == (* open
+  |      ^^
+  = help: end it with `*)`
+
+error: the name of a step has a meaning only inside its proof
+ --> 2:6
+  |
+2 | x == <1>2
+  |      ^^^^
+
+error: expected a name, found `1`
+ --> 2:17
+  |
+2 | x == a._b._ + a.1
+  |                 ^
+
+error: expected a name, found `1`
+ --> 2:10
+  |
+2 | CONSTANT 1
+  |          ^
+
+error: expected an operator such as `+`, found `~`
+ --> 2:12
+  |
+2 | CONSTANT _ ~
+  |            ^
+
+error: expected `_`, found `x`
+ --> 2:12
+  |
+2 | CONSTANT F(x)
+  |            ^
+
+error: expected a name, found the end of the module
+ --> 3:1
+  |
+3 | ====
+  | ^^^^
+
+error: expected an expression, found `ASSUME`
+ --> 2:8
+  |
+2 | ASSUME ASSUME a PROVE b
+  |        ^^^^^^
+
+error: expected an expression, found `ONLY`
+ --> 2:5
+  |
+2 | USE ONLY a
+  |     ^^^^
+
+error: expected `<-`, found `=`
+ --> 2:19
+  |
+2 | INSTANCE M WITH a = 1
+  |                   ^
+
+error: expected a name, found `INSTANCE`
+ --> 2:10
+  |
+2 | x == LET INSTANCE M IN 1
+  |          ^^^^^^^^
+  = help: `INSTANCE` is a reserved word
+
+error: expected a name, found the end of the module
+ --> 3:1
+  |
+3 | ====
+  | ^^^^
+
+error: expected a name, found `1`
+ --> 2:5
+  |
+2 | a + 1 == 2
+  |     ^
+
+error: expected an expression, found `<1>`
+ --> 4:1
+  |
+4 | <1> QED
+  | ^^^
+
+error: expected a step such as `<1>2.`, found the end of the module
+ --> 4:1
+  |
+4 | ====
+  | ^^^^
+  = help: a proof that has steps ends with a `QED` step
+
+error: expected a step such as `<1>2.`, found the end of the module
+ --> 5:1
+  |
+5 | ====
+  | ^^^^
+  = help: a proof that has steps ends with a `QED` step
+
+error: this step's level does not fit the steps before it
+ --> 4:1
+  |
+4 | <+>2. QED
+  | ^^^^^
+
+error: the step before this proof takes no proof
+ --> 4:3
+  |
+4 |   BY c
+  |   ^^
+
+error: expected an expression, found `<1>`
+ --> 4:1
+  |
+4 | <1> QED
+  | ^^^
+
+error: expected an expression, found `ASSUME`
+ --> 2:14
+  |
+2 | THEOREM l :: ASSUME a PROVE b
+  |              ^^^^^^
+
+error: expected `PROVE`, found the end of the module
+ --> 3:1
+  |
+3 | ====
+  | ^^^^
+
+error: expected a definition or `====`, found `)`
+ --> 2:1
+  |
+2 | )
+  | ^
+
+error: expected a name, found `<<`
+ --> 2:9
+  |
+2 | x == {<<<<a>>, b>> \in S}
+  |         ^^
+
+error: expected `PROVE`, found `\in`
+ --> 2:25
+  |
+2 | THEOREM ASSUME NEW F(_) \in S PROVE a
+  |                         ^^^
+
+error: inside `{`, TLC reads this `=>` as a part of the set after `\in`
+ --> 2:15
+  |
+2 | x == {a \in S => b}
+  |               ^^
+  = help: put brackets around the part with `\in`
+
+error: expected an expression before this definition
+ --> 2:11
+  |
+2 | x == IF a == 1 THEN 2 ELSE 3
+  |           ^^
+  = help: `==` defines a name; to compare two values, write `=`
+
+error: expected an expression before this definition
+ --> 2:9
+  |
+2 | x == (a == b)
+  |         ^^
+  = help: `==` defines a name; to compare two values, write `=`
+
+error: expected an expression before this definition
+ --> 3:3
+  |
+3 | y == 2
+  |   ^^
+  = help: `==` defines a name; to compare two values, write `=`
+
+error: expected an expression before this definition
+ --> 4:3
+  |
+4 | y == 2
+  |   ^^
+  = help: `==` defines a name; to compare two values, write `=`
+
+error: expected `)` before this definition
+ --> 3:1
+  |
+3 | F(a, b) == 2
+  | ^
+
+error: expected `)` before the list around it ends
+ --> 3:6
+  |
+3 |      /\ b
+  |      ^^
+  = help: a list of `/\` or `\/` ends here, because this text does not stand to the right of these signs
+
+error: expected an expression before the list around it ends
+ --> 3:6
+  |
+3 |      2)
+  |      ^
+  = help: a list of `/\` or `\/` ends at the first text that does not stand to the right of these signs; move this text to the right
+
+error: expected `THEN` before the list around it ends
+ --> 3:6
+  |
+3 |      THEN b
+  |      ^^^^
+  = help: a list of `/\` or `\/` ends at the first text that does not stand to the right of these signs; move this text to the right
+
+error: expected `ELSE` before the list around it ends
+ --> 3:1
+  |
+3 | ====
+  | ^^^^
+  = help: a list of `/\` or `\/` ends here, because this text does not stand to the right of these signs
+
+error: TLA+ has no operator `!=`
+ --> 2:8
+  |
+2 | x == a != b
+  |        ^^
+  = help: write `#` or `/=`
+
+error: TLA+ has no operator `!=`
+ --> 2:8
+  |
+2 | x == a !=
+  |        ^^
+  = help: write `#` or `/=`
+
+error: expected a definition or `====`, found `a`
+ --> 2:10
+  |
+2 | x == not a
+  |          ^
+
+error: expected a definition or `====`, found `b`
+ --> 2:13
+  |
+2 | VARIABLES a b
+  |             ^
+
+error: expected `==`, found `-|-`
+ --> 2:3
+  |
+2 | a -|- b == 1
+  |   ^^^
+
+error: expected a definition or `====`, found `-|-`
+ --> 2:8
+  |
+2 | x == a -|- b
+  |        ^^^
+
+error: expected a definition or `====`, found `)`
+ --> 2:1
+  |
+2 | ) == 1
+  | ^
+
+error: expected a definition or `====`, found `d`
+ --> 2:16
+  |
+2 | x == [a]_[b]_c d
+  |                ^
+
+error: expected a definition or `====`, found `c`
+ --> 2:10
+  |
+2 | x == a!b c
+  |          ^
+
+error: expected a name before the list around it ends
+ --> 3:3
+  |
+3 |   y \in S : y
+  |   ^
+  = help: a list of `/\` or `\/` ends at the first text that does not stand to the right of these signs; move this text to the right
+
+error: expected an expression before the list around it ends
+ --> 3:3
+  |
+3 |   y
+  |   ^
+  = help: a list of `/\` or `\/` ends at the first text that does not stand to the right of these signs; move this text to the right
+
+error: expected an expression before this definition
+ --> 3:5
+  |
+3 | (a) == 1
+  |     ^^
+  = help: `==` defines a name; to compare two values, write `=`
+
+error: expected a definition or `====`, found `==`
+ --> 3:5
+  |
+3 | (a) == 1
+  |     ^^
+  = help: `==` defines a name; to compare two values, write `=`
+
+error: expected `THEN`, found `==`
+ --> 2:15
+  |
+2 | x == IF a + 1 == b THEN b ELSE c
+  |               ^^
+  = help: `==` defines a name; to compare two values, write `=`
+
+error: expected `}`, found `==`
+ --> 2:11
+  |
+2 | x == {"a" == b}
+  |           ^^
+  = help: `==` defines a name; to compare two values, write `=`
+
+error: expected a definition or `====`, found `==`
+ --> 2:12
+  |
+2 | x == f(a)' == 1
+  |            ^^
+  = help: `==` defines a name; to compare two values, write `=`
+
+error: `===` is no sign of TLA+
+ --> 3:1
+  |
+3 | ===
+  | ^^^
+  = help: a module ends with at least four `=`
+
+error: `===` is no sign of TLA+
+ --> 3:1
+  |
+3 | ===
+  | ^^^
+  = help: a module ends with at least four `=`
+
+error: expected the digits after `.` before the list around it ends
+ --> 3:1
+  |
+3 | 5
+  | ^
+  = help: a list of `/\` or `\/` ends here, because this text does not stand to the right of these signs
+
+error: expected an expression before this definition
+ --> 2:12
+  |
+2 | x == 1_2_a == 1_2_3
+  |            ^^
+  = help: `==` defines a name; to compare two values, write `=`
+
