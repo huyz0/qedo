@@ -686,7 +686,7 @@ Now the rule holds. With `when`, the promise is only for the time when a conditi
 | `fair: some kid in Name: (GiveBack(kid) when kid in late)` | If somebody late can give the book back all the time, a late kid does |
 | `fair: (some kid in Name: GiveBack(kid)) or Close`         | One of all these is enough                                            |
 
-After `in` and `where`, `some` can’t use variables, just like `for each`, but it can use the names before it: `some day in Days: some hour in open[day]: …` for a constant `open`. If a set of the model says who it is about, as `late` does here, ask for it with `when`. `some` reaches to the end of the line or of the brackets around it, and nothing outside of them knows its name.
+After `in` and `where`, `some` can’t use variables, just like `for each`, but it can use the names before it: `some day in Days: some hour in Hours[day]: …` for a constant map `Hours`. If a set of the model says who it is about, as `late` does here, ask for it with `when`. `some` reaches to the end of the line or of the brackets around it, and nothing outside of them knows its name.
 
 Values and conditions can use variables, a `def`, [what is in a channel](messaging.md#look) and the names of `for each` and `some`. Qedo looks at them before the step. They can’t use the parameters of the action, `was`, `last step is`, `enabled` or what a monitor remembers. Without brackets after the action, any values will do. If you write them, write one value or `_` for each parameter.
 

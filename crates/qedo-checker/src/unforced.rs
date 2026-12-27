@@ -257,7 +257,9 @@ fn line(m: &Model, why: Why, who: &[&Unit]) -> Option<String> {
             };
             format!("{does} nothing there that counts for `fair`")
         }
-        Why::LeftOut => format!("no `fair` line is about {it}, so nothing forces {it}"),
+        Why::LeftOut => {
+            format!("no `fair` line promises anything about {it}, so nothing forces {it}")
+        }
         Why::Kept(promise) => {
             let place = &m.promises[promise].place;
             format!("`fair` in {place} asks for only one of its steps, and another one happens")

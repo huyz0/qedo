@@ -70,7 +70,7 @@ const help: Record<string, string> = {
   eventually: "Every execution must reach a state satisfying the condition.",
   never: "The condition must never hold.",
   all: "Test a condition for every value in a domain.",
-  some: "Test whether at least one value satisfies a condition.",
+  some: "At least one of these values does it.",
   id: "The current actor instance’s identifier.",
   me: "The actor instance running this behavior.",
   view: "Configure the visualization without changing the model’s behavior.",

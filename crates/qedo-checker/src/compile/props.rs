@@ -8,11 +8,12 @@ use crate::ir::*;
 use crate::ty::Ty;
 use crate::value::Value;
 use qedo_core::ast::{self, BinaryOp, ExprKind, ItemKind, QuantKind, SeqKind, UnaryOp};
+use qedo_core::Span;
 
 const FAIR_TAKES: &str = "`fair` takes actions, like `fair: Take or Give` or \
                           `fair for each p in Phil: p.Take`";
 
-/// The values of the names of `for each`.
+/// The values of the names of `for each` and `some`.
 type Binding = Vec<(String, Value)>;
 
 /// `p in S where …:` after `for each`, or after `some` in a `fair` line.
@@ -466,19 +467,48 @@ impl Compiler<'_> {
                     steps,
                 });
             }
-            if self.m.promises.len() == promises && self.diags.len() == errors {
-                let why = match bindings.is_empty() {
-                    true => "its `for each` has no values to go through",
-                    false => "its `some` has no values to choose from",
-                };
-                let note = format!("`fair` in {place} promises nothing, because {why}.");
-                self.m.note(span, note);
+            if self.diags.len() == errors {
+                self.missing(span, &actions, promises, bindings.is_empty());
             }
         }
         for unit in &mut self.m.units {
             if self.m.in_promises.iter().any(|step| step.is(unit)) {
                 unit.fairness = Fairness::Unfair;
             }
+        }
+    }
+
+    /// Says which `actions` of the line at `span` nothing is promised about. Its
+    /// promises start at `first`, and `each` says that its `for each` has no
+    /// values.
+    fn missing(&mut self, span: Span, actions: &[FairPart], first: usize, each: bool) {
+        let place = self.line_of(span);
+        let why = match each {
+            true => "its `for each` has no values to go through",
+            false => "its `some` has no values to choose from",
+        };
+        let made = self.m.promises[first..].iter().flat_map(|p| &p.steps);
+        let mut made: Vec<_> = made
+            .map(|step| (step.of_any_copy().who, step.name))
+            .collect();
+        if made.is_empty() {
+            let note = format!("`fair` in {place} promises nothing, because {why}.");
+            self.m.note(span, note);
+            return;
+        }
+        for FairPart { step, .. } in actions {
+            if made.contains(&(step.who, step.name)) {
+                continue;
+            }
+            // Once is enough.
+            made.push((step.who, step.name));
+            let mut name = self.syms.name(step.name).to_owned();
+            if let Some((actor, _)) = step.who {
+                name = format!("{}.{name}", self.m.actors[actor as usize].name);
+            }
+            let about = format!("promises nothing about `{name}`");
+            let note = format!("`fair` in {place} {about}, because {why}.");
+            self.m.note(span, note);
         }
     }
 
@@ -676,8 +706,8 @@ impl Compiler<'_> {
                     self.error_help(
                         base.span,
                         format!("it is not clear which actor this `{}` is of", field.name),
-                        "name the actor, like `Phil[1].Take`, or `for each p in Phil where \
-                         p != Phil[1]: p.Take`",
+                        "name the actor, like `Phil[1].Take`, or `p.Take` after \
+                         `p in Phil where p != Phil[1]:`",
                     );
                     return None;
                 };
@@ -768,7 +798,7 @@ impl Compiler<'_> {
     }
 
     /// The step for the copy that `action` names, with these values of
-    /// `for each`.
+    /// `for each` and `some`.
     fn of_copy(
         &mut self,
         step: PromisedStep,
@@ -892,7 +922,7 @@ impl Compiler<'_> {
         let action = self.syms.name(part.step.name).to_string();
         // Without the prefix that it has in another file.
         let name = param.name.name.rsplit('.').next().unwrap_or_default();
-        // Another constant, or another value of `for each`, may fit.
+        // Another constant, or another value of a name, may fit.
         if !self.is_const(cx, arg) {
             let takes = self.ty(&param.ty);
             let is = self.ty_of(cx, value);

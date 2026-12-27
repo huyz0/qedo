@@ -262,7 +262,7 @@ fn copies() {
         assert!(!holds(&kids(line)), "{line}");
     }
     // Nobody wrote `(unfair)`.
-    let left_out = "Kid[2].Up could happen while this repeats, but no `fair` line is about it, so \
+    let left_out = "Kid[2].Up could happen while this repeats, but no `fair` line promises anything about it, so \
                     nothing forces it";
     for line in [
         "fair: Kid[1].Up",

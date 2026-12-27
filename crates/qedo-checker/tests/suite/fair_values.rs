@@ -802,6 +802,16 @@ fn some_copy() {
         |names: &str| format!("a change by {names} (line 5) happens some day if it stays possible");
     assert_eq!(relies(3), about("Kid[1].Up or Kid[2].Up or Kid[3].Up"));
     assert_eq!(relies(4), about("Kid.Up"));
+    // Only the copies of the same action count.
+    let line = "fair: (some k in Kid where k.id < 4: k.Up) or Kid[4].Down";
+    let down = "    action Down:\n        n = 0\n";
+    let found = report(&src(4, line, any).replace(line, &format!("{down}{line}")));
+    let found = found.results.into_iter().find(|r| r.name == "r").unwrap();
+    let relies = found.relies.unwrap_or_default();
+    assert!(
+        relies.contains("Kid[1].Up or Kid[2].Up or Kid[3].Up or Kid[4].Down"),
+        "{relies}"
+    );
     // The same copy counts once.
     let line = "fair: some x in 1..5: (Kid[1].Up when Kid[2].n < x)";
     let rule = "eventually Kid[1].n == 1";
@@ -809,6 +819,21 @@ fn some_copy() {
     let found = report.results.iter().find(|r| r.name == "r").unwrap();
     let want = "a change by Kid[1].Up as line 5 asks happens some day if it stays possible";
     assert_eq!(found.relies.as_deref(), Some(want));
+}
+
+#[test]
+fn some_of_nothing_for_an_actor() {
+    let src = "actor Kid count 2:\n    var n: 0..1 = 0\n    action Up:\n        n = 1\n\
+        var up: bool = false\naction Flip:\n    up = not up\n\
+        fair: (some k in Kid where k.id > 2: k.Up) or Flip\n\
+        expect \"r\": eventually some k in Kid: k.n == 1\n";
+    let kid = "`fair` in line 8 promises nothing about `Kid.Up`, because its `some` has no values \
+        to choose from.";
+    let notes = notes(src);
+    assert!(notes.iter().any(|n| n == kid), "{notes:?}");
+    let last = why(src).pop().unwrap();
+    let nothing = "but no `fair` line promises anything about them, so nothing forces them";
+    assert!(last.ends_with(nothing), "{last}");
 }
 
 /// Each part of a line knows the names around it, and no others. A name hides
@@ -886,12 +911,28 @@ fn some_of_nothing() {
     let why = "`fair` in line 11 promises nothing, because its ";
     let some = format!("{why}`some` has no values to choose from.");
     let each = format!("{why}`for each` has no values to go through.");
+    let about = |name: &str| {
+        format!(
+            "`fair` in line 11 promises nothing about `{name}`, because its `some` has no \
+             values to choose from."
+        )
+    };
     for (line, want) in [
         ("fair: some c in {}: Back(c, _)", &*some),
         ("fair: some c in 1..2 where c > 2: Back(c, _)", &some),
         ("fair for each d in 1..2: some c in {}: Back(c, d)", &some),
         ("fair for each d in {}: some c in {}: Back(c, d)", &each),
-        ("fair: (some c in {}: Back(c, _)) or Skip", ""),
+        ("fair: (some c in {}: Back(c, _)) or Skip", &*about("Back")),
+        (
+            "fair for each d in 1..2: (some c in {}: Back(c, d) or Get(c, d) or Back(d, c)) or Skip",
+            &format!("{}|{}", about("Back"), about("Get")),
+        ),
+        // `Back` is there with other values, or for the other `d`.
+        ("fair: (some c in {}: Back(c, _)) or Back(1, _)", ""),
+        (
+            "fair for each d in 1..2: (some c in 1..2 where c > d: Back(c, _)) or Skip",
+            "",
+        ),
         (
             "fair for each c in 1..2: some d in 1..2 where d > c: Back(d, _)",
             "",
