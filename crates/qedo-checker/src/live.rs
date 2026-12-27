@@ -8,17 +8,13 @@
 
 use crate::eval::{eval_const, EvalError};
 use crate::exec::{narrowed_successors, Outcome};
-use crate::explore::{
-    holds, Exploration, Graph, State, Trace, TraceStep, Verdict, STAY_EVENTS, STUTTER,
-};
-use crate::fxhash::{FxHashMap, FxHasher};
-use crate::ignored::same_but;
+use crate::explore::{holds, Exploration, Graph, Trace, TraceStep, Verdict, STAY_EVENTS, STUTTER};
+use crate::fxhash::FxHashMap;
 use crate::ir::*;
 use crate::unforced::{unforced, Cycle};
 use crate::value::{self, Value};
 use qedo_core::ast::BinaryOp;
 use std::collections::{BTreeSet, VecDeque};
-use std::hash::{Hash, Hasher};
 
 /// A formula in negation normal form, stored in an arena.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -443,10 +439,11 @@ fn fits_in(
     let state = g.state(s);
     for u in units {
         // The edges by where they lead, as there can be many.
-        let mut edges: FxHashMap<u64, Vec<(u32, State)>> = FxHashMap::default();
+        let mut edges: FxHashMap<Vec<Value>, Vec<u32>> = FxHashMap::default();
         for ei in g.out_range(s).filter(|&ei| g.edges[ei as usize].unit == u) {
             let to = g.state(g.edges[ei as usize].to);
-            edges.entry(short(ignored, &to)).or_default().push((ei, to));
+            let to = without(ignored, to.to_vec());
+            edges.entry(to).or_default().push(ei);
         }
         for &(promise, only) in &of_unit[u as usize] {
             let narrowed = &m.narrowed[only as usize];
@@ -467,10 +464,9 @@ fn fits_in(
                         continue;
                     }
                 };
-                for (ei, real) in edges.get(&short(ignored, &to)).into_iter().flatten() {
-                    let did = &g.events[g.edges[*ei as usize].ev as usize].0;
-                    if *did == events && same_but(ignored, &to, real) {
-                        found.push((Fit::Edge(*ei), promise));
+                for &ei in edges.get(&without(ignored, to)).into_iter().flatten() {
+                    if g.events[g.edges[ei as usize].ev as usize].0 == events {
+                        found.push((Fit::Edge(ei), promise));
                     }
                 }
             }
@@ -479,14 +475,12 @@ fn fits_in(
     Ok(found)
 }
 
-/// The same number for states that differ only in `ignored` variables.
-fn short(ignored: &[Slot], state: &[Value]) -> u64 {
-    let mut hasher = FxHasher::default();
-    let all = (0..).zip(state);
-    for (_, value) in all.filter(|(i, _)| !ignored.contains(i)) {
-        value.hash(&mut hasher);
+/// The state without the values of `ignored` variables.
+fn without(ignored: &[Slot], mut state: Vec<Value>) -> Vec<Value> {
+    for &slot in ignored {
+        state[slot as usize] = Value::None;
     }
-    hasher.finish()
+    state
 }
 
 /// What a run owes: a step of each unit, and of each promise of the model.
