@@ -868,7 +868,9 @@ fn conditions_after_branches() {
     let of = |body: &str| {
         let body = body.replace('\n', "\n        ");
         let src = format!(
-            "type O = C(n: 0..1) | D\nchannel none_at_all: O max 0\nvar o: O = D\nvar x: 0..3 = 0\nactor P:\n\
+            "type O = C(n: 0..1) | D\nchannel none_at_all: O max 0\nvar o: O = D\nvar x: 0..3 = 0\n\
+             def many = maps(1..9, 0..9)\ndef other = many\ndef of_x = maps({{x}}, {{1}})\n\
+             def nothing = maps({{1}}, {{}})\ndef upto(n: 0..3) = maps({{1}}, 1..n)\nactor P:\n\
              \x20   process:\n        x = 1\n        {body}\n        when x == 1\n        x = 2\n"
         );
         first_error(&src)
@@ -960,6 +962,18 @@ fn conditions_after_branches() {
         ("for i in ({1} if x == 1 else {x}):\n    then a", then),
         ("for i in ({1} if x == 1 else 1..0):\n    then a", late),
         ("for i in (1..0 if x == 1 else {1}):\n    then a", late),
+        ("for i in maps({x}, {1}):\n    then a", then),
+        ("for i in maps({x}, {}):\n    then a", late),
+        ("for i in maps({}, {}):\n    then a", then),
+        ("for i in maps({x}, 1..x):\n    then a", late),
+        ("for i in maps(1..9, 0..9):\n    then a", then),
+        ("for i in many:\n    then a", then),
+        ("for i in other:\n    then a", then),
+        ("for i in of_x:\n    then a", then),
+        ("for i in nothing:\n    then a", late),
+        ("for i in upto(2):\n    then a", then),
+        ("for i in upto(0):\n    then a", late),
+        ("for i in upto(x):\n    then a", late),
         ("then b\nfor i in 1..0:\n    x = 3\n    then a", then),
         ("if x == 1:\n    then a\nelse:\n    x = 3", late),
         (

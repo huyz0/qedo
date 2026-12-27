@@ -534,6 +534,15 @@ impl AllMaps {
     }
 }
 
+impl Model {
+    /// Frees the sets that were made for definitions. A later use makes them again.
+    pub fn forget_sets(&mut self) {
+        for all in self.defs.iter_mut().filter_map(|d| d.value.as_mut()) {
+            all.built.take();
+        }
+    }
+}
+
 /// The set that a definition stands for, if it is one of all maps that is
 /// always the same.
 fn all_maps<'x>(m: &'x Model, def: &'x Def) -> Option<&'x Value> {
@@ -1987,6 +1996,8 @@ action A:
             panic!("a set");
         };
         assert!(Arc::ptr_eq(&set, &again));
+        m.forget_sets();
+        assert_eq!(m.defs[few].value.as_ref().unwrap().built.get(), None);
     }
 
     /// Values are in groups of the same kind, and `none` is in each.

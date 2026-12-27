@@ -73,8 +73,15 @@ impl Compiler<'_> {
                 return self.never_empty(a) || self.never_empty(b)
             }
             K::Cond(_, a, b) => return self.never_empty(a) && self.never_empty(b),
-            // Without a key there is the empty map.
-            K::Builtin(Builtin::Maps, args) if self.never_empty(&args[1]) => return true,
+            // Without a key there is the empty map. The set may have a name.
+            K::Builtin(Builtin::Maps, _) | K::Call(..) if eval::is_maps(&self.m, e) => {
+                if let K::Builtin(_, args) = &eval::named(&self.m, e).k {
+                    let values = args[1].clone();
+                    if self.never_empty(&values) {
+                        return true;
+                    }
+                }
+            }
             _ => {}
         }
         match self.constant(e) {
