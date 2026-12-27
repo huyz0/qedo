@@ -1,0 +1,70 @@
+const Names = {ana, ben}
+var v: set of map 0..1 to Names = {}
+var k: set of map Names to 0..1 = {}
+actor Client in Names:
+    action Go:
+        v = maps(0..1, {me})
+        when {0: ana, 1: ana} in v
+-----
+const Names = {ana, ben}
+var v: set of map 0..1 to Names = {}
+var k: set of map Names to 0..1 = {}
+actor Client in Names:
+    action Go:
+        v = maps(0..1, {ana})
+        when {0: ana, 1: ana} in v
+-----
+const Names = {ana, ben}
+var v: set of map 0..1 to Names = {}
+var k: set of map Names to 0..1 = {}
+actor Client in Names:
+    action Go:
+        k = maps({me}, 0..1)
+        when {ana: 1} in k
+-----
+const Names = {ana, ben}
+var v: set of map 0..1 to Names = {}
+var k: set of map Names to 0..1 = {}
+actor Client in Names:
+    action Go:
+        k = maps({ana}, 0..1)
+        when {ana: 1} in k
+=====
+const Names = {ana, ben}
+var v: set of map 0..1 to Names = {}
+var k: set of map Names to 0..1 = {}
+actor Client in Names:
+    var own: set of Names = {}
+refines "simple.qed"
+=====
+const Names = (set ana ben)
+var v: set of (map (0..1) to (Names)) = {}
+var k: set of (map (Names) to (0..1)) = {}
+actor Client in Names:
+  var own: set of (Names) = {}
+expect "starts like simple.qed": (and (== v {}) (== k {}))
+expect "each step is a step of simple.qed": (always (or (and (== v (was v)) (== k (was k))) (some [me'1 in Client] (and (all [x'2 in (call maps (.. 0 1) (set me'1))] (and (all [k'3 in x'2] (and (in k'3 (.. 0 1)) (in ([] x'2 k'3) Names))) (all [k'4 in (.. 0 1)] (some [one'5 in x'2] (== k'4 one'5))))) (and (in (map 0: ana 1: ana) (set-for (map-for k'7: (. ([] x'6 k'7) id) [k'7 in x'6]) [x'6 in (call maps (.. 0 1) (set me'1))])) (and (== v (set-for (map-for k'7: (. ([] x'6 k'7) id) [k'7 in x'6]) [x'6 in (call maps (.. 0 1) (set me'1))])) (== k (was k))))))))
+-----
+const Names = (set ana ben)
+var v: set of (map (0..1) to (Names)) = {}
+var k: set of (map (Names) to (0..1)) = {}
+actor Client in Names:
+  var own: set of (Names) = {}
+expect "starts like simple.qed": (and (== v {}) (== k {}))
+expect "each step is a step of simple.qed": (always (or (and (== v (was v)) (== k (was k))) (some [me'1 in Client] (and (all [x'2 in (call maps (.. 0 1) (set ana))] (and (all [k'3 in x'2] (and (in k'3 (.. 0 1)) (in ([] x'2 k'3) Names))) (all [k'4 in (.. 0 1)] (some [one'5 in x'2] (== k'4 one'5))))) (and (in (map 0: ana 1: ana) (call maps (.. 0 1) (set ana))) (and (== v (call maps (.. 0 1) (set ana))) (== k (was k))))))))
+-----
+const Names = (set ana ben)
+var v: set of (map (0..1) to (Names)) = {}
+var k: set of (map (Names) to (0..1)) = {}
+actor Client in Names:
+  var own: set of (Names) = {}
+expect "starts like simple.qed": (and (== v {}) (== k {}))
+expect "each step is a step of simple.qed": (always (or (and (== v (was v)) (== k (was k))) (some [me'1 in Client] (and (all [x'2 in (call maps (set me'1) (.. 0 1))] (and (all [k'3 in x'2] (and (in k'3 Names) (in ([] x'2 k'3) (.. 0 1)))) (all [k'4 in Names] (some [one'5 in x'2] (== k'4 one'5))))) (and (in (map ana: 1) (set-for (map-for (. k'7 id): ([] x'6 k'7) [k'7 in x'6]) [x'6 in (call maps (set me'1) (.. 0 1))])) (and (== v (was v)) (== k (set-for (map-for (. k'7 id): ([] x'6 k'7) [k'7 in x'6]) [x'6 in (call maps (set me'1) (.. 0 1))]))))))))
+-----
+const Names = (set ana ben)
+var v: set of (map (0..1) to (Names)) = {}
+var k: set of (map (Names) to (0..1)) = {}
+actor Client in Names:
+  var own: set of (Names) = {}
+expect "starts like simple.qed": (and (== v {}) (== k {}))
+expect "each step is a step of simple.qed": (always (or (and (== v (was v)) (== k (was k))) (some [me'1 in Client] (and (all [x'2 in (call maps (set ana) (.. 0 1))] (and (all [k'3 in x'2] (and (in k'3 Names) (in ([] x'2 k'3) (.. 0 1)))) (all [k'4 in Names] (some [one'5 in x'2] (== k'4 one'5))))) (and (in (map ana: 1) (call maps (set ana) (.. 0 1))) (and (== v (was v)) (== k (call maps (set ana) (.. 0 1)))))))))

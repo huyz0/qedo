@@ -1,0 +1,8 @@
+Checking "MapsIds"
+  ✓ "set" holds
+  ✓ "map" holds
+  ✓ "built" holds
+  ✓ "inside" holds
+  ✓ no runtime errors
+  ✓ no deadlock
+All 6 properties hold in all 4 reachable states.

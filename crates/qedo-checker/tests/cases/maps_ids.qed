@@ -1,0 +1,16 @@
+# A copy equals its member of S, also where S has sets or maps in it.
+model "MapsIds"
+
+const Teams = {{1}, {2}}
+const Seats = {{1: 0}, {1: 1}}
+actor Team in Teams:
+    var s: 0..1 = 0
+    action Flip:
+        s = 1 - s
+actor Seat in Seats:
+    var s: 0..1 = 0
+
+expect "set": always Team[{1}] in powerset({1}) and Team[{2}] not in powerset({1})
+expect "map": always Seat[{1: 1}] in maps({1}, {1}) and Seat[{1: 0}] not in maps({1}, {1})
+expect "built": always Team[{1}] in {t for t in powerset({1})} and Seat[{1: 1}] in {m for m in maps({1}, {1})}
+expect "inside": always {1: Team[{1}]} not in maps({1}, powerset({1}))
