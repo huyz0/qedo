@@ -10,7 +10,7 @@ use qedo_core::Span;
 use std::borrow::Cow;
 use std::cell::Cell;
 use std::collections::HashMap;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 /// A runtime error: a violation with the line that caused it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -142,11 +142,6 @@ impl<'a> Env<'a> {
 pub fn eval_const(m: &Model, e: &E, frame: &mut Vec<Value>) -> R<Value> {
     let env = Env::new(m, &[]);
     eval(&env, e, frame)
-}
-
-/// Whether a set for `in` has a value without a state.
-pub fn is_const(m: &Model, e: &E, frame: &mut Vec<Value>) -> bool {
-    choices(&Env::new(m, &[]), e, frame).is_ok()
 }
 
 fn err<T>(span: Span, msg: impl Into<String>) -> R<T> {
@@ -518,26 +513,29 @@ fn call<'x, T>(
     r
 }
 
-/// The value of definition `id`, which is always the same.
-fn made_once<'x>(
-    env: &Env<'x>,
-    id: u32,
-    value: &'x OnceLock<Value>,
-    span: Span,
-    frame: &mut Vec<Value>,
-) -> R<&'x Value> {
-    if let Some(v) = value.get() {
-        return Ok(v);
-    }
-    let v = call(env, id, &[], span, frame, eval)?;
-    Ok(value.get_or_init(|| v))
-}
-
 /// As many as TLC makes.
 const MOST_MAPS: u64 = 1_000_000;
 
+/// A set of all maps that is always the same.
+#[derive(Clone, Debug)]
+pub struct AllMaps {
+    choices: Choices,
+    /// The set itself, if something needs more than `in` and it is not too large.
+    built: Option<Value>,
+}
+
+impl AllMaps {
+    /// None if `e` has no value without a state.
+    pub fn new(m: &Model, e: &E, frame: &mut Vec<Value>, build: bool) -> Option<AllMaps> {
+        let choices = choices(&Env::new(m, &[]), e, frame).ok()?;
+        let built = build.then(|| eval_const(m, e, frame).ok()).flatten();
+        Some(AllMaps { choices, built })
+    }
+}
+
 /// A set for `in`. All subsets of a set, or all maps from one to another, are
 /// too many to build, and it is easy to say what is one of them.
+#[derive(Clone, Debug)]
 enum Choices {
     Of(Arc<BTreeSet<Value>>),
     Subsets(Arc<BTreeSet<Value>>),
@@ -617,7 +615,10 @@ fn choices<'x>(env: &Env<'x>, e: &'x E, frame: &mut Vec<Value>) -> R<Choices> {
                 Box::new(Choices::Of(set(values)?)),
             ))
         }
-        K::Call(id, args) => call(env, *id, args, e.span, frame, choices),
+        K::Call(id, args) => match &env.m.defs[*id as usize].value {
+            Some(all) => Ok(all.choices.clone()),
+            None => call(env, *id, args, e.span, frame, choices),
+        },
         K::Was(x) => choices(&before(env), x, frame),
         _ => Ok(Choices::Of(set(eval(env, e, frame)?)?)),
     }
@@ -995,7 +996,7 @@ pub fn eval_ref<'x>(env: &Env<'x>, e: &'x E, frame: &mut Vec<Value>) -> R<Cow<'x
             let def = &env.m.defs[*id as usize];
             match (&def.body.k, &def.value) {
                 (K::Lit(v), _) => Ok(Cow::Borrowed(v)),
-                (_, Some(value)) => made_once(env, *id, value, span, frame).map(Cow::Borrowed),
+                (_, Some(AllMaps { built: Some(v), .. })) => Ok(Cow::Borrowed(v)),
                 _ => eval(env, e, frame).map(Cow::Owned),
             }
         }
@@ -1095,8 +1096,8 @@ pub fn eval(env: &Env, e: &E, frame: &mut Vec<Value>) -> R<Value> {
             }
         }
         K::Call(id, args) => match &env.m.defs[*id as usize].value {
-            Some(value) => made_once(env, *id, value, span, frame).cloned(),
-            None => call(env, *id, args, span, frame, eval),
+            Some(AllMaps { built: Some(v), .. }) => Ok(v.clone()),
+            _ => call(env, *id, args, span, frame, eval),
         },
         K::Builtin(b, args) => {
             let mut vals = Vec::with_capacity(args.len());
@@ -1937,6 +1938,52 @@ pub fn match_event(env: &Env, pat: &EventPat, ev: &Event, frame: &mut Vec<Value>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A set of all maps with a name is only built if something needs it.
+    #[test]
+    fn sets_that_are_built() {
+        let src = "\
+var x: 0..1 = 0
+def looked = maps({1}, 0..1)
+def before = maps({1}, 0..2)
+def counted = maps({1}, 0..3)
+def both = maps({1}, 0..4)
+def by_other = maps({1}, 0..5)
+def other = by_other
+def unused = maps({1}, 0..6)
+def of_state = maps({1}, {x})
+def too_many = maps(1..99, 0..9)
+action A:
+    x = 1 - x
+expect \"a\": always {1: x} in looked
+expect \"b\": always {1: x} in was before and {1: 7} not in was before
+expect \"c\": always len(counted) == 4
+expect \"d\": always {1: x} in both and len(both) == 5
+expect \"e\": always {1: x} in other and {1: x} in of_state and len(of_state) == 1
+expect \"f\": always {1: x} not in too_many or len(too_many) == 1
+";
+        let parsed = qedo_core::parse(src);
+        assert!(!parsed.has_errors(), "{:?}", parsed.diagnostics);
+        let compiled = crate::compile::compile(src, &parsed.model);
+        let m = compiled.expect("compiles").remove(0);
+        let state = |name: &str| {
+            let def = m.defs.iter().find(|d| d.name == name).unwrap();
+            def.value.as_ref().map(|v| v.built.is_some())
+        };
+        for (name, want) in [
+            ("looked", Some(false)),
+            ("before", Some(false)),
+            ("counted", Some(true)),
+            ("both", Some(true)),
+            ("by_other", Some(true)),
+            ("other", Some(false)),
+            ("unused", Some(false)),
+            ("of_state", None),
+            ("too_many", Some(false)),
+        ] {
+            assert_eq!(state(name), want, "{name}");
+        }
+    }
 
     /// Values are in groups of the same kind, and `none` is in each.
     #[test]

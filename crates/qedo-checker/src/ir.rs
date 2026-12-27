@@ -304,9 +304,9 @@ pub struct Def {
     /// The names of the locals, as written in the model.
     pub names: Vec<String>,
     pub body: E,
-    /// The value, for one that is always the same but not written into `body`.
-    /// It is only made once something needs it.
-    pub value: Option<std::sync::OnceLock<Value>>,
+    /// The value, if it is always the same set of all maps. Another value that
+    /// is always the same stands in `body`.
+    pub value: Option<crate::eval::AllMaps>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
