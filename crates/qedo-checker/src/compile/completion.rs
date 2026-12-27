@@ -267,14 +267,15 @@ fn closes(t: &T) -> bool {
     matches!(t, T::RParen | T::RBracket | T::RBrace)
 }
 
-/// How long the `for each x in S:` is that `line` starts with, if its `:` is
-/// there.
-fn header(line: &[T]) -> Option<usize> {
+/// What comes after the `for each x in S:` that `line` starts with, if its `:`
+/// is there.
+fn after_header(line: &[T]) -> Option<&[T]> {
     // What is still open: brackets, and what waits for its `:`. In a `where`,
     // that can also be an `all x in S`. The `:` of `(count x in S: …)` closes
     // nothing here.
     let mut open: Vec<&T> = vec![];
-    for (i, t) in line.iter().enumerate() {
+    let mut left = line.iter();
+    while let Some(t) = left.next() {
         match t {
             T::For | T::All | T::KwSome => open.push(t),
             t if opens(t) => open.push(t),
@@ -286,7 +287,7 @@ fn header(line: &[T]) -> Option<usize> {
             _ => {}
         }
         if open.is_empty() {
-            return Some(i + 1);
+            return Some(left.as_slice());
         }
     }
     None
@@ -320,8 +321,8 @@ fn place(line: &[T]) -> Place<'_> {
         let rest = &line[at..];
         let called = at > 0 && matches!(line[at - 1], T::Ident | T::RBracket);
         at += match t {
-            T::For => match header(rest) {
-                Some(length) => length,
+            T::For => match after_header(rest) {
+                Some(after) => rest.len() - after.len(),
                 None => return Place::Header(rest),
             },
             T::When => match end(&rest[1..]) {
