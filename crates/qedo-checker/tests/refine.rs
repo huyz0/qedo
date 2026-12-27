@@ -1303,6 +1303,40 @@ fn kinds_in_all_maps() {
     assert!(verdict("{i: Boss for i in 1..50} not in big").contains("compares"));
 }
 
+/// A set is never in a range of numbers, also if it is that range or the part
+/// of it that stands for all its numbers. The message shows a long range as
+/// it was written.
+#[test]
+fn a_range_in_a_range() {
+    let whys = |team: &str, range: &str| {
+        let detailed = format!(
+            "var x: 0..1 = 0\naction Go:\n    x = 1\ndef Team = {team}\n\
+             refines \"simple.qed\" where Boss means Team\n"
+        );
+        let simple = format!(
+            "const Boss = 1\nvar x: 0..1 = 0\naction Go:\n    x = 1\n\
+             expect \"r\": always (not (Boss in {range}))\n"
+        );
+        let reports = reports(&simple, &detailed).unwrap();
+        format!("{:?}", reports[0].result("r (simple.qed)").unwrap().verdict)
+    };
+    for (team, range, shown) in [
+        ("21..30", "21..40", "21..40"),
+        ("21..30", "21..31", "21..31"),
+        (
+            "21..30",
+            "21..30",
+            "{21, 22, 23, 24, 25, 26, 27, 28, 29, 30}",
+        ),
+        ("{21}", "21..4000000000", "21..4000000000"),
+        ("1..2", "21..40", "21..40"),
+    ] {
+        let why = whys(team, range);
+        let text = format!("with {shown} here, which are different kinds");
+        assert!(why.contains(&text), "{team} in {range}: {why}");
+    }
+}
+
 /// An action that sets a part of a map at a key of another kind cannot happen.
 #[test]
 fn a_key_of_another_kind() {

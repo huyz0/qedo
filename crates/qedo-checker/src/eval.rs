@@ -289,6 +289,13 @@ fn settled(env: &Env, a: &Value, b: &Value) -> bool {
 /// number and a copy of an actor. This is for rules that `refines` made: a
 /// constant of the simpler model may stand for another kind of value.
 fn alike(env: &Env, op: BinaryOp, a: &Value, b: &Value, span: Span) -> R<()> {
+    match are_alike(env, op, a, b) {
+        true => Ok(()),
+        false => differ(env, a, b, span),
+    }
+}
+
+fn are_alike(env: &Env, op: BinaryOp, a: &Value, b: &Value) -> bool {
     let key = |v: &Value| match v {
         Value::Actor(actor, copy) => env.key(*actor, *copy),
         _ => None,
@@ -297,32 +304,26 @@ fn alike(env: &Env, op: BinaryOp, a: &Value, b: &Value, span: Span) -> R<()> {
         let keyed = |a: &Value, b: &Value| key(a).is_some_and(|k| same_kind([&k, b]));
         same_kind([a, b]) || keyed(a, b) || keyed(b, a)
     };
-    let fine = a == b
-        || match (op, b) {
-            (BinaryOp::Eq | BinaryOp::Ne, _) => same(a, b),
-            (BinaryOp::In | BinaryOp::NotIn, Value::List(items)) => {
-                items.iter().all(|i| same(a, i))
-            }
-            // The key of a copy is looked up, but not a copy with that key.
-            (BinaryOp::In | BinaryOp::NotIn, Value::Set(items)) => {
-                let key = key(a);
-                let of = |v| same_kind(items.iter().chain([v]));
-                of(a) || key.as_ref().is_some_and(of)
-            }
-            (BinaryOp::In | BinaryOp::NotIn, Value::Map(items)) => {
-                let key = key(a);
-                let of = |v| same_kind(items.keys().chain([v]));
-                of(a) || key.as_ref().is_some_and(of)
-            }
-            (
-                BinaryOp::Subset | BinaryOp::Union | BinaryOp::Intersect | BinaryOp::Sub,
-                Value::Set(_),
-            ) => same_kind([a, b]),
-            _ => true,
-        };
-    match fine {
-        true => Ok(()),
-        false => differ(env, a, b, span),
+    match (op, b) {
+        _ if a == b && !matches!(op, BinaryOp::In | BinaryOp::NotIn) => true,
+        (BinaryOp::Eq | BinaryOp::Ne, _) => same(a, b),
+        (BinaryOp::In | BinaryOp::NotIn, Value::List(items)) => items.iter().all(|i| same(a, i)),
+        // The key of a copy is looked up, but not a copy with that key.
+        (BinaryOp::In | BinaryOp::NotIn, Value::Set(items)) => {
+            let key = key(a);
+            let of = |v| same_kind(items.iter().chain([v]));
+            of(a) || key.as_ref().is_some_and(of)
+        }
+        (BinaryOp::In | BinaryOp::NotIn, Value::Map(items)) => {
+            let key = key(a);
+            let of = |v| same_kind(items.keys().chain([v]));
+            of(a) || key.as_ref().is_some_and(of)
+        }
+        (
+            BinaryOp::Subset | BinaryOp::Union | BinaryOp::Intersect | BinaryOp::Sub,
+            Value::Set(_),
+        ) => same_kind([a, b]),
+        _ => true,
     }
 }
 
@@ -380,7 +381,10 @@ fn once(env: &Env, v: &Value, span: Span) -> R<()> {
 }
 
 fn differ(env: &Env, a: &Value, b: &Value, span: Span) -> R<()> {
-    let (a, b) = (env.show(a), env.show(b));
+    differ_as(env.show(a), env.show(b), span)
+}
+
+fn differ_as(a: String, b: String, span: Span) -> R<()> {
     err(
         span,
         format!(
@@ -388,6 +392,9 @@ fn differ(env: &Env, a: &Value, b: &Value, span: Span) -> R<()> {
         ),
     )
 }
+
+/// So many numbers of a range stand for all of them.
+const SAMPLE: i64 = 10;
 
 /// Whether all values are of the same kind, such as numbers or copies of one
 /// actor. `none` is of every kind.
@@ -616,8 +623,11 @@ impl Choices {
     fn some(&self) -> BTreeSet<Value> {
         match self {
             Choices::Of(all) => all.as_ref().clone(),
-            // The first ten say what they are.
-            Choices::Range(lo, hi) => (*lo..=*hi).take(10).map(Value::Int).collect(),
+            // The first ones say what they are.
+            Choices::Range(lo, hi) => {
+                let hi = lo.saturating_add(SAMPLE - 1).min(*hi);
+                (*lo..=hi).map(Value::Int).collect()
+            }
             Choices::Subsets(all) => [Value::Set(all.clone())].into(),
             Choices::Maps(keys, values) => {
                 let all = values.some().into_iter();
@@ -1573,7 +1583,16 @@ fn binary<'x>(
     if is_in && has_choices(env.m, r) {
         let all = choices(env, r, frame)?;
         if env.m.looks_at(span) {
-            alike(env, op, &a, &Value::Set(Arc::new(all.some())), span)?;
+            let some = Value::Set(Arc::new(all.some()));
+            if !are_alike(env, op, &a, &some) {
+                let text = match all {
+                    Choices::Range(lo, hi) if hi.saturating_sub(lo) >= SAMPLE => {
+                        format!("{lo}..{hi}")
+                    }
+                    _ => env.show(&some),
+                };
+                return differ_as(env.show(&a), text, span).map(|()| Value::None);
+            }
         }
         let key = match &*a {
             Value::Actor(a, c) => env.key(*a, *c),
