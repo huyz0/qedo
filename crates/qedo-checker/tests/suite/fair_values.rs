@@ -482,6 +482,39 @@ check:
     ));
 }
 
+/// A run may leave a promise out if it visits a state where nothing could keep
+/// it. A step without an edge that would keep another promise does not count.
+#[test]
+fn another_promise_of_a_cut_step() {
+    let found = report(
+        r#"var n: int = 0
+var y: 0..1 = 0
+var z: bool = false
+var c: bool = false
+action S:
+    z = not z
+action T (unfair):
+    c = not c
+action P:
+    y = 1
+action Go(k: 1..2):
+    n = 5 * k
+fair: P when not c
+fair: Go(1) when c
+expect "r": eventually y == 1
+check:
+    int in 0..4
+    deadlock off
+"#,
+    );
+    let Verdict::Fails(run) = verdict(&found) else {
+        panic!("{found:?}")
+    };
+    let repeated = &run.steps[run.loop_start.unwrap() + 1..];
+    let took = |action: u32| repeated.iter().any(|step| step.unit == Some(action));
+    assert!(took(0) && took(1));
+}
+
 /// Which line and which of its parts an explanation is about.
 #[test]
 fn the_most_useful_line() {
@@ -839,4 +872,17 @@ fn mistakes() {
             "`Nope` is not defined",
         ]
     );
+}
+
+#[test]
+fn one_message_with_help() {
+    let errors = |line: &str| {
+        let src = format!("var x: 0..2 = 0\naction Go:\n    x = 1\n{line}\n");
+        qedo_checker::check(&src).unwrap_err()
+    };
+    let found = errors("fair: Go(1)");
+    assert_eq!(found[0].help.as_deref(), Some("leave the brackets out"));
+    // Not one for each value.
+    let found = errors("fair for each c in 1..3: Go when c + 1");
+    assert_eq!(found.len(), 1, "{found:?}");
 }

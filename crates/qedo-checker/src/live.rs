@@ -583,13 +583,13 @@ impl<'a> Dues<'a> {
         unit == due || unit != STUTTER && self.paid(unit, ei).any(|paid| paid == due)
     }
 
-    /// Whether `unit` would pay `due` in state `s`, and not only with an error.
-    /// The promise `due` asks for just a part of the steps of `unit`.
-    fn asked(&self, s: u32, unit: u32, due: u32) -> bool {
+    /// Whether `unit` would keep this promise in state `s`, and not only with an
+    /// error. It asks for just a part of the steps of `unit`.
+    fn asked(&self, s: u32, unit: u32, promise: u32) -> bool {
         let own = |ei: &u32| self.g.edges[*ei as usize].unit == unit;
         let mut own = self.g.out_range(s).filter(own);
         let limited = self.changes.narrowed.limited.get(&(s, unit));
-        let promise = due - self.about.len() as u32;
+        let due = self.about.len() as u32 + promise;
         own.any(|ei| self.pays(ei, due)) || limited.is_some_and(|all| all.contains(&promise))
     }
 
@@ -1310,9 +1310,7 @@ pub fn check_ltl(
             moves: &moves,
             paid: &paid,
             possible: &|i, possible| dues.enabled(around[i], possible),
-            asked: &|i, unit, promise| {
-                dues.asked(around[i], unit, (m.units.len() + promise) as u32)
-            },
+            asked: &|i, unit, promise| dues.asked(around[i], unit, promise as u32),
             pays: &|unit, promise| {
                 let due = (m.units.len() + promise) as u32;
                 let mut own = repeated.iter().filter(|&&ei| step_of(g, ei).0 == unit);
