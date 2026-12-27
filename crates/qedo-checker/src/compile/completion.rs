@@ -566,6 +566,8 @@ pub fn complete(src: &str, from: usize, to: usize) -> Option<Completions> {
     let p = r.probe.take()?;
     let lines = LineIndex::new(&text);
     let mut visible: HashMap<&str, Option<Id>> = HashMap::new();
+    // Declared in this line or below it.
+    let below = |id: Id| r.symbols[id].declaration.start as usize >= head;
     if mode == "member" {
         let Some(t) = p.receiver.as_deref() else {
             return Some(result);
@@ -597,8 +599,7 @@ pub fn complete(src: &str, from: usize, to: usize) -> Option<Completions> {
             if let Some(table) = r.names.get(scope) {
                 for (name, &id) in table {
                     // In a monitor it still means the thing outside.
-                    let below = r.symbols[id].declaration.start as usize >= head;
-                    let outside = first && below && scope.starts_with('#');
+                    let outside = first && below(id) && scope.starts_with('#');
                     if !outside || !visible.contains_key(name.as_str()) {
                         visible.insert(name, Some(id));
                     }
@@ -643,8 +644,7 @@ pub fn complete(src: &str, from: usize, to: usize) -> Option<Completions> {
             all.find(|(_, other)| **other == id)
                 .map(|(name, _)| name.contains('.'))
         };
-        let above = (r.symbols[id].declaration.start as usize) < head;
-        let own = has(own).map(|module| above && !(module && p.owner.is_empty()));
+        let own = has(own).map(|module| !below(id) && !(module && p.owner.is_empty()));
         !again && own.unwrap_or_else(|| has(r.names.get("")).is_some())
     };
     // A definition can be used if all that it uses can be.
@@ -793,6 +793,16 @@ mod tests {
         let found = complete(&src, hidden.len(), hidden.len()).unwrap();
         let high = found.symbols.iter().find(|s| s.name == "high").unwrap();
         assert_eq!(high.line, 3);
+        // From there on it is the own one.
+        let hidden = format!("{top}monitor \"m\":\n    var high: 0..1 = 0\n    var b: 0..3 = ");
+        let found = complete(&hidden, hidden.len(), hidden.len()).unwrap();
+        let high = found.symbols.iter().find(|s| s.name == "high").unwrap();
+        assert_eq!(high.line, 5);
+        // In an actor it is the own one everywhere.
+        let hidden = format!("{top}actor Kid:\n    var b: 0..3 = ");
+        let src = format!("{hidden}\n    var high: 0..1 = 0{below}");
+        let found = complete(&src, hidden.len(), hidden.len()).unwrap();
+        assert!(found.symbols.iter().all(|s| s.name != "high"));
         // It would get its value again later.
         for (head, var) in [
             ("actor Kid pool 2:", "b"),

@@ -175,10 +175,8 @@ impl Index {
                         _ => {}
                     }
                 }
-                let words = a.modifiers.iter().flat_map(|m| {
-                    let from = m.words.iter().position(|w| w.name == "resetting");
-                    m.words.iter().skip(from.map_or(usize::MAX, |i| i + 1))
-                });
+                // Only `restart resetting …` has more than two words.
+                let words = a.modifiers.iter().flat_map(|m| m.words.iter().skip(2));
                 let reset: HashSet<_> = words.map(|w| w.name.as_str()).collect();
                 let pool = matches!(a.multiplicity, Multiplicity::Pool(_));
                 if let Some(own) = self.names.get(&self.owner) {
