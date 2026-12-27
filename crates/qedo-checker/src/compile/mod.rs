@@ -2301,7 +2301,6 @@ impl<'a> Compiler<'a> {
 
     /// Definitions without parameters that read no state are computed once.
     fn fold_constant_defs(&mut self) {
-        let built = crate::visit::built(&self.m);
         for i in 0..self.m.defs.len() {
             if self.m.defs[i].params > 0 {
                 continue;
@@ -2312,7 +2311,7 @@ impl<'a> Compiler<'a> {
             }
             let mut frame = vec![Value::None; self.m.defs[i].frame];
             if eval::is_maps(&self.m, &body) {
-                self.m.defs[i].value = eval::AllMaps::new(&self.m, &body, &mut frame, built[i]);
+                self.m.defs[i].value = eval::AllMaps::new(&self.m, &body, &mut frame);
                 continue;
             }
             if let Ok(v) = eval::eval_const(&self.m, &body, &mut frame) {

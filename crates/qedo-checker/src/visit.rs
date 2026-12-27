@@ -2,7 +2,7 @@
 //! know what a model reads or names (`ignore`, symmetry).
 
 use crate::ir::*;
-use qedo_core::ast::{AssignOp, BinaryOp};
+use qedo_core::ast::AssignOp;
 
 /// Every subexpression of `e`, `e` first.
 pub fn walk(e: &E, f: &mut dyn FnMut(&E)) {
@@ -253,32 +253,6 @@ pub fn model(m: &Model, f: &mut dyn FnMut(&E, Option<Slot>)) {
             check(&inst.check, &mut |e| f(e, None));
         }
     }
-}
-
-/// Which definitions are used other than as `x in …` or `x not in …`, so that
-/// their whole set is needed.
-pub fn built(m: &Model) -> Vec<bool> {
-    let mut uses = vec![0usize; m.defs.len()];
-    let mut looked = uses.clone();
-    model(m, &mut |e, _| {
-        walk(e, &mut |x| match &x.k {
-            K::Call(id, _) => uses[*id as usize] += 1,
-            K::Binary(BinaryOp::In | BinaryOp::NotIn, _, set) => {
-                let mut set = &**set;
-                while let K::Was(before) = &set.k {
-                    set = before;
-                }
-                if let K::Call(id, _) = &set.k {
-                    looked[*id as usize] += 1;
-                }
-            }
-            _ => {}
-        });
-    });
-    uses.iter()
-        .zip(&looked)
-        .map(|(all, some)| all > some)
-        .collect()
 }
 
 /// Whether a step reads global slot `s`, so that its value may decide

@@ -10,7 +10,7 @@ use qedo_core::Span;
 use std::borrow::Cow;
 use std::cell::Cell;
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 /// A runtime error: a violation with the line that caused it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -516,21 +516,29 @@ fn call<'x, T>(
 /// As many as TLC makes.
 const MOST_MAPS: u64 = 1_000_000;
 
-/// A set of all maps that is always the same.
+/// A set of all maps that is always the same: the value of a definition.
 #[derive(Clone, Debug)]
 pub struct AllMaps {
     choices: Choices,
-    /// The set itself, if something needs more than `in` and it is not too large.
-    built: Option<Value>,
+    /// The set itself, once something needs more than `in`. None if it is too
+    /// large. It does not matter who asks first, or how deep in other calls.
+    built: OnceLock<Option<Value>>,
 }
 
 impl AllMaps {
     /// None if `e` has no value without a state.
-    pub fn new(m: &Model, e: &E, frame: &mut Vec<Value>, build: bool) -> Option<AllMaps> {
+    pub fn new(m: &Model, e: &E, frame: &mut Vec<Value>) -> Option<AllMaps> {
         let choices = choices(&Env::new(m, &[]), e, frame).ok()?;
-        let built = build.then(|| eval_const(m, e, frame).ok()).flatten();
+        let built = OnceLock::new();
         Some(AllMaps { choices, built })
     }
+}
+
+/// The set that a definition stands for, if it is one of all maps that is
+/// always the same.
+fn all_maps<'x>(m: &'x Model, def: &'x Def) -> Option<&'x Value> {
+    let make = || eval_const(m, &def.body, &mut vec![Value::None; def.frame]).ok();
+    def.value.as_ref()?.built.get_or_init(make).as_ref()
 }
 
 /// A set for `in`. All subsets of a set, or all maps from one to another, are
@@ -994,9 +1002,8 @@ pub fn eval_ref<'x>(env: &Env<'x>, e: &'x E, frame: &mut Vec<Value>) -> R<Cow<'x
         // collections without taking a call frame or changing the Arc count.
         K::Call(id, args) if args.is_empty() && env.depth.get() <= 200 => {
             let def = &env.m.defs[*id as usize];
-            match (&def.body.k, &def.value) {
-                (K::Lit(v), _) => Ok(Cow::Borrowed(v)),
-                (_, Some(AllMaps { built: Some(v), .. })) => Ok(Cow::Borrowed(v)),
+            match (&def.body.k, all_maps(env.m, def)) {
+                (K::Lit(v), _) | (_, Some(v)) => Ok(Cow::Borrowed(v)),
                 _ => eval(env, e, frame).map(Cow::Owned),
             }
         }
@@ -1095,9 +1102,9 @@ pub fn eval(env: &Env, e: &E, frame: &mut Vec<Value>) -> R<Value> {
                 eval(env, o, frame)
             }
         }
-        K::Call(id, args) => match &env.m.defs[*id as usize].value {
-            Some(AllMaps { built: Some(v), .. }) => Ok(v.clone()),
-            _ => call(env, *id, args, span, frame, eval),
+        K::Call(id, args) => match all_maps(env.m, &env.m.defs[*id as usize]) {
+            Some(v) => Ok(v.clone()),
+            None => call(env, *id, args, span, frame, eval),
         },
         K::Builtin(b, args) => {
             let mut vals = Vec::with_capacity(args.len());
@@ -1939,50 +1946,47 @@ pub fn match_event(env: &Env, pat: &EventPat, ev: &Event, frame: &mut Vec<Value>
 mod tests {
     use super::*;
 
-    /// A set of all maps with a name is only built if something needs it.
+    /// A set of all maps with a name is made once, and only if something needs it.
     #[test]
-    fn sets_that_are_built() {
+    fn sets_that_are_made() {
         let src = "\
 var x: 0..1 = 0
-def looked = maps({1}, 0..1)
-def before = maps({1}, 0..2)
-def counted = maps({1}, 0..3)
-def both = maps({1}, 0..4)
-def by_other = maps({1}, 0..5)
-def other = by_other
-def unused = maps({1}, 0..6)
+def few = maps({1}, 0..1)
 def of_state = maps({1}, {x})
 def too_many = maps(1..99, 0..9)
+def looked = {1: 0} in few and {1: x} not in too_many
+def counted = len(few)
+def counted_all = len(too_many)
 action A:
     x = 1 - x
-expect \"a\": always {1: x} in looked
-expect \"b\": always {1: x} in was before and {1: 7} not in was before
-expect \"c\": always len(counted) == 4
-expect \"d\": always {1: x} in both and len(both) == 5
-expect \"e\": always {1: x} in other and {1: x} in of_state and len(of_state) == 1
-expect \"f\": always {1: x} not in too_many or len(too_many) == 1
 ";
         let parsed = qedo_core::parse(src);
         assert!(!parsed.has_errors(), "{:?}", parsed.diagnostics);
+        // `counted` is worked out while compiling, so by a copy of `few`.
         let compiled = crate::compile::compile(src, &parsed.model);
-        let m = compiled.expect("compiles").remove(0);
-        let state = |name: &str| {
-            let def = m.defs.iter().find(|d| d.name == name).unwrap();
-            def.value.as_ref().map(|v| v.built.is_some())
+        let mut m = compiled.expect("compiles").remove(0);
+        let find = |m: &Model, name: &str| m.defs.iter().position(|d| d.name == name).unwrap();
+        let (few, many) = (find(&m, "few"), find(&m, "too_many"));
+        assert!(m.defs[find(&m, "of_state")].value.is_none());
+        let fresh = |m: &mut Model, i: usize| m.defs[i].value.as_mut().unwrap().built.take();
+        assert!(fresh(&mut m, few).is_some_and(|made| made.is_some()));
+        fresh(&mut m, many);
+        let call = |i| E::new(K::Call(i as u32, vec![]), Span::default());
+        let state = [Value::Int(0)];
+        let env = Env::new(&m, &state);
+        let made = |i: usize| m.defs[i].value.as_ref().unwrap().built.get();
+        eval(&env, &call(find(&m, "looked")), &mut vec![]).unwrap();
+        assert_eq!((made(few), made(many)), (None, None));
+        assert!(eval(&env, &call(many), &mut vec![]).is_err());
+        assert_eq!(made(many), Some(&None));
+        let Value::Set(set) = eval(&env, &call(few), &mut vec![]).unwrap() else {
+            panic!("a set");
         };
-        for (name, want) in [
-            ("looked", Some(false)),
-            ("before", Some(false)),
-            ("counted", Some(true)),
-            ("both", Some(true)),
-            ("by_other", Some(true)),
-            ("other", Some(false)),
-            ("unused", Some(false)),
-            ("of_state", None),
-            ("too_many", Some(false)),
-        ] {
-            assert_eq!(state(name), want, "{name}");
-        }
+        assert_eq!(set.len(), 2);
+        let Value::Set(again) = eval(&env, &call(few), &mut vec![]).unwrap() else {
+            panic!("a set");
+        };
+        assert!(Arc::ptr_eq(&set, &again));
     }
 
     /// Values are in groups of the same kind, and `none` is in each.
