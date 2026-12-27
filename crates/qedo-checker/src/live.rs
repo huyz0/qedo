@@ -1585,6 +1585,7 @@ mod tests {
             "was x == 1 and enabled Up",
             "{was x} in powerset({1, 2})",
             "(fold s from 0 for i in Few: s + i) == was x",
+            "was x in {i + j for i in Few for j in Few}",
         ] {
             assert_eq!(of(unclear), None);
         }
