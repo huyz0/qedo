@@ -659,12 +659,13 @@ impl Compiler<'_> {
         binding: &[(String, Value)],
         line: &str,
     ) -> Option<PromisedStep> {
-        if part.values.is_none() && part.conditions.is_empty() {
+        let mut values = part.values.into_iter().flatten();
+        if values.all(|arg| any_value(&arg.value)) && part.conditions.is_empty() {
             return Some(step);
         }
         let mut units = self.m.units.iter().filter(|unit| step.is(unit));
         let Some(UnitKind::Program { prog, .. }) = units.next().map(|unit| &unit.kind) else {
-            // The actor has no copies.
+            // The program has an error elsewhere, so the action is not there.
             return Some(step);
         };
         let mut program = self.m.programs[*prog as usize].clone();

@@ -193,6 +193,14 @@ impl<'a> Parser<'a> {
         self.pos = start;
         self.diags.truncate(errors);
         let condition = self.expr()?;
+        if self.at(T::When) {
+            let span = self.span();
+            return Err(self.error_help(
+                span,
+                "there can only be one `when` here",
+                "join the conditions, like `Take when hungry and full`",
+            ));
+        }
         Ok(FairSteps::When(Box::new(parts.remove(0)), condition))
     }
 

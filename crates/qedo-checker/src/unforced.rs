@@ -13,10 +13,11 @@ const NAMES: usize = 3;
 enum How {
     /// It changes nothing.
     Unchanged,
-    /// Its values or the conditions differ.
+    /// The line asks for some values or has a condition, and no step there fits
+    /// that and changes something.
     NotAsAsked,
-    /// The same line asks for it with several values, and it happens with only
-    /// some of them.
+    /// The same line asks for it with several values. With some of them it
+    /// happens and changes something.
     NotAll,
 }
 
@@ -51,8 +52,8 @@ enum Why {
         promise: usize,
         always: bool,
     },
-    /// It is possible, but seldom with the values and conditions of this
-    /// promise, or `never`.
+    /// It is possible, but a change with the values and conditions of this
+    /// promise is so only now and then, or `never`.
     NotAsAsked {
         promise: usize,
         never: bool,
@@ -74,6 +75,8 @@ pub(crate) struct Cycle<'a> {
     pub possible: &'a dyn Fn(usize, &mut [bool]),
     /// Whether a unit is possible in this state as a promise asks.
     pub asked: &'a dyn Fn(usize, u32, usize) -> bool,
+    /// Whether a unit keeps a promise there.
+    pub pays: &'a dyn Fn(u32, usize) -> bool,
 }
 
 /// A line for every reason, with the actions, processes and handlers that are
@@ -87,6 +90,7 @@ pub(crate) fn unforced(m: &Model, cycle: Cycle) -> Vec<String> {
         paid,
         possible,
         asked,
+        pays,
     } = cycle;
     let mut often = vec![0; paid.len()];
     let mut flags = vec![false; paid.len()];
@@ -133,9 +137,8 @@ pub(crate) fn unforced(m: &Model, cycle: Cycle) -> Vec<String> {
             m.promises.iter().position(same).expect("this one")
         };
         let some_paid = |promise: &Promise| {
-            let same = m.promises.iter().zip(&paid[m.units.len()..]);
-            let mut same = same.filter(|(other, _)| other.line == promise.line);
-            same.any(|(other, &paid)| paid && other.is_about(unit))
+            let mut all = m.promises.iter().enumerate();
+            all.any(|(i, other)| other.line == promise.line && pays(u as u32, i))
         };
         let idle = promise.filter(|(i, _)| !paid[m.units.len() + i] && taken.contains(&(u as u32)));
         let why = match (unit.fairness, pauses) {
@@ -226,8 +229,8 @@ fn line(m: &Model, why: Why, who: &[&Unit]) -> Option<String> {
             };
             let but = match how {
                 How::Unchanged => format!("{change} nothing that counts for `fair` in {place}"),
-                How::NotAsAsked => format!("not as `fair` in {place} asks"),
-                How::NotAll => format!("not in every way that `fair` in {place} asks for"),
+                How::NotAsAsked => format!("not with a change that `fair` in {place} asks for"),
+                How::NotAll => format!("not with every change that `fair` in {place} asks for"),
             };
             let hint = match hint {
                 true => "; `strongly fair` would not allow this run",
@@ -271,9 +274,10 @@ fn line(m: &Model, why: Why, who: &[&Unit]) -> Option<String> {
         Why::NotAsAsked { promise, never } => {
             let place = &m.promises[promise].place;
             match never {
-                true => format!("never as `fair` in {place} asks"),
+                true => format!("never with a change that `fair` in {place} asks for"),
                 false => format!(
-                    "only now and then as `fair` in {place} asks, so that does not force {it}; \
+                    "only now and then with a change that `fair` in {place} asks for, so that does \
+                     not force {it}; \
                      `strongly fair` would not allow this run"
                 ),
             }

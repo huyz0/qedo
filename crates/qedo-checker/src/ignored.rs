@@ -282,7 +282,11 @@ impl Work<'_> {
 
 /// Whether two states differ only in ignored variables.
 pub(crate) fn same(m: &Model, a: &[Value], b: &[Value]) -> bool {
-    let ignored = m.settings.ignored();
+    same_but(m.settings.ignored(), a, b)
+}
+
+/// Whether two states differ only in these variables.
+pub(crate) fn same_but(ignored: &[Slot], a: &[Value], b: &[Value]) -> bool {
     let mut both = (0..).zip(a.iter().zip(b));
     both.all(|(i, (x, y))| x == y || ignored.contains(&i))
 }

@@ -226,7 +226,7 @@ fn fair_lines() {
     );
     has_error(
         "fair: Go when x when y\n",
-        "expected the end of the line, found the keyword 'when'",
+        "there can only be one `when` here",
     );
     has_error("fair: (Go)(1)\n", "expected the end of the line, found '('");
     has_error("fair: (Go when x\n", "expected ')' to close the bracket");

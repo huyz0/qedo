@@ -507,7 +507,7 @@ expect "she gets to school": eventually ana == school
 
 In step 4, Ana is back in the kitchen, as in line 0. So she goes out, comes in, goes out, comes in, and so on for ever.
 
-The last line names what the story leaves out: she could take the bus each time when she is in the kitchen, but she never does. There is such a line for each action, process and `on` that is possible somewhere in the part that repeats and never happens there, because no [promise](#fairness-what-liveness-assumes) helps. It need not be what your rule is missing. After three names, Qedo only says how many more there are. If an action of a [`fair` line](#fair-lines) does happen there, but changes nothing, and no other step keeps that promise, the line starts with `Set happens while this repeats` and says so. If the `fair` line asks for [some values or a condition](#fair-values), it may say that it happens, but ``not as `fair` in line 9 asks``, so with other values or at another time.
+The last line names what the story leaves out: she could take the bus each time when she is in the kitchen, but she never does. There is such a line for each action, process and `on` that is possible somewhere in the part that repeats and never happens there, because no [promise](#fairness-what-liveness-assumes) helps. It need not be what your rule is missing. After three names, Qedo only says how many more there are. If an action of a [`fair` line](#fair-lines) does happen there, but changes nothing, and no other step keeps that promise, the line starts with `Set happens while this repeats` and says so. If the `fair` line asks for [some values or a condition](#fair-values), it may say that it happens, but ``not with a change that `fair` in line 9 asks for``. So it happens with other values, or at another time, or changes nothing.
 
 There is none for a crash, a restart, a message that gets lost, comes twice or is [ignored by an actor](messaging.md#ignore), or time that passes, or for a step that can only [hit an error](checking.md#result-words) there. If `check:` has an [`ignore`](checking.md#ignore), only a [simulation](checking.md#simulate) writes such lines.
 
@@ -679,7 +679,7 @@ Now the rule holds. With `when`, the promise is only for the time when a conditi
 
 Values and conditions can use variables, a `def`, [what is in a channel](messaging.md#look) and the names of `for each`. Qedo looks at them before the step. They can’t use the parameters of the action, `was`, `last step is`, `enabled` or what a monitor remembers. Without brackets after the action, any values will do. If you write them, write one value or `_` for each parameter.
 
-**Watch out:** a value that makes no sense, such as `books[nobody]`, stops the check of the rule. It counts only where the action is possible. The condition comes first, so `when` can keep such a value away: `fair: GiveBack(next) when next != none`.
+**Watch out:** if a value or condition makes no sense, such as `wish[next]` while `next` is `none`, Qedo can’t check any rule about whole runs, and says which `fair` line it is. It looks only where the action is possible. The condition comes first, so `when` can keep such a value away: `fair: Take(next, wish[next]) when next != none`.
 
 In TLA+, `fair: Take(ana, wish[ana]) when open` is `WF_vars(open /\ Take(ana, wish[ana]))`. TLC looks at a value only when it needs it, so it may accept one that Qedo complains about. There is no line for a condition about the state after the step, and none for a promise about only some of the variables.
 

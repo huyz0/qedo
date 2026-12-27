@@ -225,15 +225,14 @@ fn errors_in_values() {
              action Set(to: 0..2):\n    x = to\n{line}\nexpect \"r\": eventually x == 2\n"
         )
     };
-    let wrong = "a condition could not be evaluated: 2 is not a key of this map";
+    let wrong = "`fair` in line 5 could not be evaluated: 2 is not a key of this map";
     for line in [
         "fair: Set(has[x])",
         "fair: Set when has[x] == 1",
         "fair: Set(has[x]) when x >= 0",
         "fair: (Set when has[x] == 1) when x >= 0",
     ] {
-        let found = unknown(&src(line));
-        assert!(found.contains("2 is not"), "{line}: {found} {wrong}");
+        assert_eq!(unknown(&src(line)), wrong, "{line}");
     }
     for line in [
         "fair: Set(has[x]) when x < 2",
@@ -270,7 +269,7 @@ fn steps_that_go_wrong() {
     // What comes after the step that went wrong is not known, so a run that
     // stays there owes it, and is none.
     assert_eq!(run("1"), "holds");
-    assert_ne!(run("2"), "fails");
+    assert_eq!(run("2"), "holds");
 }
 
 /// Two values that lead to the same state are the same step, unless they send
@@ -380,27 +379,27 @@ fn explanations() {
             "(eventually always last step is Turn) implies eventually y == 2"
         ),
         format!(
-            "Go could happen while this repeats, but only now and then as `fair` in line 8 asks, \
-             so that does not force it{hint}"
+            "Go could happen while this repeats, but only now and then with a change that \
+             `fair` in line 8 asks for, so that does not force it{hint}"
         )
     );
     assert_eq!(
         find("fair: Turn\nfair: Go(2) when x == 2", "eventually y == 2"),
-        "Go could happen while this repeats, but never as `fair` in line 8 asks"
+        "Go could happen while this repeats, but never with a change that `fair` in line 8 asks for"
     );
     assert_eq!(
         find(
             "fair: Turn\nfair: Go(2) when x == 2",
             "(always eventually y == 1) implies eventually always y == 1"
         ),
-        "Go happens while this repeats, but not as `fair` in line 8 asks"
+        "Go happens while this repeats, but not with a change that `fair` in line 8 asks for"
     );
     assert_eq!(
         find(
             "fair: Turn\nfair: Go(2) when x == 1",
             "(always eventually y == 1) implies eventually y == 2 or eventually always y == 1"
         ),
-        format!("Go happens while this repeats, but not as `fair` in line 8 asks{hint}")
+        format!("Go happens while this repeats, but not with a change that `fair` in line 8 asks for{hint}")
     );
     assert_eq!(
         find(
@@ -408,8 +407,56 @@ fn explanations() {
             "eventually y == 2"
         ),
         format!(
-            "Go happens while this repeats, but not in every way that `fair` in line 8 asks \
-             for{hint}"
+            "Go happens while this repeats, but not with every change that `fair` in line \
+             8 asks for{hint}"
+        )
+    );
+}
+
+/// A step that does what the line asks, but changes nothing.
+#[test]
+fn steps_without_a_change() {
+    let find = |takes: &str, line: &str| {
+        let src = format!(
+            "var x: 0..2 = 0\nvar b: bool = false\naction Set(k: 1..2):\n    x = {takes}\n\
+             action T:\n    b = not b\nfair: T\n{line}\n\
+             expect \"r\": (always eventually last step is Set) implies always eventually x == 0\n"
+        );
+        let lines = why(&src);
+        let of_set = lines.iter().find(|l| l.starts_with("Set"));
+        of_set.cloned().unwrap_or_else(|| format!("{lines:?}"))
+    };
+    for takes in ["k", "max(x, k)"] {
+        assert_eq!(
+            find(takes, "fair: Set(1)"),
+            "Set happens while this repeats, but not with a change that `fair` in line 8 asks for"
+        );
+    }
+    // Any value is the same as no brackets.
+    for line in ["fair: Set", "fair: Set(_)"] {
+        assert_eq!(
+            find("max(x, k)", line),
+            "Set happens while this repeats, but it changes nothing that counts for `fair` in \
+             line 8"
+        );
+    }
+}
+
+/// Another action keeps the promise for one of the values.
+#[test]
+fn kept_by_another_action() {
+    let lines = why(
+        "var x: 0..2 = 0\nvar y: 0..1 = 0\nvar z: bool = false\naction A(k: 0..2):\n    x = k\n\
+         action B:\n    y = 1 - y\naction Z:\n    z = not z\nfair: Z\n\
+         fair for each k in 1..2: (A(k) when z) or (B when k == 1)\n\
+         expect \"r\": (always eventually last step is A) implies eventually x > 0\n",
+    );
+    let of_a = lines.iter().find(|l| l.starts_with("A "));
+    assert_eq!(
+        of_a.map(String::as_str),
+        Some(
+            "A happens while this repeats, but not with a change that `fair` in line 11 asks \
+             for; `strongly fair` would not allow this run"
         )
     );
 }
@@ -541,7 +588,7 @@ fn mistakes() {
         ),
         (
             "fair: Take(_ + 1, _)",
-            "`_` only matches anything in a `case` pattern",
+            "`_` is no value: it is for a `case` pattern, or for a whole value in a `fair` line",
         ),
         ("fair: (for each v in 1..2: Take(v, _)) when lit", each),
         ("fair: Go or (for each v in 1..2: Take(v, _))", each),

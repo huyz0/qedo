@@ -301,6 +301,12 @@ fn end(line: &[T]) -> Option<usize> {
     })
 }
 
+/// Whether all brackets in `line` are closed.
+fn closed(line: &[T]) -> bool {
+    let count = |is: fn(&T) -> bool| line.iter().filter(|t| is(t)).count();
+    count(opens) == count(closes)
+}
+
 fn place(line: &[T]) -> Place<'_> {
     let mut at = 0;
     // Whether there is an `or`, in each bracket around the cursor.
@@ -447,9 +453,15 @@ pub fn complete(src: &str, from: usize, to: usize) -> Option<Completions> {
         true => fair_context(words_of_fair),
         false => context(&parents, &line),
     };
+    let mut words = words.to_vec();
+    if let (true, Place::Value(part)) = (fair, &place) {
+        // An `or` after a condition needs brackets.
+        let clear = part[0] != T::When || !closed(&part[1..]);
+        words.retain(|word| *word != "enabled" && (clear || *word != "or"));
+    }
     let mut result = Completions {
         context: mode,
-        keywords: words.to_vec(),
+        keywords: words,
         symbols: vec![],
         expected: None,
     };
@@ -766,10 +778,23 @@ mod tests {
             let q = at(&format!("fair for each k in Kid: {part}"));
             assert_eq!(q.context, "expression", "{part}");
             assert!(has(&q, "k") && has(&q, "x"), "{part}");
+            assert!(!q.keywords.contains(&"enabled"), "{part}");
         }
         for part in ["Go when x ", "Go(x ", "(Go when x "] {
             let q = at(&format!("fair: {part}"));
             assert!(q.keywords.contains(&"mod"), "{part}");
+        }
+        // An `or` in a condition needs brackets.
+        for (part, or) in [
+            ("Go when x ", false),
+            ("Go when x == len({1}) ", false),
+            ("(Go when x == 1 ", false),
+            ("Go when (x ", true),
+            ("Go when not (x == 1 and (x == 2) ", true),
+            ("Go(x ", true),
+        ] {
+            let q = at(&format!("fair: {part}"));
+            assert_eq!(q.keywords.contains(&"or"), or, "{part}");
         }
         // After them come actions again.
         for part in [
