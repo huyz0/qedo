@@ -1143,6 +1143,18 @@ fn mistakes() {
             "`v` is not defined",
         ),
         ("fair: some k in Kid: k.Up(k.id)", "(the model compiled)"),
+        (
+            "fair for each v in {}: some w in 1..2: some u in Nope: Take(w, _)",
+            "`Nope` is not defined",
+        ),
+        (
+            "fair: some v in {}: some w in {v} where w == Nope: Take(w, _)",
+            "`Nope` is not defined",
+        ),
+        (
+            "fair for each v in {}: some w in {v} where w != v: Take(w, _)",
+            "(the model compiled)",
+        ),
         ("fair: Go or (for each v in 1..2: Take(v, _))", each),
         (
             "fair: Go when lit or Take(1, _)",
@@ -1172,6 +1184,22 @@ fn mistakes() {
             assert_eq!(errors, [state], "{line}");
         }
     }
+    // Kinds are compared with the values, never without them.
+    for line in [
+        "expect \"q\": for each a in {none, 1, 2} where none not in {a, 1}: always x < 3",
+        "expect \"q\": for each p in Kid where Kid[1] in {p, 1}: always x < 3",
+        "expect \"q\": for each a in {}: for each b in {1} where none in {a, 1}: always x < 3",
+        "fair for each v in {none, 1}: for each w in {none, 1} where w != v and none in {v, 1}: Go",
+        "fair: some v in {none, 1} where none in {v, 1}: Go",
+        "fair for each v in {none, 1}: Go when none in {v, 1}",
+        "fair for each v in {}: some k in {1} where none in {v, 1}: Go",
+    ] {
+        let what = first_error(&format!("{pre}{line}\n"));
+        assert_eq!(what, "(the model compiled)", "{line}");
+    }
+    let never = "these can never be equal: the left side is Kid, the right side is 1";
+    let line = "fair: some v in 1..2: Go when Kid[v] == 1";
+    assert_eq!(first_error(&format!("{pre}{line}\n")), never);
     // One mistake does not hide the next.
     let line = "fair: Take(1) or Go(2) or (Go when Nope) or Kid[1].Up(Nope)\n";
     let errors = qedo_checker::check(&format!("{pre}{line}")).expect_err("mistakes");

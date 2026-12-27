@@ -308,21 +308,19 @@ impl Compiler<'_> {
                 domain,
                 filter,
             };
-            if !self.binds(&outer, bind) {
-                return None;
-            }
-            bindings = self.grow("for each", &bindings, bind)?;
+            bindings = self.grow("for each", &outer, &bindings, bind)?;
             outer.extend(names.iter().map(|n| n.name.as_str()));
             body = inner;
         }
         Some((bindings, body))
     }
 
-    /// Reports what is wrong with the set and the `where` of `bind`, whatever
-    /// the values of the `outer` names are.
+    /// Reports what is wrong with the set and the `where` of `bind` if there are
+    /// no values to try them with. `outer` are the names around it.
     fn binds(&mut self, outer: &[&str], bind: Bind) -> bool {
         let errors = self.diags.len();
         let mut cx = Cx::constant();
+        cx.open = true;
         for name in outer {
             cx.local(name, BindKind::Scoped);
         }
@@ -347,22 +345,30 @@ impl Compiler<'_> {
         for (n, v) in binding {
             cx.bind_value(n, v.clone());
         }
+        let errors = self.diags.len();
         let e = self.expr(&mut cx, e);
+        if self.diags.len() > errors {
+            return None;
+        }
         self.eval_const(&e, cx.frame as usize)
     }
 
-    /// Each of the `bindings` with every choice of values for `names`.
+    /// Each of the `bindings`, which hold values for the `outer` names, with
+    /// every choice of values for the names of `bind`.
     fn grow(
         &mut self,
         word: &str,
+        outer: &[&str],
         bindings: &[Binding],
-        Bind {
+        bind: Bind,
+    ) -> Option<Vec<Binding>> {
+        let Bind {
             names,
             domain,
             filter,
-        }: Bind,
-    ) -> Option<Vec<Binding>> {
+        } = bind;
         let mut next = Vec::new();
+        let mut tried = false;
         for b in bindings {
             let values: Vec<Value> = match self.value_with(b, domain)? {
                 Value::Set(s) => s.iter().cloned().collect(),
@@ -390,6 +396,7 @@ impl Compiler<'_> {
                 combos = grown;
             }
             for c in combos {
+                tried = true;
                 let fits = match filter {
                     Some(f) => self.value_with(&c, f)?,
                     None => Value::Bool(true),
@@ -405,7 +412,8 @@ impl Compiler<'_> {
                 }
             }
         }
-        Some(next)
+        // A mistake is one also where no value shows it.
+        (tried || self.binds(outer, bind)).then_some(next)
     }
 
     /// The `fair` lines. The actions in them owe nothing by themselves.
@@ -434,8 +442,9 @@ impl Compiler<'_> {
                     domain,
                     filter,
                 };
+                let outer: Vec<_> = names.iter().map(|(name, _)| *name).collect();
                 let grown = self.fair_bind(bind, &mut names);
-                match grown.then(|| self.grow("for each", &bindings, bind)) {
+                match grown.then(|| self.grow("for each", &outer, &bindings, bind)) {
                     Some(Some(grown)) => bindings = grown,
                     _ => {
                         known = false;
@@ -453,8 +462,18 @@ impl Compiler<'_> {
             self.fair_parts(&names, steps, &outer, &mut actions);
             let place = self.line_of(span);
             let promises = self.m.promises.len();
+            let each: Vec<_> = names.iter().map(|(name, _)| *name).collect();
+            if bindings.is_empty() {
+                // Only for the mistakes.
+                for part in &actions {
+                    if self.choices(part, &each, vec![]).is_none() {
+                        break;
+                    }
+                }
+            }
             for binding in &bindings {
-                let steps = actions.iter().map(|part| self.steps(part, binding, &place));
+                let steps = actions.iter();
+                let steps = steps.map(|part| self.steps(part, &each, binding, &place));
                 let Some(steps) = steps.collect::<Option<Vec<_>>>() else {
                     break;
                 };
@@ -587,7 +606,7 @@ impl Compiler<'_> {
     }
 
     /// Adds the names that `bind` binds, with the actor that they are copies of.
-    /// Reports what is wrong with it, whatever the values of `names` are.
+    /// Reports a name that cannot be used.
     fn fair_bind<'e>(&mut self, bind: Bind<'e>, names: &mut Vec<(&'e str, Option<u32>)>) -> bool {
         if let Some(any) = bind.names.iter().find(|n| n.name == "_") {
             let what = "`_` stands for any value in a `fair` line, so it is no name here";
@@ -597,25 +616,37 @@ impl Compiler<'_> {
         // An actor, not one of the names, which may be a copy of it.
         let hidden: Vec<_> = names.iter().map(|&(n, _)| (n, None)).collect();
         let actor = self.promised_actor(&hidden, bind.domain);
-        let outer: Vec<_> = names.iter().map(|(name, _)| *name).collect();
         names.extend(bind.names.iter().map(|n| (n.name.as_str(), actor)));
-        self.binds(&outer, bind)
+        true
     }
 
-    /// The steps that `part` asks for with these values of `for each`: one for
-    /// every choice of its `some`.
+    /// The `bindings` of the names of `for each`, `each`, with every choice of the
+    /// `some` around `part`.
+    fn choices(
+        &mut self,
+        part: &FairPart,
+        each: &[&str],
+        mut bindings: Vec<Binding>,
+    ) -> Option<Vec<Binding>> {
+        let mut outer = each.to_vec();
+        for bind in &part.some {
+            bindings = self.grow("some", &outer, &bindings, *bind)?;
+            outer.extend(bind.names.iter().map(|n| n.name.as_str()));
+        }
+        Some(bindings)
+    }
+
+    /// The steps that `part` asks for with these values of the names of
+    /// `for each`, `each`: one for every choice of its `some`.
     fn steps(
         &mut self,
         part: &FairPart,
-        binding: &[(String, Value)],
+        each: &[&str],
+        binding: &Binding,
         line: &str,
     ) -> Option<Vec<PromisedStep>> {
-        let mut bindings = vec![binding.to_vec()];
-        for bind in &part.some {
-            bindings = self.grow("some", &bindings, *bind)?;
-        }
         let mut steps = vec![];
-        for binding in &bindings {
+        for binding in &self.choices(part, each, vec![binding.clone()])? {
             let step = self.of_copy(part.step, part.action, binding)?;
             let step = self.only(step, part, binding, line)?;
             // `Take` is the same for every choice.
@@ -632,6 +663,7 @@ impl Compiler<'_> {
         let errors = self.diags.len();
         let mut cx = Cx::new(None);
         cx.property = true;
+        cx.open = true;
         for condition in &part.conditions {
             cx.push();
             for (name, _) in &names[..condition.names] {

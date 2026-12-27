@@ -405,6 +405,8 @@ pub(crate) struct Cx {
     pub asks: bool,
     /// Nothing has run yet in the current process step.
     pub fresh: bool,
+    /// Some names stand for values that are not known yet, of any kind.
+    pub open: bool,
     /// The types of locals, where known.
     pub local_tys: HashMap<Local, Ty>,
     /// The types of parameters and of names of a `for` or `pick`. A call does
@@ -432,6 +434,7 @@ impl Cx {
             copy: None,
             asks: false,
             fresh: true,
+            open: false,
             local_tys: HashMap::new(),
             loose_tys: HashMap::new(),
         }
