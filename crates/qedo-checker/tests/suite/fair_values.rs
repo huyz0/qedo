@@ -811,6 +811,62 @@ fn some_copy() {
     assert_eq!(found.relies.as_deref(), Some(want));
 }
 
+/// Each part of a line knows the names around it, and no others. A name hides
+/// a variable, a constant or another name only there.
+#[test]
+fn names_of_some() {
+    let src = |line: &str| {
+        format!(
+            "const s = {{2}}\nvar held: map 1..2 to 0..1 = {{1: 0, 2: 0}}\nvar c: 0..2 = 2\n\
+             action Get(k: 1..2) (unfair):\n    held[k] = 1\n\
+             action Back(k: 1..2):\n    when held[k] == 1\n    held[k] = 0\n{line}\n\
+             expect \"r\": held[1] == 1 leads to held[1] == 0\n"
+        )
+    };
+    for (line, want) in [
+        // `c` after the brackets is the variable, which is 2.
+        ("fair: (some c in {1}: Back(c)) when c == 2", true),
+        ("fair: (some c in {1}: Back(c)) when c == 1", false),
+        ("fair: some c in {1}: (Back(c) when c == 1)", true),
+        ("fair: some c in {1}: (Back(c) when c == 2)", false),
+        (
+            "fair: (some c in {1}: Back(c) when c == 1) when c == 2",
+            true,
+        ),
+        (
+            "fair: some c in {1}: (some c in {c}: Back(c)) when c == 1",
+            true,
+        ),
+        // The `c` of `for each`.
+        (
+            "fair for each c in 1..2: (some c in {3 - c}: Back(c)) when c == 2",
+            true,
+        ),
+        (
+            "fair for each c in 1..2: (some c in {3 - c}: Back(c)) when c == 1",
+            false,
+        ),
+        // The set of a `some` can use the names around it.
+        ("fair: some s in {{1}}: some i in s: Back(i)", true),
+        ("fair: some i in s: Back(i)", false),
+        ("fair for each s in {{1}, {2}}: some i in s: Back(i)", true),
+        (
+            "fair for each s in {{1}, {2}}: for each i in s: Back(i)",
+            true,
+        ),
+        (
+            "fair: some n in 1..2: some i in 1..n where i == n - 1: Back(i)",
+            true,
+        ),
+    ] {
+        assert_eq!(holds(&src(line)), want, "{line}");
+    }
+    let nested = "expect \"r\": for each t in {{1}, {}}: for each i in t: \
+                  held[i] == 1 leads to held[i] == 0\n";
+    let src = src("fair for each i in 1..2: Back(i)").replace("expect \"r\"", "expect \"q\"");
+    assert!(holds(&format!("{src}{nested}")));
+}
+
 /// An action that `some` names twice is one step of the promise.
 #[test]
 fn some_without_its_name() {
@@ -970,13 +1026,26 @@ fn mistakes() {
             "fair: some _ in 1..2: Take(_, {1})",
             "`_` stands for any value in a `fair` line, so it is no name here",
         ),
+        // A `when` after the brackets of `some` does not know its name.
         (
-            "fair for each v in 1..2: (some v in 1..2: Take(v, _)) when v == 1",
-            "`v` already has a value in this `fair` line",
+            "fair: (some v in 1..2: Take(v, _)) when v == 1",
+            "`v` is not defined",
         ),
         (
-            "fair: some v, v in 1..2: Take(v, _)",
-            "`v` already has a value in this `fair` line",
+            "fair: (some v in 1..2: (some w in 1..2: Take(v, {w})) when w == v) when lit",
+            "`w` is not defined",
+        ),
+        (
+            "fair for each v in {}: some w in Nope: Take(v, _)",
+            "`Nope` is not defined",
+        ),
+        (
+            "fair for each v in {} where Nope: Take(v, _)",
+            "`Nope` is not defined",
+        ),
+        (
+            "fair: some s in {{1}, 2}: some i in s: Take(i, _)",
+            "`some` needs a fixed collection, not 2",
         ),
         (
             "fair: some v in 1: Take(v, _)",

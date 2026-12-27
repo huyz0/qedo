@@ -27,7 +27,16 @@ struct Bind<'e> {
 #[derive(Clone, Default)]
 struct FairOuter<'e> {
     some: Vec<Bind<'e>>,
-    conditions: Vec<&'e ast::Expr>,
+    conditions: Vec<Condition<'e>>,
+}
+
+/// What stands after a `when` in a `fair` line.
+#[derive(Clone, Copy)]
+struct Condition<'e> {
+    e: &'e ast::Expr,
+    /// So many names are known there. Those of a `some` inside of the brackets
+    /// before the `when` come after them.
+    names: usize,
 }
 
 /// An action in a `fair` line.
@@ -38,7 +47,7 @@ struct FairPart<'e> {
     action: &'e ast::Expr,
     /// What is in the brackets after it, if they are there.
     values: Option<&'e [ast::Arg]>,
-    conditions: Vec<&'e ast::Expr>,
+    conditions: Vec<Condition<'e>>,
     params: Vec<ast::Param>,
     /// Of any copy.
     step: PromisedStep,
@@ -290,6 +299,7 @@ impl Compiler<'_> {
     /// what comes after it. `None` after an error.
     fn bindings<'e>(&mut self, formula: &'e ast::Expr) -> Option<(Vec<Binding>, &'e ast::Expr)> {
         let mut bindings = vec![vec![]];
+        let mut outer: Vec<&str> = vec![];
         let mut body = formula;
         while let Some((names, domain, filter, inner)) = for_each(body) {
             let bind = Bind {
@@ -297,10 +307,42 @@ impl Compiler<'_> {
                 domain,
                 filter,
             };
+            if !self.binds(&outer, bind) {
+                return None;
+            }
             bindings = self.grow("for each", &bindings, bind)?;
+            outer.extend(names.iter().map(|n| n.name.as_str()));
             body = inner;
         }
         Some((bindings, body))
+    }
+
+    /// Reports what is wrong with the set and the `where` of `bind`, whatever
+    /// the values of the `outer` names are.
+    fn binds(&mut self, outer: &[&str], bind: Bind) -> bool {
+        let errors = self.diags.len();
+        let mut cx = Cx::constant();
+        for name in outer {
+            cx.local(name, BindKind::Scoped);
+        }
+        self.expr(&mut cx, bind.domain);
+        for n in bind.names {
+            cx.local(&n.name, BindKind::Scoped);
+        }
+        if let Some(filter) = bind.filter {
+            self.expr(&mut cx, filter);
+        }
+        self.diags.len() == errors
+    }
+
+    /// What the constant `e` is with the values of `binding`.
+    fn value_with(&mut self, binding: &[(String, Value)], e: &ast::Expr) -> Option<Value> {
+        let mut cx = Cx::constant();
+        for (n, v) in binding {
+            cx.bind_value(n, v.clone());
+        }
+        let e = self.expr(&mut cx, e);
+        self.eval_const(&e, cx.frame as usize)
     }
 
     /// Each of the `bindings` with every choice of values for `names`.
@@ -314,22 +356,21 @@ impl Compiler<'_> {
             filter,
         }: Bind,
     ) -> Option<Vec<Binding>> {
-        let dom = self.const_expr_value(domain)?;
-        let values: Vec<Value> = match dom {
-            Value::Set(s) => s.iter().cloned().collect(),
-            Value::List(l) => l.iter().cloned().collect(),
-            Value::Map(m) => m.keys().cloned().collect(),
-            other => {
-                let shown = self.show(&other);
-                self.error(
-                    domain.span,
-                    format!("`{word}` needs a fixed collection, not {shown}"),
-                );
-                return None;
-            }
-        };
         let mut next = Vec::new();
         for b in bindings {
+            let values: Vec<Value> = match self.value_with(b, domain)? {
+                Value::Set(s) => s.iter().cloned().collect(),
+                Value::List(l) => l.iter().cloned().collect(),
+                Value::Map(m) => m.keys().cloned().collect(),
+                other => {
+                    let shown = self.show(&other);
+                    self.error(
+                        domain.span,
+                        format!("`{word}` needs a fixed collection, not {shown}"),
+                    );
+                    return None;
+                }
+            };
             let mut combos: Vec<Vec<(String, Value)>> = vec![b.clone()];
             for n in names {
                 let mut grown = Vec::new();
@@ -343,23 +384,18 @@ impl Compiler<'_> {
                 combos = grown;
             }
             for c in combos {
-                if let Some(f) = filter {
-                    let mut cx = Cx::constant();
-                    for (n, v) in &c {
-                        cx.bind_value(n, v.clone());
+                let fits = match filter {
+                    Some(f) => self.value_with(&c, f)?,
+                    None => Value::Bool(true),
+                };
+                match fits {
+                    Value::Bool(true) => next.push(c),
+                    Value::Bool(false) => {}
+                    _ => {
+                        let what = "a `where` condition must be true or false";
+                        self.error(filter.unwrap_or(domain).span, what);
+                        return None;
                     }
-                    let e = self.expr(&mut cx, f);
-                    match self.eval_const(&e, cx.frame as usize) {
-                        Some(Value::Bool(true)) => next.push(c),
-                        Some(Value::Bool(false)) => {}
-                        Some(_) => {
-                            self.error(f.span, "a `where` condition must be true or false");
-                            return None;
-                        }
-                        None => return None,
-                    }
-                } else {
-                    next.push(c);
                 }
             }
         }
@@ -470,7 +506,7 @@ impl Compiler<'_> {
                     filter: filter.as_ref(),
                 };
                 let mut names = names.to_vec();
-                if self.fair_bind(bind, &mut names) && self.grow("some", &[], bind).is_some() {
+                if self.fair_bind(bind, &mut names) {
                     let mut outer = outer.clone();
                     outer.some.push(bind);
                     self.fair_parts(&names, steps, &outer, all);
@@ -489,7 +525,10 @@ impl Compiler<'_> {
             }
             ast::FairSteps::When(steps, condition) => {
                 let mut outer = outer.clone();
-                outer.conditions.push(condition);
+                outer.conditions.push(Condition {
+                    e: condition,
+                    names: names.len(),
+                });
                 self.fair_parts(names, steps, &outer, all);
             }
             ast::FairSteps::Action(e) => {
@@ -516,24 +555,19 @@ impl Compiler<'_> {
     }
 
     /// Adds the names that `bind` binds, with the actor that they are copies of.
-    /// Reports names that cannot be used.
+    /// Reports what is wrong with it, whatever the values of `names` are.
     fn fair_bind<'e>(&mut self, bind: Bind<'e>, names: &mut Vec<(&'e str, Option<u32>)>) -> bool {
         if let Some(any) = bind.names.iter().find(|n| n.name == "_") {
             let what = "`_` stands for any value in a `fair` line, so it is no name here";
-            self.error_help(any.span, what, "write a name, like `for each p in Phil`");
+            self.error_help(any.span, what, "write a name, like `p`");
             return false;
         }
-        let actor = self.promised_actor(&[], bind.domain);
-        for n in bind.names {
-            // A condition may stand around `some`, and is about the first one.
-            if names.iter().any(|(name, _)| *name == n.name) {
-                let what = format!("`{}` already has a value in this `fair` line", n.name);
-                self.error_help(n.span, what, "choose another name");
-                return false;
-            }
-            names.push((&n.name, actor));
-        }
-        true
+        // An actor, not one of the names, which may be a copy of it.
+        let hidden: Vec<_> = names.iter().map(|&(n, _)| (n, None)).collect();
+        let actor = self.promised_actor(&hidden, bind.domain);
+        let outer: Vec<_> = names.iter().map(|(name, _)| *name).collect();
+        names.extend(bind.names.iter().map(|n| (n.name.as_str(), actor)));
+        self.binds(&outer, bind)
     }
 
     /// The steps that `part` asks for with these values of `for each`: one for
@@ -566,11 +600,16 @@ impl Compiler<'_> {
         let errors = self.diags.len();
         let mut cx = Cx::new(None);
         cx.property = true;
+        for condition in &part.conditions {
+            cx.push();
+            for (name, _) in &names[..condition.names] {
+                cx.local(name, BindKind::Scoped);
+            }
+            self.fair_value(&mut cx, condition.e);
+            cx.pop();
+        }
         for (name, _) in names {
             cx.local(name, BindKind::Scoped);
-        }
-        for condition in &part.conditions {
-            self.fair_value(&mut cx, condition);
         }
         let Some(args) = part.values else {
             return self.diags.len() == errors;
@@ -779,12 +818,14 @@ impl Compiler<'_> {
         cx.property = true;
         cx.frame = program.frame as Local;
         cx.names = std::mem::take(&mut program.names);
-        for (n, v) in binding {
-            cx.bind_value(n, v.clone());
-        }
         let mut conditions = vec![];
-        for e in &part.conditions {
+        for &Condition { e, names } in &part.conditions {
+            cx.push();
+            for (n, v) in &binding[..names] {
+                cx.bind_value(n, v.clone());
+            }
             let condition = self.fair_value(&mut cx, e);
+            cx.pop();
             let ty = self.ty_of(&cx, &condition);
             if let Some(ty) = ty.filter(|ty| !infer::may_equal(&self.m, ty, &Ty::Bool)) {
                 let ty = kind_of(&ty, self.synced());
@@ -792,6 +833,9 @@ impl Compiler<'_> {
                 self.error(e.span, what);
             }
             conditions.push(condition);
+        }
+        for (n, v) in binding {
+            cx.bind_value(n, v.clone());
         }
         let mut values = vec![];
         let args = part.values.unwrap_or_default();
