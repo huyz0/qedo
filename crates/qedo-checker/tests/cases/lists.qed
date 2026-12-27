@@ -1,0 +1,55 @@
+# Lists without `max`, in every place that a type can have.
+model "Lists"
+
+type Colour = red | blue
+type Msg = Batch(items: list of Colour) | Ping
+type Log = { steps: list of 0..9, name: Colour }
+type Queue = list of Colour
+const K = 1..2
+actor P count 2:
+    var got: list of Colour = []
+    action Add:
+        when len(got) < 2
+        got = append(got, red)
+channel net: Msg max 2
+channel plain: (list of Colour) max 1
+var l: list of int = []
+var log: Log = Log { steps: [], name: red }
+var maybe: (list of Colour) or none = none
+var gaps: list of Colour or none = [none]
+var q: map K to Queue = {k: [] for k in K}
+var deep: list of list of Colour max 1 = []
+var pair: (list of Colour, 0..1) = ([], 0)
+var sent: bool = false
+var odd: set of list of Colour = {}
+
+action Go(c: Colour):
+    when len(l) < 2
+    l = append(l, 7)
+    log.steps = log.steps + [len(l)]
+    maybe = [c]
+    gaps = [none, c]
+    q[1] = append(q[1], c)
+    deep = deep + [[c], []]
+    pair[0] = [c, c, c]
+    odd = with(odd, [c])
+
+action Send:
+    when len(l) == 2 and not sent
+    sent = true
+    send Batch(items: [red, blue, red]) on net
+    send [blue, blue] on plain
+
+expect "types": always all x in l: x == 7
+expect "log": always len(log.steps) == len(l) and log.steps == [i + 1 for i in 0..len(l) - 1]
+expect "message": always all m in net: m == Batch(items: [red, blue, red])
+expect "a list as a message": always all m in plain: m == [blue, blue]
+expect "maybe": always maybe == none or len(maybe) == 1
+expect "deep": always len(deep) == 2 * len(l)
+expect "own": always all p in P: len(p.got) <= 2
+expect "map": possible q[1] == [red, blue] and q[2] == []
+expect "pair": possible pair == ([blue, blue, blue], 0)
+expect "sets": possible odd == {[red], [blue]}
+
+check:
+    deadlock off

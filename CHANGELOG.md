@@ -28,6 +28,10 @@ If you used the repository before this release, these names, results and rules c
 - `on M from inbox` for a channel with a queue per copy is an error that asks which queue. It used to read the first copy's.
 - A pool copy goes back to its pool with every one of its initial values, not only the first.
 - Leaving the `int` range is no longer reported as a deadlock.
+- `int in` ends the steps of a check and no longer the rules. `always A(n: x + 1) != A(n: x)` failed at the last `x`, and so did `refines` where another step of the simpler model made such a value.
+- `qedo verify` follows a log past `int in`. It used to say that a correct run does not conform.
+- A value that has a part outside of its type is an error, also if another part is an `int` past `int in`, such as `R { n: 9, s: 5 }`. The step could be left out as if there was only the second.
+- `int in` ends a step only if a variable, a message or a new copy gets such a number. A record made on the way, such as in an `assert`, ended it too, and a mistake after it was not found. So did a message for a channel that is full, which could hide a deadlock.
 - `qedo induct` tells a copy of an actor from the id of what it is for, and takes no copy of `Helper in Client` where a type wants a `Client`, as `qedo check` does. It could prove rules about such values that are wrong.
 - `qedo induct` goes through the set of a `for` in the order of its values, each once, as `qedo check` does. It used to take the items of `{b, a}` as written, so a rule about the last one could be proved though it was wrong.
 - For `actor Client in Ids`, `me in m` finds the key `me.id` of a map, as `m[me]` and `me in ids` do.
@@ -132,6 +136,8 @@ If you used the repository before this release, these names, results and rules c
 - `use "library/quorums" as Q` gives a model ready definitions. `qedo library` lists the parts: quorums, clocks and graphs.
 - Sets, lists and maps can have more than one `for`: `{(a, b) for a in S if a != x for b in T}`. The later ones can use the names before them, so `{x for s in Sets for x in s}` is all that is in a set of sets.
 - `maps(S, T)` is the set of all maps that give each value of S one of T, as `[S -> T]` is in TLA+: `pick plan from maps(Names, 1..3)`. `m in maps(S, T)` and `s in powerset(S)` do not make the set, so they work for any size, also if the set has a name from `def` (but not from `const`).
+- `list of T` needs no `max`. A check follows such a list up to 1,000 items and says so if there was more. `max` belongs to the nearest list, so a channel of lists is `(list of T) max 3`. Making a list of more than 1,000,000 items is an error, instead of filling the memory.
+- `int in a..b` can be as wide as `-9000000000000000000..9000000000000000000`, and `x in a..b` does not make the set, so it works for any range.
 - `fair: Take or Give` promises that one of these actions changes something some day if one can, as `WF_vars` does in TLA+. `strongly fair:` and `for each p in Phil:` work too. `fair for each c in Client: Return(c, held[c]) when held[c] > 0` promises it only for these values and while a condition holds, and `fair: some c in Client: Return(c, _)` makes one promise that any client can keep.
 - `enabled A` asks in a property whether a step can happen now, `fold t from 0 for x in S: t + x` goes through a collection, and `choose x in S: P` is the first value that fits.
 - `refines "simple.qed" where x means …` checks that a model follows a simpler one, which can have actors with variables and processes. With `(progress)`, what must happen there must happen here too.

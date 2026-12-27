@@ -770,7 +770,7 @@ impl Queue<'_> {
 
     /// The queue with each item from another position.
     fn moved(&self, cx: &mut Cx, len: &str, from: impl Fn(&str) -> String) -> String {
-        if let Some(places) = short(&self.term, &self.capacity) {
+        if let Some(places) = short(&self.term, Some(&self.capacity)) {
             let mut items = format!("(items {})", self.term);
             for (i, _) in places {
                 items = smt::store(&items, &i, &self.item(&from(&i)));

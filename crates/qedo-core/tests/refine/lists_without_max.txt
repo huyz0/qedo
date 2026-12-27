@@ -1,0 +1,30 @@
+const Names = {ana, ben}
+var l: list of 0..1 = any of {[], [1]}
+var free: list of int = []
+var n: list of list of Names = []
+action Put(x: 0..1):
+    l = append(l, x)
+action Own:
+    n = n + [[ana]]
+    free = l
+=====
+refines "simple.qed"
+const Names = {ana, ben}
+var l: list of 0..1 = [1]
+var free: list of int = []
+var n: list of list of Names = []
+def len(x: 0..1) = 1
+action Put:
+    l = [1, 0]
+    n = [[ben], [ana]]
+=====
+const Names = (set ana ben)
+var l: list of (0..1) = (list 1)
+var free: list of (int) = (list)
+var n: list of (list of (Names)) = (list)
+def len(x: 0..1) = 1
+action Put:
+  l = (list 1 0)
+  n = (list (list ben) (list ana))
+expect "starts like simple.qed": (and (and (in l (set (list) (list 1))) (== free (list))) (== n (list)))
+expect "each step is a step of simple.qed": (always (or (or (and (and (== l (was l)) (== free (was free))) (== n (was n))) (some [x'1 in (.. 0 1)] (and (all [x'2 in (call append (was l) x'1)] (in x'2 (.. 0 1))) (and (and (== l (call append (was l) x'1)) (== free (was free))) (== n (was n)))))) (and (all [x'3 in (+ (was n) (list (list ana)))] (all [x'4 in x'3] (in x'4 Names))) (and (and (== l (was l)) (== free (was l))) (== n (+ (was n) (list (list ana))))))))

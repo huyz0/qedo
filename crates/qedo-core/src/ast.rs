@@ -406,7 +406,11 @@ pub enum TypeKind {
     /// `set of T`
     Set(Box<TypeExpr>),
     /// `list of T max N`
-    List { elem: Box<TypeExpr>, max: Box<Expr> },
+    /// `max` is the most items it may have, if the model says so.
+    List {
+        elem: Box<TypeExpr>,
+        max: Option<Box<Expr>>,
+    },
     /// `map K to V`
     Map {
         key: Box<TypeExpr>,

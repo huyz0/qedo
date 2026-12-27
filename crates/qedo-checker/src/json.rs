@@ -12,6 +12,7 @@
 use crate::explore::{State, Trace, Verdict};
 use crate::ir::*;
 use crate::report::{describe_step, Report};
+use crate::ty::Beyond;
 use crate::value::{Names, Value};
 use qedo_core::ast::{Expr, ExprKind, ItemKind, ViewItem};
 use qedo_core::LineIndex;
@@ -697,9 +698,7 @@ fn check(w: &mut W, src: &str, lines: &LineIndex, m: &Model, roles: &[Role], r: 
     if r.limits.constraint {
         why.push("constraint");
     }
-    if r.limits.int_bound {
-        why.push("int");
-    }
+    why.extend(r.limits.beyond().map(Beyond::name));
     if r.limits.max_states {
         why.push("max states");
     }

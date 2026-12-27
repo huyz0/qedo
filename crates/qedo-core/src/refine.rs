@@ -440,7 +440,7 @@ fn names_needed(def: &TypeDef) -> Vec<&str> {
             TypeKind::Tuple(ts) => todo.extend(ts),
             TypeKind::Set(t) | TypeKind::Optional(t) => todo.push(t),
             TypeKind::List { elem, max } => {
-                all.extend(steady::free(max));
+                all.extend(max.iter().flat_map(|max| steady::free(max)));
                 todo.push(elem);
             }
             TypeKind::Map { key, value } => todo.extend([&**key, &**value]),
@@ -2290,9 +2290,8 @@ impl Simple<'_> {
     }
 
     fn list(&self, one: TypeExpr) -> TypeExpr {
-        let max = Box::new(self.mk(ExprKind::Int(0)));
         let elem = Box::new(one);
-        self.a(TypeKind::List { elem, max })
+        self.a(TypeKind::List { elem, max: None })
     }
 
     fn map(&self, key: TypeExpr, value: TypeExpr) -> TypeExpr {
@@ -2762,17 +2761,23 @@ impl Simple<'_> {
                 Some(self.binary(BinaryOp::And, known, has))
             }
             TypeKind::List { elem, max } => {
-                if self.hidden.contains("len") {
-                    let what = "a list where the detailed model declares its own `len`";
-                    return self.unsupported(ty.span, what);
-                }
-                let max = self.expr(max, &Env::default())?;
-                let len = self.call("len", vec![value.clone()]);
-                let len = self.binary(BinaryOp::Le, len, max);
+                let short = match max {
+                    None => None,
+                    Some(_) if self.hidden.contains("len") => {
+                        let what = "a list where the detailed model declares its own `len`";
+                        return self.unsupported(ty.span, what);
+                    }
+                    Some(max) => {
+                        let max = self.expr(max, &Env::default())?;
+                        let len = self.call("len", vec![value.clone()]);
+                        Some(self.binary(BinaryOp::Le, len, max))
+                    }
+                };
                 let x = self.new_name("x");
                 let fits = self.fits(elem, self.name(&x.name), by)?;
                 let items = fits.map(|fits| self.over(QuantKind::All, x, value, fits));
-                Some(self.all_of([len].into_iter().chain(items).collect()))
+                let parts: Vec<_> = short.into_iter().chain(items).collect();
+                (!parts.is_empty()).then(|| self.all_of(parts))
             }
             TypeKind::Tuple(ts) => {
                 let mut parts = vec![];

@@ -1,0 +1,15 @@
+# TLC ends where Qedo does, at 1,000 items.
+type M = Some(l: list of 0..1) | Bare
+var l: list of 0..1 = [0 for i in 1..998]
+var m: M = Bare
+action Up:
+    l = append(l, 1)
+action Again:
+    when len(l) > 998
+    l = [0 for i in 1..998]
+action Put:
+    m = Some(l: append(l, 0))
+expect "short": never len(l) == 1000
+expect "in a field": never m == Some(l: [0 for i in 1..999])
+check:
+    deadlock off

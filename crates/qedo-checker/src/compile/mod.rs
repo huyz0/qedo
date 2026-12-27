@@ -12,14 +12,19 @@ mod stmt;
 
 use crate::eval;
 use crate::ir::*;
-use crate::ty::Ty;
+use crate::ty::{Ty, ANY_LENGTH};
 use crate::value::{Names, Sym, Value};
-use qedo_core::ast::{self, ExprKind, ItemKind, Multiplicity, TypeDef, TypeKind};
+use qedo_core::ast::{self, BinaryOp, ExprKind, ItemKind, Multiplicity, TypeDef, TypeKind};
 use qedo_core::modules::{can_list, Sources};
 use qedo_core::{Diagnostic, LineIndex, Span};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
+
+/// More items than any list has, but still a `max`.
+const HUGE: i64 = i32::MAX as i64;
+
+const NO_RANGE: &str = "`int in` needs a range, like `int in -8..8`";
 
 /// Interned names.
 #[derive(Clone, Debug, Default)]
@@ -968,12 +973,16 @@ impl<'a> Compiler<'a> {
             TypeKind::Set(t) => Some(Ty::Set(Box::new(self.ty(t)?))),
             TypeKind::List { elem, max } => {
                 let e = self.ty(elem)?;
+                let Some(max) = max else {
+                    return Some(Ty::List(Box::new(e), ANY_LENGTH));
+                };
                 let max = self.const_int(max)?;
                 if max < 0 {
                     self.error(t.span, "a list's maximum length cannot be negative");
                     return None;
                 }
-                Some(Ty::List(Box::new(e), max as usize))
+                // In a browser, a `usize` is too small for more.
+                Some(Ty::List(Box::new(e), max.min(HUGE) as usize))
             }
             TypeKind::Map { key, value } => {
                 let k = self.ty(key)?;
@@ -1094,17 +1103,32 @@ impl<'a> Compiler<'a> {
             for ci in items {
                 match ci {
                     ast::CheckItem::Sweep { name, domain, span } if name.name == "int" => {
+                        // The ends of a range say enough, and it can be wide.
+                        if let ExprKind::Binary {
+                            op: BinaryOp::Range,
+                            lhs,
+                            rhs,
+                        } = &domain.kind
+                        {
+                            let ends = (self.const_int(lhs), self.const_int(rhs));
+                            match ends {
+                                (Some(lo), Some(hi)) if lo <= hi => {
+                                    self.m.settings.reach.int = (lo, hi)
+                                }
+                                (Some(_), Some(_)) => self.error(*span, NO_RANGE),
+                                _ => {}
+                            }
+                            continue;
+                        }
                         match self.const_expr_value(domain) {
                             Some(Value::Set(s)) if !s.is_empty() => {
                                 let lo = s.iter().next().cloned();
                                 let hi = s.iter().next_back().cloned();
                                 if let (Some(Value::Int(lo)), Some(Value::Int(hi))) = (lo, hi) {
-                                    self.m.settings.int_bound = (lo, hi);
+                                    self.m.settings.reach.int = (lo, hi);
                                 }
                             }
-                            Some(_) => {
-                                self.error(*span, "`int in` needs a range, like `int in -8..8`")
-                            }
+                            Some(_) => self.error(*span, NO_RANGE),
                             None => {}
                         }
                     }

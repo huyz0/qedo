@@ -5,7 +5,7 @@ use super::types::{self, fits, join, nothing, numbers, one_of, present, range};
 use super::{Changes, Helper, Src, View, Writer, R};
 use crate::eval::{is_maps, named};
 use crate::ir::*;
-use crate::ty::Ty;
+use crate::ty::{Ty, ANY_LENGTH};
 use crate::value::{Sym, Value};
 use qedo_core::ast::{BinaryOp, QuantKind};
 use qedo_core::Span;
@@ -179,6 +179,15 @@ fn place(i: &X) -> String {
     }
 }
 
+/// A whole number. TLC reads `-2147483648` as the opposite of a number that is
+/// too big for it.
+fn whole(i: i64) -> String {
+    match i32::try_from(i) {
+        Ok(i32::MIN) => format!("-{} - 1", i32::MAX),
+        _ => i.to_string(),
+    }
+}
+
 /// The type of the number of elements in a collection of type `t`, or of all
 /// ways to choose `names` of them.
 fn count(t: Option<&Ty>, names: usize) -> Ty {
@@ -286,7 +295,7 @@ impl Writer<'_> {
         let s = match v {
             Value::Bool(true) => "TRUE".into(),
             Value::Bool(false) => "FALSE".into(),
-            Value::Int(i) if *i < 0 => return X::new(i.to_string(), OPERATOR, ty),
+            Value::Int(i) if *i < 0 => return X::new(whole(*i), OPERATOR, ty),
             Value::Int(i) => i.to_string(),
             Value::None => "none".into(),
             Value::Sym(s) if self.m.constants.contains(s) => format!("[type |-> {}]", self.sym(*s)),
@@ -2302,7 +2311,7 @@ impl Writer<'_> {
         Some(match t {
             Ty::Bool => set("BOOLEAN".into(), TIGHT),
             Ty::Int => set("Int".into(), TIGHT),
-            Ty::Range(lo, hi) => set(format!("{lo}..{hi}"), OPERATOR),
+            Ty::Range(lo, hi) => set(format!("{}..{}", whole(*lo), whole(*hi)), OPERATOR),
             Ty::OneOf(s) => self.value(&Value::Set(s.clone())),
             Ty::Actor { actor, copies } => match copies {
                 1 => set(format!("{{{}}}", self.copy(*actor, 0)), TIGHT),
@@ -2363,7 +2372,10 @@ impl Writer<'_> {
                         bool_x(format!("\\A {i} \\in DOMAIN {x}: {}", e.s), OPEN)
                     }
                 };
-                self.all(&[most, each])
+                match *n {
+                    ANY_LENGTH => each,
+                    _ => self.all(&[most, each]),
+                }
             }
             Ty::Optional(t) => {
                 let t = self.has_type(x, t, cx, span)?;

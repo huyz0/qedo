@@ -19,6 +19,8 @@ flow: 27 questions, d6221fb7a41e8580
 for_in_order: 82 questions, 88a32461cd1f588f
 for_order: 92 questions, 54fd0fe5be73be90
 labels_together: 106 questions, a58ddcabb9d578f1
+lists_of_any_length: 83 questions, 79bf638fdb701514
+lists_too_long: 21 questions, ff425ed2e1d87535
 lock: 23 questions, 38bc056bea31fbe1
 lock_alone: 17 questions, 4f7475e3f49bd8b7
 loop_passes: 135 questions, 5b5da3fb3a03d48a

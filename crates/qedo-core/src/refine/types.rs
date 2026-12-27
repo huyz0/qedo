@@ -176,7 +176,10 @@ impl<'t> Both<'t> {
             | (TypeKind::Optional(a), TypeKind::Optional(b)) => self.types(a, b),
             (TypeKind::List { elem: a, max: m }, TypeKind::List { elem: b, max: n }) => {
                 self.types(a, b)?;
-                self.exprs(m, n)
+                match (m, n) {
+                    (Some(m), Some(n)) => self.exprs(m, n),
+                    (m, n) => only(m.is_none() && n.is_none()),
+                }
             }
             (TypeKind::Map { key: a, value: c }, TypeKind::Map { key: b, value: d }) => {
                 self.types(a, b)?;

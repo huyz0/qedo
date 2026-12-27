@@ -6,7 +6,7 @@
 use super::jsonv::Json;
 use crate::ir::Model;
 use crate::sorted::{SortedMap as BTreeMap, SortedSet as BTreeSet};
-use crate::ty::{Misfit, Ty};
+use crate::ty::{Misfit, Reach, Ty};
 use crate::value::{Names, Value};
 use std::sync::Arc;
 
@@ -113,7 +113,7 @@ pub fn describe(m: &Model, t: &Ty) -> Json {
 /// Reads a logged value as a value of type `t`.
 pub fn decode(m: &Model, t: &Ty, j: &Json) -> Result<Value, String> {
     let v = decode_raw(m, t, j)?;
-    match t.check(&v, (i64::MIN, i64::MAX)) {
+    match t.check(&v, Reach::ALL) {
         Err(Misfit::Outside) => Err(format!("{} is not a value of type {}", j.text(), t.show(m))),
         _ => Ok(v),
     }

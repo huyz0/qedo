@@ -105,7 +105,7 @@ One model per `.qed` file. Indentation (4 spaces, tabs rejected) groups lines; `
 | `type Account = { owner: Name, money: 0..100 }` | `Account { owner: ana, money: 5 }` | record |
 | `(T, U)` | `(ana, 3)` | tuple; `t[0]`, `t[1]`, or `let (a, b) = t` |
 | `set of T` | `{}`, `{1, 2}` | `T` must be finite |
-| `list of T max N` | `[]`, `[a, b]` | ordered, at most N long |
+| `list of T max N` | `[]`, `[a, b]` | ordered, at most N long; without `max` of any length, bounded at check time |
 | `map K to V` | `{a: 0, b: 3}`, `map k in K: expr` | total function from finite `K` |
 | `T or none` | `none` or a `T` | optional |
 | `A` (an actor name) | `A[1]`, `me` | a reference to one copy of actor `A` |

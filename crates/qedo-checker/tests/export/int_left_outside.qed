@@ -1,0 +1,8 @@
+# The value is outside of the type in one place, and only beyond `int in` in
+# another one that comes first. So it is an error.
+var p: (int, 0..1) = (0, 0)
+action A:
+    p = (9, 5)
+check:
+    int in 0..3
+    deadlock off

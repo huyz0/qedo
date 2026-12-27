@@ -419,8 +419,10 @@ fn a_timer_below_the_range() {
 fn a_rule_that_makes_a_value_outside_of_the_range() {
     let src = "type Msg = Hi(n: int) | Bye\nvar y: int = 0\nvar u: Msg = Bye\n\
                action Up:\n    when y < 8\n    y = y + 4\n\
-               expect \"r\": always u != Hi(n: y + 1)\ncheck:\n    deadlock off\n";
-    assert_eq!(found(src, 3, &[]), ["r: broken: Up Up"]);
+               expect \"r\": always u != Hi(n: y + 1)\n\
+               expect \"s\": always u != Hi(n: y + 1) and y != 8\ncheck:\n    deadlock off\n";
+    // The range ends the steps, and no rule.
+    assert_eq!(found(src, 3, &[]), ["r: nothing", "s: broken: Up Up"]);
 }
 
 #[test]

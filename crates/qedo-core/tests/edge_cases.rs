@@ -120,7 +120,7 @@ fn declaration_errors() {
         ("type T = A(x: 1..2\n", "')'"),
         ("type T = a\n    | b\n  | c\n", "indentation"),
         ("type T = A\n    | B\n    C\n", "another `| Variant`"),
-        ("var x: list of 1..3 = []\n", "'max'"),
+        ("var x: list 1..3 = []\n", "'of'"),
         ("var x: map 1..3 bool = {}\n", "'to'"),
         ("var x: (1..3, bool = none\n", "')'"),
         ("def f(x 1..3) = x\n", "':' and a type"),
@@ -400,4 +400,25 @@ fn a_definition_named_next() {
         "def last(i: 0..2) = i\nvar next: 0..2 = 0\n{rule}"
     ));
     assert!(!other.contains("call"), "{other}");
+}
+
+/// A list takes the first `max`, so the hint for the channel shows the brackets.
+#[test]
+fn a_channel_of_lists_needs_two_limits() {
+    for (ty, of_a_list) in [
+        ("Msg", false),
+        ("list of Msg", false),
+        ("list of Msg max 3", true),
+        ("set of list of Msg max 3", true),
+        ("map 1..2 to list of Msg max 3", true),
+        ("set of Msg", false),
+    ] {
+        let parsed = qedo_core::parse(&format!("channel net: {ty}\n"));
+        let message = &parsed.diagnostics[0].message;
+        let want = match of_a_list {
+            true => "and a capacity after that of the list, like `(list of Msg) max 3`",
+            false => "and a capacity, like `Msg max 3`",
+        };
+        assert!(message.contains(want), "{ty}: {message}");
+    }
 }

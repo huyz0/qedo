@@ -545,7 +545,12 @@ impl<'a> Parser<'a> {
             "and a message type, like `channel net: Msg max 3`",
         )?;
         let message = self.type_expr()?;
-        self.expect_word("max", "and a capacity, like `Msg max 3`")?;
+        // A list takes a `max` that was meant for the channel.
+        let context = match list_with_max(&message) {
+            true => "and a capacity after that of the list, like `(list of Msg) max 3`",
+            false => "and a capacity, like `Msg max 3`",
+        };
+        self.expect_word("max", context)?;
         let capacity = self.bound()?;
         let modifiers = self.modifiers()?;
         self.end_line()?;
@@ -828,4 +833,13 @@ fn is_option_word(w: &str) -> bool {
             | "may"
             | "restart"
     )
+}
+
+/// Whether a type ends with the `max` of a list.
+fn list_with_max(ty: &TypeExpr) -> bool {
+    match &ty.kind {
+        TypeKind::List { max, .. } => max.is_some(),
+        TypeKind::Set(t) | TypeKind::Map { value: t, .. } => list_with_max(t),
+        _ => false,
+    }
 }

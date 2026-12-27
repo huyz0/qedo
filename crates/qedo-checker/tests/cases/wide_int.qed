@@ -1,0 +1,35 @@
+# `int in` can be as wide as the numbers are, and so can a range behind `in`.
+model "Wide"
+
+type Big = 0..9000000000000000000
+const Ids = 1..2
+actor A in Ids:
+    var seen: bool = false
+    action See:
+        when me in 0..3000000000
+        seen = true
+var n: int = 2147483640
+var m: Big = 9000000000000000000
+var o: 0..3 or none = none
+
+def nat = 0..9223372036854775807
+def upto(k: int) = -9223372036854775807..k
+
+action Up:
+    when n in nat
+    n = n + 3
+    o = 3
+
+expect "nat": always n in nat and m in nat and -1 not in nat
+expect "with an argument": always n in upto(n) and n + 1 not in upto(n)
+expect "maps": always {1: n, 2: m} in maps(1..2, nat) and {1: -1, 2: m} not in maps(1..2, nat)
+expect "before the step": always was n in was nat
+expect "other kinds": always none not in nat and red not in nat and {1} not in nat
+expect "optional": always o in nat or o == none
+expect "ends the wrong way": always 1 not in 2..-9000000000000000000
+expect "copies": always all a in A: a in 1..5000000000 and a not in 3..5000000000
+expect "far": possible n > 2147483645
+type Colour = red | blue
+
+check:
+    int in -9223372036854775807..2147483650

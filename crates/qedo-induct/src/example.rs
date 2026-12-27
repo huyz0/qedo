@@ -160,7 +160,11 @@ fn shape(cx: &mut Cx, ty: &Ty, term: &str, terms: &mut Terms) -> Shape {
             }
         }
         Ty::List(t, max) => {
-            if let Some(max) = smt::number(max) {
+            let max = match max {
+                Some(max) => smt::number(max),
+                None => Some(i64::MAX),
+            };
+            if let Some(max) = max {
                 terms.push((format!("(len {term})"), "Int".into()));
                 let item = |i: i64| smt::select(&format!("(items {term})"), &i.to_string());
                 // Fewer inside of other lists.

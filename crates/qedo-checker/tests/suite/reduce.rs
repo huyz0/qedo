@@ -39,7 +39,7 @@ fn said(r: &Report) -> impl PartialEq + std::fmt::Debug {
     (
         verdicts,
         (fired, steps),
-        (l.constraint, l.int_bound, l.max_states),
+        (l.constraint, l.beyond, l.max_states),
         (r.model.notes.clone(), r.error.clone()),
     )
 }

@@ -8,7 +8,7 @@
 
 use crate::ir::Model;
 use crate::sorted::SortedSet as BTreeSet;
-use crate::ty::Ty;
+use crate::ty::{Reach, Ty, ANY_LENGTH};
 use crate::value::Value;
 use std::sync::Arc;
 
@@ -337,17 +337,25 @@ pub(super) fn present(t: &Ty) -> &Ty {
     }
 }
 
-/// `t` with every `int` cut off at `bound`.
-pub(super) fn bounded(t: &Ty, bound: (i64, i64)) -> Ty {
-    let b = |t: &Ty| Box::new(bounded(t, bound));
-    let fields = |fs: &[(u32, Ty)]| fs.iter().map(|(n, t)| (*n, bounded(t, bound))).collect();
+/// `t` with only the values that a check explores. TLC has no numbers of more
+/// than 32 bits, so nothing is said about those.
+pub(super) fn bounded(t: &Ty, reach: Reach) -> Ty {
+    let b = |t: &Ty| Box::new(bounded(t, reach));
+    let fields = |fs: &[(u32, Ty)]| fs.iter().map(|(n, t)| (*n, bounded(t, reach))).collect();
     match t {
-        Ty::Int => Ty::Range(bound.0, bound.1),
+        Ty::Int => {
+            let (least, most) = (i32::MIN.into(), i32::MAX.into());
+            match reach.int {
+                (lo, hi) if lo <= least && most <= hi => Ty::Int,
+                (lo, hi) => Ty::Range(lo.max(least), hi.min(most)),
+            }
+        }
         Ty::Set(x) => Ty::Set(b(x)),
         Ty::Optional(x) => Ty::Optional(b(x)),
+        Ty::List(x, ANY_LENGTH) => Ty::List(b(x), reach.list),
         Ty::List(x, n) => Ty::List(b(x), *n),
         Ty::Map(k, v) => Ty::Map(b(k), b(v)),
-        Ty::Tuple(ts) => Ty::Tuple(ts.iter().map(|t| bounded(t, bound)).collect()),
+        Ty::Tuple(ts) => Ty::Tuple(ts.iter().map(|t| bounded(t, reach)).collect()),
         Ty::Record(fs) => Ty::Record(Arc::new(fields(fs))),
         Ty::Union(vs) => Ty::Union(Arc::new(
             vs.iter().map(|(n, fs)| (*n, fields(fs))).collect(),
@@ -762,6 +770,31 @@ action Stay:
             ],
             |m, a, b| confuses(m, a, b, false),
         );
+    }
+
+    #[test]
+    fn knows_what_is_explored() {
+        let far = 9_000_000_000;
+        let (least, most) = (i64::from(i32::MIN), i64::from(i32::MAX));
+        for (int, want) in [
+            ((-8, 8), Ty::Range(-8, 8)),
+            ((-far, 8), Ty::Range(least, 8)),
+            ((-8, far), Ty::Range(-8, most)),
+            ((least, most), Ty::Int),
+            ((-far, far), Ty::Int),
+            ((least + 1, far), Ty::Range(least + 1, most)),
+            ((-far, most - 1), Ty::Range(least, most - 1)),
+        ] {
+            let reach = Reach { int, list: 7 };
+            assert_eq!(bounded(&Ty::Int, reach), want, "{int:?}");
+        }
+        let list = |of: Ty, max| Ty::List(Box::new(of), max);
+        let reach = Reach {
+            int: (0, 1),
+            list: 7,
+        };
+        let long = list(list(Ty::Int, ANY_LENGTH), 9);
+        assert_eq!(bounded(&long, reach), list(list(Ty::Range(0, 1), 7), 9));
     }
 
     #[test]

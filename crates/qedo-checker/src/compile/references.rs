@@ -638,7 +638,9 @@ impl Index {
             T::Set(t) | T::Optional(t) => self.ty(cx, t),
             T::List { elem, max } => {
                 self.ty(cx, elem);
-                self.expr(cx, max);
+                if let Some(max) = max {
+                    self.expr(cx, max);
+                }
             }
             T::Map { key, value } => {
                 self.ty(cx, key);

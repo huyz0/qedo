@@ -8,6 +8,7 @@ use crate::exec::{call, Outcome};
 use crate::explore::State;
 use crate::ignored::same;
 use crate::ir::Model;
+use crate::ty::Reach;
 
 /// A path with the real states along it.
 pub(super) struct Run {
@@ -18,7 +19,7 @@ pub(super) struct Run {
 /// Finds the real states.
 pub(super) struct Real<'a> {
     calls: &'a Calls<'a>,
-    /// With `ignore`, the model without a bound for `int`: that ends only the
+    /// With `ignore`, the model for all values: `check:` ends only the
     /// search, and ignored variables may go on from there.
     pub m: Model,
     ignores: bool,
@@ -29,7 +30,7 @@ impl<'a> Real<'a> {
         let mut m = calls.m.clone();
         let ignores = !m.settings.ignored().is_empty();
         if ignores {
-            m.settings.int_bound = (i64::MIN, i64::MAX);
+            m.settings.reach = Reach::ALL;
         }
         Real { calls, m, ignores }
     }

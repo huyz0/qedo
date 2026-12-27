@@ -1,0 +1,17 @@
+type R = { l: list of 0..1 }
+var r: R = R { l: [] }
+action Go:
+    r = R { l: [1] }
+=====
+refines "simple.qed"
+type R = { l: list of 0..1 }
+var r: R = R { l: [] }
+action Go:
+    r = R { l: [1] }
+=====
+type R = { l: list of (0..1) }
+var r: R = (record R l: (list))
+action Go:
+  r = (record R l: (list 1))
+expect "starts like simple.qed": (== r (record R l: (list)))
+expect "each step is a step of simple.qed": (always (or (== r (was r)) (and (all [x'1 in (. (record R l: (list 1)) l)] (in x'1 (.. 0 1))) (== r (record R l: (list 1))))))

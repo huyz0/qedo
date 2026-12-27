@@ -1,0 +1,27 @@
+# A list without `max` is followed up to 1,000 items. That is no mistake, and
+# a rule may still look further.
+model "Long lists"
+
+var l: list of 0..1 = [0 for i in 1..999]
+type R = { l: list of 0..1, n: 0..1 }
+var r: R = R { l: [], n: 0 }
+var x: 0..2 = 0
+
+action Up:
+    l = append(l, 1)
+
+action Twice:
+    when x == 0
+    l = l + l
+    x = 1
+
+action Record:
+    when x == 0
+    r.l = [1 for i in 1..1001]
+    x = 2
+
+expect "no step to 1,001": never len(l) > 1000
+expect "1,000": possible len(l) == 1000
+expect "neither of the others": never x != 0
+expect "a rule goes on": always len(append(l + l, 1)) == 2 * len(l) + 1
+expect "it ends some day": eventually x == 1

@@ -11,6 +11,7 @@ use crate::fxhash::{FxHashMap, FxHashSet};
 use crate::ir::*;
 use crate::reduce::Plan;
 use crate::store::StateStore;
+use crate::ty::{Beyond, Misfit};
 use crate::value::Value;
 use std::cell::Cell;
 use std::collections::VecDeque;
@@ -341,7 +342,8 @@ impl PropResult {
 pub struct Limits {
     pub depth: bool,
     pub constraint: bool,
-    pub int_bound: bool,
+    /// Values that were not followed any further, by [`Beyond`].
+    pub beyond: [bool; Beyond::ALL.len()],
     pub max_states: bool,
     /// Stopped by a time limit.
     pub time: bool,
@@ -350,10 +352,16 @@ pub struct Limits {
 }
 
 impl Limits {
+    /// The kinds of values that were not followed any further.
+    pub fn beyond(&self) -> impl Iterator<Item = Beyond> + '_ {
+        let all = Beyond::ALL.into_iter().zip(self.beyond);
+        all.filter_map(|(what, met)| met.then_some(what))
+    }
+
     pub fn any(&self) -> bool {
         self.depth
             || self.constraint
-            || self.int_bound
+            || self.beyond.contains(&true)
             || self.max_states
             || self.time
             || self.runs.is_some()
@@ -419,19 +427,27 @@ pub fn initial_values(m: &Model, slot: &SlotInfo) -> Result<Vec<Value>, InitErro
     let mut out = Vec::with_capacity(raw.len());
     for v in raw {
         let v = slot.ty.coerce(v, &key);
-        if slot.ty.check(&v, m.settings.int_bound).is_err() {
+        if let Err(misfit) = slot.ty.check(&v, m.settings.reach) {
             let span = match init {
                 Init::Value(e) | Init::AnyOf(e) => e.span,
                 Init::Any => Default::default(),
             };
             return Err(InitError(EvalError::new(
                 span,
-                format!(
-                    "the initial value of `{}` is {}, outside its type {}",
-                    slot.name,
-                    m.show(&v),
-                    slot.ty.show(m)
-                ),
+                match misfit {
+                    Misfit::Outside => format!(
+                        "the initial value of `{}` is {}, outside its type {}",
+                        slot.name,
+                        m.show(&v),
+                        slot.ty.show(m)
+                    ),
+                    Misfit::Beyond(what) => format!(
+                        "the initial value of `{}` is beyond {}, where a check stops; use {}",
+                        slot.name,
+                        what.end(),
+                        what.help()
+                    ),
+                },
             )));
         }
         out.push(v);
@@ -533,7 +549,6 @@ pub fn holds<'a>(
         me: None,
         events,
         progress,
-        int_bound: m.settings.int_bound,
         depth: Cell::new(0),
         reads: None,
     };
@@ -938,7 +953,8 @@ struct Expansion {
     succs: std::ops::Range<usize>,
     /// The first runtime error, with the unit that hit it.
     error: Option<(u32, EvalError)>,
-    int_bound: bool,
+    /// The kinds of values that a step did not get to.
+    beyond: [bool; Beyond::ALL.len()],
     /// The units with a step that was cut or failed (see [`Graph::cut`]).
     cut: Vec<(u32, bool)>,
     /// No successors and the state is a legitimate end (`done when`, every
@@ -1176,7 +1192,7 @@ fn expand_state(
         expand: Expand::Yes,
         succs: first..first,
         error: None,
-        int_bound: false,
+        beyond: Default::default(),
         cut: Vec::new(),
         legit_end: false,
         hits: cx
@@ -1228,7 +1244,7 @@ fn expand_state(
                         x.error = Some((u as u32, e.clone()));
                     }
                 }
-                Step::IntBound => x.int_bound = true,
+                Step::Beyond(what) => x.beyond[*what as usize] = true,
             }
         }
         outs.retain(|o| matches!(o, Step::Next { .. }));
@@ -1679,8 +1695,8 @@ impl<'m> Builder<'m> {
                 self.runtime_error = Some((i, u, e));
             }
         }
-        if x.int_bound {
-            self.limits.int_bound = true;
+        for (all, one) in self.limits.beyond.iter_mut().zip(x.beyond) {
+            *all |= one;
         }
         if steps == 0 {
             // Nothing can happen: the run stays here forever.
@@ -1689,9 +1705,9 @@ impl<'m> Builder<'m> {
                 unit: STUTTER,
                 ev: STAY_EVENTS,
             });
-            // A step cut off by the `int` range exists in the model, so
+            // A step to values further on exists in the model, so
             // the state is not a deadlock (the result is incomplete).
-            let stuck = !any_error && !x.int_bound && !x.legit_end;
+            let stuck = !any_error && !x.beyond.contains(&true) && !x.legit_end;
             if m.settings.deadlock && self.deadlock.is_none() && stuck {
                 self.deadlock = Some(i);
             }
@@ -1830,8 +1846,11 @@ impl<'m> Builder<'m> {
             o.error(e)?;
         }
         let l = &self.limits;
-        for flag in [l.depth, l.constraint, l.int_bound, l.max_states] {
-            o.bool(flag)?;
+        for flag in [l.depth, l.constraint, l.max_states]
+            .iter()
+            .chain(&l.beyond)
+        {
+            o.bool(*flag)?;
         }
         match &self.runtime_error {
             Some((st, u, e)) => {
@@ -1946,8 +1965,10 @@ impl<'m> Builder<'m> {
         }
         b.limits.depth = i.bool()?;
         b.limits.constraint = i.bool()?;
-        b.limits.int_bound = i.bool()?;
         b.limits.max_states = i.bool()?;
+        for beyond in &mut b.limits.beyond {
+            *beyond = i.bool()?;
+        }
         b.runtime_error = if i.bool()? {
             Some((i.u32()?, i.u32()?, i.error()?))
         } else {
@@ -2628,7 +2649,6 @@ fn step_matches(
         me: None,
         events,
         progress,
-        int_bound: m.settings.int_bound,
         depth: Cell::new(0),
         reads: None,
     };

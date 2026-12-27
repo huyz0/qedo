@@ -54,7 +54,7 @@ fn sizes(sweep: &[(String, Value)]) -> BTreeMap<String, i64> {
 fn setting(m: &qedo_checker::ir::Model) -> Setting {
     Setting {
         constants: sizes(&m.sweep),
-        int: m.settings.int_bound,
+        int: m.settings.reach.int,
     }
 }
 

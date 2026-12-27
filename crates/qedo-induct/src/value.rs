@@ -28,7 +28,7 @@ pub enum Ty {
     Union(usize),
     Set(Box<Ty>),
     Map(Box<Ty>, Box<Ty>),
-    List(Box<Ty>, String),
+    List(Box<Ty>, Option<String>),
 }
 
 impl Ty {

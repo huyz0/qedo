@@ -1,0 +1,14 @@
+# All numbers that TLC has.
+var x: int = 0
+var y: -2147483648..5 = -2147483647
+action Up:
+    when x < 3
+    x = x + 1
+action Down:
+    when y > -2147483648
+    y = y - 1
+expect "x": always x in -2147483648..2147483647
+expect "y": never y == -2147483648
+check:
+    int in -9000000000..9000000000
+    deadlock off

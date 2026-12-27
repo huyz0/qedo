@@ -1,0 +1,28 @@
+# Only a message that a queue takes can end a step at `int in`.
+channel one: int max 1
+channel lossy: int max 1 (drop when full)
+channel each per A: int max 1 (drop when full)
+var x: 0..3 = 0
+actor A count 2:
+    var got: int = 0
+    on n from each[me]:
+        got = n
+action Wait:
+    send 3 + x on one
+    x = 1
+action Lose:
+    when x < 3
+    send 3 + x on lossy
+    x = x + 1
+action All:
+    when x == 0
+    broadcast 3 on each
+    x = 1
+action Again:
+    when x == 1
+    broadcast 4 on each
+    x = 2
+expect "lost": possible x == 3
+expect "no more": always all q in A: q.got <= 3
+check:
+    int in 0..3

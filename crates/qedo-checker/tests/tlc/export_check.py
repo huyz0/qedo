@@ -151,7 +151,7 @@ def compare(tlc, folder, module, check, left_out):
     with open(os.path.join(folder, module + ".cfg")) as f:
         lines = f.read().splitlines()
     names, goals = rules_of(text)
-    cut = set(check["incomplete"]) - {"int"}
+    cut = set(check["incomplete"]) - {"int", "list"}
     if check["error"]:
         return "skip", "no initial state" if "initial" in check["error"] else check["error"]
     if check["states"] == 0:

@@ -8,6 +8,7 @@ use crate::exec::{successors, Outcome};
 use crate::explore::{initial_states, State, Trace, TraceStep};
 use crate::ir::*;
 use crate::symmetry::found;
+use crate::ty::Reach;
 use crate::value::{size, Value};
 use std::collections::HashSet;
 use std::time::{Duration, Instant};
@@ -44,9 +45,9 @@ struct Real {
 ///
 /// An error if there is none. It says why.
 pub fn real_run(m: &Model, t: &Trace, rule: Option<&Instance>) -> Result<Trace, String> {
-    // The search stops at a bound for `int`, but the model does not have it.
+    // The search stops at some values, but the model does not.
     let mut free = m.clone();
-    free.settings.int_bound = (i64::MIN, i64::MAX);
+    free.settings.reach = Reach::ALL;
     // Most often the first choice will do, which takes much less time.
     let start = now();
     let run = |width| {

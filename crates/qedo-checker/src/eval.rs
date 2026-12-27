@@ -3,7 +3,7 @@
 use crate::ir::*;
 use crate::reads::{self, Reads};
 use crate::sorted::{SortedMap as BTreeMap, SortedSet as BTreeSet};
-use crate::ty::Misfit;
+use crate::ty::{Beyond, Misfit, Reach};
 use crate::value::{Sym, Value};
 use qedo_core::ast::{BinaryOp, QuantKind};
 use qedo_core::Span;
@@ -17,9 +17,9 @@ use std::sync::{Arc, OnceLock};
 pub struct EvalError {
     pub message: String,
     pub span: Span,
-    /// The error is only that an `int` left the explored range: the step is
-    /// skipped and the result marked incomplete, instead of a violation.
-    pub int_bound: bool,
+    /// The error is only that a value is beyond those that are explored: the
+    /// step is skipped and the result marked incomplete, instead of a violation.
+    pub beyond: Option<Beyond>,
 }
 
 impl EvalError {
@@ -27,7 +27,20 @@ impl EvalError {
         EvalError {
             message: message.into(),
             span,
-            int_bound: false,
+            beyond: None,
+        }
+    }
+
+    /// For a value that does not fit. Nobody reads the message of one that is
+    /// only beyond, and the value can be large.
+    pub fn misfit(span: Span, misfit: Misfit, message: impl FnOnce() -> String) -> Self {
+        EvalError {
+            message: match misfit {
+                Misfit::Outside => message(),
+                Misfit::Beyond(_) => String::new(),
+            },
+            span,
+            beyond: misfit.beyond(),
         }
     }
 }
@@ -104,8 +117,6 @@ pub struct Env<'a> {
     pub events: &'a [Event],
     /// Whether the most recent step was marked `(progress)`.
     pub progress: bool,
-    /// The range explored for an `int` without a range.
-    pub int_bound: (i64, i64),
     pub depth: Cell<u32>,
     /// Takes notes of what is read, if somebody asks for them.
     pub(crate) reads: Option<&'a Reads>,
@@ -120,7 +131,6 @@ impl<'a> Env<'a> {
             me: None,
             events: &[],
             progress: false,
-            int_bound: m.settings.int_bound,
             depth: Cell::new(0),
             reads: None,
         }
@@ -279,6 +289,21 @@ fn settled(env: &Env, a: &Value, b: &Value) -> bool {
 /// number and a copy of an actor. This is for rules that `refines` made: a
 /// constant of the simpler model may stand for another kind of value.
 fn alike(env: &Env, op: BinaryOp, a: &Value, b: &Value, span: Span) -> R<()> {
+    if are_alike(env, op, a, b) {
+        return Ok(());
+    }
+    let part = match (op, b) {
+        (BinaryOp::In | BinaryOp::NotIn, Value::Map(_)) => "the keys of ",
+        (BinaryOp::In | BinaryOp::NotIn, _) => MEMBERS,
+        _ => "",
+    };
+    differ_as(env.show(a), format!("{part}{}", env.show(b)), span)
+}
+
+/// How a message speaks of the values of a set or list.
+const MEMBERS: &str = "the values in ";
+
+fn are_alike(env: &Env, op: BinaryOp, a: &Value, b: &Value) -> bool {
     let key = |v: &Value| match v {
         Value::Actor(actor, copy) => env.key(*actor, *copy),
         _ => None,
@@ -287,32 +312,26 @@ fn alike(env: &Env, op: BinaryOp, a: &Value, b: &Value, span: Span) -> R<()> {
         let keyed = |a: &Value, b: &Value| key(a).is_some_and(|k| same_kind([&k, b]));
         same_kind([a, b]) || keyed(a, b) || keyed(b, a)
     };
-    let fine = a == b
-        || match (op, b) {
-            (BinaryOp::Eq | BinaryOp::Ne, _) => same(a, b),
-            (BinaryOp::In | BinaryOp::NotIn, Value::List(items)) => {
-                items.iter().all(|i| same(a, i))
-            }
-            // The key of a copy is looked up, but not a copy with that key.
-            (BinaryOp::In | BinaryOp::NotIn, Value::Set(items)) => {
-                let key = key(a);
-                let of = |v| same_kind(items.iter().chain([v]));
-                of(a) || key.as_ref().is_some_and(of)
-            }
-            (BinaryOp::In | BinaryOp::NotIn, Value::Map(items)) => {
-                let key = key(a);
-                let of = |v| same_kind(items.keys().chain([v]));
-                of(a) || key.as_ref().is_some_and(of)
-            }
-            (
-                BinaryOp::Subset | BinaryOp::Union | BinaryOp::Intersect | BinaryOp::Sub,
-                Value::Set(_),
-            ) => same_kind([a, b]),
-            _ => true,
-        };
-    match fine {
-        true => Ok(()),
-        false => differ(env, a, b, span),
+    match (op, b) {
+        _ if a == b && !matches!(op, BinaryOp::In | BinaryOp::NotIn) => true,
+        (BinaryOp::Eq | BinaryOp::Ne, _) => same(a, b),
+        (BinaryOp::In | BinaryOp::NotIn, Value::List(items)) => items.iter().all(|i| same(a, i)),
+        // The key of a copy is looked up, but not a copy with that key.
+        (BinaryOp::In | BinaryOp::NotIn, Value::Set(items)) => {
+            let key = key(a);
+            let of = |v| same_kind(items.iter().chain([v]));
+            of(a) || key.as_ref().is_some_and(of)
+        }
+        (BinaryOp::In | BinaryOp::NotIn, Value::Map(items)) => {
+            let key = key(a);
+            let of = |v| same_kind(items.keys().chain([v]));
+            of(a) || key.as_ref().is_some_and(of)
+        }
+        (
+            BinaryOp::Subset | BinaryOp::Union | BinaryOp::Intersect | BinaryOp::Sub,
+            Value::Set(_),
+        ) => same_kind([a, b]),
+        _ => true,
     }
 }
 
@@ -370,7 +389,10 @@ fn once(env: &Env, v: &Value, span: Span) -> R<()> {
 }
 
 fn differ(env: &Env, a: &Value, b: &Value, span: Span) -> R<()> {
-    let (a, b) = (env.show(a), env.show(b));
+    differ_as(env.show(a), env.show(b), span)
+}
+
+fn differ_as(a: String, b: String, span: Span) -> R<()> {
     err(
         span,
         format!(
@@ -378,6 +400,9 @@ fn differ(env: &Env, a: &Value, b: &Value, span: Span) -> R<()> {
         ),
     )
 }
+
+/// So many numbers of a range stand for all of them.
+const SAMPLE: i64 = 10;
 
 /// Whether all values are of the same kind, such as numbers or copies of one
 /// actor. `none` is of every kind.
@@ -474,7 +499,6 @@ fn before<'x>(env: &Env<'x>) -> Env<'x> {
         me: env.me,
         events: &[],
         progress: false,
-        int_bound: env.int_bound,
         depth: Cell::new(env.depth.get()),
         reads: None,
     }
@@ -550,16 +574,32 @@ fn all_maps<'x>(m: &'x Model, def: &'x Def) -> Option<&'x Value> {
     def.value.as_ref()?.built.get_or_init(make).as_ref()
 }
 
+/// The most that the ends of a range can differ, where its numbers are needed.
+const WIDEST: i64 = 1_000_000;
+
+/// The most items in a list. Nothing else stops one that a step doubles again
+/// and again, where nobody ends the step for its values.
+const MOST_ITEMS: usize = 1_000_000;
+
+/// An error for a list of too many items.
+fn may_have(items: usize, span: Span) -> R<()> {
+    match items <= MOST_ITEMS {
+        true => Ok(()),
+        false => err(span, "a list can have at most 1,000,000 items"),
+    }
+}
+
 /// Whether a set of all maps that needs no state has a map in it.
 pub fn has_maps(m: &Model, e: &E) -> bool {
     choices(&Env::new(m, &[]), e, &mut vec![]).is_ok_and(|all| all.any())
 }
 
-/// A set for `in`. All subsets of a set, or all maps from one to another, are
-/// too many to build, and it is easy to say what is one of them.
+/// A set for `in`. A range, all subsets of a set, or all maps from one to
+/// another, can be too many to build, and it is easy to say what is one of them.
 #[derive(Clone, Debug)]
 enum Choices {
     Of(Arc<BTreeSet<Value>>),
+    Range(i64, i64),
     Subsets(Arc<BTreeSet<Value>>),
     Maps(Arc<BTreeSet<Value>>, Box<Choices>),
 }
@@ -569,6 +609,7 @@ impl Choices {
     fn has(&self, x: &Value) -> bool {
         match (self, x) {
             (Choices::Of(all), x) => all.contains(x),
+            (Choices::Range(lo, hi), Value::Int(i)) => lo <= i && i <= hi,
             (Choices::Subsets(all), Value::Set(some)) => some.is_subset(all),
             (Choices::Maps(keys, values), Value::Map(map)) => {
                 map.keys().eq(keys.iter()) && map.values().all(|v| values.has(v))
@@ -580,8 +621,25 @@ impl Choices {
     fn any(&self) -> bool {
         match self {
             Choices::Of(all) => !all.is_empty(),
+            Choices::Range(lo, hi) => lo <= hi,
             Choices::Subsets(_) => true,
             Choices::Maps(keys, values) => keys.is_empty() || values.any(),
+        }
+    }
+
+    /// Their text, without listing all subsets, maps or numbers of a range.
+    fn show(&self, env: &Env) -> String {
+        match self {
+            Choices::Of(all) => env.show(&Value::Set(all.clone())),
+            Choices::Range(lo, hi) if hi.saturating_sub(*lo) >= SAMPLE => format!("{lo}..{hi}"),
+            Choices::Range(..) => env.show(&Value::Set(Arc::new(self.some()))),
+            Choices::Subsets(all) => {
+                format!("powerset({})", env.show(&Value::Set(all.clone())))
+            }
+            Choices::Maps(keys, values) => {
+                let keys = env.show(&Value::Set(keys.clone()));
+                format!("maps({keys}, {})", values.show(env))
+            }
         }
     }
 
@@ -589,7 +647,16 @@ impl Choices {
     fn some(&self) -> BTreeSet<Value> {
         match self {
             Choices::Of(all) => all.as_ref().clone(),
+            // The first ones say what they are.
+            Choices::Range(lo, hi) => {
+                let hi = lo.saturating_add(SAMPLE - 1).min(*hi);
+                (*lo..=hi).map(Value::Int).collect()
+            }
             Choices::Subsets(all) => [Value::Set(all.clone())].into(),
+            // The map without a key has no values.
+            Choices::Maps(keys, _) if keys.is_empty() => {
+                [Value::Map(Arc::new([].into_iter().collect()))].into()
+            }
             Choices::Maps(keys, values) => {
                 let all = values.some().into_iter();
                 let same = |v: Value| keys.iter().map(|k| (k.clone(), v.clone())).collect();
@@ -599,11 +666,12 @@ impl Choices {
     }
 }
 
-/// Whether a set is that of all subsets or maps, also through definitions.
+/// Whether a set is a range or that of all subsets or maps, also through
+/// definitions.
 fn has_choices(m: &Model, e: &E) -> bool {
     matches!(
         named(m, e).k,
-        K::Builtin(Builtin::Powerset | Builtin::Maps, _)
+        K::Builtin(Builtin::Powerset | Builtin::Maps, _) | K::Binary(BinaryOp::Range, ..)
     )
 }
 
@@ -644,6 +712,11 @@ fn choices<'x>(env: &Env<'x>, e: &'x E, frame: &mut Vec<Value>) -> R<Choices> {
                 set(keys)?,
                 Box::new(Choices::Of(set(values)?)),
             ))
+        }
+        K::Binary(BinaryOp::Range, lo, hi) => {
+            let (a, b) = (eval(env, lo, frame)?, eval(env, hi, frame)?);
+            let lo = as_int(env, &a, lo.span)?;
+            Ok(Choices::Range(lo, as_int(env, &b, hi.span)?))
         }
         K::Call(id, args) => match &env.m.defs[*id as usize].value {
             Some(all) => Ok(all.choices.clone()),
@@ -1144,7 +1217,7 @@ pub fn eval(env: &Env, e: &E, frame: &mut Vec<Value>) -> R<Value> {
                 } else {
                     v
                 };
-                if let Err(m) = ty.check(&v, env.int_bound) {
+                if ty.check(&v, Reach::ALL).is_err() {
                     let fname = env
                         .m
                         .variant_fields
@@ -1159,7 +1232,7 @@ pub fn eval(env: &Env, e: &E, frame: &mut Vec<Value>) -> R<Value> {
                             ty.show(env.m)
                         ),
                         span: x.span,
-                        int_bound: m == Misfit::IntBound,
+                        beyond: None,
                     });
                 }
                 vals.push(v);
@@ -1175,7 +1248,7 @@ pub fn eval(env: &Env, e: &E, frame: &mut Vec<Value>) -> R<Value> {
                 } else {
                     v
                 };
-                if let Err(m) = ty.check(&v, env.int_bound) {
+                if ty.check(&v, Reach::ALL).is_err() {
                     return Err(EvalError {
                         message: format!(
                             "field `{}` would be {}; its type is {}",
@@ -1184,7 +1257,7 @@ pub fn eval(env: &Env, e: &E, frame: &mut Vec<Value>) -> R<Value> {
                             ty.show(env.m)
                         ),
                         span: x.span,
-                        int_bound: m == Misfit::IntBound,
+                        beyond: None,
                     });
                 }
                 vals.push((*f, v));
@@ -1245,7 +1318,10 @@ pub fn eval(env: &Env, e: &E, frame: &mut Vec<Value>) -> R<Value> {
                 }
                 let x = eval(env, element, frame)?;
                 match kind {
-                    Comp::List => list.push(x),
+                    Comp::List => {
+                        may_have(list.len() + 1, span)?;
+                        list.push(x);
+                    }
                     Comp::Set => {
                         set.insert(x);
                     }
@@ -1535,7 +1611,11 @@ fn binary<'x>(
     if is_in && has_choices(env.m, r) {
         let all = choices(env, r, frame)?;
         if env.m.looks_at(span) {
-            alike(env, op, &a, &Value::Set(Arc::new(all.some())), span)?;
+            let some = Value::Set(Arc::new(all.some()));
+            if !are_alike(env, op, &a, &some) {
+                let all = format!("{MEMBERS}{}", all.show(env));
+                return differ_as(env.show(&a), all, span).map(|()| Value::None);
+            }
         }
         let key = match &*a {
             Value::Actor(a, c) => env.key(*a, *c),
@@ -1571,6 +1651,7 @@ fn binary<'x>(
     match op {
         BinaryOp::Add => match (&a, &b) {
             (Value::List(x), Value::List(y)) => {
+                may_have(x.len() + y.len(), span)?;
                 let mut v = x.as_ref().clone();
                 v.extend(y.iter().cloned());
                 Ok(Value::list(v))
@@ -1613,7 +1694,7 @@ fn binary<'x>(
         BinaryOp::Range => {
             let x = as_int(env, &a, l.span)?;
             let y = as_int(env, &b, r.span)?;
-            if y.saturating_sub(x) > 1_000_000 {
+            if y.saturating_sub(x) > WIDEST {
                 return err(span, "this range is too large");
             }
             Ok(Value::set((x..=y).map(Value::Int)))
@@ -1715,6 +1796,7 @@ fn builtin(env: &Env, b: Builtin, mut args: Vec<Value>, span: Span) -> R<Value> 
             let x = args.pop().unwrap_or(Value::None);
             match a0 {
                 Value::List(l) => {
+                    may_have(l.len() + 1, span)?;
                     let mut v = l.as_ref().clone();
                     v.push(x);
                     Ok(Value::list(v))
@@ -1752,14 +1834,17 @@ fn builtin(env: &Env, b: Builtin, mut args: Vec<Value>, span: Span) -> R<Value> 
         },
         Values => match &a0 {
             // A list in key order, so `sum v in values(m): v` counts repeats.
-            Value::Map(m) => Ok(Value::list(m.values().cloned().collect())),
+            Value::Map(m) => {
+                may_have(m.len(), span)?;
+                Ok(Value::list(m.values().cloned().collect()))
+            }
             Value::Set(s) if s.is_empty() => Ok(Value::list(vec![])),
             v => err(span, format!("`values` needs a map, got {}", env.show(v))),
         },
         Range => {
             let lo = as_int(env, &a0, span)?;
             let hi = as_int(env, &args[1], span)?;
-            if hi.saturating_sub(lo) > 1_000_000 {
+            if hi.saturating_sub(lo) > WIDEST {
                 return err(span, "this range is too large");
             }
             Ok(Value::list((lo..hi).map(Value::Int).collect()))
@@ -1822,7 +1907,9 @@ fn builtin(env: &Env, b: Builtin, mut args: Vec<Value>, span: Span) -> R<Value> 
         JoinLists => {
             let mut all = Vec::new();
             for part in elements(env, &a0, span)? {
-                all.extend(elements(env, &part, span)?);
+                let part = elements(env, &part, span)?;
+                may_have(all.len() + part.len(), span)?;
+                all.extend(part);
             }
             Ok(Value::list(all))
         }
@@ -1967,6 +2054,29 @@ pub fn match_event(env: &Env, pat: &EventPat, ev: &Event, frame: &mut Vec<Value>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A long range is looked at through its first ten numbers.
+    #[test]
+    fn some_of_a_range() {
+        let some = |lo, hi| Choices::Range(lo, hi).some().len();
+        assert_eq!([some(1, 9), some(1, 10), some(1, 99)], [9, 10, 10]);
+    }
+
+    /// Equal values can be compared, also with values of two kinds inside. As a
+    /// member such a value has to be like the others.
+    #[test]
+    fn equal_values_are_alike() {
+        let src = "var x: 0..1 = 0\naction A:\n    x = 1 - x\n";
+        let parsed = qedo_core::parse(src);
+        let m = crate::compile::compile(src, &parsed.model)
+            .unwrap()
+            .remove(0);
+        let env = Env::new(&m, &[]);
+        let mixed = Value::set([Value::Int(1), Value::Bool(true)]);
+        let alike = |op, b: &Value| are_alike(&env, op, &mixed, b);
+        assert!(alike(BinaryOp::Eq, &mixed) && alike(BinaryOp::Ne, &mixed));
+        assert!(!alike(BinaryOp::In, &Value::set([mixed.clone()])));
+    }
 
     /// A set of all maps with a name is made once, and only if something needs it.
     #[test]

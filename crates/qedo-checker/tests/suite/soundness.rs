@@ -202,7 +202,7 @@ expect \"fine\": always x >= 0
 ";
     verdicts(src, &["fine", "no runtime errors", "no deadlock"], &[]);
     let r = &reports(src, None)[0];
-    assert!(r.limits.int_bound && !r.cut_short());
+    assert!(r.limits.beyond.contains(&true) && !r.cut_short());
     // Another way on does not hide it, and no way on at all is one.
     let stuck = "var x: int = 0
 action Up:
@@ -844,5 +844,211 @@ fn a_loop_that_always_ends_its_step() {
         // one with another name.
         let more = usize::from(body.starts_with("for") || body.contains("then b"));
         assert_eq!(states(vars, body), plain + more, "{body}");
+    }
+}
+
+#[test]
+fn where_a_start_value_may_be() {
+    let start = |src: &str| reports(src, None).remove(0).error;
+    let ok = |src: &str| assert_eq!(start(src), None, "{src}");
+    let wrong = |src: &str, want: &str| assert_eq!(start(src).unwrap(), want, "{src}");
+    ok("var q: list of 0..1 = [0 for i in 1..1000]\n");
+    ok("var q: list of 0..1 max 1001 = [0 for i in 1..1001]\n");
+    wrong(
+        "var q: list of 0..1 = [0 for i in 1..1001]\n",
+        "the initial value of `q` is beyond 1,000 items in a list without `max`, where a check \
+         stops; use a `max` for the list",
+    );
+    wrong(
+        "var q: map 1..1 to list of 0..1 = {1: [0 for i in 1..1001]}\n",
+        "the initial value of `q` is beyond 1,000 items in a list without `max`, where a check \
+         stops; use a `max` for the list",
+    );
+    ok("var big: int = 8\n");
+    wrong(
+        "var big: int = 9\n",
+        "the initial value of `big` is beyond the `int` range, where a check stops; use a wider \
+         range for `int in` under `check:`",
+    );
+    // Outside of the type counts, wherever it is.
+    wrong(
+        "var p: (int, 0..1) = (9, 5)\n",
+        "the initial value of `p` is (9, 5), outside its type (int, 0..1)",
+    );
+}
+
+fn goes_wrong(r: &Report) -> bool {
+    let found = r.result("no runtime errors").unwrap();
+    assert!(r.error.is_none());
+    matches!(found.verdict, Verdict::Fails(_))
+}
+
+/// A value that is only beyond what is checked may hide none that is wrong.
+#[test]
+fn a_wrong_part_counts_wherever_it_is() {
+    let types = "type R = { n: int, s: 0..1 }\ntype L = { l: list of 0..1, s: 0..1 }\n\
+                 type M = A(n: int, s: 0..1) | In(r: R, k: 0..1) | N\n";
+    let far = "R { n: 9, s: 0 }";
+    for (var, value) in [
+        ("(int, 0..1) = (0, 0)", "(9, 5)".into()),
+        ("M = N", "A(n: 9, s: 5)".into()),
+        ("M = N", format!("In(r: {far}, k: 5)")),
+        ("R = R { n: 0, s: 0 }", "R { n: 9, s: 5 }".into()),
+        (
+            "L = L { l: [], s: 0 }",
+            "L { l: [0 for i in 1..1001], s: 5 }".into(),
+        ),
+        ("(R, 0..1) or none = none", format!("({far}, 5)")),
+        (
+            "list of R max 2 = []",
+            format!("[{far}, R {{ n: 1, s: 2 }}]"),
+        ),
+        ("list of R max 2 = []", format!("[{far}, {far}, {far}]")),
+        ("set of R = {}", format!("{{{far}, R {{ n: 9, s: 2 }}}}")),
+        (
+            "map 1..2 to R or none = {1: none, 2: none}",
+            format!("{{1: {far}, 2: R {{ n: 0, s: 5 }}}}"),
+        ),
+    ] {
+        let steps = [
+            format!("var v: {var}\naction Go:\n    v = {value}\n"),
+            format!(
+                "channel c: {} max 1\naction Go:\n    send {value} on c\n",
+                match var.split_once(" = ").unwrap().0 {
+                    ty if ty.contains("list") => format!("({ty})"),
+                    ty => ty.to_owned(),
+                }
+            ),
+        ];
+        for step in steps {
+            let r = reports(&format!("{types}{step}"), None).remove(0);
+            assert!(goes_wrong(&r), "{step}");
+        }
+    }
+}
+
+/// Only values that a step keeps end it, not those that it makes on the way.
+#[test]
+fn a_step_may_go_beyond_on_the_way() {
+    let types = "type R = { n: int }\ndef far(k: int) = R { n: k + 100 }\n";
+    let src = |last: &str| {
+        format!("{types}var x: 0..3 = 0\naction Up:\n    when x < 3\n    {last}\n    x = x + 1\n")
+    };
+    let r = reports(&src("assert far(x) != far(5)"), None).remove(0);
+    assert!(!goes_wrong(&r) && !r.limits.any());
+    assert_eq!(r.states, 4);
+    let r = reports(&src("assert far(x) != far(2)"), None).remove(0);
+    assert!(goes_wrong(&r));
+}
+
+/// A step ends at a value that is too far only if somebody keeps the value.
+#[test]
+fn a_message_that_nobody_keeps_ends_no_step() {
+    let src = |channel: &str, send: &str| {
+        format!(
+            "channel c{channel}\nvar x: 0..2 = 0\nactor A count 2:\n    var y: 0..1 = 0\n\
+             action S:\n    when x < 2\n    {send}\n    x = x + 1\ndone when x == 2\n"
+        )
+    };
+    for (channel, one, all) in [
+        (": int max 1", "send 8 + x on c", "send 9 + x on c"),
+        (
+            " per A: int max 1",
+            "send 8 + x on c[A[1]]",
+            "broadcast 9 + x on c",
+        ),
+        (
+            " per A: int max 1",
+            "broadcast 8 + x on c",
+            "send 9 + x on c[A[1]]",
+        ),
+    ] {
+        // The second message waits for a place, or is lost without one.
+        let r = reports(&src(channel, one), None).remove(0);
+        assert!(!r.limits.any() && r.states == 2, "{one}");
+        let found = &r.result("no deadlock").unwrap().verdict;
+        assert!(matches!(found, Verdict::Fails(_)), "{one}");
+        let lossy = format!("{channel} (drop when full)");
+        let r = reports(&src(&lossy, one), None).remove(0);
+        assert!(!r.limits.any() && r.states == 3, "{one}");
+        // The first one has a place.
+        for channel in [channel, &lossy] {
+            let r = reports(&src(channel, all), None).remove(0);
+            assert!(r.limits.any() && r.states == 1, "{all}");
+        }
+    }
+    // One of the two queues still has a place.
+    let send = "if x == 0:\n        send 8 on c[A[1]]\n    else:\n        broadcast 9 on c";
+    let r = reports(&src(" per A: int max 1 (drop when full)", send), None).remove(0);
+    assert!(r.limits.any() && r.states == 2);
+    // A message of another type is wrong, whether there is a place or not.
+    let r = reports(&src(": 0..8 max 1", "send 8 + x on c"), None).remove(0);
+    assert!(goes_wrong(&r));
+}
+
+#[test]
+fn all_values_of_a_new_copy_count() {
+    for args in ["n: 9, s: 5", "s: 5, n: 9", "n: 9, s: 0", "n: 8, s: 1"] {
+        let src = format!(
+            "actor W pool 1:\n    var n: int = 0\n    var s: 0..1 = 0\n\
+             var x: 0..1 = 0\naction S:\n    when x == 0\n    spawn W({args})\n    x = 1\n"
+        );
+        let r = reports(&src, None).remove(0);
+        assert_eq!(goes_wrong(&r), args.contains("s: 5"), "{args}");
+        assert_eq!(r.limits.any(), args == "n: 9, s: 0", "{args}");
+    }
+}
+
+/// Nothing else ends a list that grows where no search looks at it.
+#[test]
+fn a_list_cannot_fill_the_memory() {
+    let run = |grow: &str, times: usize| {
+        let src = format!(
+            "var x: 0..1 = 0\nvar l: list of 0..1 = [1]\naction Go:\n    when x == 0\n    \
+             for i in 1..{times}:\n        {grow}\n    x = 1\n\
+             expect \"can\": x == 1 or enabled Go\n"
+        );
+        let r = reports(&src, None).remove(0);
+        assert!(r.limits.any(), "{grow}");
+        !matches!(r.result("can").unwrap().verdict, Verdict::Fails(_))
+    };
+    assert!(run("l = l + l", 19));
+    assert!(!run("l = l + l", 20));
+    assert!(run("l = [v for p in [l, l] for v in p]", 19));
+    assert!(!run("l = [v for p in [l, l] for v in p]", 60));
+    let error = |value: &str| {
+        let src = format!("def many = {value}\nexpect \"r\": len(many) >= 0\n");
+        let r = reports(&src, None).remove(0);
+        match &r.result("r").unwrap().verdict {
+            Verdict::Unknown(why) => why.clone(),
+            other => format!("{other:?}"),
+        }
+    };
+    let ok = "Holds";
+    let all = "[0 for i in 1..1000 for j in 1..1000]";
+    let why = "a list can have at most 1,000,000 items";
+    for (value, fits) in [
+        (all.to_owned(), true),
+        ("[0 for i in 1..1001 for j in 1..1000]".into(), false),
+        ("[i for i in 1..1000000]".into(), true),
+        ("[i for i in 0..1000000]".into(), false),
+        (format!("append(rest({all}), 1)"), true),
+        (format!("append({all}, 1)"), false),
+        (
+            "values({(i, j): 0 for i in 1..1000 for j in 1..1000})".into(),
+            true,
+        ),
+        (
+            "values({(i, j): 0 for i in 1..1001 for j in 1..1000})".into(),
+            false,
+        ),
+        (format!("{all} + []"), true),
+        (format!("{all} + [1]"), false),
+        (format!("[v for p in [{all}, []] for v in p]"), true),
+        (format!("[v for p in [[1], {all}] for v in p]"), false),
+    ] {
+        let found = error(&value);
+        assert_eq!(found == ok, fits, "{value}: {found}");
+        assert!(fits || found.contains(why), "{value}: {found}");
     }
 }

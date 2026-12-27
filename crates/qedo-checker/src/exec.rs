@@ -9,7 +9,7 @@ use crate::eval::{
     self, as_bool, as_int, elements, eval, match_event, set_local, Env, EvalError, St, R,
 };
 use crate::ir::*;
-use crate::ty::{Misfit, Ty};
+use crate::ty::{Beyond, Misfit, Reach, Ty};
 use crate::value::{Sym, Value};
 use qedo_core::ast::AssignOp;
 use qedo_core::Span;
@@ -26,8 +26,8 @@ pub enum Outcome {
     },
     /// A runtime error, `fail` or failed `assert`.
     Error(EvalError),
-    /// An `int` left the explored range; the step is skipped.
-    IntBound,
+    /// A value is beyond those that are explored; the step is skipped.
+    Beyond(Beyond),
 }
 
 /// A slot replaced by a step, with its new value.
@@ -72,7 +72,7 @@ pub(crate) enum Step {
         share: f64,
     },
     Error(EvalError),
-    IntBound,
+    Beyond(Beyond),
 }
 
 /// Reused buffers, one set per thread, so trying a step does not ask the
@@ -251,7 +251,7 @@ struct Run<'a> {
     monitor: bool,
     /// The events of the step, for monitor handlers (`last step is`).
     events: &'a [Event],
-    int_bound: (i64, i64),
+    reach: Reach,
     only: Option<Only<'a>>,
     patience: Option<&'a Patience<'a>>,
     /// Takes the places where the step stops, if somebody asks for them.
@@ -345,7 +345,7 @@ pub(crate) fn halts(m: &Model, state: &[Value], u: usize) -> Halts {
 /// What a step may do that differs between those who ask for it.
 #[derive(Clone, Copy)]
 struct Bounds<'a> {
-    int: (i64, i64),
+    reach: Reach,
     /// An action runs this code instead of its own, from these locals.
     program: Option<(&'a Program, &'a [Value])>,
     /// An action takes these for its parameters, or every choice of them if
@@ -359,7 +359,7 @@ struct Bounds<'a> {
 impl Bounds<'_> {
     fn new(m: &Model) -> Self {
         Bounds {
-            int: m.settings.int_bound,
+            reach: m.settings.reach,
             program: None,
             args: &[],
             only: None,
@@ -378,7 +378,6 @@ fn env<'a>(r: &'a Run<'a>, state: St<'a>) -> Env<'a> {
         state,
         me: r.me,
         events: r.events,
-        int_bound: r.int_bound,
         ..Env::new(r.m, r.start)
     }
 }
@@ -501,7 +500,7 @@ fn outcomes(state: &[Value], steps: Vec<Step>) -> Vec<Outcome> {
                 progress,
             },
             Step::Error(e) => Outcome::Error(e),
-            Step::IntBound => Outcome::IntBound,
+            Step::Beyond(what) => Outcome::Beyond(what),
         })
         .collect()
 }
@@ -521,10 +520,8 @@ fn one_change(slot: usize, v: Value) -> Step {
 pub(crate) fn can_step(env: &Env, pat: &EventPat, frame: &mut Vec<Value>) -> R<bool> {
     let state = env.state.to_vec();
     let mut out = Vec::new();
-    // The search stops at a bound for `int`, but the model does not have it.
-    let int_bound = (i64::MIN, i64::MAX);
     let bounds = Bounds {
-        int: int_bound,
+        reach: Reach::ALL,
         ..Bounds::new(env.m)
     };
     let env = &Env {
@@ -534,7 +531,6 @@ pub(crate) fn can_step(env: &Env, pat: &EventPat, frame: &mut Vec<Value>) -> R<b
         me: env.me,
         events: env.events,
         progress: env.progress,
-        int_bound,
         depth: Cell::new(env.depth.get()),
         reads: None,
     };
@@ -627,7 +623,7 @@ fn unit_steps(m: &Model, state: &[Value], u: usize, bounds: Bounds, out: &mut Ve
                 process: false,
                 monitor: false,
                 events: &[],
-                int_bound: bounds.int,
+                reach: bounds.reach,
                 only: bounds.only,
                 patience: bounds.patience,
                 halts: bounds.halts,
@@ -882,7 +878,7 @@ fn process_step(m: &Model, state: &[Value], unit: &Unit, bounds: Bounds, out: &m
         process: true,
         monitor: false,
         events: &[],
-        int_bound: bounds.int,
+        reach: bounds.reach,
         only: bounds.only,
         patience: bounds.patience,
         halts: bounds.halts,
@@ -999,7 +995,7 @@ fn run_handler(
         process: false,
         monitor: true,
         events: evs,
-        int_bound: m.settings.int_bound,
+        reach: m.settings.reach,
         only: None,
         patience,
         halts: None,
@@ -1060,11 +1056,10 @@ impl Run<'_> {
     }
 
     fn error(&mut self, e: EvalError) {
-        if e.int_bound {
-            self.out.push(Step::IntBound);
-        } else {
-            self.out.push(Step::Error(e));
-        }
+        self.out.push(match e.beyond {
+            Some(what) => Step::Beyond(what),
+            None => Step::Error(e),
+        });
     }
 
     fn finish(&mut self, mut w: Work<'_>) {
@@ -1720,19 +1715,19 @@ impl Run<'_> {
             };
             v = Value::Int(r.ok_or_else(|| EvalError::new(span, "the number is too large"))?);
         }
-        let misfit = |v: &Value, misfit, len| EvalError {
-            message: format!(
-                "`{}` would become {}; its type is {}",
-                shown_name(len),
-                self.m.show(v),
-                ty.show(self.m)
-            ),
-            span,
-            int_bound: misfit == Misfit::IntBound,
+        let misfit = |v: &Value, misfit, len| {
+            EvalError::misfit(span, misfit, || {
+                format!(
+                    "`{}` would become {}; its type is {}",
+                    shown_name(len),
+                    self.m.show(v),
+                    ty.show(self.m)
+                )
+            })
         };
         if whole.is_none() {
             v = ty.coerce(v, &key_fn(self.m));
-            ty.check(&v, self.int_bound)
+            ty.check(&v, self.reach)
                 .map_err(|e| misfit(&v, e, path.len()))?;
         }
         *self.place(w, slot, path, keys, span)? = v;
@@ -1740,7 +1735,7 @@ impl Run<'_> {
             let (path, keys) = (&path[..n], &keys[..n]);
             let v = part_at(&env(self, st!(w)), slot, path, keys, span)?;
             let v = ty.coerce(v, &key_fn(self.m));
-            ty.check(&v, self.int_bound).map_err(|e| misfit(&v, e, n))?;
+            ty.check(&v, self.reach).map_err(|e| misfit(&v, e, n))?;
             *self.place(w, slot, path, keys, span)? = v;
         }
         Ok(())
@@ -1767,17 +1762,19 @@ impl Run<'_> {
         let ch = &self.m.channels[c.chan as usize];
         let v = { eval(&env(self, st!(w)), msg, &mut w.frame)? };
         let v = ch.msg_ty.coerce(v, &key_fn(self.m));
-        if let Err(misfit) = ch.msg_ty.check(&v, self.int_bound) {
-            return Err(EvalError {
-                message: format!(
+        let misfit = |misfit| {
+            EvalError::misfit(span, misfit, || {
+                format!(
                     "{} is not a message of `{}`, whose type is {}",
                     self.m.show(&v),
                     ch.name,
                     ch.msg_ty.show(self.m)
-                ),
-                span,
-                int_bound: misfit == Misfit::IntBound,
-            });
+                )
+            })
+        };
+        let fits = ch.msg_ty.check(&v, self.reach);
+        if let Err(Misfit::Outside) = fits {
+            return Err(misfit(Misfit::Outside));
         }
         let slots = if broadcast {
             ch.base as usize..ch.base as usize + ch.instances as usize
@@ -1785,11 +1782,13 @@ impl Run<'_> {
             let slot = self.chan_slot(st!(w), &mut w.frame, c, span)?;
             slot..slot + 1
         };
-        let full = slots
-            .clone()
-            .any(|s| matches!(&st!(w)[s], Value::List(q) if q.len() >= ch.capacity));
-        if full && !ch.drop_when_full {
+        let is_full = |s: usize| matches!(&st!(w)[s], Value::List(q) if q.len() >= ch.capacity);
+        if !ch.drop_when_full && slots.clone().any(is_full) {
             return Ok(false);
+        }
+        // Only a message that some queue takes is kept.
+        if !slots.clone().all(is_full) {
+            fits.map_err(misfit)?;
         }
         for s in slots {
             if let Value::List(q) = w.slot_mut(s) {
@@ -1857,25 +1856,30 @@ impl Run<'_> {
             return Ok(false);
         };
         let mut vals = Vec::new();
+        // A value outside of its type counts before one that is only beyond.
+        let mut beyond = Ok(());
         for (var, e) in args {
             let v = { eval(&env(self, st!(w)), e, &mut w.frame)? };
             let ty = &actor.vars[*var as usize].ty;
             let v = ty.coerce(v, &key_fn(self.m));
-            if let Err(misfit) = ty.check(&v, self.int_bound) {
-                return Err(EvalError {
-                    message: format!(
+            if let Err(misfit) = ty.check(&v, self.reach) {
+                let error = EvalError::misfit(span, misfit, || {
+                    format!(
                         "`{}` of a new `{}` would be {}; its type is {}",
                         self.m.syms.name(actor.vars[*var as usize].name),
                         actor.name,
                         self.m.show(&v),
                         ty.show(self.m)
-                    ),
-                    span,
-                    int_bound: misfit == Misfit::IntBound,
+                    )
                 });
+                match misfit {
+                    Misfit::Outside => return Err(error),
+                    Misfit::Beyond(_) => beyond = beyond.and(Err(error)),
+                }
             }
             vals.push((*var, v));
         }
+        beyond?;
         w.set(actor.slot(c, alive), Value::Bool(true));
         for (var, v) in vals {
             w.set(actor.slot(c, var), v);

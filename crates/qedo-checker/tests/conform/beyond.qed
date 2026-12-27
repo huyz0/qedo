@@ -1,0 +1,26 @@
+# A log goes on where a check stops.
+model "Beyond"
+
+type Seen = At(n: int)
+channel net: Seen max 2 (lossy, duplicate)
+var x: int = 0
+var all_of_them: list of int = [0 for i in 1..998]
+
+action Up:
+    x = x + 1
+    all_of_them = append(all_of_them, x)
+    send At(n: x) on net
+
+actor Reader (may crash, restart resetting last):
+    var last: int = 0
+    on At(n) from net:
+        last = n
+
+monitor "steps":
+    var n: int = 0
+    on Up:
+        n = n + 1
+    assert n >= x, "it counts"
+
+check:
+    int in 0..3

@@ -125,7 +125,7 @@ pub(super) fn parse_contract<'a>(
 fn whole(model: &Model, slot: &SlotInfo) -> Result<(Kind, (i64, i64)), String> {
     let (lo, hi) = match slot.ty {
         Ty::Bool => return Ok((Kind::Bool, (0, 1))),
-        Ty::Int => model.settings.int_bound,
+        Ty::Int => model.settings.reach.int,
         Ty::Range(lo, hi) => (lo, hi),
         _ => return Err("expected integer or boolean state".into()),
     };

@@ -1,0 +1,8 @@
+Checking "Beyond"
+  ✓ "a field" holds
+  ✓ "a record" holds
+  ✓ "a step" holds
+  ✓ no runtime errors
+  ✓ no deadlock
+14 reachable states, 23 steps, longest shortest path 4.
+Incomplete: exploration stopped at the `int` range. Results cover only the explored part; a pass is not a proof.

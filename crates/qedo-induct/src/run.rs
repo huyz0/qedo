@@ -453,11 +453,7 @@ impl<'a> Size<'a> {
                 continue;
             }
             proof.cx.was = false;
-            // The checker has an error for a rule that makes a value with a number
-            // outside of the range.
-            proof.cx.int = Some(at.int);
             let holds = proof.rule(&rule.formula, &now, None);
-            proof.cx.int = None;
             match holds {
                 _ if proof.cx.was => {
                     let why = "the search does not cover rules about a step";

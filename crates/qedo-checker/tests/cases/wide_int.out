@@ -1,0 +1,17 @@
+Checking "Wide"
+  ✓ "nat" holds
+  ✓ "with an argument" holds
+  ✓ "maps" holds
+  ✓ "before the step" holds
+  ✓ "other kinds" holds
+  ✓ "optional" holds
+  ✓ "ends the wrong way" holds
+  ✓ "copies" holds
+  ✓ "far" holds; it is reached in 2 steps:
+    0. initial state: n = 2147483640, m = 9000000000000000000, o = none, A[1].seen = false, A[2].seen = false
+    1. Up: n = 2147483643, o = 3
+    2. Up: n = 2147483646
+  ✓ no runtime errors
+  ✓ no deadlock
+16 reachable states, 44 steps, longest shortest path 5.
+Incomplete: exploration stopped at the `int` range. Results cover only the explored part; a pass is not a proof.

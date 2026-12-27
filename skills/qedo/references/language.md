@@ -29,7 +29,7 @@ One model per `.qed` file. 4-space indentation (tabs rejected), `#` comments. To
 | `type Small = 0..3` | those of the type | another name for a type |
 | `(T, U)` | `(ana, 3)` | tuple; `t[0]`, `let (a, b) = t` |
 | `set of T` | `{}`, `{1, 2}` | each value once, no order |
-| `list of T max N` | `[]`, `[a, b]` | at most N long; `l[0]` is the first item |
+| `list of T max N` | `[]`, `[a, b]` | at most N long; `list of T` has any length, followed up to 1,000 items (then the result is incomplete); in `list of list of T max N`, `max` is for the inner list; `l[0]` is the first item |
 | `map K to V` | `{a: 0, b: 3}`, `map k in K: e`, `{k: 0 for k in K}` | total: every key of K has a value |
 | `T or none` | `none` or a T | optional |
 | an actor name, `A` | `A[1]`, `Clerk[ana]`, `me` | a reference to one copy |
