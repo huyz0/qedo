@@ -248,9 +248,11 @@ fn context(parents: &[T], line: &[T]) -> (&'static str, &'static [&'static str])
     )
 }
 
-/// Where the type starts that is being written at the end of `line`, if there is
-/// one: at `set` in `var x: set of Phil or`. `text` has the text of each token.
-fn type_start(line: &[T], text: &[&str]) -> Option<usize> {
+/// The type that is being written at the end of `line`, if there is one, such as
+/// `set of Phil or` in `var x: set of Phil or`. If a bracket is open in it, the
+/// part from there on, and whether there is one. Of brackets that are closed,
+/// only the last one is left. `text` has the text of each token.
+fn type_so_far<'a>(line: &[T], text: &[&'a str]) -> Option<(Vec<(T, &'a str)>, bool)> {
     let after = |is: fn(&T) -> bool| Some(line.iter().rposition(is)? + 1);
     let assigned = line.contains(&T::Assign);
     // `timer` is no keyword.
@@ -260,48 +262,65 @@ fn type_start(line: &[T], text: &[&str]) -> Option<usize> {
         T::Ident if timer && !assigned => after(|t| *t == T::Colon),
         // Also the type of a field. After `|`, the name of a variant comes.
         T::Type if assigned => after(|t| matches!(t, T::Assign | T::Colon)),
+        // A union that goes over several lines.
+        T::Pipe => after(|t| *t == T::Colon),
         _ => None,
     }?;
-    // For each bracket that is open, whether it holds a value or fields, as in
-    // `0..len(` and `type T = Ping(`.
+    let mut part: Vec<(T, &str)> = vec![];
+    // For each open bracket, where it is in `part`.
     let mut open = vec![];
-    for (i, t) in line.iter().enumerate().skip(start) {
-        if opens(t) {
-            let called = i > start && line[i - 1] == T::Ident && text[i - 1] != "to";
-            open.push(*t != T::LParen || called);
-        } else if closes(t) {
-            // The end of the parameters or fields.
-            open.pop()?;
+    for (&t, &word) in line.iter().zip(text).skip(start) {
+        if opens(&t) {
+            // One after a name or number has values or fields in it, as in
+            // `0..len(` and `type T = Ping(`.
+            let ends = matches!(t, T::LParen)
+                && part.last().is_none_or(|(before, word)| {
+                    matches!(before, T::Or | T::Of | T::LParen | T::Comma | T::Map) || *word == "to"
+                });
+            open.push((part.len(), ends));
+        } else if closes(&t) {
+            // Or this is the end of the parameters or fields.
+            part.truncate(open.pop()?.0);
         } else if open.is_empty() && matches!(t, T::Comma | T::Pipe) {
             return None;
         }
+        part.push((t, word));
     }
-    (!open.contains(&true)).then_some(start)
+    let types = open.iter().all(|(_, types)| *types);
+    let from = open.last().map_or(0, |(at, _)| *at);
+    types.then(|| (part.split_off(from), !open.is_empty()))
 }
 
 /// The same as [`context`] in a type.
 fn type_context(line: &[T], text: &[&str]) -> Option<(&'static str, &'static [&'static str])> {
-    let start = type_start(line, text)?;
-    let (part, words) = (&line[start..], &text[start..]);
+    let (part, within) = type_so_far(line, text)?;
     // How many of these there are, and how many of the words that belong to them.
     let count = |of: T, word: &str| {
-        let words = words.iter().filter(|w| **w == word).count();
-        (part.iter().filter(|t| **t == of).count(), words)
+        let words = part.iter().filter(|(_, w)| *w == word).count();
+        (part.iter().filter(|(t, _)| *t == of).count(), words)
     };
     let ((lists, limits), (maps, tos)) = (count(T::List, "max"), count(T::Map, "to"));
-    let channel = line[0] == T::Channel;
+    let channel = line[0] == T::Channel && !within;
+    let last = (*line.last()?, *text.last()?);
     // The type ends before the capacity of the channel.
-    if channel && limits > lists && text.last() != Some(&"max") {
+    if channel && limits > lists && last.1 != "max" {
         return None;
     }
-    Some(match (line.last()?, *text.last()?) {
+    Some(match last {
         (T::Or, _) => ("type", &["bool", "int", "map", "list", "set", "none"]),
         (T::Colon | T::Of | T::LParen | T::Comma, _) | (T::Ident, "to") => {
             ("type", &["bool", "int", "map", "list", "set"])
         }
         (T::Ident, "max") => ("expression", &[]),
         (T::Ident | T::Int | T::RParen | T::KwNone, _) => {
-            match (channel || lists > limits, maps > tos) {
+            // The key of a map ends before anything around the map goes on.
+            let last_of = |of: T| part.iter().rposition(|(t, _)| *t == of);
+            let key = maps > tos;
+            let max = match key {
+                true => lists > limits && last_of(T::List) > last_of(T::Map),
+                false => channel || lists > limits,
+            };
+            match (max, key) {
                 (true, true) => ("operator", &["or", "to", "max"]),
                 (true, false) => ("operator", &["or", "max"]),
                 (false, true) => ("operator", &["or", "to"]),
@@ -828,6 +847,8 @@ mod tests {
             "type T = ",
             "type T = A(x: ",
             "type T = A(x: 0..1 or bool) | B(y: list of ",
+            "type T = A(x: 0..1)\n    | B(y: Phase, z: ",
+            "var x: map (",
             "action A(x: ",
             "action A(x: 0..1, y: set of ",
             "actor A:\n    timer t: ",
@@ -842,6 +863,7 @@ mod tests {
             "var x: set of Phase or ",
             "var x: map Phase or ",
             "type T = none or ",
+            "type T = red\n    | A(x: Phase or ",
             "action A(x: Phase or ",
             "action A(z: bool, x: (0..1, bool) or ",
             "actor A:\n    var x: Phase or ",
@@ -863,7 +885,16 @@ mod tests {
             ("var x: map Phase ", &["or", "to"]),
             ("var x: map Phase to list of bool ", &["or", "max"]),
             ("var x: map list of bool ", &["or", "to", "max"]),
+            ("var x: list of map Phase ", &["or", "to"]),
+            ("channel c: map Phase ", &["or", "to"]),
             ("var x: list of Phase max 2 ", &["or"]),
+            ("var x: (list of Phase) ", &["or"]),
+            ("var x: map (list of Phase) ", &["or", "to"]),
+            ("var x: list of (set of Phase) ", &["or", "max"]),
+            ("var x: map Phase to (list of Phase ", &["or", "max"]),
+            ("channel c: (list of Phase) ", &["or", "max"]),
+            ("channel c: (list of Phase max 2 ", &["or"]),
+            ("type T = red\n    | A(x: Phase ", &["or"]),
             ("var x: 0..len(Phase) ", &["or"]),
             ("channel c: list of Phase max 2 ", &["or", "max"]),
             ("type T = {a: 0..1, b: Phase ", &["or"]),
@@ -886,6 +917,7 @@ mod tests {
             "action A(x: 0..1) ",
             "channel c: Phase max 2 ",
             "channel c: list of Phase max 2 max 2 (",
+            "channel c: (list of Phase max 2) max 2 (drop ",
             "channel c: Phase max 2 (reorder, ",
             "channel c: Phase max 2 (reorder, drop ",
         ] {

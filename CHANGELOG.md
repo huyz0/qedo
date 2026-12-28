@@ -68,7 +68,7 @@ If you used the repository before this release, these names, results and rules c
 
 ### Mistakes that are now errors
 
-- `qedo verify` refuses a logged tuple with too many values and a logged record or message with a field that its type does not have, such as `[1,0,1]` for `(0..1, 0..1)`. It used to skip what is too much.
+- `qedo verify` refuses a logged tuple with too many values and a logged record or message with a field that its type does not have, such as `[1,0,1]` for `(0..1, 0..1)`. It used to skip what is too much. For a variant without fields, such as `Empty`, it reads `"Empty"`, and `{"Empty": …}` with `{}`, `[]` or `null`.
 - `qedo verify` stops (exit 2) at a value that can be two values of a constant set, such as `[0,1]` for `{(0, 1), [0, 1]}`. It used to take the first. `qedo tests` refuses an action with a parameter like that.
 - `qedo verify` refuses an event with more than one of `step`, `init` and `end`. `init` used to win. `end` is new: a record that already had a field of that name in its `qedo` object needs another name for it.
 - `qedo verify` refuses a run in which two events have the same `seq` or only some steps have one (exit 2). It used to guess the order, so a correct run could fail and a wrong one pass. Share one tracer in a run, and name the runs if a log holds several. An `init` event may go without `seq`: it comes before the numbered steps.

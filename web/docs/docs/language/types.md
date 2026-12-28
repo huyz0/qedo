@@ -615,7 +615,7 @@ expect "always from the menu": always order == none or order in 1..3 or order in
 
 Ask with `in` which kind it is, as in `order in 1..3` or `order in Flavour`. For a longer type, such as a set or a pair, give it a name first: with `type Pair = (Flavour, 1..3)`, you can ask `order in Pair`. That needs a type with a small number of values, so not `int`. In a `match`, each choice of a type can have a case, and `case other:` takes the rest.
 
-Values of different kinds are never the same: `order == lemon` is `false` if `order` is 1. But you can only calculate with a number:
+Values of different kinds are never the same: `order == lemon` is `false` if `order` is 1. The only exception is a copy with a name: with `actor Kid in Names`, `Kid[ana]` is the same as `ana`. But you can only calculate with a number:
 
 ```qedo
 type Flavour = chocolate | lemon

@@ -949,6 +949,43 @@ fn a_log_that_can_mean_two_values() {
         let report = verify::report(&m, &got);
         assert!(matches!(&report.results[0].verdict, Verdict::Unknown(why) if *why == message));
     }
+    // What is wrong for sure counts first, in any order.
+    let set = "\"step\":\"change\",";
+    for (event, why) in [
+        (
+            format!("{set}\"state\":{{\"a\":[0,1],\"b\":7}}"),
+            "`b`: 7 is not a value",
+        ),
+        (
+            format!("{set}\"state\":{{\"b\":7,\"a\":[0,1]}}"),
+            "`b`: 7 is not a value",
+        ),
+        (
+            format!("{set}\"state\":{{\"a\":[0,1],\"b\":[[]]}}"),
+            "the model has b = {}",
+        ),
+        (
+            "\"init\":true,\"state\":{\"a\":[0,1],\"b\":[[]]}".into(),
+            "the model has b = {}",
+        ),
+        (
+            "\"step\":\"no\",\"state\":{\"a\":[0,1]}".into(),
+            "has no step called `no`",
+        ),
+    ] {
+        let out = text("mixed_sets.qed", &format!("{{\"qedo\":{{{event}}}}}\n"));
+        assert!(
+            out.contains("does not conform") && out.contains(why),
+            "{event}: {out}"
+        );
+    }
+    for event in ["\"init\":true", "\"end\":true"] {
+        let log = format!("{{\"qedo\":{{{event},\"state\":{{\"a\":[0,1],\"b\":[]}}}}}}\n");
+        assert!(
+            text("mixed_sets.qed", &log).contains("could not be checked beyond"),
+            "{event}"
+        );
+    }
     // These have one meaning, whether it fits the model or not.
     let log = "{\"qedo\":{\"step\":\"change\",\"state\":{\"d\":[[0,1],\"red\"],\"e\":[1]}}}\n";
     let out = text("mixed_sets.qed", log);

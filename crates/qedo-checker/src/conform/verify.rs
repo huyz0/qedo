@@ -104,6 +104,8 @@ struct Target {
     units: Vec<u32>,
     label: Option<u32>,
     observed: Vec<(usize, Value, Json)>,
+    /// The first value that can mean two things. It is not in `observed`.
+    unclear: Option<String>,
     what: String,
 }
 
@@ -251,13 +253,33 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// Checks one event; returns the states that agree with it.
+    /// Checks one event; returns the states that agree with it. A value that
+    /// can mean two things counts only if the rest of the event fits.
     fn event(
         &mut self,
         layer: &[usize],
         e: &Event,
         before: Option<&Event>,
     ) -> Result<Vec<usize>, Conformance> {
+        let (layer, unclear) = self.states_after(layer, e, before)?;
+        match unclear {
+            None => Ok(layer),
+            Some(reason) => Err(Conformance::Unclear(Deviation {
+                file: e.file,
+                line: e.line,
+                event: describe_event(e),
+                reason,
+            })),
+        }
+    }
+
+    /// The states that agree with an event, and what is unclear about it.
+    fn states_after(
+        &mut self,
+        layer: &[usize],
+        e: &Event,
+        before: Option<&Event>,
+    ) -> Result<(Vec<usize>, Option<String>), Conformance> {
         let deviate = |what: &str, reason: String| {
             Conformance::Deviates(Deviation {
                 file: e.file,
@@ -266,15 +288,7 @@ impl<'a> Checker<'a> {
                 reason,
             })
         };
-        let t = self.target(e).map_err(|why| match why {
-            Unread::Other(reason) => deviate(&describe_event(e), reason),
-            Unread::Several(reason) => Conformance::Unclear(Deviation {
-                file: e.file,
-                line: e.line,
-                event: describe_event(e),
-                reason,
-            }),
-        })?;
+        let t = self.target(e).map_err(|r| deviate(&describe_event(e), r))?;
         if before.is_some_and(|b| b.kind == Kind::End) {
             return Err(deviate(
                 &t.what,
@@ -300,7 +314,7 @@ impl<'a> Checker<'a> {
                     format!("no initial state of the model fits: {diff}"),
                 ));
             }
-            return Ok(kept);
+            return Ok((kept, t.unclear));
         }
         let layer = self.unlogged(layer)?;
         if e.kind == Kind::End {
@@ -316,7 +330,7 @@ impl<'a> Checker<'a> {
                     format!("no logged step explains the last state: {diff}"),
                 ));
             }
-            return Ok(kept);
+            return Ok((kept, t.unclear));
         }
         // Every way the named step can happen from a matching state.
         let mut next = Vec::new();
@@ -362,11 +376,12 @@ impl<'a> Checker<'a> {
             return Err(deviate(&t.what, format!("after this step {diff}")));
         }
         if let Some(step) = e.step() {
-            if kept.iter().all(|n| self.hides_change(*n, &t.observed)) {
+            let hides = |n: &usize| self.hides_change(*n, &t.observed);
+            if t.unclear.is_none() && kept.iter().all(hides) {
                 self.blind.push(step.to_string());
             }
         }
-        Ok(self.dedupe(kept))
+        Ok((self.dedupe(kept), t.unclear))
     }
 
     /// An invariant that every state in the layer breaks.
@@ -510,14 +525,15 @@ impl<'a> Checker<'a> {
         }
     }
 
-    fn target(&self, e: &Event) -> Result<Target, Unread> {
+    fn target(&self, e: &Event) -> Result<Target, String> {
         let m = self.m;
         let owner = match &e.actor {
             None => None,
-            Some(name) => Some(find_copy(m, name, e.id.as_ref()).map_err(Unread::Other)?),
+            Some(name) => Some(find_copy(m, name, e.id.as_ref())?),
         };
         let who = owner.map(|(a, c)| m.actor_copy(a, c));
         let mut observed = Vec::new();
+        let mut unclear = None;
         for (key, j) in &e.state {
             let slot = m
                 .slots
@@ -527,11 +543,15 @@ impl<'a> Checker<'a> {
                     let own = format!("{}.{key}", who.as_ref()?);
                     m.slots.iter().position(|s| s.name == own)
                 })
-                .ok_or_else(|| Unread::Other(format!("the model has no variable `{key}`")))?;
-            let v = decode(m, &m.slots[slot].ty, j).map_err(|why| match why {
-                Unread::Other(why) => Unread::Other(format!("`{key}`: {why}")),
-                Unread::Several(why) => Unread::Several(format!("`{key}`: {why}")),
-            })?;
+                .ok_or_else(|| format!("the model has no variable `{key}`"))?;
+            let v = match decode(m, &m.slots[slot].ty, j) {
+                Ok(v) => v,
+                Err(Unread::Other(why)) => return Err(format!("`{key}`: {why}")),
+                Err(Unread::Several(why)) => {
+                    unclear = unclear.or(Some(format!("`{key}`: {why}")));
+                    continue;
+                }
+            };
             observed.push((slot, v, j.clone()));
         }
         let what = describe_event(e);
@@ -540,6 +560,7 @@ impl<'a> Checker<'a> {
                 units: vec![],
                 label: None,
                 observed,
+                unclear,
                 what,
             });
         };
@@ -573,19 +594,20 @@ impl<'a> Checker<'a> {
         }
         if units.is_empty() {
             let whose = who.map_or("the model".to_string(), |w| w.to_string());
-            return Err(Unread::Other(format!(
+            return Err(format!(
                 "{whose} has no step called `{step}` (its steps: {})",
                 if known.is_empty() {
                     "none".to_string()
                 } else {
                     known.join(", ")
                 }
-            )));
+            ));
         }
         Ok(Target {
             units,
             label,
             observed,
+            unclear,
             what,
         })
     }

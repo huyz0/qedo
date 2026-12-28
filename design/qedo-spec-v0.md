@@ -108,7 +108,7 @@ One model per `.qed` file. Indentation (4 spaces, tabs rejected) groups lines; `
 | `list of T max N` | `[]`, `[a, b]` | ordered, at most N long; without `max` of any length, bounded at check time |
 | `map K to V` | `{a: 0, b: 3}`, `map k in K: expr` | total function from finite `K` |
 | `T or none` | `none` or a `T` | optional |
-| `T or U` | those of `T` and those of `U` | any types; the values keep their kind, and one of different kinds is never equal |
+| `T or U` | those of `T` and those of `U` | any types; the values keep their kind, and values of different kinds are never equal, except a copy of `actor A in S` and its element of `S` |
 | `A` (an actor name) | `A[1]`, `me` | a reference to one copy of actor `A` |
 
 A literal `{}` is typed by context (empty set or empty map; in `T or U` the empty set, if one of the types has it). `or` binds to the nearest `set of`, `list of` or `map … to`, and `none` comes last. Ranges that touch are one (`0..2 or 3..5` is `0..5`). In `int or 0..100`, only the numbers outside of the range are bounded at check time. Types are structural for records, nominal for enums and unions.

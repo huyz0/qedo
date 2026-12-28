@@ -267,31 +267,33 @@ fn comparisons_that_can_never_be_true() {
 #[test]
 fn a_field_of_one_of_several_records() {
     let head = "type C = red | blue\ntype R = {a: 0..1, b: C}\ntype S = {a: bool}\n\
-                type U = Hi(a: C) | Bye\nconst N = 1\nconst Few = {1, 2}\nconst Known = {S {a: true}}\n\
-                const Later = {} if N == 1 else Known\n";
+                type U = Hi(a: C) | Bye\nconst N = 1\nconst Known = {S {a: true}}\n\
+                const Later = {} if N == 1 else Known\n\
+                const Few = {1, 2} if N == 1 else Known\n";
     let rule = |ty: &str, line: &str| {
         first_error(&format!(
-            "{head}actor A count 2:\n    var a: (0..1, 0..1) = (0, 1)\nvar x: {ty} = red\n\
-             expect \"r\": always x in C or {line}\n"
+            "{head}actor A count 2:\n    var a: (0..1, 0..1) = (0, 1)\nvar x: {ty} = R {{a: 0, b: red}}\n\
+             expect \"r\": always x in S or {line}\n"
         ))
     };
     let fine = "(the model compiled)";
     // Those of each that has the field, and nothing where one may hide it.
     for (ty, line, field) in [
         (
-            "R or S or A or C",
+            "R or S or A or 0..1",
             "x.a == red",
             Some("0..1 or bool or (0..1, 0..1)"),
         ),
-        ("R or S or C", "x.b == 1", Some("{red, blue}")),
-        ("R or A or C", "x.b == 1", None),
-        ("R or A or C", "x.id == red", None),
-        ("U or A or C", "x.a == red", None),
-        ("U or A or C", "x.a == 2", None),
-        ("R or A or C", "x.a == 1", None),
-        ("R or Known or C", "x.a == true", None),
-        ("R or Later or C", "x.a == true", None),
-        ("R or C or Few", "x.a == true", Some("0..1")),
+        ("R or S or bool", "x.b == 1", Some("{red, blue}")),
+        ("R or A", "x.b == 1", None),
+        ("R or A", "x.id == red", None),
+        ("U or R or A", "x.a == red", None),
+        ("U or R or A", "x.a == 2", None),
+        ("R or A", "x.a == 1", None),
+        ("R or Known", "x.a == true", None),
+        // A constant set may have other values in another check.
+        ("R or Later", "x.a == true", None),
+        ("R or Few", "x.a == true", None),
     ] {
         let got = rule(ty, line);
         match field {

@@ -209,11 +209,6 @@ fn of_actor(v: &Value, t: &Ty) -> bool {
     matches!((v, t), (Value::Actor(a, _), Ty::Actor { actor, .. }) if a == actor)
 }
 
-/// Whether a value may have fields, of its own or as a copy.
-fn has_parts(v: &Value) -> bool {
-    matches!(v, Value::Record(_) | Value::Variant(..) | Value::Actor(..))
-}
-
 /// The type of field `f` of a value of type `t`.
 fn field_ty(m: &Model, t: Ty, f: Sym) -> Option<Ty> {
     match t {
@@ -228,9 +223,8 @@ fn field_ty(m: &Model, t: Ty, f: Sym) -> Option<Ty> {
                 match t {
                     Ty::Record(fs) if !fs.iter().any(|(n, _)| *n == f) => {}
                     Ty::Record(_) | Ty::Actor { .. } => found.push(field_ty(m, t.clone(), f)?),
-                    Ty::OneOf(s) if !s.is_empty() && !s.iter().any(has_parts) => {}
                     // These may have one that is not plain to see. A constant
-                    // set that is empty may have values in another check.
+                    // set may have other values in another check.
                     Ty::OneOf(_) | Ty::Union(_) => return None,
                     _ => {}
                 }
