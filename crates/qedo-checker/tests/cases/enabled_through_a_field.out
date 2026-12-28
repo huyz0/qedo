@@ -1,0 +1,14 @@
+Checking "Forks"
+  ✓ "all" holds
+  ✓ "for each" holds
+  ✓ "maybe" holds
+  ✓ "by name" holds
+  ✓ "a set" holds
+  ✓ "a record" holds
+  ✓ "an id" holds
+  ✓ "a written set" holds
+  ✓ "another actor" holds
+  ✓ "other values" holds
+  ✓ no runtime errors
+  ✓ no deadlock
+All 12 properties hold in all 64 reachable states.

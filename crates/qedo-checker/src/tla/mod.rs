@@ -834,7 +834,7 @@ impl<'m> Writer<'m> {
                 }
             }
             K::Was(_) | K::LastStep(_) => out.step = true,
-            K::Enabled(p) => {
+            K::Enabled(p, _) => {
                 self.asked_reads(p, out);
                 out.each = true;
             }
@@ -1407,7 +1407,7 @@ impl<'m> Writer<'m> {
             K::Call(id, _) if seen.insert(*id) => {
                 inner.push(self.m.defs[*id as usize].body.clone())
             }
-            K::Enabled(p) => self.asked_about(p, &mut |e| inner.push(e.clone())),
+            K::Enabled(p, _) => self.asked_about(p, &mut |e| inner.push(e.clone())),
             _ => {}
         });
         found || inner.iter().any(|e| self.multiplies(e, seen))

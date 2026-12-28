@@ -1487,6 +1487,15 @@ impl<'n> Names<'n> {
                 self.join(e);
             }
             ExprKind::Name(n) => self.outside(n),
+            // The values in `enabled Take(x)` are no part of a pattern.
+            ExprKind::Call { callee, args } => {
+                self.event(callee);
+                let asks = std::mem::replace(&mut self.asks, false);
+                for arg in args {
+                    self.expr(&mut arg.value);
+                }
+                self.asks = asks;
+            }
             _ => self.expr(e),
         }
     }

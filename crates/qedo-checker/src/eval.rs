@@ -248,7 +248,7 @@ pub fn values_eq(env: &Env, a: &Value, b: &Value) -> bool {
 /// Whether a variable that holds `a` was given `b`. A copy of `actor A in S`
 /// becomes its element of `S` in a variable of that type, also inside a
 /// collection. If two keys of a map become the same, the last one counts.
-fn settled(env: &Env, a: &Value, b: &Value) -> bool {
+pub(crate) fn settled(env: &Env, a: &Value, b: &Value) -> bool {
     let all = |x: &[Value], y: &[Value]| {
         x.len() == y.len() && x.iter().zip(y).all(|(a, b)| settled(env, a, b))
     };
@@ -1494,11 +1494,16 @@ pub fn eval(env: &Env, e: &E, frame: &mut Vec<Value>) -> R<Value> {
             }
             Ok(Value::Bool(false))
         }
-        K::Enabled(pat) => {
+        K::Enabled(pat, values) => {
             if env.state.base.len() < env.m.slots.len() {
                 return err(span, "`enabled` needs a state, so it cannot be used here");
             }
-            crate::exec::can_step(env, pat, frame).map(Value::Bool)
+            let mut given = Vec::with_capacity(values.len());
+            for value in values {
+                let value = value.as_ref().map(|e| eval(env, e, frame));
+                given.push(value.transpose()?);
+            }
+            crate::exec::can_step(env, pat, &given, frame).map(Value::Bool)
         }
     }
 }
@@ -2033,8 +2038,11 @@ fn match_who(env: &Env, who: &Who, actual: Option<(u32, u32)>, frame: &mut Vec<V
             Ok(true)
         }
         (Who::Expr(e), Some((b, c))) => {
-            let v = eval(env, e, frame)?;
-            Ok(values_eq(env, &v, &Value::Actor(b, c)))
+            // A copy may have the id of another one, but only its own steps count.
+            Ok(match eval(env, e, frame)? {
+                Value::Actor(a, d) => (a, d) == (b, c),
+                v => values_eq(env, &v, &Value::Actor(b, c)),
+            })
         }
     }
 }

@@ -1,0 +1,24 @@
+# Copies of one actor are the ids of another, and all have an action `Go`.
+model "The same name"
+const S = {ana, ben}
+var x: 0..1 = 0
+actor A in S:
+    var v: 0..1 = 0
+    action Go(m: 0..1):
+        v = m
+actor B in A:
+    var w: 0..1 = 0
+    action Go(m: 0..1):
+        when x == 1
+        w = m
+actor C count 2:
+    var u: 0..1 = 0
+    action Go(m: 0..1, n: 0..1):
+        when m != n
+        u = m
+action Go:
+    x = 1 - x
+expect "each has its own": always all b in B: enabled b.Go == (x == 1) and enabled b.Go(1) == (x == 1)
+expect "any copy": always enabled A.Go(0) and enabled B.Go(0) == (x == 1) and enabled Go
+expect "the last step": always all b in B: last step is b.Go implies was x == 1
+expect "the last step of an id": always all b in B: last step is b.Go implies not last step is A.Go

@@ -491,9 +491,17 @@ impl Index {
                 op: UnaryOp::Enabled,
                 operand,
             } => {
+                // The values in `enabled Take(x)` are no part of a pattern.
+                let (event, values) = match &operand.kind {
+                    E::Call { callee, args } => (&**callee, args.as_slice()),
+                    _ => (&**operand, &[][..]),
+                };
                 let asks = std::mem::replace(&mut self.asks, true);
-                self.expr(cx, operand);
+                self.expr(cx, event);
                 self.asks = asks;
+                for value in values {
+                    self.expr(cx, &value.value);
+                }
             }
             E::LastStep(event) => self.event(cx, event),
             E::Unary { operand, .. } | E::Expired(operand) | E::IsDone(operand) => {
@@ -935,6 +943,17 @@ mod tests {
             .collect::<Vec<_>>();
         result.sort();
         result
+    }
+    /// The values after `enabled` are like any others, also below a pattern.
+    #[test]
+    fn values_of_an_action_that_may_happen() {
+        let src = "var t: 0..1 = 0\nvar u: 0..1 = 0\naction Go(t: 0..1, u: 0..1):\n    u = t\nactor A:\n    \
+                   action Up(n: 0..1):\n        t = n\ndef a = enabled Go(t, _) and enabled A.Up(u)\n\
+                   def b(t: 0..1) = enabled Go(_, t)";
+        assert_eq!(groups(src, "t"), [vec![1, 7, 8], vec![3, 4], vec![9, 9]]);
+        assert_eq!(groups(src, "u"), [vec![2, 8], vec![3, 4]]);
+        assert_eq!(groups(src, "Go"), [vec![3, 8, 9]]);
+        assert_eq!(groups(src, "Up"), [vec![6, 8]]);
     }
     /// `v` in the weights is another name than the one that `pick` gives.
     #[test]

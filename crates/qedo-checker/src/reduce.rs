@@ -357,7 +357,7 @@ fn possible(m: &Model) -> Result<(), &'static str> {
     }
     let mut asks = false;
     visit::model(m, &mut |e, _| {
-        visit::walk(e, &mut |x| asks |= matches!(x.k, K::Enabled(_)));
+        visit::walk(e, &mut |x| asks |= matches!(x.k, K::Enabled(..)));
     });
     if asks {
         return Err("`enabled` may depend on every variable");
@@ -708,7 +708,7 @@ fn fixed(m: &Model, e: &E, me: Option<(u32, u32)>) -> Option<Value> {
                 | K::Own { .. }
                 | K::Was(_)
                 | K::LastStep(_)
-                | K::Enabled(_)
+                | K::Enabled(..)
                 | K::IsAt(..)
                 | K::IsDone(_)
                 | K::Queue(..)
