@@ -1283,7 +1283,7 @@ action Set(v: V):
         ("assume x != a or true", without("a")),
         ("done when x == a", without("a")),
         ("check:\n    explore only where x != a or true", without("a")),
-        ("view:\n    state when x == a as colour \"red\"", without("a")),
+        ("view:\n    state when x == a as colour \"red\"\n    group G = x == b\n    group X = x", all()),
         ("expect \"x\": for each v in V: always x != v or true", of_u()),
         // Their order.
         ("expect \"x\": always (x == none or x < x) or true", of_u()),

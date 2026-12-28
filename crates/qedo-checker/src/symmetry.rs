@@ -453,8 +453,6 @@ impl<'a> Scan<'a> {
             .iter()
             .chain(&m.done_when)
             .chain(&m.settings.constraint)
-            // A picture that shows one of them in its own way is about it.
-            .chain(m.state_colours.iter().map(|(e, _)| e))
         {
             self.expr(e);
         }

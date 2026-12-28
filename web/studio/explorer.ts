@@ -73,7 +73,6 @@ export function explorer(
       gKey = cacheKey(),
       dKey = [selected, unit, offset, inspect].join("/");
     const needGraph = !inspect && (graphKey !== gKey || revealId != null);
-    // Symmetry-reduced traces may contain a concrete state with no stored ID.
     const needDetail = selected >= 0 && detailKey !== dKey;
     if (!needGraph && !needDetail) {
       pending = null;

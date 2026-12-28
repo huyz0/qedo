@@ -784,7 +784,7 @@ pub struct Model {
     pub refined: Vec<Span>,
     /// Variants without fields of types that also have variants with fields.
     pub constants: HashSet<Sym>,
-    /// Interchangeable actor copies, when the check uses symmetry reduction
+    /// Interchangeable actor copies and names, when the check uses symmetry reduction
     /// (set by [`crate::report::run_with`]).
     pub symmetry: Option<std::sync::Arc<crate::symmetry::Symmetry>>,
     /// The text of the model and its modules, to show parts of them.

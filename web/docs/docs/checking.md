@@ -483,7 +483,7 @@ All 3 properties hold in all 6 reachable states.
 Note: symmetry: the names `olives` and `corn` are interchangeable, so states that differ only in which name is which were checked once (`symmetry off` checks every one).
 ```
 
-Names are also special if their order counts, as in `for t in Topping:` or `first(Topping)`, or if they name the copies of an actor, as in `actor Kid in {ana, ben}`. A rule with `for each t in Topping:` checks each one by itself, so it makes all of them special; `all t in Topping:` does not. In the [view](views.md), only `state when` makes a name special.
+Names are also special if their order counts, as in `for t in Topping:` or `first(Topping)`, or if they name the copies of an actor, as in `actor Kid in {ana, ben}`. A rule with `for each t in Topping:` checks each one by itself, so it makes all of them special; `all t in Topping:` does not. The [view](views.md#alike) makes no name special.
 
 ### Orders that don’t matter: `skip orders on` {#skip-orders}
 
