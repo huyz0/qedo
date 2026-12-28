@@ -107,3 +107,21 @@ module 1:1
       ref a 11:67
      ref S 11:75
     ref @ 11:78
+   change
+   index
+   number 3 11:84
+   to
+   set 11:89
+    infix \in 11:90
+     ref @ 11:90
+     ref S 11:96
+   change
+   index
+   number 4 11:102
+   to
+   index 11:107
+    ref f 11:107
+    ref a 11:109
+    infix \in 11:112
+     ref @ 11:112
+     ref S 11:118
