@@ -105,10 +105,9 @@ fn asks_now(defs: &[Def], e: &E) -> bool {
 }
 
 /// For each instruction, whether the step may have changed something before it.
-/// The first one begins at `start`.
-fn changed(code: &[Ins], start: usize) -> Vec<bool> {
+fn changed(code: &[Ins]) -> Vec<bool> {
     let mut after = vec![None; code.len()];
-    let mut todo = vec![(start, false)];
+    let mut todo = vec![(0, false)];
     while let Some((at, changed)) = todo.pop() {
         if after[at].is_some_and(|before| before || !changed) {
             continue;
@@ -206,13 +205,7 @@ impl Compiler<'_> {
                 asks.insert(prog, vec![]);
                 continue;
             }
-            let start = match (&unit.kind, unit.owner) {
-                (UnitKind::Process, Some((a, _))) => {
-                    m.actors[a as usize].process.as_ref().map_or(0, |p| p.entry)
-                }
-                _ => 0,
-            };
-            let changed = changed(code, start);
+            let changed = changed(code);
             let mut types = HashMap::new();
             let mut questions = vec![];
             for (ins, changed) in code.iter().zip(changed) {
