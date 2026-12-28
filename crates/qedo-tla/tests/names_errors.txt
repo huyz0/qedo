@@ -285,7 +285,7 @@ a == CASE TRUE -> 1 [] FALSE -> 2
 b == a!3!1
 =====
 a == CASE TRUE -> 1 [] OTHER -> 2
-b == a!3!1
+b == a!3!2
 =====
 a == CASE TRUE -> 1
 b == a!1!3
@@ -384,3 +384,57 @@ d == c(++)
 =====
 ++(x) == x
 a == 1 ++ 2
+=====
+a \cup b == a
+=====
+CONSTANT _=_
+=====
+f(_\union_) == 1
+=====
+SUBSET a == a
+=====
+EXTENDS A
+CONSTANT k
+\* A
+k(x) == x
+=====
+EXTENDS A
+CONSTANT k
+\* A
+CONSTANT k(_)
+=====
+a == c
+CONSTANT c
+=====
+a == v
+VARIABLES u, v
+=====
+I == INSTANCE A
+I == INSTANCE B
+\* A
+\* B
+=====
+I == INSTANCE A
+I(x) == INSTANCE A
+\* A
+=====
+LOCAL I == INSTANCE A
+I == INSTANCE A
+\* A
+=====
+I(p(_)) == INSTANCE A
+F(G(_)) == G(1)
+a == F(I!b)
+\* A
+b == 1
+=====
+a == \cup({1})
+=====
+a == \cup({1}, {2})!1
+=====
+F(G(_, _)) == G(1, 2)
+a == F(\cup({1}, {2}))
+=====
+I == INSTANCE N
+---- MODULE N ----
+====

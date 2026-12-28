@@ -128,7 +128,7 @@ pub static STANDARD: &[Standard] = &[
     },
     Standard {
         name: "SequenceTheorems",
-        extends: &["Sequences"],
+        extends: &["Sequences", "Integers"],
         operators: &[],
     },
 ];

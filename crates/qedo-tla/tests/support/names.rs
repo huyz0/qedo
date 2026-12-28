@@ -38,10 +38,17 @@ impl Printer<'_> {
             self.file = instance.place.file;
             let line = self.line_col(instance.place.span.start).0;
             for (symbol, value) in &instance.with {
-                let to = match &value.kind {
+                let to = match &*value.kind {
                     TermKind::Symbol(id, _) => self.symbol(*id),
                     TermKind::Local(id, _) => self.local(*id),
                     TermKind::Use { path, def, .. } => self.def(path, *def),
+                    // An operator of an instance with parameters.
+                    TermKind::Lambda(params, body) if self.is_unnamed(params) => {
+                        match &*body.kind {
+                            TermKind::Use { path, def, .. } => self.def(path, *def),
+                            _ => "null".to_string(),
+                        }
+                    }
                     _ => "null".to_string(),
                 };
                 let name = &self.modules.symbols[symbol.at()].name;
@@ -54,6 +61,11 @@ impl Printer<'_> {
                 }
             }
         }
+    }
+
+    fn is_unnamed(&self, params: &[LocalId]) -> bool {
+        let unnamed = |id: &LocalId| self.modules.locals[id.at()].name.is_empty();
+        params.iter().any(unnamed)
     }
 
     fn line_col(&self, at: u32) -> (usize, usize) {
@@ -122,7 +134,7 @@ impl Printer<'_> {
     }
 
     fn term(&mut self, term: &Term) {
-        match &term.kind {
+        match &*term.kind {
             TermKind::Number(_) | TermKind::String(_) | TermKind::Word(_) => {}
             TermKind::Symbol(id, args) => {
                 self.used(term, &self.symbol(*id));
@@ -136,7 +148,7 @@ impl Printer<'_> {
                     if local.place.span != term.span {
                         self.write(&format!("@ of {line}:{column}"));
                     }
-                } else {
+                } else if !local.name.is_empty() {
                     self.used(term, &self.local(*id));
                 }
                 self.terms(args);

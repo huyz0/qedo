@@ -102,10 +102,10 @@ fn body<'m>(modules: &'m Modules, root: ModuleId, name: &str) -> &'m Term {
 
 /// The instances on the way to each item of the tuple `z`.
 fn paths(modules: &Modules, root: ModuleId) -> Vec<usize> {
-    let TermKind::Tuple(items) = &body(modules, root, "z").kind else {
+    let TermKind::Tuple(items) = &*body(modules, root, "z").kind else {
         panic!("no tuple");
     };
-    let path = |item: &Term| match &item.kind {
+    let path = |item: &Term| match &*item.kind {
         TermKind::Use { path, .. } => path.len(),
         other => panic!("{other:?}"),
     };
@@ -130,6 +130,152 @@ fn copies() {
          \\* A\nCONSTANT c\n---- MODULE I ----\nd == c\n====\nINSTANCE I\n",
     );
     assert_eq!(paths(&modules, root), [2]);
+}
+
+/// Each item of the tuple `z` with all instances on the way to it.
+fn full_paths(modules: &Modules, root: ModuleId) -> Vec<String> {
+    let TermKind::Tuple(items) = &*body(modules, root, "z").kind else {
+        panic!("no tuple");
+    };
+    let path = |item: &Term| {
+        let TermKind::Use { path, def, .. } = &*item.kind else {
+            panic!("{item:?}");
+        };
+        let mut text = String::new();
+        for (id, _) in path {
+            let instance = &modules.instances[id.at()];
+            let module = &modules.modules[instance.module.at()].name;
+            text += &format!("{}:{module} ", instance.name.as_deref().unwrap_or(""));
+        }
+        let def = &modules.defs[def.at()];
+        let module = &modules.modules[def.module.at()].name;
+        text + &format!("{module}.{}", def.name)
+    };
+    items.iter().map(path).collect()
+}
+
+/// The instances stand in the order in which their values have to replace the names.
+#[test]
+fn order_of_instances() {
+    let (root, modules) = resolved(
+        "INSTANCE A WITH a <- 1\nK == INSTANCE A WITH a <- 2\nz == <<x, J!x, K!x, K!J!x>>\n\
+         \\* A\nCONSTANT a\nINSTANCE B WITH b <- a\nJ == INSTANCE B WITH b <- {a}\n\
+         \\* B\nCONSTANT b\nINSTANCE C WITH c <- b\n\\* C\nCONSTANT c\nx == c\n",
+    );
+    let expected = [
+        ":A :B :C C.x",
+        ":A J:B :C C.x",
+        "K:A :B :C C.x",
+        "K:A J:B :C C.x",
+    ];
+    assert_eq!(full_paths(&modules, root), expected);
+}
+
+/// `I!F` as an argument first takes what `I(p)` needs, then what `F` needs.
+#[test]
+fn operators_of_instances() {
+    let (root, modules) = resolved(
+        "I(p) == INSTANCE A WITH a <- p\nG(F(_, _)) == F(1, 2)\nz == G(I!f)\n\
+         \\* A\nCONSTANT a\nf(x) == <<a, x>>\n",
+    );
+    let TermKind::Use { args, .. } = &*body(&modules, root, "z").kind else {
+        panic!("no use");
+    };
+    let TermKind::Lambda(params, body) = &*args[0].kind else {
+        panic!("{args:?}");
+    };
+    let TermKind::Use { path, args, .. } = &*body.kind else {
+        panic!("{body:?}");
+    };
+    let local = |term: &Term| match *term.kind {
+        TermKind::Local(id, _) => id,
+        _ => panic!("{term:?}"),
+    };
+    assert_eq!(params.len(), 2);
+    assert_eq!([local(&path[0].1[0]), local(&args[0])], params[..]);
+}
+
+/// `\X(a, b)` is the same as `a \X b`.
+#[test]
+fn products_in_front() {
+    let (root, modules) = resolved("a == \\X({1}, {2})\nb == {1} \\X {2}\n");
+    for name in ["a", "b"] {
+        let kind = &*body(&modules, root, name).kind;
+        assert!(matches!(kind, TermKind::Product(sets) if sets.len() == 2));
+    }
+}
+
+/// With its own arguments, an instance needs no more, and they are not lost.
+#[test]
+fn given_arguments_of_instances() {
+    let (root, modules) = resolved(
+        "I(p) == INSTANCE A WITH a <- p\nG(F(_)) == F(1)\nz == G(I(3)!f)\n\
+         \\* A\nCONSTANT a\nf(x) == <<a, x>>\n",
+    );
+    let TermKind::Use { args, .. } = &*body(&modules, root, "z").kind else {
+        panic!("no use");
+    };
+    let TermKind::Use { path, args, .. } = &*args[0].kind else {
+        panic!("{args:?}");
+    };
+    assert!(matches!(&*path[0].1[0].kind, TermKind::Number(text) if text == "3"));
+    assert!(args.is_empty());
+}
+
+/// A second instance with the same name does not count, and Qedo says so.
+#[test]
+fn repeated_instances() {
+    let (root, modules) = resolved(
+        "I == INSTANCE A WITH c <- 1\nI == INSTANCE A WITH c <- 2\n\
+         ---- MODULE N ----\nI == INSTANCE A WITH c <- 3\nz == <<I!b>>\n====\n\
+         K == INSTANCE N\nz == <<I!b, K!z>>\n\\* A\nCONSTANT c\nb == c\n",
+    );
+    let first = |module: ModuleId| {
+        let TermKind::Tuple(items) = &*body(&modules, module, "z").kind else {
+            panic!("no tuple");
+        };
+        let TermKind::Use { path, .. } = &*items[0].kind else {
+            panic!("no use");
+        };
+        path[0].0
+    };
+    let inner = modules.modules[root.at()].inner["N"];
+    assert_eq!(first(root), first(inner));
+    let value = &modules.instances[first(root).at()].with[0].1;
+    assert!(matches!(&*value.kind, TermKind::Number(text) if text == "1"));
+    let lines: Vec<String> = modules.notes.iter().map(|note| note.render()).collect();
+    assert_eq!(lines.len(), 2);
+    assert!(lines[0].contains("there is an instance `I` already, so this one does not count"));
+    assert!(
+        lines[0].contains("3:1") && lines[1].contains("5:1"),
+        "{lines:?}"
+    );
+}
+
+/// Where a name could mean two things, the module of the one that counts.
+#[test]
+fn which_one_counts() {
+    // Of two inner modules with one name, the first.
+    let inner = |value| format!("---- MODULE N ----\na == {value}\n====\n");
+    let (root, modules) = resolved(&format!(
+        "EXTENDS A, B\nK == INSTANCE N\nz == <<K!a>>\n\\* A\n{}\\* B\n{}",
+        inner(1),
+        inner(2)
+    ));
+    let TermKind::Tuple(items) = &*body(&modules, root, "z").kind else {
+        panic!("no tuple");
+    };
+    let TermKind::Use { def, .. } = &*items[0].kind else {
+        panic!("no use");
+    };
+    let place = modules.defs[def.at()].place.unwrap();
+    assert_eq!(modules.files[place.file.at()].name, "A");
+
+    // What an inner module extends hides a name only inside it.
+    let (root, modules) = resolved(
+        "x == 1\n---- MODULE N ----\nEXTENDS A\ny == x\n====\nz == <<x>>\n\\* A\nx == 2\n",
+    );
+    assert_eq!(full_paths(&modules, root), ["M.x"]);
 }
 
 #[test]
@@ -191,7 +337,7 @@ fn recursion() {
     // Also a function may be declared with `RECURSIVE`. Then it uses its definition.
     let (other, more) = resolved("RECURSIVE f\ng(n) == f[n]\nf[n \\in {f}] == g(n)\n");
     assert!(def(&more, other, "f").recursive);
-    let itself = ["f", "g"].map(|name| match &body(&modules, root, name).kind {
+    let itself = ["f", "g"].map(|name| match &*body(&modules, root, name).kind {
         TermKind::Function { itself, .. } => itself.is_some(),
         other => panic!("{other:?}"),
     });
@@ -205,10 +351,10 @@ fn parts() {
         "f(x) == /\\ x\n        /\\ IF x THEN {1, <<7, x>>} ELSE 3 \\cup 4\n\
          z == <<f(1)!2, f(2)!2, f(1)!2!2!2!1, f(1)!2!3!1, f(1)!: >>\n",
     );
-    let TermKind::Tuple(items) = &body(&modules, root, "z").kind else {
+    let TermKind::Tuple(items) = &*body(&modules, root, "z").kind else {
         panic!("no tuple");
     };
-    let part = |item: &Term| match &item.kind {
+    let part = |item: &Term| match &*item.kind {
         TermKind::Use { def, args, .. } => {
             assert_eq!(args.len(), 1);
             *def
@@ -220,7 +366,7 @@ fn parts() {
     let term = |at: usize| match &modules.defs[ids[at].at()].body {
         Body::Term(params, term) => {
             assert_eq!(params.len(), 1);
-            &term.kind
+            &*term.kind
         }
         other => panic!("{other:?}"),
     };
@@ -230,6 +376,19 @@ fn parts() {
     assert!(matches!(term(4), TermKind::List { and: true, .. }));
     let whole = &modules.defs[ids[4].at()];
     assert_eq!(whole.name, "f!:");
+
+    // A part belongs to the module of its definition, and is no assumption itself.
+    let (root, modules) =
+        resolved("I == INSTANCE A\nz == I!N!1\n\\* A\nn == 1\nASSUME N == TRUE /\\ n = 1\n");
+    let TermKind::Use { def, .. } = &*body(&modules, root, "z").kind else {
+        panic!("no part");
+    };
+    let part = &modules.defs[def.at()];
+    assert_eq!(part.name, "I!N!1");
+    assert_eq!(modules.modules[part.module.at()].name, "A");
+    let file = part.place.unwrap().file;
+    assert_eq!(modules.files[file.at()].name, "A");
+    assert_eq!([part.recursive, part.fact], [false, false]);
 }
 
 /// Which part a number means: a definition, the part and its text in each line. TLC gives the same
@@ -251,7 +410,7 @@ fn numbers_of_parts() {
              \\* A\ng(x) == x\nJ(q) == INSTANCE B\n\\* B\ng(x) == x\n"
         );
         let (root, modules) = resolved(&text);
-        let TermKind::Use { def, .. } = &body(&modules, root, "z").kind else {
+        let TermKind::Use { def, .. } = &*body(&modules, root, "z").kind else {
             panic!("{line}");
         };
         let Body::Term(_, term) = &modules.defs[def.at()].body else {
@@ -266,17 +425,17 @@ fn numbers_of_parts() {
 #[test]
 fn parts_in_let() {
     let (root, modules) = resolved("a == LET y == 5 IN {y, LET z == y IN z}\nz == a!1!2!1\n");
-    let TermKind::Use { def, .. } = &body(&modules, root, "z").kind else {
+    let TermKind::Use { def, .. } = &*body(&modules, root, "z").kind else {
         panic!("no part");
     };
     let Body::Term(_, term) = &modules.defs[def.at()].body else {
         panic!("no term");
     };
-    let TermKind::Let { defs, body, .. } = &term.kind else {
+    let TermKind::Let { defs, body, .. } = &*term.kind else {
         panic!("{term:?}");
     };
     assert_eq!(modules.defs[defs[0].at()].name, "y");
-    let TermKind::Let { defs, .. } = &body.kind else {
+    let TermKind::Let { defs, .. } = &*body.kind else {
         panic!("{term:?}");
     };
     assert_eq!(modules.defs[defs[0].at()].name, "z");
@@ -333,25 +492,27 @@ fn standard_modules() {
 /// of stack.
 #[test]
 fn depth() {
-    let chain = |length: usize| {
-        let find = move |name: &str| {
-            let at: usize = name[1..].parse().unwrap();
-            let next = if at < length {
-                format!("EXTENDS M{}\n", at + 1)
-            } else {
-                String::new()
+    for uses in ["EXTENDS ", "INSTANCE ", "I == INSTANCE "] {
+        let chain = |length: usize| {
+            let find = move |name: &str| {
+                let at: usize = name[1..].parse().unwrap();
+                let next = if at < length {
+                    format!("{uses}M{}\n", at + 1)
+                } else {
+                    format!("deep == {}1{}\n", "{".repeat(55), "}".repeat(55))
+                };
+                Some(format!("---- MODULE {name} ----\n{next}a{at} == 1\n====\n"))
             };
-            Some(format!("---- MODULE {name} ----\n{next}a{at} == 1\n====\n"))
+            resolve("M1", &find)
         };
-        resolve("M1", &find)
-    };
-    assert!(chain(200).is_ok());
-    let problem = chain(201).unwrap_err();
-    assert_eq!(
-        problem.diagnostic.message,
-        "too many modules use each other in a row"
-    );
-    assert_eq!(problem.file, "M200");
+        assert!(chain(100).is_ok());
+        let problem = chain(101).unwrap_err();
+        assert_eq!(
+            problem.diagnostic.message,
+            "too many modules use each other in a row"
+        );
+        assert_eq!(problem.file, "M100");
+    }
 }
 
 /// Any number of modules may stand side by side.
@@ -385,8 +546,8 @@ fn depth_of_inner_modules() {
         };
         resolve("M1", &find)
     };
-    assert!(result(20).is_ok());
-    let problem = result(21).unwrap_err();
+    assert!(result(10).is_ok());
+    let problem = result(11).unwrap_err();
     assert_eq!(
         problem.diagnostic.message,
         "too many modules use each other in a row"
@@ -427,6 +588,24 @@ fn deep_expressions_in_a_row() {
     resolve("M1", &find).unwrap();
 }
 
+/// Long rows of operators take no stack for each one.
+#[test]
+fn long_rows() {
+    let names = "EXTENDS Integers\nCONSTANTS a, b\n";
+    for text in [
+        "~".repeat(900) + "a",
+        "a".to_string() + &"'".repeat(900),
+        "a".to_string() + &".b".repeat(900),
+        "a".to_string() + &"[b]".repeat(900),
+        "a".to_string() + &" + b".repeat(900),
+        "a".to_string() + &" /\\ ~ b".repeat(450),
+        "a".to_string() + &" + ~ b".repeat(450),
+    ] {
+        // A part is a copy.
+        resolved(&format!("{names}z == {text}\ny == z!:\nx == z!1\n"));
+    }
+}
+
 /// A module that only a proof uses may be missing.
 #[test]
 fn modules_in_proofs() {
@@ -457,6 +636,55 @@ fn many_names() {
         message(format!("{constants}{instances}\\* A\n{constants}")),
         expected
     );
+    let nameless = "INSTANCE A\n".repeat(600);
+    assert_eq!(message(format!("{nameless}\\* A\n{names}")), expected);
+    // Each counts, not only the names.
+    let extending = |count| {
+        many(count, |i| {
+            format!("---- MODULE I{i} ----\nEXTENDS A\n====\n")
+        })
+    };
+    let twice = format!(
+        "{}\\* A\nEXTENDS B, C\n\\* B\n{constants}\\* C\n{constants}",
+        extending(100)
+    );
+    assert_eq!(message(twice), expected);
+    let assumes = "ASSUME TRUE\n".repeat(2_000);
+    assert_eq!(message(extending(200) + "\\* A\n" + &assumes), expected);
+    // Every name has the instances on its way, also where something uses it.
+    let mut chain = "---- MODULE I0 ----\nq == c\n====\n".to_string();
+    chain += &many(700, |i| {
+        format!("---- MODULE I{} ----\nINSTANCE I{i}\n====\n", i + 1)
+    });
+    let chain = format!("CONSTANT c\n{chain}INSTANCE I700\n");
+    assert_eq!(message(format!("{chain}z == <<q, q>>\n")), "");
+    let uses = "q, ".repeat(100);
+    assert_eq!(message(format!("{chain}z == <<{uses}1>>\n")), expected);
+    // The parameters of an instance that the text does not write.
+    let params = |of: &str| vec![of; 1_000].join(", ");
+    let calls = many(400, |i| format!("b{i} == G(I!q)\n"));
+    let all = many(999, |i| format!("p{i}, "));
+    let text = format!("G(F({})) == 1\nI({all}p) == INSTANCE A\n", params("_"));
+    assert_eq!(message(format!("{text}b == G(I!q)\n\\* A\nq == 1\n")), "");
+    assert_eq!(message(format!("{text}{calls}\\* A\nq == 1\n")), expected);
+    let parts = many(400, |i| format!("b{i} == G(f!{})\n", i + 1));
+    let ones = params("1");
+    let text = format!("G(F({})) == 1\nf({all}p) == <<{ones}>>\n", params("_"));
+    assert_eq!(message(text + &parts), expected);
+    let inner = many(2_000, |i| format!("---- MODULE J{i} ----\n====\n"));
+    assert_eq!(message(extending(200) + "\\* A\n" + &inner), expected);
+}
+
+/// Many parts of a long definition share its content.
+#[test]
+fn many_parts() {
+    let many = |line: fn(usize) -> String| -> String { (0..10_000).map(line).collect() };
+    let ones = "1, ".repeat(10_000);
+    let lets = many(|i| format!("d{i} == 1 "));
+    let uses = many(|i| format!("b{i} == a!1!{}\n", i + 1));
+    resolved(&format!("a == LET {lets}IN <<{ones}1>>\n{uses}"));
+    let lets = many(|i| format!("I{i} == INSTANCE A "));
+    resolved(&format!("a == LET {lets}IN <<{ones}1>>\n{uses}\\* A\n"));
 }
 
 /// Text that is cut off or lacks a line is an error or another model, never a panic.
@@ -524,8 +752,20 @@ fn time() {
         many(|i| format!("a{i} == INSTANCE A\n")),
         many(|i| format!("a == {i}\n")),
         many(|_| "ASSUME TRUE\n".to_string()),
+        format!(
+            "EXTENDS A{}\n\\* C\n\\* A\nEXTENDS B\nCONSTANT {names}z\n{}\\* B\n",
+            ", C".repeat(10_000),
+            "ASSUME TRUE\n".repeat(10_000)
+        ),
+        format!(
+            "INSTANCE C WITH {}z <- 1\n\\* C\nCONSTANT {names}z\n",
+            many(|i| format!("a{i} <- 1, "))
+        ),
     ] {
-        let files = split(&format!("{text}\\* A\nb == 1\n"));
+        let files = split(&match text.contains("\\* A\n") {
+            true => text,
+            false => format!("{text}\\* A\nb == 1\n"),
+        });
         result("M", &find(&files));
     }
     let seconds = start.elapsed().as_secs();

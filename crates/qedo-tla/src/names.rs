@@ -131,6 +131,7 @@ pub struct Symbol {
 /// A parameter or a bound name.
 #[derive(Debug)]
 pub struct Local {
+    /// Empty for the arguments of `I!F` where that stands for an operator and `I` has parameters.
     pub name: String,
     pub args: usize,
     pub place: Place,
@@ -181,15 +182,23 @@ pub struct Instance {
     pub place: Place,
 }
 
-/// An expression. Brackets and labels are gone. All spans are in the file of the definition.
+/// An expression. Brackets and labels are gone. All spans are in the file of the definition. A copy
+/// shares its content.
 #[derive(Clone, Debug)]
 pub struct Term {
-    pub kind: TermKind,
+    pub kind: Rc<TermKind>,
     pub span: Span,
 }
 
+impl Term {
+    fn new(kind: TermKind, span: Span) -> Term {
+        let kind = Rc::new(kind);
+        Term { kind, span }
+    }
+}
+
 /// Where an operator is an argument, such as `F` in `G(F)`, it has no arguments itself.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub enum TermKind {
     /// A number as it is written.
     Number(String),
@@ -208,48 +217,48 @@ pub enum TermKind {
     /// An operator of the language, such as `/\`, `'` or `\in`.
     Op(&'static Op, Vec<Term>),
     /// `LAMBDA x : body`, only as an argument.
-    Lambda(Vec<LocalId>, Box<Term>),
+    Lambda(Vec<LocalId>, Term),
     Product(Vec<Term>),
     /// A list whose items stand under each other.
     List {
         and: bool,
         items: Vec<Term>,
     },
-    If(Box<[Term; 3]>),
+    If([Term; 3]),
     Case {
         arms: Vec<(Term, Term)>,
-        other: Option<Box<Term>>,
+        other: Option<Term>,
     },
     Let {
-        defs: Vec<DefId>,
-        instances: Vec<InstanceId>,
-        body: Box<Term>,
+        defs: Rc<[DefId]>,
+        instances: Rc<[InstanceId]>,
+        body: Term,
     },
     Quantified {
         all: bool,
         bounds: Vec<Bound>,
-        body: Box<Term>,
+        body: Term,
     },
     /// `\A x : body`, and `\AA x : body` over behaviours.
     Unbounded {
         all: bool,
         temporal: bool,
         names: Vec<LocalId>,
-        body: Box<Term>,
+        body: Term,
     },
     Choose {
         names: Names,
-        set: Option<Box<Term>>,
-        body: Box<Term>,
+        set: Option<Term>,
+        body: Term,
     },
     Set(Vec<Term>),
     Filter {
         names: Names,
-        set: Box<Term>,
-        test: Box<Term>,
+        set: Term,
+        test: Term,
     },
     Each {
-        value: Box<Term>,
+        value: Term,
         bounds: Vec<Bound>,
     },
     Tuple(Vec<Term>),
@@ -258,43 +267,43 @@ pub enum TermKind {
     Function {
         itself: Option<LocalId>,
         bounds: Vec<Bound>,
-        value: Box<Term>,
+        value: Term,
     },
-    Functions(Box<Term>, Box<Term>),
+    Functions(Term, Term),
     Record(Vec<(String, Term)>),
     Records(Vec<(String, Term)>),
     Except {
-        base: Box<Term>,
+        base: Term,
         changes: Vec<Change>,
     },
-    Index(Box<Term>, Vec<Term>),
-    Field(Box<Term>, String),
+    Index(Term, Vec<Term>),
+    Field(Term, String),
     Action {
         changes: bool,
-        action: Box<Term>,
-        sub: Box<Term>,
+        action: Term,
+        sub: Term,
     },
     Fair {
         strong: bool,
-        sub: Box<Term>,
-        action: Box<Term>,
+        sub: Term,
+        action: Term,
     },
 }
 
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct Bound {
     pub names: Names,
     pub set: Term,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub enum Names {
     Each(Vec<LocalId>),
     Tuple(Vec<LocalId>),
 }
 
 /// `![1].a = value`
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct Change {
     pub path: Vec<Step>,
     /// The name that `@` is in `value`.
@@ -302,7 +311,7 @@ pub struct Change {
     pub value: Term,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub enum Step {
     Index(Vec<Term>),
     Field(String),

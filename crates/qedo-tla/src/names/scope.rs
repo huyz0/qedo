@@ -2,17 +2,18 @@
 
 use super::*;
 use crate::ast::{self, Decl, Name, Unit, UnitKind};
+use crate::ops;
 use std::collections::HashSet;
 use std::mem;
 
 pub(super) type Result<T> = std::result::Result<T, Diagnostic>;
 
 /// Modules that use each other in a row, so that nobody runs out of stack.
-const MAX_MODULES: usize = 200;
+const MAX_MODULES: usize = 100;
 
-/// Names of modules, with the ones that they pass on to each other: every `EXTENDS` and `INSTANCE`
-/// may bring all names of another module, so a short text could fill the memory.
-const MAX_NAMES: usize = 1_000_000;
+/// What is copied: every `EXTENDS` and `INSTANCE` may bring all names of another module, and every
+/// use of a name has all instances on its way, so a short text could fill the memory.
+const MAX_COPIES: usize = 300_000;
 
 /// Reads the module `root` and all that it uses. `files` gives the text of a module by its name.
 pub fn resolve(
@@ -25,7 +26,7 @@ pub fn resolve(
         loaded: HashMap::new(),
         parts: HashMap::new(),
         used: HashSet::new(),
-        names_left: MAX_NAMES,
+        copies_left: MAX_COPIES,
         open: 0,
         failed: None,
         scope: Scope::default(),
@@ -53,8 +54,8 @@ pub(super) struct Resolver<'a> {
     pub parts: HashMap<(DefId, Vec<u32>), DefId>,
     /// The names that something uses.
     pub used: HashSet<LocalId>,
-    /// How many names the modules may still pass on.
-    names_left: usize,
+    /// How much may still be copied.
+    copies_left: usize,
     /// How many modules are being read, each for the one before.
     open: usize,
     /// The file of the first mistake.
@@ -80,11 +81,20 @@ pub(super) struct Scope {
     inner: Vec<String>,
     /// What `RECURSIVE` declared here and nothing defined yet.
     missing: HashMap<String, (DefId, Span)>,
-    /// What this module defines, and with how many arguments, `None` for an instance. Only for
-    /// messages.
+    /// What this module defines, and with how many arguments, `None` for an instance, a constant
+    /// or a variable. Only for messages.
     later: HashMap<String, Option<usize>>,
+    /// The modules directly inside this one, also those further down. Only for messages.
+    later_modules: HashSet<String>,
     /// What `@` is, innermost last.
     pub old: Vec<LocalId>,
+}
+
+/// What the modules after one `EXTENDS` brought so far.
+#[derive(Default)]
+struct Known {
+    symbols: HashSet<SymbolId>,
+    assumes: HashSet<DefId>,
 }
 
 /// Adds to one of the lists of [`Modules`].
@@ -222,6 +232,10 @@ impl Resolver<'_> {
         }
         match self.load(&name.text)? {
             Some(module) => Ok(module),
+            None if self.scope.later_modules.contains(&name.text) => {
+                let message = format!("the module `{}` is used before its text", name.text);
+                Err(Diagnostic::error(name.span, message).with_help("move that module up"))
+            }
             None => {
                 let message = format!("there is no module `{}`", name.text);
                 let help = format!("put the file `{}.tla` next to this one", name.text);
@@ -246,8 +260,23 @@ impl Resolver<'_> {
         let id = add!(self.modules, ModuleId, new);
         self.scope.module = id;
         self.scope.later = module.units.iter().filter_map(defined).collect();
+        for unit in &module.units {
+            let later = |name: &Name| (name.text.clone(), None);
+            match &unit.kind {
+                UnitKind::Constants(decls) => {
+                    let names = decls.iter().map(|decl| later(&decl.name));
+                    self.scope.later.extend(names);
+                }
+                UnitKind::Variables(names) => self.scope.later.extend(names.iter().map(later)),
+                UnitKind::Module(inner) => {
+                    self.scope.later_modules.insert(inner.name.text.clone());
+                }
+                _ => {}
+            }
+        }
+        let mut known = Known::default();
         for name in &module.extends {
-            self.extend(name)?;
+            self.extend(name, &mut known)?;
         }
         for unit in &module.units {
             self.unit(unit)?;
@@ -283,17 +312,25 @@ impl Resolver<'_> {
         self.scope.own_modules.push(name);
     }
 
-    /// Counts what `EXTENDS` and `INSTANCE` pass on.
-    fn pass(&mut self, count: usize, span: Span) -> Result<()> {
-        let Some(left) = self.names_left.checked_sub(count) else {
+    /// Counts what is copied for the text at `span`.
+    pub fn copy(&mut self, count: usize, span: Span) -> Result<()> {
+        let Some(left) = self.copies_left.checked_sub(count) else {
             return error(span, "these modules pass on too many names to each other");
         };
-        self.names_left = left;
+        self.copies_left = left;
         Ok(())
     }
 
+    fn copy_names(&mut self, names: &[(String, Entry)], span: Span) -> Result<()> {
+        let size = |entry: &Entry| match &entry.meaning {
+            Meaning::Def(path, _) | Meaning::Instance(path, _) => 1 + path.len(),
+            Meaning::Symbol(_) | Meaning::Local(_) => 1,
+        };
+        self.copy(names.iter().map(|(_, entry)| size(entry)).sum(), span)
+    }
+
     /// `EXTENDS name`
-    fn extend(&mut self, name: &Name) -> Result<()> {
+    fn extend(&mut self, name: &Name, known: &mut Known) -> Result<()> {
         let id = self.used_module(name)?;
         let module = &self.out.modules[id.at()];
         let (symbols, assumes) = (module.symbols.clone(), module.assumes.clone());
@@ -305,14 +342,10 @@ impl Resolver<'_> {
             .map(|(n, id)| (n.clone(), *id))
             .collect();
         inner.sort();
-        let counts = [
-            names.len(),
-            symbols.len(),
-            stand_ins.len(),
-            assumes.len(),
-            inner.len(),
-        ];
-        self.pass(counts.iter().sum(), name.span)?;
+        self.copy_names(&names, name.span)?;
+        // Several stand-ins, and assumptions without a name, are not among the names.
+        let more = [stand_ins.len(), assumes.len(), inner.len()];
+        self.copy(more.iter().sum(), name.span)?;
         for (inner, id) in inner {
             // Where two have the same name, the first one counts, as for SANY.
             if !self.scope.modules.contains_key(&inner) {
@@ -340,7 +373,6 @@ impl Resolver<'_> {
             }
         }
         let here = &mut self.out.modules[self.scope.module.at()];
-        let known: HashSet<SymbolId> = here.symbols.iter().copied().collect();
         for symbol in symbols.into_iter().chain(stand_ins) {
             // The first one with this name counts, and all others stand for it.
             let name = &self.out.symbols[symbol.at()].name;
@@ -348,12 +380,11 @@ impl Resolver<'_> {
                 Meaning::Symbol(counts) if counts != symbol => {
                     here.same.insert(symbol, counts);
                 }
-                _ if known.contains(&symbol) => {}
-                _ => here.symbols.push(symbol),
+                _ if known.symbols.insert(symbol) => here.symbols.push(symbol),
+                _ => {}
             }
         }
-        let known: HashSet<DefId> = here.assumes.iter().copied().collect();
-        let new = assumes.into_iter().filter(|def| !known.contains(def));
+        let new = assumes.into_iter().filter(|def| known.assumes.insert(*def));
         here.assumes.extend(new);
         Ok(())
     }
@@ -432,7 +463,8 @@ impl Resolver<'_> {
     }
 
     fn not_reserved(&self, name: &Name) -> Result<()> {
-        if term::word(&name.text).is_some() {
+        let is_operator = ops::find(&name.text).is_some_and(ops::of_language);
+        if is_operator || term::word(&name.text).is_some() {
             let message = format!("`{}` belongs to TLA+ itself", name.text);
             return error(name.span, message);
         }
@@ -608,7 +640,7 @@ impl Resolver<'_> {
         let id = self.instance(None, &[], instance, unit.span)?;
         let module = self.out.instances[id.at()].module;
         let names = sorted(&self.out.modules[module.at()].names);
-        self.pass(names.len(), instance.module.span)?;
+        self.copy_names(&names, instance.module.span)?;
         for (name, entry) in names {
             if entry.local {
                 continue;
@@ -632,7 +664,7 @@ impl Resolver<'_> {
             let meaning = match entry.meaning {
                 Meaning::Def(path, def) => {
                     let home = self.out.defs[def.at()].module;
-                    if !unit.local && path.is_empty() && !self.has_symbols(home) {
+                    if !unit.local && !self.has_symbols(home) {
                         Meaning::Def(path, def)
                     } else {
                         Meaning::Def(through(path), def)
@@ -691,7 +723,7 @@ impl Resolver<'_> {
                     false => Some(self.local(name, 0)?),
                 };
                 let bounds = self.bind(bounds, sets)?;
-                let value = Box::new(self.term(body)?);
+                let value = self.term(body)?;
                 self.end(begin);
                 let itself = itself.filter(|itself| self.used.contains(itself));
                 let kind = TermKind::Function {
@@ -699,11 +731,7 @@ impl Resolver<'_> {
                     bounds,
                     value,
                 };
-                let term = Term {
-                    kind,
-                    span: unit.span,
-                };
-                let body = Body::Term(Vec::new(), term);
+                let body = Body::Term(Vec::new(), Term::new(kind, unit.span));
                 self.define(name, body, unit.local).map(Defined::Def)
             }
             UnitKind::NamedInstance {
@@ -713,11 +741,33 @@ impl Resolver<'_> {
             } => {
                 self.not_reserved(name)?;
                 let id = self.instance(Some(name), params, instance, name.span)?;
+                if self.is_repeated(&name.text, id, unit.local) {
+                    let message = format!(
+                        "there is an instance `{}` already, so this one does not count",
+                        name.text
+                    );
+                    let note =
+                        self.problem(self.scope.file, Diagnostic::warning(name.span, message));
+                    self.out.notes.push(note);
+                    return Ok(Defined::Nothing);
+                }
                 self.declare(name, Meaning::Instance(Vec::new(), id), unit.local)?;
                 Ok(Defined::Instance(id))
             }
             _ => error(unit.span, "this cannot stand here"),
         }
+    }
+
+    /// Whether there is an instance `name` of the same module already. Then that one counts, and
+    /// SANY only warns.
+    fn is_repeated(&self, name: &str, id: InstanceId, local: bool) -> bool {
+        let old = self.scope.names.get(name);
+        let old = old.filter(|old| old.local == local);
+        let Some(Meaning::Instance(_, old)) = old.map(|old| &old.meaning) else {
+            return false;
+        };
+        let [old, new] = [*old, id].map(|id| &self.out.instances[id.at()]);
+        old.module == new.module && self.takes(&old.params) == self.takes(&new.params)
     }
 
     /// `RECURSIVE F(_)` does not say that the argument is an operator. The definition does, and
@@ -775,11 +825,14 @@ impl Resolver<'_> {
             locals.push(self.local(name, *args)?);
         }
         let symbols = self.out.modules[module.at()].symbols.clone();
-        self.pass(symbols.len(), instance.module.span)?;
+        self.copy(symbols.len(), instance.module.span)?;
+        let by_name: HashMap<String, SymbolId> = symbols
+            .iter()
+            .map(|id| (self.out.symbols[id.at()].name.clone(), *id))
+            .collect();
         let mut given = HashMap::new();
         for (target, value) in &instance.with {
-            let is_target = |id: &&SymbolId| self.out.symbols[id.at()].name == target.text;
-            let Some(symbol) = symbols.iter().find(is_target).copied() else {
+            let Some(&symbol) = by_name.get(&target.text) else {
                 let message = format!(
                     "the module `{}` has no constant or variable `{}`",
                     instance.module.text, target.text
@@ -842,14 +895,12 @@ impl Resolver<'_> {
         let outside = mem::take(&mut self.scope.missing);
         let (mut defs, mut instances) = (Vec::new(), Vec::new());
         for unit in units {
-            if let Some((name, _)) = defined(unit) {
-                self.scope.inner.push(name);
-            }
             match self.definition(unit)? {
-                Defined::Nothing => {}
+                Defined::Nothing => continue,
                 Defined::Def(def) => defs.push(def),
                 Defined::Instance(instance) => instances.push(instance),
             }
+            self.scope.inner.extend(defined(unit).map(|(name, _)| name));
         }
         self.all_defined()?;
         self.scope.missing = outside;

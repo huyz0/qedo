@@ -542,10 +542,10 @@ M.tla: error: there is no `a!3!1`
 3 | b == a!3!1
   |        ^
 
-M.tla: error: there is no `a!3!1`
+M.tla: error: there is no `a!3!2`
  --> 3:8
   |
-3 | b == a!3!1
+3 | b == a!3!2
   |        ^
 
 M.tla: error: there is no `a!1!3`
@@ -703,4 +703,108 @@ M.tla: error: expected a name, found `++`
   |
 2 | ++(x) == x
   | ^^
+
+M.tla: error: `\cup` belongs to TLA+ itself
+ --> 2:3
+  |
+2 | a \cup b == a
+  |   ^^^^
+
+M.tla: error: `=` belongs to TLA+ itself
+ --> 2:11
+  |
+2 | CONSTANT _=_
+  |           ^
+
+M.tla: error: `\cup` belongs to TLA+ itself
+ --> 2:4
+  |
+2 | f(_\union_) == 1
+  |    ^^^^^^
+
+M.tla: error: `SUBSET` belongs to TLA+ itself
+ --> 2:1
+  |
+2 | SUBSET a == a
+  | ^^^^^^
+
+M.tla: error: the name `k` has a meaning already, in `A.tla`, line 2
+ --> 3:10
+  |
+3 | CONSTANT k
+  |          ^
+  = help: in TLA+, no name can hide another one
+
+M.tla: error: the name `k` has a meaning already, in `A.tla`, line 2
+ --> 3:10
+  |
+3 | CONSTANT k
+  |          ^
+  = help: in TLA+, no name can hide another one
+
+M.tla: error: `c` is used before its definition
+ --> 2:6
+  |
+2 | a == c
+  |      ^
+  = help: move its definition up
+
+M.tla: error: `v` is used before its definition
+ --> 2:6
+  |
+2 | a == v
+  |      ^
+  = help: move its definition up
+
+M.tla: error: the name `I` has a meaning already, on line 2
+ --> 3:1
+  |
+3 | I == INSTANCE B
+  | ^
+  = help: in TLA+, no name can hide another one
+
+M.tla: error: the name `I` has a meaning already, on line 2
+ --> 3:1
+  |
+3 | I(x) == INSTANCE A
+  | ^
+  = help: in TLA+, no name can hide another one
+
+M.tla: error: the name `I` has a meaning already, on line 2
+ --> 3:1
+  |
+3 | I == INSTANCE A
+  | ^
+  = help: in TLA+, no name can hide another one
+
+M.tla: error: `I` takes an operator, but gets no arguments
+ --> 4:8
+  |
+4 | a == F(I!b)
+  |        ^
+
+M.tla: error: `\cup` takes 2 arguments, but gets 1 argument
+ --> 2:6
+  |
+2 | a == \cup({1})
+  |      ^^^^
+
+M.tla: error: `\cup` belongs to TLA+ itself and has no parts
+ --> 2:6
+  |
+2 | a == \cup({1}, {2})!1
+  |      ^^^^^^^^^^^^^^^^
+
+M.tla: error: an operator with 2 arguments has to stand here, not a value
+ --> 3:8
+  |
+3 | a == F(\cup({1}, {2}))
+  |        ^^^^^^^^^^^^^^
+
+M.tla: error: the module `N` is used before its text
+ --> 2:15
+  |
+2 | I == INSTANCE N
+  |               ^
+  = help: move that module up
 
