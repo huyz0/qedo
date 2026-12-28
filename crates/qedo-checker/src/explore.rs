@@ -890,24 +890,27 @@ pub fn par_map<T: Send>(
         return (0..n).map(f).collect();
     }
     let next = std::sync::atomic::AtomicUsize::new(0);
+    let work = || {
+        let mut mine = Vec::new();
+        loop {
+            let c = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let start = c * chunk;
+            if start >= n {
+                return mine;
+            }
+            mine.push((c, (start..(start + chunk).min(n)).map(&f).collect()));
+        }
+    };
     let mut parts: Vec<(usize, Vec<T>)> = std::thread::scope(|scope| {
-        let handles: Vec<_> = (0..threads)
-            .map(|_| {
-                let thread = std::thread::Builder::new().stack_size(STACK);
-                let work = || {
-                    let mut mine = Vec::new();
-                    loop {
-                        let c = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                        let start = c * chunk;
-                        if start >= n {
-                            return mine;
-                        }
-                        mine.push((c, (start..(start + chunk).min(n)).map(&f).collect()));
-                    }
-                };
-                thread.spawn_scoped(scope, work).expect("a new thread")
-            })
-            .collect();
+        let start = |_| {
+            let thread = std::thread::Builder::new().stack_size(STACK);
+            thread.spawn_scoped(scope, work).ok()
+        };
+        // The system may allow fewer threads, or none.
+        let handles: Vec<_> = (0..threads).map_while(start).collect();
+        if handles.is_empty() {
+            return work();
+        }
         handles
             .into_iter()
             .flat_map(|h| h.join().expect("a worker thread panicked"))
