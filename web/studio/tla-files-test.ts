@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { modelFolders, type Repo } from "./github.ts";
+import { hasModules, partsOf, tlaModels } from "./tla-repo.ts";
 import { choose, configFor, moduleFor, readAnswer } from "./tla-files.ts";
 
 const modules = ["Bank", "MC", "MCBank"];
@@ -105,6 +107,48 @@ assert.deepEqual(
   chosen(files("A.tla", "MC.tla|EXTENDS A", "x.cfg"), {}, { module: "A" }),
   ["MC", "x.cfg", false],
 );
+
+const repo: Repo = {
+  host: "github",
+  owner: "a",
+  name: "b",
+  ref: "main",
+  commit: "",
+  files: new Map(
+    [
+      "Top.tla",
+      "app.cfg",
+      "specs/Bank.tla",
+      "specs/MC.tla",
+      "specs/MC.cfg",
+      "specs/MC2.cfg",
+      "specs/x.cfg",
+      "specs/sub/MC3.cfg",
+      "tool/setup.cfg",
+      "specs/a.qed",
+      "target/A.tla",
+      "target/A.cfg",
+    ].map((path) => [path, 1]),
+  ),
+  links: new Set(),
+  partial: false,
+  texts: new Map(),
+};
+assert.deepEqual(modelFolders(repo, tlaModels(repo)), [
+  ["", ["app.cfg"]],
+  ["specs", ["specs/a.qed", "specs/MC.cfg", "specs/MC2.cfg", "specs/x.cfg"]],
+]);
+for (const [path, ...others] of [
+  ["specs/MC2.cfg", "specs/MC.tla"],
+  ["specs/x.cfg", "specs/Bank.tla", "specs/MC.tla"],
+  ["app.cfg", "Top.tla"],
+  ["specs/MC.tla", "specs/MC.cfg", "specs/MC2.cfg"],
+])
+  assert.deepEqual(partsOf(repo, path ?? ""), [path, ...others]);
+for (const path of ["specs/Bank.tla", "tool/setup.cfg", "specs/a.qed", ""])
+  assert.deepEqual(partsOf(repo, path), []);
+assert.equal(hasModules(repo, "specs/MC.cfg", ["Nope", "Bank"]), true);
+assert.equal(hasModules(repo, "specs/MC.cfg", ["Top"]), false);
 
 const note = {
   file: "A.tla",

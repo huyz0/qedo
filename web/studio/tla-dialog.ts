@@ -1,3 +1,4 @@
+import type { Origin } from "./github.ts";
 import { elementOf } from "./guards.ts";
 import { showLines } from "./source-view.ts";
 import {
@@ -13,6 +14,7 @@ import {
   type Note,
   type TlaFile,
 } from "./tla-files.ts";
+import { hasModules, readModules } from "./tla-repo.ts";
 import type * as T from "./types.ts";
 
 /** The dialog that turns .tla and .cfg files into a Qedo model. */
@@ -27,7 +29,7 @@ export function installTla({
 }: Pick<T.UI, "$" | "modal" | "dialog" | "toast"> & {
   createWorker: () => Worker;
   addFiles: () => void;
-  load: (name: string, source: string) => void;
+  load: (name: string, source: string, origin?: Origin) => void;
 }) {
   let content: HTMLElement | undefined;
   let files = new Map<string, string>();
@@ -37,16 +39,21 @@ export function installTla({
   let picked: Choice = {};
   /** What else there is to say about the files that came last. */
   let remark = "";
+  /** The file of a repository that the import began with. */
+  let origin: Origin | undefined;
   /** Whether the reader went to choose more files, so the dialog must stay. */
   let adding = false;
   let ready: (() => void) | undefined;
   let worker: Worker | undefined;
   let timeout: number | undefined;
+  /** Counts what was started, so that a late answer is known. */
+  let turn = 0;
 
   // Studio has one dialog, so another feature may show something else in it.
   const isOpen = () => dialog.open && content?.isConnected === true;
 
   function stop() {
+    turn++;
     clearTimeout(timeout);
     worker?.terminate();
     worker = undefined;
@@ -60,7 +67,7 @@ export function installTla({
    * Opens the dialog with these files, or adds them if it is open. The remark
    * is for a model that opens at once, whose message replaces others.
    */
-  async function open(added: TlaFile[], about = "") {
+  async function open(added: TlaFile[], about = "", from?: Origin) {
     if (dialog.open && !isOpen()) {
       // Whatever is in there ends its work when the event arrives.
       const closed = new Promise((resolve) => {
@@ -69,15 +76,22 @@ export function installTla({
       dialog.close();
       await closed;
     }
-    if (!isOpen()) show();
+    if (!isOpen()) {
+      show();
+      origin = from;
+    }
+    take(added);
+    remark = about;
+    adding = false;
+    update();
+  }
+
+  function take(added: TlaFile[]) {
     for (const file of added) {
       unreadable.delete(file.file);
       files.set(file.file, "text" in file ? file.text : "");
       if ("error" in file) unreadable.set(file.file, file.error);
     }
-    remark = about;
-    adding = false;
-    update();
   }
 
   function show() {
@@ -122,9 +136,13 @@ export function installTla({
     addFiles();
   }
 
-  function update() {
+  /** Imports what is chosen. `known` says whether that was certain before. */
+  function update(known?: boolean) {
     stop();
-    const { module, config, certain } = choose(files, picked, shown);
+    const choice = choose(files, picked, shown);
+    const { module, config } = choice;
+    // The modules that Studio reads by itself leave no more to choose.
+    const certain = known ?? choice.certain;
     shown = { module, config };
     fill($("tlaModule"), modulesOf(files.keys()), module);
     fill($("tlaConfig"), configsOf(files.keys()), config);
@@ -148,11 +166,12 @@ export function installTla({
       stop();
       if (!isOpen()) return;
       if (!answer) report(failure, [], true);
-      else if ("error" in answer) refuse(answer);
-      else {
+      else if ("error" in answer) {
+        if (!fetchMissing(answer.missing, certain)) refuse(answer);
+      } else {
         const finish = (more = "") => {
           dialog.close();
-          load(module, answer.qedo);
+          load(module, answer.qedo, origin);
           toast(more + "Imported " + module + ".tla with " + config + ".");
         };
         ready = finish;
@@ -185,6 +204,20 @@ export function installTla({
       texts: readable.map((name) => files.get(name) ?? ""),
     };
     active.postMessage({ tla: request });
+  }
+
+  /** Reads modules that are missing from the repository, if it has them. */
+  function fetchMissing(missing: string[], certain: boolean) {
+    const wanted = missing.filter((m) => !files.has(m + ".tla"));
+    const mine = turn;
+    if (!origin || !hasModules(origin.repo, origin.path, wanted)) return false;
+    report("Reading the modules that it uses…");
+    void readModules(origin.repo, origin.path, wanted).then((found) => {
+      if (turn !== mine || !isOpen()) return;
+      take(found);
+      update(certain);
+    });
+    return true;
   }
 
   function offer(notes: Note[]) {

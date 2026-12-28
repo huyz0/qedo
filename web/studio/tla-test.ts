@@ -6,7 +6,7 @@ import type { Answer, Note } from "./tla-files.ts";
 declare global {
   interface Window {
     /** What the test answers in place of the importer. */
-    importer?: () => Answer | "crash" | "wait";
+    importer?: (names: string[]) => Answer | "crash" | "wait";
     requests: unknown[];
     /** Workers that import and still run. */
     importing: number;
@@ -44,6 +44,13 @@ export async function testTla(browser: Browser) {
   await page.addInitScript(() => {
     window.requests = [];
     window.importing = 0;
+    const namesIn = (request: unknown) =>
+      typeof request === "object" &&
+      request &&
+      "names" in request &&
+      Array.isArray(request.names)
+        ? request.names.map(String)
+        : [];
     window.Worker = class extends Worker {
       #imports = false;
       override postMessage(message: unknown) {
@@ -54,7 +61,8 @@ export async function testTla(browser: Browser) {
         window.requests.push(message.tla);
         window.importing++;
         this.#imports = true;
-        const answer = window.importer?.();
+        const names = namesIn(message.tla);
+        const answer = window.importer?.(names);
         const reply = (tla: Answer) =>
           this.dispatchEvent(
             new MessageEvent("message", { data: { tla: JSON.stringify(tla) } }),
@@ -106,6 +114,127 @@ export async function testTla(browser: Browser) {
     help: null,
     ...more,
   });
+
+  const commit = "0123456789abcdef0123456789abcdef01234567";
+  const texts: Record<string, string> = {
+    "specs/Bank.tla": bank,
+    "specs/MC.tla": "---- MODULE MC ----\nEXTENDS Bank\n====",
+    "specs/MC2.cfg": config,
+    "specs/any.cfg": config,
+    "other/Lone.tla": bank,
+  };
+  let reads: string[] = [];
+  /** Opens models of a repository, with answers in place of GitHub. */
+  async function repositories() {
+    const cors = { "access-control-allow-origin": "*" };
+    await page.route("https://api.github.com/**", (route) =>
+      route.fulfill({
+        headers: cors,
+        body: route.request().url().includes("/commits/")
+          ? commit
+          : JSON.stringify({
+              truncated: false,
+              tree: Object.keys(texts).map((path) => ({
+                path,
+                mode: "100644",
+                type: "blob",
+                size: 9,
+              })),
+            }),
+      }),
+    );
+    await page.route("https://raw.githubusercontent.com/**", (route) => {
+      const path =
+        route
+          .request()
+          .url()
+          .split(commit + "/")[1] ?? "";
+      reads.push(path);
+      const text = texts[path];
+      return text === "gone"
+        ? route.abort()
+        : route.fulfill({ headers: cors, body: text ?? "" });
+    });
+    const follow = (model: string) =>
+      page.evaluate((path) => {
+        location.hash = "";
+        location.hash =
+          "#repo=a/b" + (path && "&model=" + encodeURIComponent(path));
+      }, model);
+
+    // The importer asks for a module, which Studio finds beside the others.
+    await page.evaluate((source) => {
+      const error = {
+        file: "MC.tla",
+        from: 0,
+        to: 0,
+        line: 1,
+        column: 1,
+        severity: "error",
+        message: "a module is missing",
+      };
+      window.importer = (names) =>
+        names.includes("Bank.tla")
+          ? { qedo: source.replace("Bank", "MC"), notes: [] }
+          : { error, missing: ["Bank"] };
+    }, model);
+    await follow("");
+    await page.locator("#repoStatus").getByText("2 models in a/b").waitFor();
+    assert.equal(await page.locator("#repoList button").count(), 2);
+    await page.locator("#repoList button").getByText("MC2.cfg").click();
+    await page.locator("#filename").getByText("MC.qed").waitFor();
+    await closed();
+    assert.deepEqual(reads, [
+      "specs/MC2.cfg",
+      "specs/MC.tla",
+      "specs/Bank.tla",
+    ]);
+    assert.equal(await page.innerText("#fileStatus"), "From GitHub");
+    assert.match(
+      (await page.getAttribute("#fileStatus", "title")) ?? "",
+      /specs\/MC2\.cfg/,
+    );
+    // A name that says nothing brings all modules of the folder.
+    await follow("specs/any.cfg");
+    await says("The model is ready.");
+    assert.equal(await page.inputValue("#tlaModule"), "MC");
+    assert.equal(await page.locator("#tlaModule option").count(), 2);
+    await page.keyboard.press("Escape");
+    // The address of a module works if a .cfg is for it.
+    const imports = (await requests()).length;
+    await follow("specs/MC.tla");
+    await page.waitForFunction((n) => window.requests.length > n + 1, imports);
+    await closed();
+    assert.partialDeepStrictEqual((await requests()).at(-1), {
+      root: "MC",
+      names: ["MC.tla", "MC2.cfg", "Bank.tla"],
+    });
+    await follow("other/Lone.tla");
+    await page.locator("#repoList").getByText("No model matches.").waitFor();
+    await page.keyboard.press("Escape");
+
+    // What the repository does not have, or does not give, is named.
+    reads = [];
+    texts["specs/Bank.tla"] = "gone";
+    await follow("specs/MC2.cfg");
+    await says("Add Bank.tla.");
+    await page
+      .locator("#tlaNotes")
+      .getByText("Bank.tla: Cannot reach GitHub.", { exact: false })
+      .waitFor();
+    assert.equal(reads.filter((r) => r === "specs/Bank.tla").length, 1);
+    await page.screenshot({ path: "dist/tla-missing.png" });
+    await page.keyboard.press("Escape");
+    delete texts["specs/Bank.tla"];
+    await follow("specs/MC2.cfg");
+    await says("Add Bank.tla.");
+    assert.equal(await page.locator("#tlaNotes p").count(), 0);
+    // It can come from the reader's computer.
+    await drop({ "Bank.tla": bank });
+    await says("The model is ready.");
+    await page.keyboard.press("Escape");
+    await closed();
+  }
 
   // Nothing shows while it is off.
   await start(false);
@@ -367,6 +496,7 @@ export async function testTla(browser: Browser) {
   );
   await page.keyboard.press("Escape");
   await closed();
+  await repositories();
   // On a phone nothing is wider than the page.
   await page.setViewportSize({ width: 360, height: 700 });
   await page.evaluate(() => {

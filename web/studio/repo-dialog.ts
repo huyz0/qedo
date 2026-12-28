@@ -13,7 +13,9 @@ import {
 } from "./github.ts";
 import type * as T from "./types.ts";
 import { elementOf } from "./guards.ts";
-import { local, privateAdvice } from "./site.ts";
+import { local, privateAdvice, tla } from "./site.ts";
+import type { TlaFile } from "./tla-files.ts";
+import { partsOf, readParts, tlaModels } from "./tla-repo.ts";
 
 const shown = 200;
 /** The command lines whose sign-in a local Studio uses. */
@@ -30,8 +32,10 @@ export function installRepos({
   dialog,
   toast,
   load,
+  importTla,
 }: Pick<T.UI, "$" | "icon" | "modal" | "dialog" | "toast"> & {
   load: (origin: Origin, source: string) => void;
+  importTla: (origin: Origin, files: TlaFile[]) => void;
 }) {
   let last: Repo | undefined;
   /** The site that a short address means. */
@@ -160,7 +164,11 @@ export function installRepos({
         if (active.signal.aborted) return;
         last = repo;
         const wanted = model ?? path;
-        if (/\.qed$/i.test(wanted)) await choose(repo, wanted, active.signal);
+        if (/\.qed$/i.test(wanted) || (tla && partsOf(repo, wanted).length))
+          await choose(repo, wanted, active.signal);
+        // A module by itself is not in the list, but its folder may have models.
+        else if (tla && wanted.endsWith(".tla"))
+          list(repo, wanted.slice(0, wanted.lastIndexOf("/") + 1));
         else list(repo, wanted);
       } catch (error) {
         if (!active.signal.aborted) report(message(error), true);
@@ -176,9 +184,11 @@ export function installRepos({
       report("Reading " + path + "…");
       try {
         const source = await readText(repo, path);
+        const parts = tla ? await readParts(repo, partsOf(repo, path)) : [];
         if (signal.aborted) return;
         dialog.close();
-        load({ repo, path }, source);
+        if (parts.length) importTla({ repo, path }, parts);
+        else load({ repo, path }, source);
       } catch (error) {
         if (signal.aborted) return;
         list(repo, "");
@@ -196,7 +206,7 @@ export function installRepos({
     }
 
     function list(repo: Repo, folder: string) {
-      const folders = modelFolders(repo);
+      const folders = modelFolders(repo, tla ? tlaModels(repo) : []);
       const total = folders.reduce((n, [, paths]) => n + paths.length, 0);
       const name = repo.owner + "/" + repo.name;
       const version =
@@ -209,7 +219,16 @@ export function installRepos({
           " left out part of the list."
         : "";
       if (!total) {
-        report("No .qed files in " + name + " (" + version + ")." + partial);
+        report(
+          "No " +
+            (tla ? "Qedo or TLA+ models" : ".qed files") +
+            " in " +
+            name +
+            " (" +
+            version +
+            ")." +
+            partial,
+        );
         return;
       }
       report(

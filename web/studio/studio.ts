@@ -2224,6 +2224,9 @@ const openRepoLink = installRepos({
     building(true);
     $("files").querySelector(".chosen")?.scrollIntoView({ block: "nearest" });
   },
+  importTla(origin, parts) {
+    void tlaImport.open(parts, "", origin);
+  },
 });
 
 const tlaImport = installTla({
@@ -2240,7 +2243,7 @@ const tlaImport = installTla({
 
 // Opens a model unless an unedited copy of it is open already. The reader may
 // have renamed, edited or deleted an earlier one.
-function openLinked(name: string, source: string) {
+function openLinked(name: string, source: string, origin?: Origin) {
   let draft = files.find(
     (f) =>
       f.source === source &&
@@ -2248,6 +2251,7 @@ function openLinked(name: string, source: string) {
   );
   if (!draft) {
     draft = spec(uniqueName(name), source);
+    if (origin) draft.origin = origin;
     files.push(draft);
   }
   if (draft !== current) open(draft);
