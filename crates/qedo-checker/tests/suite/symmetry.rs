@@ -376,6 +376,7 @@ actor Client count 3:
         "expect \"x\": always {0: c for c in Client}[0].v <= 3\n",
         "expect \"x\": always {c.v: c for c in Client}[0].v <= 3\n",
         "expect \"x\": always ((holder if n > 1 else none) < holder or true)\n",
+        "actor Q count 2:\n    var w: 0..1 = 0\ndef low(q: Q or none) = q < holder\nexpect \"x\": always low(none) or true\n",
     ];
     for extra in cases {
         let src = format!("{base}{extra}");
@@ -1263,6 +1264,12 @@ action Set(v: V):
         ("const K = {a, b}\nvar y: set of K = {}", without("c")),
         ("const K = {{a, b}, {a, c}, {b, c}}\nvar y: set of K = {}", all()),
         ("const K = {{a, b}, {b, c}}\nvar y: set of K = {}", without("b")),
+        ("expect \"x\": always s in {{}, {a, b, c}} or true", all()),
+        ("expect \"x\": always (x, x) in {(a, a), (b, b), (c, c)} or true", all()),
+        ("expect \"x\": always (x, x) in {(a, a), (b, c), (c, b)} or true", without("a")),
+        ("expect \"x\": always l in {[a, a], [b, b], [c, c]} or true", all()),
+        ("expect \"x\": always l in {[a, b], [b, a], [c, c]} or true", without("c")),
+        ("expect \"x\": always m in {{a: 1}, {b: 1}, {c: 1}} or true", all()),
         ("const K = [a, b]\nvar y: set of V = {k for k in K}", of_u()),
         ("const K = {a: b, b: c, c: a}\nvar y: V or none = none\naction T:\n    y = K[x] if x != none else none", of_u()),
         ("const K = {a: a, b: b, c: c}\nvar y: V or none = none\naction T:\n    y = K[x] if x != none else none", all()),
@@ -1295,6 +1302,9 @@ action Set(v: V):
         ("expect \"x\": conserved x", of_u()),
         ("expect \"x\": conserved len(s)", all()),
         ("def low(p: V or none, q: V or none) = p < q\nexpect \"x\": always low(x, x) or true", vec![]),
+        ("def low(p: V or none) = p < x\nexpect \"x\": always low(none) or true", vec![]),
+        ("expect \"x\": always [v for v in {}] == []", all()),
+        ("expect \"x\": always len([v for v in {1, true}]) == 2", all()),
     ];
     for (extra, want) in cases {
         assert_eq!(names_alike(&format!("{base}{extra}\n")), want, "{extra}");

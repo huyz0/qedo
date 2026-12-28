@@ -533,7 +533,7 @@ impl<'a> Scan<'a> {
         }
         let mut held = Held::default();
         held.of(v);
-        if !held.names.is_empty() && !self.names.values.contains(v) {
+        if !held.names.is_empty() {
             self.names.values.insert(v.clone());
         }
         for a in held.actors {
@@ -697,9 +697,6 @@ impl<'a> Scan<'a> {
             K::Lit(v) => self.lit(v),
             K::ActorIndex(a, _) => {
                 self.broken.insert(*a);
-            }
-            K::Variant(name, parts) if parts.is_empty() => {
-                self.names.apart.insert(*name);
             }
             K::Field(_, f) if self.m.syms.name(*f) == "id" => self.all = true,
             K::Binary(BinaryOp::Lt | BinaryOp::Le | BinaryOp::Gt | BinaryOp::Ge, a, b) => {
