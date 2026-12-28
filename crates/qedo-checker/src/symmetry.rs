@@ -237,13 +237,13 @@ fn describe(m: &Model, groups: &[Group]) -> String {
 
 /// A group of names, and the slots that may hold them.
 fn group_of_names(m: &Model, names: Vec<Sym>) -> Group {
-    // The types of the locals of processes are not known. They come last.
-    let locals = m.actors.iter().filter_map(|a| Some(a.frame?.0)).min();
+    // No local of a process holds one in a state: a `pick` or `let` is gone at
+    // the next `then`, and a `for` through names tells them apart.
     let refs = (0..m.slots.len() as u32)
         .filter(|s| {
             let mut held = Held::default();
             held.of_type(&m.slots[*s as usize].ty);
-            names.iter().any(|n| held.names.contains(n)) || locals.is_some_and(|first| *s >= first)
+            names.iter().any(|n| held.names.contains(n))
         })
         .collect();
     Group {
@@ -588,12 +588,9 @@ impl<'a> Scan<'a> {
     /// The copies and names that the value of `e` may hold.
     fn may_hold(&self, e: &E) -> Held {
         let mut held = Held::default();
-        match &e.k {
-            K::Lit(v) => held.of(v),
-            _ => match self.ty_of(e) {
-                Some(t) => held.of_type(&t),
-                None => held.any = true,
-            },
+        match self.ty_of(e) {
+            Some(t) => held.of_type(&t),
+            None => held.any = true,
         }
         held
     }
