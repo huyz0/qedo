@@ -828,3 +828,10 @@ error: expected the name of a constant, found `+`
 1 | CONSTANTS + (1) 2
   |           ^
 
+error: expected a value, found `UNION`
+ --> 1:15
+  |
+1 | CONSTANTS N = UNION )
+  |               ^^^^^
+  = help: a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name
+

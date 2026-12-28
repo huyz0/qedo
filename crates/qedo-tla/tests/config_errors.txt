@@ -268,3 +268,5 @@ CONSTANTS N = UNION
   M
 =====
 CONSTANTS + (1) 2
+=====
+CONSTANTS N = UNION )
