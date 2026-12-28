@@ -73,6 +73,9 @@ export const readModules = (repo: Repo, from: string, modules: string[]) =>
     inFolder(repo, from, modules).map((name) => folderOf(from) + name),
   );
 
+/** Each file is a question to the site, which allows only so many. */
+const most = 40;
+
 /** Whether a file that the list lacks is there after all. */
 async function isThere(repo: Repo, path: string) {
   try {
@@ -97,11 +100,21 @@ export async function readModel(
   const isConfig = path.endsWith(".cfg");
   const twin = path.slice(0, -4) + (isConfig ? ".tla" : ".cfg");
   const known = repo.files.has(twin) || repo.links.has(twin);
-  // A module has often several .cfg files, and one of them is enough.
-  const ask = repo.partial && !known && (isConfig || !paths.length);
-  if (ask && (await isThere(repo, twin))) paths = [path, twin];
+  const ask = repo.partial && !known;
+  const there = ask && (await isThere(repo, twin));
+  // A module can have several .cfg files, but a .cfg has one module.
+  if (there) paths = [path, twin, ...(isConfig ? [] : paths.slice(1))];
+  if (paths.length > most) {
+    // The list shows the .cfg files, and the reader takes one.
+    if (!isConfig) return { files: [], sure: false };
+    throw Error(
+      "its name fits none of the " +
+        (paths.length - 1) +
+        " modules in its folder, which are too many to read. Download the right one and open both files",
+    );
+  }
   return {
     files: await readParts(repo, paths),
-    sure: !ask || paths.includes(twin),
+    sure: !ask || there,
   };
 }

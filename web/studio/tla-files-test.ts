@@ -217,6 +217,45 @@ assert.deepEqual(await found(cut(["far/A.tla", "far/A.cfg"]), "far/A.tla"), [
   true,
 ]);
 assert.deepEqual(await found(cut(["far/A.tla"]), "far/A.tla"), [false]);
+// Another .cfg that fits does not hide the one with the name of the module.
+const without = (texts: string[]) => {
+  const at = cut(texts);
+  return {
+    ...at,
+    files: new Map([...at.files].filter(([path]) => path !== "specs/MC.cfg")),
+  };
+};
+assert.deepEqual(await found(without([]), "specs/MC.tla"), [
+  "MC.tla",
+  "MC.cfg",
+  "MC2.cfg",
+  true,
+]);
+const gone = without([]);
+const no = Promise.reject<string>(new Unreadable("not there"));
+no.catch(() => undefined);
+gone.texts.set("specs/MC.cfg", no);
+assert.deepEqual(await found(gone, "specs/MC.tla"), [
+  "MC.tla",
+  "MC2.cfg",
+  false,
+]);
+// Too many files are not read.
+const crowd = {
+  ...repo,
+  files: new Map(
+    Array.from({ length: 40 }, (_, i) => "m/B" + i)
+      .flatMap((name) => [name + ".tla", name + ".cfg"])
+      .concat("m/any.cfg", "m/B.tla")
+      .map((path) => [path, 1]),
+  ),
+};
+await assert.rejects(readModel(crowd, "m/any.cfg"), /none of the 41 modules/);
+const many = {
+  ...crowd,
+  files: new Map([...crowd.files].filter(([path]) => !/B\d+\.tla/.test(path))),
+};
+assert.deepEqual(await found(many, "m/B.tla"), [false]);
 
 const note = {
   file: "A.tla",
