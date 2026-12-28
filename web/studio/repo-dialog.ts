@@ -14,8 +14,8 @@ import {
 import type * as T from "./types.ts";
 import { elementOf } from "./guards.ts";
 import { local, privateAdvice, tla } from "./site.ts";
-import type { TlaFile } from "./tla-files.ts";
-import { partsOf, readParts, tlaModels } from "./tla-repo.ts";
+import { isTla, type TlaFile } from "./tla-files.ts";
+import { readModel, tlaModels } from "./tla-repo.ts";
 
 const shown = 200;
 /** The command lines whose sign-in a local Studio uses. */
@@ -35,7 +35,7 @@ export function installRepos({
   importTla,
 }: Pick<T.UI, "$" | "icon" | "modal" | "dialog" | "toast"> & {
   load: (origin: Origin, source: string) => void;
-  importTla: (origin: Origin, files: TlaFile[]) => void;
+  importTla: (origin: Origin, files: TlaFile[], sure: boolean) => void;
 }) {
   let last: Repo | undefined;
   /** The site that a short address means. */
@@ -164,11 +164,8 @@ export function installRepos({
         if (active.signal.aborted) return;
         last = repo;
         const wanted = model ?? path;
-        if (/\.qed$/i.test(wanted) || (tla && partsOf(repo, wanted).length))
+        if (/\.qed$/i.test(wanted) || (tla && isTla(wanted)))
           await choose(repo, wanted, active.signal);
-        // A module by itself is not in the list, but its folder may have models.
-        else if (tla && wanted.endsWith(".tla"))
-          list(repo, wanted.slice(0, wanted.lastIndexOf("/") + 1));
         else list(repo, wanted);
       } catch (error) {
         if (!active.signal.aborted) report(message(error), true);
@@ -184,10 +181,15 @@ export function installRepos({
       report("Reading " + path + "…");
       try {
         const source = await readText(repo, path);
-        const parts = tla ? await readParts(repo, partsOf(repo, path)) : [];
+        const model = isTla(path) ? await readModel(repo, path) : undefined;
         if (signal.aborted) return;
+        // The file is no model by itself, but its folder may have some.
+        if (model && !model.files.length) {
+          list(repo, path.slice(0, path.lastIndexOf("/") + 1));
+          return;
+        }
         dialog.close();
-        if (parts.length) importTla({ repo, path }, parts);
+        if (model) importTla({ repo, path }, model.files, model.sure);
         else load({ repo, path }, source);
       } catch (error) {
         if (signal.aborted) return;

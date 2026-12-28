@@ -241,8 +241,10 @@ export async function testTla(browser: Browser) {
     // It can come from the reader's computer.
     await drop({ "Bank.tla": bank });
     await says("The model is ready.");
-    await page.keyboard.press("Escape");
+    // Then the model is not that of the repository.
+    await page.click("#tlaOpen");
     await closed();
+    assert.equal(await page.innerText("#fileStatus"), "In memory");
   }
 
   // Nothing shows while it is off.

@@ -41,6 +41,8 @@ export function installTla({
   let remark = "";
   /** The file of a repository that the import began with. */
   let origin: Origin | undefined;
+  /** Whether the reader added files of their own to it. */
+  let mixed = false;
   /** Whether the reader went to choose more files, so the dialog must stay. */
   let adding = false;
   let ready: (() => void) | undefined;
@@ -67,7 +69,11 @@ export function installTla({
    * Opens the dialog with these files, or adds them if it is open. The remark
    * is for a model that opens at once, whose message replaces others.
    */
-  async function open(added: TlaFile[], about = "", from?: Origin) {
+  async function open(
+    added: TlaFile[],
+    about = "",
+    from?: { origin: Origin; sure: boolean },
+  ) {
     if (dialog.open && !isOpen()) {
       // Whatever is in there ends its work when the event arrives.
       const closed = new Promise((resolve) => {
@@ -78,12 +84,13 @@ export function installTla({
     }
     if (!isOpen()) {
       show();
-      origin = from;
+      origin = from?.origin;
     }
+    mixed = !from;
     take(added);
     remark = about;
     adding = false;
-    update();
+    update(from?.sure === false ? false : undefined);
   }
 
   function take(added: TlaFile[]) {
@@ -171,7 +178,7 @@ export function installTla({
       } else {
         const finish = (more = "") => {
           dialog.close();
-          load(module, answer.qedo, origin);
+          load(module, answer.qedo, mixed ? undefined : origin);
           toast(more + "Imported " + module + ".tla with " + config + ".");
         };
         ready = finish;

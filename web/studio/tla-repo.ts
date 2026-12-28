@@ -1,6 +1,6 @@
 // Finds the TLA+ models of a repository. A model is a .cfg file with modules in
 // the same folder.
-import { readText, type Repo } from "./github.ts";
+import { readText, Unreadable, type Repo } from "./github.ts";
 import { configsOf, moduleFor, modulesOf, type TlaFile } from "./tla-files.ts";
 
 const folderOf = (path: string) => path.slice(0, path.lastIndexOf("/") + 1);
@@ -40,9 +40,6 @@ export function partsOf(repo: Repo, path: string): string[] {
     const module = name.slice(0, -4);
     others = configsOf(names).filter((c) => moduleFor(c, modules) === module);
   } else return [];
-  // The list may lack them, which only reading them shows.
-  if (!others.length && repo.partial)
-    others = [name.slice(0, -4) + (name.endsWith(".cfg") ? ".tla" : ".cfg")];
   return others.length ? [path, ...others.map((other) => folder + other)] : [];
 }
 
@@ -75,3 +72,36 @@ export const readModules = (repo: Repo, from: string, modules: string[]) =>
     repo,
     inFolder(repo, from, modules).map((name) => folderOf(from) + name),
   );
+
+/** Whether a file that the list lacks is there after all. */
+async function isThere(repo: Repo, path: string) {
+  try {
+    await readText(repo, path);
+    return true;
+  } catch (error) {
+    // A lost connection says nothing. Reading it again tells the reader.
+    return !(error instanceof Unreadable);
+  }
+}
+
+/**
+ * Reads what to start with for a .tla or .cfg file, or nothing if it does not
+ * say what to import. A shortened list may lack the file with the same name,
+ * so Studio asks for that one. What it finds else is then not `sure`.
+ */
+export async function readModel(
+  repo: Repo,
+  path: string,
+): Promise<{ files: TlaFile[]; sure: boolean }> {
+  let paths = partsOf(repo, path);
+  const isConfig = path.endsWith(".cfg");
+  const twin = path.slice(0, -4) + (isConfig ? ".tla" : ".cfg");
+  const known = repo.files.has(twin) || repo.links.has(twin);
+  // A module has often several .cfg files, and one of them is enough.
+  const ask = repo.partial && !known && (isConfig || !paths.length);
+  if (ask && (await isThere(repo, twin))) paths = [path, twin];
+  return {
+    files: await readParts(repo, paths),
+    sure: !ask || paths.includes(twin),
+  };
+}

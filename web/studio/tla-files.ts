@@ -4,6 +4,9 @@ import * as v from "valibot";
 /** A .tla or .cfg file that was chosen, or why it cannot be read. */
 export type TlaFile = { file: string } & ({ text: string } | { error: string });
 
+/** Whether this names a .tla or .cfg file. */
+export const isTla = (path: string) => /\.(tla|cfg)$/.test(path);
+
 /** Module names, or names of .cfg files with their ending. */
 export const modulesOf = (files: Iterable<string>) =>
   [...files].filter((f) => f.endsWith(".tla")).map((f) => f.slice(0, -4));

@@ -2224,8 +2224,8 @@ const openRepoLink = installRepos({
     building(true);
     $("files").querySelector(".chosen")?.scrollIntoView({ block: "nearest" });
   },
-  importTla(origin, parts) {
-    void tlaImport.open(parts, "", origin);
+  importTla(origin, parts, sure) {
+    void tlaImport.open(parts, "", { origin, sure });
   },
 });
 

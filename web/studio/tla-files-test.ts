@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { modelFolders, type Repo } from "./github.ts";
-import { hasModules, partsOf, tlaModels } from "./tla-repo.ts";
+import { modelFolders, Unreadable, type Repo } from "./github.ts";
+import { hasModules, partsOf, readModel, tlaModels } from "./tla-repo.ts";
 import { choose, configFor, moduleFor, readAnswer } from "./tla-files.ts";
 
 const modules = ["Bank", "MC", "MCBank"];
@@ -155,9 +155,68 @@ assert.equal(hasModules(linked, "specs/MC.cfg", ["L"]), true);
 const partial = { ...repo, partial: true };
 assert.equal(hasModules(partial, "specs/MC.cfg", ["Top"]), true);
 assert.equal(hasModules(partial, "specs/MC.cfg", []), false);
-assert.deepEqual(partsOf(partial, "far/A.cfg"), ["far/A.cfg", "far/A.tla"]);
-assert.deepEqual(partsOf(partial, "far/A.tla"), ["far/A.tla", "far/A.cfg"]);
-assert.deepEqual(partsOf(partial, "specs/a.qed"), []);
+// Files that the list lacks are answered by GitHub, here from `texts`.
+const cut = (texts: string[], failing: string[] = []): Repo => {
+  const answers = new Map(
+    [...partial.files.keys(), ...texts].map((path) => [
+      path,
+      Promise.resolve(path),
+    ]),
+  );
+  for (const path of ["specs/MC2.tla", "specs/x.tla", "far/A.tla", "far/A.cfg"])
+    if (!answers.has(path)) {
+      const answer = Promise.reject<string>(new Unreadable("not there"));
+      answer.catch(() => undefined);
+      answers.set(path, answer);
+    }
+  for (const path of failing) {
+    const answer = Promise.reject<string>(Error("no connection"));
+    answer.catch(() => undefined);
+    answers.set(path, answer);
+  }
+  return { ...partial, texts: answers };
+};
+const found = async (at: Repo, path: string) => {
+  const { files: read, sure } = await readModel(at, path);
+  return [...read.map((f) => f.file + ("error" in f ? "!" : "")), sure];
+};
+const whole = { ...cut([]), partial: false };
+assert.deepEqual(await found(whole, "specs/MC2.cfg"), [
+  "MC2.cfg",
+  "MC.tla",
+  true,
+]);
+assert.deepEqual(await found(cut([]), "specs/MC.cfg"), [
+  "MC.cfg",
+  "MC.tla",
+  true,
+]);
+assert.deepEqual(await found(cut(["specs/x.tla"]), "specs/x.cfg"), [
+  "x.cfg",
+  "x.tla",
+  true,
+]);
+assert.deepEqual(await found(cut([], ["specs/x.tla"]), "specs/x.cfg"), [
+  "x.cfg",
+  "x.tla!",
+  true,
+]);
+assert.deepEqual(await found(cut([]), "specs/MC2.cfg"), [
+  "MC2.cfg",
+  "MC.tla",
+  false,
+]);
+assert.deepEqual(await found(cut(["far/A.tla", "far/A.cfg"]), "far/A.cfg"), [
+  "A.cfg",
+  "A.tla",
+  true,
+]);
+assert.deepEqual(await found(cut(["far/A.tla", "far/A.cfg"]), "far/A.tla"), [
+  "A.tla",
+  "A.cfg",
+  true,
+]);
+assert.deepEqual(await found(cut(["far/A.tla"]), "far/A.tla"), [false]);
 
 const note = {
   file: "A.tla",
