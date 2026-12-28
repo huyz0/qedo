@@ -202,6 +202,17 @@ try {
     await page.innerText('#canvas ul[aria-label="What each one waits for"]'),
     /^Up waits for `x < 1` \(line 3\), but x = 1 since step 1 \(Up\)$/,
   );
+  // A run stays in the graph, whose states can have the other name.
+  await edit(
+    'type Lamp = left | right\nvar lit: set of Lamp = {}\nvar last: Lamp or none = none\naction Light(l: Lamp):\n    when l not in lit\n    lit = lit | {l}\n    last = l\nexpect "one": always len(lit) < 2',
+  );
+  await page.click("#validate");
+  await page.click(".checkRow button:has-text('Replay')");
+  await page.click("#next");
+  await page.click("#next");
+  await page.click("#graph");
+  assert.equal(await page.locator("#canvas .node").count(), 3);
+  await page.waitForSelector('#canvas [data-state="2"].selected');
   await page.click("#graph");
   await edit("var x: 5..1 = 5");
   await page.click("#validate");

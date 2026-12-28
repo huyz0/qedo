@@ -267,6 +267,10 @@ pub struct TraceStep {
     pub unit: Option<u32>,
     pub events: Vec<Event>,
     pub state: State,
+    /// The number of this state in the graph of the search, if it comes from
+    /// there. The state there can have other names for the copies, for
+    /// example.
+    pub at: Option<u32>,
 }
 
 #[derive(Clone, Debug)]
@@ -292,6 +296,7 @@ impl Trace {
                         .map(|(_, ev)| g.events[ev as usize].0.clone())
                         .unwrap_or_default(),
                     state: g.state(*s),
+                    at: Some(*s),
                 })
                 .collect(),
             loop_start: None,

@@ -178,6 +178,12 @@ export interface TraceStep {
   text: string;
   events: Event[];
   state: State;
+  /**
+   * The number of this state in `check.graph`, where the graph can have another
+   * one in its place: with other names, or with other values of variables under
+   * `ignore`.
+   */
+  at?: number;
 }
 
 export type Event =

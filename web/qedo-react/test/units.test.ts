@@ -290,6 +290,9 @@ describe("state graph helpers", () => {
     expect(path.every((i) => i >= 0)).toBe(true);
     expect(tracePath(g, null)).toEqual([]);
     expect(tracePath({ ...g, states: [] }, res.trace)).toEqual([-1, -1, -1]);
+    // A state that the graph has with other names says where.
+    const steps = res.trace!.steps.map((s, i) => (i === 1 ? { ...s, at: 7 } : s));
+    expect(tracePath({ ...g, states: [] }, { ...res.trace!, steps })).toEqual([-1, 7, -1]);
   });
   it("labels process edges with the copy and step", () => {
     const t = model("transfer");

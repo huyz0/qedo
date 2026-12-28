@@ -1224,6 +1224,7 @@ pub fn real_run(m: &Model, sym: &Symmetry, t: &Trace, rule: Option<&Instance>) -
                             unit: Some(u as u32),
                             events,
                             state: after.into(),
+                            at: step.at,
                         };
                         all.push((step, why));
                     }
@@ -1622,6 +1623,9 @@ actor Client count 3:
         assert!(scan.may_hold(&e(K::Lit(Value::Int(1)))).nothing());
         let ones = Value::set([Value::Int(1)]);
         assert!(scan.may_hold(&e(K::Lit(ones))).nothing());
+        for one in [Value::Actor(0, 1), Value::Sym(4)] {
+            assert!(!scan.may_hold(&e(K::Lit(one))).nothing());
+        }
         let copies = |k| {
             let held = scan.may_hold(&e(k));
             assert!(!held.any);

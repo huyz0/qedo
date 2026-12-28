@@ -3,7 +3,9 @@
 //! always tested against what the checker writes today. `UPDATE_GOLDEN=1`
 //! rewrites them; review the diff (and the renderer's snapshots).
 
+use qedo_checker::explore::TraceStep;
 use qedo_checker::json;
+use qedo_checker::Verdict;
 use std::path::{Path, PathBuf};
 
 fn doc(src: &str) -> String {
@@ -254,4 +256,64 @@ fn what_was_not_followed() {
     assert_eq!(one(int), r#""incomplete":["int""#);
     let list = "var l: list of 0..1 = [0 for i in 1..1000]\naction Longer:\n    l = append(l, 1)\n";
     assert_eq!(one(list), r#""incomplete":["list""#);
+}
+
+/// Each step of a run says where the graph has its state, or one that counts as
+/// the same: with other names of copies, other names, or other values of
+/// ignored variables.
+#[test]
+fn runs_lie_in_the_graph() {
+    let names = "type V = a | b | c
+var done: set of V = {}
+var last: V or none = none
+action Take(v: V):
+    when v not in done
+    done = done | {v}
+    last = v
+expect \"never full\": always len(done) < 3
+";
+    let copies = "actor P count 3:
+    var n: 0..1 = 0
+    action Up:
+        when n == 0
+        n = 1
+expect \"some rest\": always (some p in P: p.n == 0)
+";
+    let ignored = "var x: 0..2 = 0
+var y: 0..1 = any
+action Up:
+    when x < 2
+    x += 1
+    y = 1 - y
+expect \"small\": always x < 2
+check:
+    ignore y
+";
+    let plain = "var x: 0..2 = 0
+action Up:
+    x = (x + 1) mod 3
+expect \"ends\": eventually always x == 0
+";
+    for (src, says) in [
+        (names, true),
+        (copies, true),
+        (ignored, true),
+        (plain, false),
+    ] {
+        let report = &qedo_checker::check(src).unwrap()[0];
+        let graph = report.graph.as_ref().expect("a small graph");
+        let (Verdict::Fails(run) | Verdict::Witnessed(run)) = &report.results[0].verdict else {
+            panic!("a run: {src}");
+        };
+        let at: Vec<u32> = run.steps.iter().map(|s| s.at.expect("a place")).collect();
+        assert!(graph.init.contains(&at[0]), "{src}");
+        for (pair, step) in at.windows(2).zip(&run.steps[1..]) {
+            let edge = |e: &(u32, u32, u32)| (e.0, e.1) == (pair[0], pair[1]);
+            assert!(step.unit.is_none() || graph.edges.iter().any(edge), "{src}");
+        }
+        let moved = |(s, at): (&TraceStep, &u32)| graph.states[*at as usize] != s.state;
+        let others = src == names || src == copies;
+        assert_eq!(run.steps.iter().zip(&at).any(moved), others, "{src}");
+        assert_eq!(doc(src).contains("},\"at\":"), says, "{src}");
+    }
 }

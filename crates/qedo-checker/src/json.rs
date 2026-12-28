@@ -865,6 +865,12 @@ fn trace(w: &mut W, m: &Model, roles: &[Role], t: &Trace) {
         w.close(']');
         w.key("state");
         state(w, m, roles, &step.state);
+        // Else the graph has this very state.
+        let others = m.symmetry.is_some() || !m.settings.ignored().is_empty();
+        if let Some(at) = step.at.filter(|_| others) {
+            w.key("at");
+            w.num(at);
+        }
         w.close('}');
     }
     w.close(']');

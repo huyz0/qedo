@@ -4,7 +4,7 @@ use qedo_checker::{
     eval::{eval, Env},
     explore::{Graph, LoadFn, STUTTER},
     ir::{Model, SlotInit},
-    json, report, store,
+    json, report,
     value::Value,
     Report, Verdict,
 };
@@ -380,26 +380,17 @@ impl Explorer {
     }
 
     pub fn trace_ids(&self, model: usize, result: usize) -> Vec<u32> {
-        let Some(g) = self.graph(model) else {
+        if self.graph(model).is_none() {
             return vec![];
-        };
+        }
         let Some(r) = self.reports[model].results.get(result) else {
             return vec![];
         };
         let (Verdict::Witnessed(t) | Verdict::Fails(t)) = &r.verdict else {
             return vec![];
         };
-        let mut bytes = Vec::new();
-        t.steps
-            .iter()
-            .map(|step| {
-                bytes.clear();
-                let view = store::encode(&step.state, g.states.layout(), &mut bytes);
-                g.states
-                    .find(&bytes, view, store::hash(&bytes[..view]))
-                    .unwrap_or(u32::MAX)
-            })
-            .collect()
+        let ids = t.steps.iter().map(|step| step.at.unwrap_or(u32::MAX));
+        ids.collect()
     }
 
     /// Page of outgoing transitions, with total count followed by (target, unit) pairs.
