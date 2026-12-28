@@ -112,7 +112,7 @@ pub fn generate_cases(
         let values = (0..g.states.len() as u32).map(|s| g.state(s)[i].clone());
         if let Some((a, b, text)) = same_text(m, values) {
             return Err(format!(
-                "{}: a test writes its values {} and {} the same way, as {text}. Give them \
+                "{}: a test writes {} and {} the same way, as {text}. Give them \
                  variables of their own",
                 slot.name,
                 m.show(&a),

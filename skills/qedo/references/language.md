@@ -43,7 +43,7 @@ type Msg = Request(from: Client)
     | Ping
 ```
 
-`const Names = {ana, ben}` creates the names as new values. A `{}` literal is an empty set or map, from context. Recursive types are rejected.
+`const Names = {ana, ben}` creates the names as new values. `{}` is both the empty set and the empty map, which are equal. Recursive types are rejected.
 
 ## Variables, constants, initial states
 

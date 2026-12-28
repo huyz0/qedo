@@ -70,7 +70,7 @@ pub fn different_values(m: &Model, u: usize) -> Result<(), String> {
     for (name, values) in parameters(m, u) {
         if let Some((a, b, text)) = same_text(m, values) {
             return Err(format!(
-                "{}: a test writes the values {} and {} of `{name}` the same way, as {text}. \
+                "{}: a test writes {} and {} in `{name}` the same way, as {text}. \
                  Give them actions of their own",
                 m.units[u].name,
                 m.show(&a),

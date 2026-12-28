@@ -198,21 +198,50 @@ fn a_field_that_may_be_a_variable() {
     assert!(!open("Dot or P", "a"));
 }
 
-/// `{}` inside a value is stored in one form, whichever type it is for.
+/// `{}` is one value, whichever type it is for and wherever it is.
 #[test]
 fn an_empty_map_inside_a_value() {
+    let states = |src: &str| {
+        let texts: Vec<_> = check_with(src, &Options::default())
+            .unwrap_or_else(|d| panic!("{}", d[0].render(src)))
+            .iter()
+            .map(render)
+            .collect();
+        let count = |text: &String| {
+            assert!(!text.contains('✗'), "{src}\n{text}");
+            let (_, rest) = text
+                .split_once("hold in all ")
+                .or(text.split_once("holds in all "))
+                .unwrap();
+            rest.split(' ').next().unwrap().to_string()
+        };
+        texts.iter().map(count).collect::<Vec<_>>().join(" ")
+    };
     for ty in [
         "((set of 0..1) or (map K to bool), 0..1) or bool",
         "((map K to bool), 0..1) or ((set of 0..1), 0..1) or bool",
+        "S or bool",
+        "S or (set of 0..1, 0..1) or bool",
     ] {
         let src = format!(
-            "const K = {{}}\ntype T = {ty}\nvar x: T = true\naction A:\n    x = ({{}}, 0)\n\
+            "const K = {{}}\nconst S = {{(map k in K: true, 0), 5}}\ntype T = {ty}\n\
+             var x: T = true\naction A:\n    x = ({{}}, 0)\n\
              action B:\n    x = (map k in K: true, 0)\n\
-             expect \"r\": always x == true or x == ({{}}, 0)\n"
+             expect \"r\": always x == true or x == ({{}}, 0)\n\
+             expect \"s\": always x == true or x in S and x in {{({{}}, 0)}}\n"
         );
-        let report = &check_with(&src, &Options::default()).unwrap()[0];
-        assert!(render(report).contains("all 2 reachable states"), "{ty}");
+        assert_eq!(states(&src), "2", "{ty}");
     }
+    // Also without a type of several, and for a size that leaves no keys.
+    let src = "const N = 1\nconst K = {k for k in 1..1 if k <= N}\n\
+               const Start = {(map k in K: 0, true), (map k in K: 1, false)}\n\
+               var x: list of map K to 0..1 max 1 = []\nvar y: Start or 7..7 = 7\n\
+               var m: map (Start or bool) to 0..1 = map k in (Start | {true, false}): 0\n\
+               action Go(s: Start):\n    x = [s[0]]\n    y = s\n\
+               expect \"one\": always N > 0 or [{}] == [map k in K: 0]\n\
+               expect \"in\": always N > 0 or x == [] or x in {[{}]}\n\
+               check:\n    deadlock off\n    N in 0..1\n";
+    assert_eq!(states(src), "3 3");
 }
 
 #[test]

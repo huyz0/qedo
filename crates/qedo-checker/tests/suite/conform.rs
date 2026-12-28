@@ -1096,15 +1096,49 @@ fn a_log_that_can_mean_two_values() {
         let why = tests(&format!("{ty}{body}action B:\n    x = [1, 2]\n")).unwrap_err();
         assert_eq!(
             why,
-            "x: a test writes its values (1, 2) and [1, 2] the same way, as [1,2]. Give them \
+            "x: a test writes (1, 2) and [1, 2] the same way, as [1,2]. Give them \
              variables of their own"
         );
     }
+    // Two keys of a map, wherever it is, and fields in another order.
+    let map = |key: &str| format!("map k in {key}: 0");
+    for (ty, value) in [
+        ("map K to 0..1", map("K")),
+        ("(0..1, map K to 0..1)", format!("(1, {})", map("K"))),
+        ("list of map K to 0..1 max 1", format!("[{}]", map("K"))),
+        ("set of map K to 0..1", format!("{{{}}}", map("K"))),
+        (
+            "map 0..1 to map K to 0..1",
+            format!("map i in 0..1: ({})", map("K")),
+        ),
+        (
+            "map (map K to 0..0) to 0..1",
+            format!("{{{}: 1}}", map("K")),
+        ),
+        ("R", format!("R {{m: {}}}", map("K"))),
+        ("U", format!("Has(m: {})", map("K"))),
+    ] {
+        let src = |key: &str| {
+            format!(
+                "type K = {key}\ntype R = {{m: map K to 0..1}}\ntype U = Has(m: map K to 0..1) | Not\n\
+                 var x: {ty} = {value}\nvar y: 0..1 = 0\naction A:\n    y = 1\n"
+            )
+        };
+        let why = tests(&src("(1..1, 2..2) or (list of 1..2 max 2)")).unwrap_err();
+        assert!(
+            why.starts_with("x: a test writes (1, 2) and [1, 2] the same"),
+            "{ty}: {why}"
+        );
+        assert_eq!(tests(&src("(1..1, 2..2) or bool")), Ok(()), "{ty}");
+    }
+    let src = "type In = {a: 0..1, b: 0..1}\ntype S = Snd(b: 0..1, a: 0..1)\ntype R = {Snd: In}\n\
+               var x: S or R = Snd(b: 0, a: 1)\naction A:\n    x = R {Snd: In {a: 1, b: 0}}\n";
+    assert!(tests(src).unwrap_err().contains("the same way"));
     let src = "type T = (list of 1..2 max 2) or (1..2, 1..2)\nvar x: 0..2 = 0\n\
                action G(p: T):\n    x = 1 if p == (1, 2) else 2\n";
     let m = qedo_checker::compile::compile(src, &qedo_core::parse(src).model).unwrap();
     let why = testgen::generate(&m[0], Cover::Steps, 100).err().unwrap();
-    let want = "G: a test writes the values (1, 1) and [1, 1] of `p` the same way, as [1,1]. \
+    let want = "G: a test writes (1, 1) and [1, 1] in `p` the same way, as [1,1]. \
                 Give them actions of their own";
     assert_eq!(why, want);
 }

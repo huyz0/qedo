@@ -241,9 +241,6 @@ pub fn values_eq(env: &Env, a: &Value, b: &Value) -> bool {
     };
     match (a, b) {
         (Value::Actor(..), _) | (_, Value::Actor(..)) => key_is(a, b) || key_is(b, a),
-        (Value::Set(x), Value::Map(y)) | (Value::Map(y), Value::Set(x)) => {
-            x.is_empty() && y.is_empty()
-        }
         _ => false,
     }
 }

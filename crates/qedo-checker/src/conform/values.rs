@@ -160,17 +160,47 @@ pub fn may_look_alike(t: &Ty) -> bool {
     })
 }
 
-/// The first two of `values` that are written the same way, and how.
+/// Two of `values`, or two keys of a map in one of them, that are written the
+/// same way, and how. The order of the fields of an object does not count.
 pub fn same_text(
     m: &Model,
     values: impl IntoIterator<Item = Value>,
 ) -> Option<(Value, Value, String)> {
     let mut seen = std::collections::HashMap::new();
     values.into_iter().find_map(|v| {
-        let text = encode(m, &v).text();
-        let first = seen.entry(text.clone()).or_insert_with(|| v.clone());
-        (*first != v).then(|| (first.clone(), v, text))
+        let keys = same_keys(m, &v);
+        keys.or_else(|| {
+            let text = encode(m, &v).text();
+            let any_order = in_order(encode(m, &v)).text();
+            let first = seen.entry(any_order).or_insert_with(|| v.clone());
+            (*first != v).then(|| (first.clone(), v, text))
+        })
     })
+}
+
+fn same_keys(m: &Model, v: &Value) -> Option<(Value, Value, String)> {
+    let any = |all: &[Value]| all.iter().find_map(|v| same_keys(m, v));
+    match v {
+        Value::Map(entries) => same_text(m, entries.keys().cloned())
+            .or_else(|| entries.values().find_map(|v| same_keys(m, v))),
+        Value::Set(all) => any(all.as_slice()),
+        Value::Tuple(all) | Value::List(all) | Value::Variant(_, all) => any(all),
+        Value::Record(fields) => fields.iter().find_map(|(_, v)| same_keys(m, v)),
+        Value::Bool(_) | Value::Int(_) | Value::None | Value::Sym(_) | Value::Actor(..) => None,
+    }
+}
+
+/// The same JSON with the fields of each object in the order of their names.
+fn in_order(j: Json) -> Json {
+    match j {
+        Json::Arr(all) => Json::Arr(all.into_iter().map(in_order).collect()),
+        Json::Obj(fields) => {
+            let mut fields: Vec<_> = fields.into_iter().map(|(k, v)| (k, in_order(v))).collect();
+            fields.sort_by(|a, b| a.0.cmp(&b.0));
+            Json::Obj(fields)
+        }
+        j => j,
+    }
 }
 
 fn holds_a_set(v: &Value) -> bool {
