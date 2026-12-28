@@ -1,0 +1,326 @@
+EXTENDS Missing
+=====
+EXTENDS A, B
+\* A
+EXTENDS B
+\* B
+EXTENDS M
+=====
+EXTENDS M
+=====
+I == INSTANCE A
+\* A
+a == b
+=====
+EXTENDS A
+\* A
+a == )
+=====
+EXTENDS Sequences
+a == x + 1
+b == a
+=====
+EXTENDS Naturals
+a == -3
+=====
+a == Len(<<>>)
+=====
+a == b
+b == 1
+=====
+a(n) == a(n)
+=====
+a == 1
+a == 2
+=====
+CONSTANT a
+a(x) == 2
+=====
+EXTENDS Naturals
+Nat == 1
+=====
+EXTENDS A
+a == 2
+\* A
+\* The first line
+a == 1
+=====
+x == 1
+f(x) == 1
+=====
+x == 1
+f == \A x \in {} : TRUE
+=====
+f(x, x) == 1
+=====
+f == [x, x \in {} |-> 1]
+=====
+f == \A x \in x : TRUE
+=====
+f[x \in {f}] == 1
+=====
+TRUE == 1
+=====
+CONSTANT BOOLEAN
+=====
+f(STRING) == 1
+=====
+FALSE == INSTANCE A
+\* A
+a == 1
+=====
+CONSTANT c
+VARIABLE c
+=====
+EXTENDS A, B
+\* A
+CONSTANT c
+\* B
+c == 1
+=====
+EXTENDS A, B
+\* A
+CONSTANT c
+\* B
+CONSTANT c(_)
+=====
+c == 1
+INSTANCE A
+\* A
+c(x) == 1
+=====
+VARIABLE c
+INSTANCE A
+\* A
+c == 1
+=====
+RECURSIVE f(_)
+=====
+RECURSIVE f(_)
+RECURSIVE f(_)
+f(x) == 1
+=====
+RECURSIVE f(_)
+f(x, y) == 1
+=====
+RECURSIVE f(_)
+f == 1
+=====
+RECURSIVE f
+f[x \in {}] == f
+=====
+RECURSIVE I
+I == INSTANCE A
+\* A
+a == 1
+=====
+a == LET RECURSIVE f(_)
+     IN  1
+=====
+RECURSIVE f(_)
+a == LET f(x) == x IN 1
+f(x) == 1
+=====
+a == LET x == y
+         y == 1
+     IN  x
+=====
+a == LET x == 1 IN x
+b == x
+=====
+f(x) == x
+a == <<f, f(1)>>
+=====
+f(x) == x
+a == f(1, 2)
+=====
+a == 1
+b == a(1)
+=====
+CONSTANT f(_, _)
+b == f(1)
+=====
+f(x) == x(1)
+=====
+f(g(_)) == g
+=====
+f(g(_)) == g(1)
+a == f(1)
+=====
+f(g(_)) == g(1)
+h(x, y) == 1
+a == f(h)
+=====
+f(g(_)) == g(1)
+a == f(LAMBDA x, y : x)
+=====
+f(g(_)) == g(1)
+a == f(f)
+=====
+f(g(_)) == g(1)
+c == 1
+a == f(c)
+=====
+f(g(_)) == g(1)
+a == f(\cup)
+=====
+f(g(_, _)) == g(1, 2)
+a == f(SUBSET)
+=====
+f(g(_)) == g(1)
+a == f(TRUE)
+=====
+f(g(_)) == g(1)
+a == [{} EXCEPT ![1] = f(@)]
+=====
+f(g(_)) == g(1)
+h(x) == x
+a == f(h(1))
+=====
+f(g(_)) == g(1)
+a == f()
+=====
+a == LAMBDA x : x
+=====
+a == TRUE(1)
+=====
+a == TRUE!1
+=====
+a == [{} EXCEPT ![@] = 1]
+=====
+a == @
+=====
+a == [{} EXCEPT ![1] = @!1]
+=====
+a == [{} EXCEPT ![1] = [@ EXCEPT ![@] = 1]]
+=====
+I == INSTANCE A
+a == I
+\* A
+b == 1
+=====
+I == INSTANCE A
+a == I!c
+\* A
+b == 1
+=====
+I == INSTANCE A
+a == I!b(1)
+\* A
+b == 1
+=====
+I == INSTANCE A
+a == I(1)!b
+\* A
+b == 1
+=====
+I(x) == INSTANCE A
+a == I!b
+\* A
+b == 1
+=====
+I == INSTANCE A
+a == I!b
+\* A
+LOCAL b == 1
+=====
+I == INSTANCE A WITH c <- 1
+a == I!c
+\* A
+CONSTANT c
+=====
+I == INSTANCE A
+a == I!J
+\* A
+J == INSTANCE B
+\* B
+b == 1
+=====
+a == 1
+b == a!c
+=====
+a == 1
+b == a!1
+=====
+a == 1
+b == a!0
+=====
+a == /\ TRUE
+     /\ FALSE
+b == a!3
+=====
+a == \A x \in {} : x
+b == a!(1)
+=====
+CONSTANT a
+b == a!1
+=====
+f(x) == x!1
+=====
+EXTENDS Naturals
+b == Nat!:
+=====
+THEOREM T == ASSUME TRUE PROVE TRUE
+a == T
+=====
+INSTANCE A WITH c <- 1, c <- 2
+\* A
+CONSTANT c
+=====
+INSTANCE A WITH d <- 1
+\* A
+CONSTANT c
+=====
+INSTANCE A
+\* A
+CONSTANT c
+=====
+c(x) == x
+INSTANCE A
+\* A
+CONSTANT c
+=====
+c == 1
+INSTANCE A
+\* A
+CONSTANT c(_)
+=====
+INSTANCE A WITH c <- 1
+\* A
+CONSTANT c(_)
+=====
+---- MODULE I ----
+====
+---- MODULE I ----
+====
+=====
+---- MODULE I ----
+b == 1
+====
+a == b
+=====
+INSTANCE A
+I == INSTANCE B
+\* A
+---- MODULE B ----
+====
+=====
+EXTENDS A
+---- MODULE B ----
+====
+\* A
+---- MODULE B ----
+====
+=====
+J == INSTANCE A
+K == INSTANCE I
+\* A
+---- MODULE I ----
+====
+=====
+a ++ b == a
+c(f(_)) == f(1)
+d == c(++)
+=====
+++(x) == x
+a == 1 ++ 2

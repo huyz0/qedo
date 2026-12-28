@@ -1,0 +1,152 @@
+Shapes 10:16 x -> Shapes 9
+Shapes 10:21 v -> Shapes 5
+Shapes 10:23 x -> Shapes 9
+Shapes 10:27 v -> Shapes 5
+Shapes 10:29 x -> Shapes 9
+Shapes 10:32 w -> Shapes 5
+Shapes 10:36 v -> Shapes 5
+Shapes 10:8 S -> Shapes 4
+Shapes 11:16 v -> Shapes 5
+Shapes 11:27 x -> Shapes 11
+Shapes 11:32 + -> Naturals
+Shapes 11:36 x -> Shapes 11
+Shapes 11:41 w -> Shapes 5
+Shapes 11:46 x -> Shapes 11
+Shapes 11:49 x -> Shapes 11
+Shapes 11:55 w -> Shapes 5
+Shapes 11:66 x -> Shapes 11
+Shapes 11:81 + -> Naturals
+Shapes 12:14 v -> Shapes 5
+Shapes 12:26 w -> Shapes 5
+Shapes 12:45 x -> Shapes 12
+Shapes 12:65 + -> Naturals
+Shapes 12:65 y -> Shapes 12
+Shapes 12:69 x -> Shapes 12
+Shapes 14:15 S -> Shapes 4
+Shapes 14:24 S -> Shapes 4
+Shapes 14:31 y -> Shapes 14
+Shapes 14:35 z -> Shapes 14
+Shapes 15:31 y -> Shapes 14
+Shapes 15:35 x -> Shapes 13
+Shapes 16:22 S -> Shapes 4
+Shapes 16:26 y -> Shapes 16
+Shapes 16:30 z -> Shapes 16
+Shapes 17:13 y -> Shapes 17
+Shapes 17:17 x -> Shapes 13
+Shapes 18:20 S -> Shapes 4
+Shapes 18:24 y -> Shapes 18
+Shapes 18:28 x -> Shapes 13
+Shapes 18:44 y -> Shapes 18
+Shapes 18:48 x -> Shapes 13
+Shapes 19:27 S -> Shapes 4
+Shapes 19:31 y -> Shapes 19
+Shapes 19:35 x -> Shapes 13
+Shapes 19:58 y -> Shapes 19
+Shapes 19:62 z -> Shapes 19
+Shapes 20:16 v -> Shapes 5
+Shapes 20:23 w -> Shapes 5
+Shapes 20:9 x -> Shapes 13
+Shapes 21:11 x -> Shapes 13
+Shapes 21:16 v -> Shapes 5
+Shapes 21:21 v -> Shapes 5
+Shapes 21:26 w -> Shapes 5
+Shapes 21:40 x -> Shapes 13
+Shapes 22:11 x -> Shapes 13
+Shapes 22:16 v -> Shapes 5
+Shapes 23:12 -. -> Integers
+Shapes 23:12 < -> Naturals
+Shapes 23:13 v -> Shapes 5
+Shapes 23:7 x -> Shapes 13
+Shapes 25:12 x -> Shapes 24
+Shapes 26:15 + -> Naturals
+Shapes 26:15 z -> Shapes 26
+Shapes 26:19 y -> Shapes 25
+Shapes 27:15 S -> Shapes 4
+Shapes 27:21 + -> Naturals
+Shapes 27:21 g -> Shapes 27
+Shapes 27:23 z -> Shapes 27
+Shapes 27:28 f -> Shapes 26
+Shapes 27:30 z -> Shapes 27
+Shapes 29:15 + -> Naturals
+Shapes 29:15 r -> Shapes 29
+Shapes 29:17 z -> Shapes 29
+Shapes 29:22 y -> Shapes 25
+Shapes 30:28 + -> Naturals
+Shapes 30:28 y -> Shapes 25
+Shapes 30:32 z -> Shapes 30
+Shapes 30:37 y2 -> Shapes 30
+Shapes 31:14 g -> Shapes 27
+Shapes 31:16 y -> Shapes 25
+Shapes 31:21 r -> Shapes 29
+Shapes 31:23 y -> Shapes 25
+Shapes 31:28 deep -> Shapes 30
+Shapes 31:33 y -> Shapes 25
+Shapes 31:7 + -> Naturals
+Shapes 31:7 f -> Shapes 26
+Shapes 31:9 y -> Shapes 25
+Shapes 33:11 w -> Shapes 5
+Shapes 33:6 v -> Shapes 5
+Shapes 34:11 w -> Shapes 5
+Shapes 34:7 + -> Naturals
+Shapes 34:7 v -> Shapes 5
+Shapes 35:18 v -> Shapes 5
+Shapes 35:21 w -> Shapes 5
+Shapes 36:15 v -> Shapes 5
+Shapes 36:20 w -> Shapes 5
+Shapes 37:21 Action -> Shapes 32
+Shapes 37:31 v -> Shapes 5
+Shapes 37:34 w -> Shapes 5
+Shapes 37:45 Action -> Shapes 32
+Shapes 37:54 v -> Shapes 5
+Shapes 37:62 v -> Shapes 5
+Shapes 37:64 Action -> Shapes 32
+Shapes 37:80 v -> Shapes 5
+Shapes 37:84 Action -> Shapes 32
+Shapes 37:9 v -> Shapes 5
+Shapes 37:94 v -> Shapes 5
+Shapes 38:14 v -> Shapes 5
+Shapes 38:23 w -> Shapes 5
+Shapes 38:41 y -> Shapes 38
+Shapes 38:45 v -> Shapes 5
+Shapes 39:22 v -> Shapes 5
+Shapes 39:26 w -> Shapes 5
+Shapes 41:17 S -> Shapes 4
+Shapes 41:21 y -> Shapes 41
+Shapes 42:17 S -> Shapes 4
+Shapes 42:21 y -> Shapes 42
+Shapes 44:11 v -> Shapes 5
+Shapes 45:11 w -> Shapes 5
+Shapes 45:20 v -> Shapes 5
+Shapes 7:15 x -> Shapes 7
+Shapes 7:18 v -> Shapes 5
+Shapes 7:29 S -> Shapes 4
+Shapes 7:33 y -> Shapes 7
+Shapes 7:37 x -> Shapes 7
+Shapes 7:55 S -> Shapes 4
+Shapes 7:60 S -> Shapes 4
+Shapes 7:64 y -> Shapes 7
+Shapes 7:68 z -> Shapes 7
+Shapes 7:73 + -> Naturals
+Shapes 7:73 y -> Shapes 7
+Shapes 7:77 z -> Shapes 7
+Shapes 7:87 S -> Shapes 4
+Shapes 7:97 x -> Shapes 7
+Shapes 8:10 S -> Shapes 4
+Shapes 8:20 S -> Shapes 4
+Shapes 8:24 S -> Shapes 4
+Shapes 8:29 S -> Shapes 4
+Shapes 8:35 x -> Shapes 7
+Shapes 8:39 .. -> Naturals
+Shapes 8:39 x -> Shapes 7
+Shapes 8:44 v -> Shapes 5
+Shapes 9:104 v -> Shapes 5
+Shapes 9:26 S -> Shapes 4
+Shapes 9:32 + -> Naturals
+Shapes 9:32 y -> Shapes 9
+Shapes 9:36 x -> Shapes 9
+Shapes 9:50 S -> Shapes 4
+Shapes 9:66 S -> Shapes 4
+Shapes 9:72 p -> Shapes 9
+Shapes 9:77 S -> Shapes 4
+Shapes 9:83 x -> Shapes 9
+Shapes 9:95 x -> Shapes 9

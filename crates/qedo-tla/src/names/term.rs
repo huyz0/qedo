@@ -1,0 +1,629 @@
+//! Finds what the names in expressions mean.
+
+use super::scope::{add, error, Resolver, Result};
+use super::*;
+use crate::ast::{self, Expr, ExprKind, Part, PartKind};
+use crate::ops;
+
+/// What TLA+ itself calls by a word.
+pub(super) fn word(name: &str) -> Option<&'static str> {
+    let words = ["TRUE", "FALSE", "BOOLEAN", "STRING"];
+    words.into_iter().find(|word| *word == name)
+}
+
+/// `1 argument`, `2 arguments`
+pub(super) fn arguments(count: usize) -> String {
+    match count {
+        0 => "no arguments".to_string(),
+        1 => "1 argument".to_string(),
+        _ => format!("{count} arguments"),
+    }
+}
+
+/// A use of a name before its arguments are read.
+struct Head {
+    /// The name as the text has it, for messages.
+    name: String,
+    /// For each argument, how many arguments it takes itself.
+    params: Vec<usize>,
+    target: Target,
+}
+
+enum Target {
+    Symbol(SymbolId),
+    Local(LocalId),
+    Def(Path, DefId),
+}
+
+type Path = Vec<(InstanceId, Vec<Term>)>;
+
+impl Head {
+    fn with(self, args: Vec<Term>) -> TermKind {
+        match self.target {
+            Target::Symbol(id) => TermKind::Symbol(id, args),
+            Target::Local(id) => TermKind::Local(id, args),
+            Target::Def(path, def) => TermKind::Use { path, def, args },
+        }
+    }
+}
+
+impl Resolver<'_> {
+    pub fn term(&mut self, expr: &Expr) -> Result<Term> {
+        let span = expr.span;
+        let kind = match &expr.kind {
+            ExprKind::Paren(inner) | ExprKind::Label { body: inner, .. } => {
+                return self.term(inner);
+            }
+            ExprKind::Number(text) => TermKind::Number(text.clone()),
+            ExprKind::String(text) => TermKind::String(text.clone()),
+            ExprKind::Ref(parts) => return self.parts(parts, 0, span),
+            ExprKind::Lambda { .. } => {
+                return error(
+                    span,
+                    "`LAMBDA` can only stand for an operator, as an argument",
+                );
+            }
+            ExprKind::Prefix(op, a) => self.operator(op, &[a])?,
+            ExprKind::Infix(op, a, b) => self.operator(op, &[a, b])?,
+            ExprKind::Postfix(op, a) => self.operator(op, &[a])?,
+            ExprKind::Product(sets) => TermKind::Product(self.terms(sets)?),
+            ExprKind::List { and, items } => TermKind::List {
+                and: *and,
+                items: self.terms(items)?,
+            },
+            ExprKind::If { test, then, other } => TermKind::If(Box::new([
+                self.term(test)?,
+                self.term(then)?,
+                self.term(other)?,
+            ])),
+            ExprKind::Case { arms, other } => {
+                let mut read = Vec::new();
+                for (test, value) in arms {
+                    read.push((self.term(test)?, self.term(value)?));
+                }
+                TermKind::Case {
+                    arms: read,
+                    other: self.optional(other.as_deref())?,
+                }
+            }
+            ExprKind::Let { units, body } => {
+                let (defs, instances, body) = self.in_let(units, |this| this.boxed(body))?;
+                TermKind::Let {
+                    defs,
+                    instances,
+                    body,
+                }
+            }
+            ExprKind::Quantified { all, bounds, body } => {
+                let begin = self.begin();
+                let bounds = self.bounds(bounds)?;
+                let body = self.boxed(body)?;
+                self.end(begin);
+                TermKind::Quantified {
+                    all: *all,
+                    bounds,
+                    body,
+                }
+            }
+            ExprKind::Unbounded {
+                all,
+                temporal,
+                names,
+                body,
+            } => {
+                let begin = self.begin();
+                let names = self.locals(names)?;
+                let body = self.boxed(body)?;
+                self.end(begin);
+                TermKind::Unbounded {
+                    all: *all,
+                    temporal: *temporal,
+                    names,
+                    body,
+                }
+            }
+            ExprKind::Choose { names, set, body } => {
+                let set = self.optional(set.as_deref())?;
+                let begin = self.begin();
+                let names = self.names(names)?;
+                let body = self.boxed(body)?;
+                self.end(begin);
+                TermKind::Choose { names, set, body }
+            }
+            ExprKind::Set(items) => TermKind::Set(self.terms(items)?),
+            ExprKind::Filter { names, set, test } => {
+                let set = self.boxed(set)?;
+                let begin = self.begin();
+                let names = self.names(names)?;
+                let test = self.boxed(test)?;
+                self.end(begin);
+                TermKind::Filter { names, set, test }
+            }
+            ExprKind::Each { value, bounds } => {
+                let begin = self.begin();
+                let bounds = self.bounds(bounds)?;
+                let value = self.boxed(value)?;
+                self.end(begin);
+                TermKind::Each { value, bounds }
+            }
+            ExprKind::Tuple(items) => TermKind::Tuple(self.terms(items)?),
+            ExprKind::Function { bounds, value } => {
+                let begin = self.begin();
+                let bounds = self.bounds(bounds)?;
+                let value = self.boxed(value)?;
+                self.end(begin);
+                TermKind::Function {
+                    itself: None,
+                    bounds,
+                    value,
+                }
+            }
+            ExprKind::Functions(from, to) => {
+                TermKind::Functions(self.boxed(from)?, self.boxed(to)?)
+            }
+            ExprKind::Record(fields) => TermKind::Record(self.fields(fields)?),
+            ExprKind::Records(fields) => TermKind::Records(self.fields(fields)?),
+            ExprKind::Except { base, changes } => {
+                let base = self.boxed(base)?;
+                let changes = changes.iter().map(|change| self.change(change));
+                TermKind::Except {
+                    base,
+                    changes: changes.collect::<Result<_>>()?,
+                }
+            }
+            ExprKind::Index(base, args) => TermKind::Index(self.boxed(base)?, self.terms(args)?),
+            ExprKind::Field(base, name) => TermKind::Field(self.boxed(base)?, name.text.clone()),
+            ExprKind::Action {
+                changes,
+                action,
+                sub,
+            } => TermKind::Action {
+                changes: *changes,
+                action: self.boxed(action)?,
+                sub: self.boxed(sub)?,
+            },
+            ExprKind::Fair {
+                strong,
+                sub,
+                action,
+            } => TermKind::Fair {
+                strong: *strong,
+                sub: self.boxed(sub)?,
+                action: self.boxed(action)?,
+            },
+        };
+        Ok(Term { kind, span })
+    }
+
+    fn boxed(&mut self, expr: &Expr) -> Result<Box<Term>> {
+        self.term(expr).map(Box::new)
+    }
+
+    fn optional(&mut self, expr: Option<&Expr>) -> Result<Option<Box<Term>>> {
+        expr.map(|expr| self.boxed(expr)).transpose()
+    }
+
+    fn terms(&mut self, exprs: &[Expr]) -> Result<Vec<Term>> {
+        exprs.iter().map(|expr| self.term(expr)).collect()
+    }
+
+    fn fields(&mut self, fields: &[(ast::Name, Expr)]) -> Result<Vec<(String, Term)>> {
+        let read = |(name, value): &(ast::Name, Expr)| Ok((name.text.clone(), self.term(value)?));
+        fields.iter().map(read).collect()
+    }
+
+    fn change(&mut self, change: &ast::Change) -> Result<Change> {
+        // `@` has a meaning in the value only.
+        self.scope.old.push(None);
+        let mut path = Vec::new();
+        for step in &change.path {
+            path.push(match step {
+                ast::Step::Index(args) => Step::Index(self.terms(args)?),
+                ast::Step::Field(name) => Step::Field(name.text.clone()),
+            });
+        }
+        self.scope.old.pop();
+        let old = Local {
+            name: "@".to_string(),
+            args: 0,
+            place: self.place(change.value.span),
+        };
+        let old = add!(self.locals, LocalId, old);
+        self.scope.old.push(Some(old));
+        let value = self.term(&change.value)?;
+        self.scope.old.pop();
+        Ok(Change { path, old, value })
+    }
+
+    // --- bound names ---
+
+    fn locals(&mut self, names: &[ast::Name]) -> Result<Vec<LocalId>> {
+        names.iter().map(|name| self.local(name, 0)).collect()
+    }
+
+    fn names(&mut self, names: &ast::Names) -> Result<Names> {
+        Ok(match names {
+            ast::Names::Each(names) => Names::Each(self.locals(names)?),
+            ast::Names::Tuple(names) => Names::Tuple(self.locals(names)?),
+        })
+    }
+
+    /// The sets in `x \in S, y \in T`, which cannot use `x` and `y`.
+    pub fn sets(&mut self, bounds: &[ast::Bound]) -> Result<Vec<Term>> {
+        bounds.iter().map(|bound| self.term(&bound.set)).collect()
+    }
+
+    pub fn bind(&mut self, bounds: &[ast::Bound], sets: Vec<Term>) -> Result<Vec<Bound>> {
+        let mut read = Vec::new();
+        for (bound, set) in bounds.iter().zip(sets) {
+            let names = self.names(&bound.names)?;
+            read.push(Bound { names, set });
+        }
+        Ok(read)
+    }
+
+    fn bounds(&mut self, bounds: &[ast::Bound]) -> Result<Vec<Bound>> {
+        let sets = self.sets(bounds)?;
+        self.bind(bounds, sets)
+    }
+
+    // --- uses of names ---
+
+    /// `a + b` and the like, also where a module defines `+`.
+    fn operator(&mut self, symbol: &ast::Symbol, operands: &[&Expr]) -> Result<TermKind> {
+        let mut args = Vec::new();
+        for operand in operands {
+            args.push(self.term(operand)?);
+        }
+        if ops::of_language(symbol.op) {
+            return Ok(TermKind::Op(symbol.op, args));
+        }
+        let name = symbol.op.name.to_string();
+        let meaning = self.lookup(&name, symbol.span)?;
+        let head = self.head(meaning, name, Vec::new(), symbol.span)?;
+        let expected = vec![0; args.len()];
+        if head.params != expected {
+            let message = format!(
+                "`{}` is an operator with {}, not one between or beside values",
+                head.name,
+                arguments(head.params.len())
+            );
+            return error(symbol.span, message);
+        }
+        Ok(head.with(args))
+    }
+
+    /// An argument for a parameter that takes `args` arguments itself.
+    pub fn argument(&mut self, expr: &Expr, args: usize) -> Result<Term> {
+        if args == 0 {
+            return self.term(expr);
+        }
+        let expected = |found: String| {
+            let message = format!(
+                "an operator with {} has to stand here, not {found}",
+                arguments(args)
+            );
+            error(expr.span, message)
+        };
+        match &expr.kind {
+            ExprKind::Lambda { params, body } => {
+                if params.len() != args {
+                    return expected(format!("one with {}", arguments(params.len())));
+                }
+                let begin = self.begin();
+                let params = self.locals(params)?;
+                let body = self.boxed(body)?;
+                self.end(begin);
+                Ok(Term {
+                    kind: TermKind::Lambda(params, body),
+                    span: expr.span,
+                })
+            }
+            ExprKind::Ref(parts) => self.parts(parts, args, expr.span),
+            _ => expected("a value".to_string()),
+        }
+    }
+
+    /// The operator or value `name`, which has to take `args` arguments.
+    pub fn reference(&mut self, name: &str, args: usize, span: Span) -> Result<Term> {
+        let part = Part {
+            kind: PartKind::Name(name.to_string()),
+            args: Vec::new(),
+            span,
+        };
+        self.parts(&[part], args, span)
+    }
+
+    /// A name with all its parts and arguments, such as `I(1)!F(2)`. It is a value, or an
+    /// operator that takes `args` arguments.
+    fn parts(&mut self, parts: &[Part], args: usize, span: Span) -> Result<Term> {
+        let mut path = Path::new();
+        let mut names = String::new();
+        let mut at = 0;
+        // Walks through the instances: the names after `!` are those of the module.
+        let mut head = loop {
+            let part = &parts[at];
+            let name = match &part.kind {
+                PartKind::Name(name) => name,
+                PartKind::OldValue => match self.scope.old.last() {
+                    Some(Some(old)) if parts.len() == 1 => {
+                        let kind = TermKind::Local(*old, Vec::new());
+                        return self.fits(Term { kind, span }, args);
+                    }
+                    Some(Some(_)) => return error(part.span, "no part of `@` has a name"),
+                    _ => {
+                        return error(
+                            part.span,
+                            "`@` has a meaning only in the new value of an `EXCEPT`",
+                        )
+                    }
+                },
+                _ => return error(part.span, "expected a name of the module after `!`"),
+            };
+            names += name;
+            if path.is_empty() {
+                if let Some(word) = word(name) {
+                    let kind = TermKind::Word(word);
+                    self.no_more(parts, at)?;
+                    return self.fits(Term { kind, span }, args);
+                }
+                if let Some(op) = ops::find(name).filter(|op| ops::of_language(op)) {
+                    self.no_more(parts, at)?;
+                    return self.language(op, args, span);
+                }
+            }
+            let meaning = match path.last() {
+                None => self.lookup(name, part.span)?,
+                Some((instance, _)) => self.exported(*instance, name, part.span)?,
+            };
+            let Meaning::Instance(through, id) = meaning else {
+                break self.head(meaning, names, path, part.span)?;
+            };
+            path.extend(through.into_iter().map(|id| (id, Vec::new())));
+            let params = self.takes(&self.out.instances[id.at()].params);
+            let values = self.arguments(part, &names, &params)?;
+            path.push((id, values));
+            names += "!";
+            at += 1;
+            if at == parts.len() {
+                let name = names.trim_end_matches('!');
+                let message = format!(
+                    "`{name}` is an instance of a module; a name of the module has to follow"
+                );
+                let help = format!("write `{name}!Name`");
+                return Err(Diagnostic::error(span, message).with_help(help));
+            }
+        };
+        let part = &parts[at];
+        if let Some(first) = parts.get(at + 1) {
+            head = self.part_of(head, &parts[at + 1..], first.span)?;
+        }
+        if args > 0 && part.args.is_empty() {
+            // The operator itself, as an argument.
+            if head.params == vec![0; args] {
+                let kind = head.with(Vec::new());
+                return Ok(Term { kind, span });
+            }
+            let message = format!(
+                "an operator with {} has to stand here, but `{}` {}",
+                arguments(args),
+                head.name,
+                takes(&head.params)
+            );
+            return error(span, message);
+        }
+        let values = self.arguments(part, &head.name, &head.params)?;
+        let kind = head.with(values);
+        self.fits(Term { kind, span }, args)
+    }
+
+    /// Refuses a value where an operator has to stand.
+    fn fits(&self, term: Term, args: usize) -> Result<Term> {
+        if args == 0 {
+            return Ok(term);
+        }
+        let message = format!(
+            "an operator with {} has to stand here, not a value",
+            arguments(args)
+        );
+        error(term.span, message)
+    }
+
+    fn no_more(&self, parts: &[Part], at: usize) -> Result<()> {
+        if !parts[at].args.is_empty() || parts.len() > at + 1 {
+            return error(parts[at].span, "this word has no arguments and no parts");
+        }
+        Ok(())
+    }
+
+    /// `/\` or `SUBSET` as an argument.
+    fn language(&self, op: &'static ops::Op, args: usize, span: Span) -> Result<Term> {
+        let takes = if op.fix == ops::Fix::Infix { 2 } else { 1 };
+        if takes != args {
+            let message = format!(
+                "`{}` takes {}, and cannot stand here",
+                op.name,
+                arguments(takes)
+            );
+            return error(span, message);
+        }
+        let kind = TermKind::Op(op, Vec::new());
+        Ok(Term { kind, span })
+    }
+
+    /// What the module of `instance` means by `name`, if others can see it.
+    fn exported(&self, instance: InstanceId, name: &str, span: Span) -> Result<Meaning> {
+        let module = self.out.instances[instance.at()].module;
+        let module = &self.out.modules[module.at()];
+        let entry = module.names.get(name).filter(|entry| !entry.local);
+        match entry.map(|entry| &entry.meaning) {
+            Some(meaning @ (Meaning::Def(..) | Meaning::Instance(..))) => Ok(meaning.clone()),
+            Some(_) => {
+                let message = format!("`{name}` is a constant or variable of `{}`", module.name);
+                let help = "use what stands for it in this module";
+                Err(Diagnostic::error(span, message).with_help(help))
+            }
+            None => error(
+                span,
+                format!("the module `{}` has no `{name}`", module.name),
+            ),
+        }
+    }
+
+    /// How many arguments each argument of `def` takes, or nothing for a theorem with `PROVE`.
+    pub fn params(&self, def: DefId) -> Option<Vec<usize>> {
+        match &self.out.defs[def.at()].body {
+            Body::Term(params, _) => Some(self.takes(params)),
+            Body::Standard(params) => Some(params.to_vec()),
+            Body::Missing(params) => Some(params.clone()),
+            Body::Proof => None,
+        }
+    }
+
+    fn takes(&self, params: &[LocalId]) -> Vec<usize> {
+        params
+            .iter()
+            .map(|id| self.out.locals[id.at()].args)
+            .collect()
+    }
+
+    /// `span` is where the name stands.
+    fn head(&mut self, meaning: Meaning, name: String, mut path: Path, span: Span) -> Result<Head> {
+        let (params, target) = match meaning {
+            Meaning::Symbol(id) => {
+                let args = self.out.symbols[id.at()].args;
+                (vec![0; args], Target::Symbol(id))
+            }
+            Meaning::Local(id) => {
+                self.used.insert(id);
+                let args = self.out.locals[id.at()].args;
+                (vec![0; args], Target::Local(id))
+            }
+            Meaning::Def(through, def) => {
+                path.extend(through.into_iter().map(|id| (id, Vec::new())));
+                let Some(params) = self.params(def) else {
+                    let message = format!("`{name}` is a theorem with `PROVE`, not a formula");
+                    return error(span, message);
+                };
+                (params, Target::Def(path, def))
+            }
+            Meaning::Instance(..) => {
+                return error(span, format!("`{name}` is an instance of a module"))
+            }
+        };
+        Ok(Head {
+            name,
+            params,
+            target,
+        })
+    }
+
+    /// `Inv!2`, the second part of a definition, and `Inv!:`, all of it. It becomes a definition
+    /// of its own, because a `.cfg` file that replaces `Inv` does not change its parts.
+    fn part_of(&mut self, head: Head, parts: &[Part], span: Span) -> Result<Head> {
+        let mut steps = Vec::new();
+        let mut name = head.name;
+        for part in parts {
+            let step = match &part.kind {
+                PartKind::Number(text) => text.parse().ok().filter(|step| *step > 0),
+                PartKind::Body => Some(0),
+                _ => None,
+            };
+            let Some(step) = step.filter(|_| part.args.is_empty()) else {
+                let message = format!("Qedo cannot take this part of `{name}`");
+                let help =
+                    "only `!1`, `!2` and so on, and `!:` can follow the name of a definition";
+                return Err(Diagnostic::error(part.span, message).with_help(help));
+            };
+            name += "!";
+            match step {
+                0 => name += ":",
+                _ => name += &step.to_string(),
+            }
+            steps.push(step);
+        }
+        let Target::Def(path, whole) = head.target else {
+            return error(
+                span,
+                format!("only a definition has parts, so there is no `{name}`"),
+            );
+        };
+        let def = match self.parts.get(&(whole, steps.clone())) {
+            Some(known) => *known,
+            None => {
+                let def = &self.out.defs[whole.at()];
+                let Body::Term(params, term) = &def.body else {
+                    return error(
+                        span,
+                        format!("this definition has no parts, so there is no `{name}`"),
+                    );
+                };
+                let mut term = Some(term);
+                for step in &steps {
+                    term = term.and_then(|term| operand(term, *step));
+                }
+                let Some(term) = term else {
+                    return error(span, format!("there is no `{name}`"));
+                };
+                let part = Def {
+                    name: name.clone(),
+                    body: Body::Term(params.clone(), term.clone()),
+                    module: def.module,
+                    recursive: false,
+                    place: def.place,
+                };
+                let part = add!(self.defs, DefId, part);
+                self.parts.insert((whole, steps), part);
+                part
+            }
+        };
+        Ok(Head {
+            name,
+            params: head.params,
+            target: Target::Def(path, def),
+        })
+    }
+
+    /// The arguments after a name, one for each of `params`.
+    fn arguments(&mut self, part: &Part, name: &str, params: &[usize]) -> Result<Vec<Term>> {
+        if part.args.len() != params.len() {
+            let message = format!(
+                "`{name}` {}, but gets {}",
+                takes(params),
+                arguments(part.args.len())
+            );
+            return error(part.span, message);
+        }
+        let pairs = part.args.iter().zip(params);
+        pairs.map(|(arg, args)| self.argument(arg, *args)).collect()
+    }
+}
+
+/// What `!step` takes from `term`: an item of a list or an operand. 0 is all of it.
+fn operand(term: &Term, step: u32) -> Option<&Term> {
+    let at = match step.checked_sub(1) {
+        None => return Some(term),
+        Some(at) => at as usize,
+    };
+    match &term.kind {
+        TermKind::List { items, .. } | TermKind::Tuple(items) | TermKind::Set(items) => {
+            items.get(at)
+        }
+        TermKind::Op(_, args)
+        | TermKind::Use { args, .. }
+        | TermKind::Symbol(_, args)
+        | TermKind::Local(_, args) => args.get(at),
+        TermKind::If(parts) => parts.get(at),
+        _ => None,
+    }
+}
+
+/// `takes 2 arguments`
+fn takes(params: &[usize]) -> String {
+    let operators = params.iter().filter(|args| **args > 0).count();
+    match (operators, params.len()) {
+        (0, count) => format!("takes {}", arguments(count)),
+        (1, 1) => "takes an operator".to_string(),
+        (_, count) => format!("takes {}, also operators", arguments(count)),
+    }
+}

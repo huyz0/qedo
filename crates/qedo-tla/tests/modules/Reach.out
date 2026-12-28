@@ -1,0 +1,39 @@
+Inner 12:14 c -> Smaller 3
+Inner 12:17 Uses -> Inner 9
+Inner 12:23 k -> Inner 7
+Inner 14 with c <- k -> Inner 7
+Inner 14:30 k -> Inner 7
+Inner 19:12 Uses -> Inner 9
+Inner 19:18 k -> Inner 7
+Inner 19:21 K -> Inner 3
+Inner 19:24 Deepest -> Inner 12 copy
+Inner 22 with k <- After -> Inner 21
+Inner 22 with t <- s -> Inner 4
+Inner 22:29 After -> Inner 21
+Inner 22:41 s -> Inner 4
+Inner 23 with k <- p -> Inner 23
+Inner 23 with t <- s -> Inner 4
+Inner 23:32 p -> Inner 23
+Inner 23:40 s -> Inner 4
+Inner 24:13 Uses -> Inner 9 copy
+Inner 24:21 Uses -> Inner 9 copy
+Inner 24:32 Again -> Inner 19 copy
+Inner 24:44 Deepest -> Inner 12 copy
+Inner 5:11 K -> Inner 3
+Inner 9:11 k -> Inner 7
+Inner 9:14 t -> Inner 8
+Inner 9:17 K -> Inner 3
+Inner 9:20 s -> Inner 4
+Inner 9:23 Before -> Inner 5
+Reach 5 with k <- null
+Reach 5 with t <- t2 -> Reach 4
+Reach 5:37 t2 -> Reach 4
+Reach 6:12 Uses -> Inner 9 copy
+Reach 6:20 Uses -> Inner 9
+Reach 6:26 k -> Inner 7
+Smaller 4:10 n -> Smaller 4
+Smaller 5:11 + -> Naturals
+Smaller 5:11 n -> Smaller 5
+Smaller 5:15 c -> Smaller 3
+Smaller 6:17 G -> Smaller 6
+Smaller 6:19 c -> Smaller 3

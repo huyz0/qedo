@@ -1,0 +1,591 @@
+M.tla: error: there is no module `Missing`
+ --> 2:9
+  |
+2 | EXTENDS Missing
+  |         ^^^^^^^
+  = help: put the file `Missing.tla` next to this one
+
+B.tla: error: the module `M` uses itself through this
+ --> 2:9
+  |
+2 | EXTENDS M
+  |         ^
+
+M.tla: error: the module `M` uses itself through this
+ --> 2:9
+  |
+2 | EXTENDS M
+  |         ^
+
+A.tla: error: unknown name `b`
+ --> 2:6
+  |
+2 | a == b
+  |      ^
+
+A.tla: error: expected an expression, found `)`
+ --> 2:6
+  |
+2 | a == )
+  |      ^
+
+M.tla: error: unknown name `x`
+ --> 3:6
+  |
+3 | a == x + 1
+  |      ^
+
+M.tla: error: unknown name `-.`
+ --> 3:6
+  |
+3 | a == -3
+  |      ^
+  = help: the module needs `EXTENDS Integers`
+
+M.tla: error: unknown name `Len`
+ --> 2:6
+  |
+2 | a == Len(<<>>)
+  |      ^^^
+  = help: the module needs `EXTENDS Sequences`
+
+M.tla: error: `b` is used before its definition
+ --> 2:6
+  |
+2 | a == b
+  |      ^
+  = help: move the definition up, or write `RECURSIVE b` with a `(_)` for its arguments before this one
+
+M.tla: error: `a` is used before its definition
+ --> 2:9
+  |
+2 | a(n) == a(n)
+  |         ^
+  = help: move the definition up, or write `RECURSIVE a` with a `(_)` for its arguments before this one
+
+M.tla: error: the name `a` has a meaning already, on line 2
+ --> 3:1
+  |
+3 | a == 2
+  | ^
+  = help: in TLA+, no name can hide another one
+
+M.tla: error: the name `a` has a meaning already, on line 2
+ --> 3:1
+  |
+3 | a(x) == 2
+  | ^
+  = help: in TLA+, no name can hide another one
+
+M.tla: error: the name `Nat` has a meaning already, in the standard module `Naturals`
+ --> 3:1
+  |
+3 | Nat == 1
+  | ^^^
+  = help: in TLA+, no name can hide another one
+
+M.tla: error: the name `a` has a meaning already, in `A.tla`, line 3
+ --> 3:1
+  |
+3 | a == 2
+  | ^
+  = help: in TLA+, no name can hide another one
+
+M.tla: error: the name `x` has a meaning already, on line 2
+ --> 3:3
+  |
+3 | f(x) == 1
+  |   ^
+  = help: in TLA+, no name can hide another one
+
+M.tla: error: the name `x` has a meaning already, on line 2
+ --> 3:9
+  |
+3 | f == \A x \in {} : TRUE
+  |         ^
+  = help: in TLA+, no name can hide another one
+
+M.tla: error: the name `x` has a meaning already, on line 2
+ --> 2:6
+  |
+2 | f(x, x) == 1
+  |      ^
+  = help: in TLA+, no name can hide another one
+
+M.tla: error: the name `x` has a meaning already, on line 2
+ --> 2:10
+  |
+2 | f == [x, x \in {} |-> 1]
+  |          ^
+  = help: in TLA+, no name can hide another one
+
+M.tla: error: unknown name `x`
+ --> 2:15
+  |
+2 | f == \A x \in x : TRUE
+  |               ^
+
+M.tla: error: `f` is used before its definition
+ --> 2:10
+  |
+2 | f[x \in {f}] == 1
+  |          ^
+  = help: move the definition up, or write `RECURSIVE f` with a `(_)` for its arguments before this one
+
+M.tla: error: `TRUE` belongs to TLA+ itself
+ --> 2:1
+  |
+2 | TRUE == 1
+  | ^^^^
+
+M.tla: error: `BOOLEAN` belongs to TLA+ itself
+ --> 2:10
+  |
+2 | CONSTANT BOOLEAN
+  |          ^^^^^^^
+
+M.tla: error: `STRING` belongs to TLA+ itself
+ --> 2:3
+  |
+2 | f(STRING) == 1
+  |   ^^^^^^
+
+M.tla: error: `FALSE` belongs to TLA+ itself
+ --> 2:1
+  |
+2 | FALSE == INSTANCE A
+  | ^^^^^
+
+M.tla: error: the name `c` has a meaning already, on line 2
+ --> 3:10
+  |
+3 | VARIABLE c
+  |          ^
+  = help: in TLA+, no name can hide another one
+
+M.tla: error: `c` has another meaning in `B`
+ --> 2:12
+  |
+2 | EXTENDS A, B
+  |            ^
+  = help: this module knows that name already, from its own text or another module
+
+M.tla: error: `c` has another meaning in `B`
+ --> 2:12
+  |
+2 | EXTENDS A, B
+  |            ^
+  = help: this module knows that name already, from its own text or another module
+
+M.tla: error: `c` has another meaning in `A`
+ --> 3:10
+  |
+3 | INSTANCE A
+  |          ^
+  = help: this module knows that name already, from its own text or another module
+
+M.tla: error: `c` has another meaning in `A`
+ --> 3:10
+  |
+3 | INSTANCE A
+  |          ^
+  = help: this module knows that name already, from its own text or another module
+
+M.tla: error: `f` is declared here, but nothing defines it
+ --> 2:11
+  |
+2 | RECURSIVE f(_)
+  |           ^
+
+M.tla: error: the name `f` has a meaning already, on line 2
+ --> 3:11
+  |
+3 | RECURSIVE f(_)
+  |           ^
+  = help: in TLA+, no name can hide another one
+
+M.tla: error: `f` was declared with 1 argument
+ --> 3:1
+  |
+3 | f(x, y) == 1
+  | ^
+
+M.tla: error: `f` was declared with 1 argument
+ --> 3:1
+  |
+3 | f == 1
+  | ^
+
+M.tla: error: the function `f` can use itself without `RECURSIVE`
+ --> 3:1
+  |
+3 | f[x \in {}] == f
+  | ^
+
+M.tla: error: the name `I` has a meaning already, on line 2
+ --> 3:1
+  |
+3 | I == INSTANCE A
+  | ^
+  = help: in TLA+, no name can hide another one
+
+M.tla: error: `f` is declared here, but nothing defines it
+ --> 2:20
+  |
+2 | a == LET RECURSIVE f(_)
+  |                    ^
+
+M.tla: error: the name `f` has a meaning already, on line 2
+ --> 3:10
+  |
+3 | a == LET f(x) == x IN 1
+  |          ^
+  = help: in TLA+, no name can hide another one
+
+M.tla: error: unknown name `y`
+ --> 2:15
+  |
+2 | a == LET x == y
+  |               ^
+
+M.tla: error: unknown name `x`
+ --> 3:6
+  |
+3 | b == x
+  |      ^
+
+M.tla: error: `f` takes 1 argument, but gets no arguments
+ --> 3:8
+  |
+3 | a == <<f, f(1)>>
+  |        ^
+
+M.tla: error: `f` takes 1 argument, but gets 2 arguments
+ --> 3:6
+  |
+3 | a == f(1, 2)
+  |      ^
+
+M.tla: error: `a` takes no arguments, but gets 1 argument
+ --> 3:6
+  |
+3 | b == a(1)
+  |      ^
+
+M.tla: error: `f` takes 2 arguments, but gets 1 argument
+ --> 3:6
+  |
+3 | b == f(1)
+  |      ^
+
+M.tla: error: `x` takes no arguments, but gets 1 argument
+ --> 2:9
+  |
+2 | f(x) == x(1)
+  |         ^
+
+M.tla: error: `g` takes 1 argument, but gets no arguments
+ --> 2:12
+  |
+2 | f(g(_)) == g
+  |            ^
+
+M.tla: error: an operator with 1 argument has to stand here, not a value
+ --> 3:8
+  |
+3 | a == f(1)
+  |        ^
+
+M.tla: error: an operator with 1 argument has to stand here, but `h` takes 2 arguments
+ --> 4:8
+  |
+4 | a == f(h)
+  |        ^
+
+M.tla: error: an operator with 1 argument has to stand here, not one with 2 arguments
+ --> 3:8
+  |
+3 | a == f(LAMBDA x, y : x)
+  |        ^^^^^^^^^^^^^^^
+
+M.tla: error: an operator with 1 argument has to stand here, but `f` takes an operator
+ --> 3:8
+  |
+3 | a == f(f)
+  |        ^
+
+M.tla: error: an operator with 1 argument has to stand here, but `c` takes no arguments
+ --> 4:8
+  |
+4 | a == f(c)
+  |        ^
+
+M.tla: error: `\cup` takes 2 arguments, and cannot stand here
+ --> 3:8
+  |
+3 | a == f(\cup)
+  |        ^^^^
+
+M.tla: error: `SUBSET` takes 1 argument, and cannot stand here
+ --> 3:8
+  |
+3 | a == f(SUBSET)
+  |        ^^^^^^
+
+M.tla: error: an operator with 1 argument has to stand here, not a value
+ --> 3:8
+  |
+3 | a == f(TRUE)
+  |        ^^^^
+
+M.tla: error: an operator with 1 argument has to stand here, not a value
+ --> 3:26
+  |
+3 | a == [{} EXCEPT ![1] = f(@)]
+  |                          ^
+
+M.tla: error: an operator with 1 argument has to stand here, not a value
+ --> 4:8
+  |
+4 | a == f(h(1))
+  |        ^^^^
+
+M.tla: error: expected an expression, found `)`
+ --> 3:8
+  |
+3 | a == f()
+  |        ^
+
+M.tla: error: `LAMBDA` can only be an argument, or follow `<-`
+ --> 2:6
+  |
+2 | a == LAMBDA x : x
+  |      ^^^^^^
+
+M.tla: error: this word has no arguments and no parts
+ --> 2:6
+  |
+2 | a == TRUE(1)
+  |      ^^^^
+
+M.tla: error: this word has no arguments and no parts
+ --> 2:6
+  |
+2 | a == TRUE!1
+  |      ^^^^
+
+M.tla: error: `@` has a meaning only in the new value of an `EXCEPT`
+ --> 2:19
+  |
+2 | a == [{} EXCEPT ![@] = 1]
+  |                   ^
+
+M.tla: error: `@` has a meaning only in the new value of an `EXCEPT`
+ --> 2:6
+  |
+2 | a == @
+  |      ^
+
+M.tla: error: no part of `@` has a name
+ --> 2:24
+  |
+2 | a == [{} EXCEPT ![1] = @!1]
+  |                        ^
+
+M.tla: error: `@` has a meaning only in the new value of an `EXCEPT`
+ --> 2:36
+  |
+2 | a == [{} EXCEPT ![1] = [@ EXCEPT ![@] = 1]]
+  |                                    ^
+
+M.tla: error: `I` is an instance of a module; a name of the module has to follow
+ --> 3:6
+  |
+3 | a == I
+  |      ^
+  = help: write `I!Name`
+
+M.tla: error: the module `A` has no `c`
+ --> 3:8
+  |
+3 | a == I!c
+  |        ^
+
+M.tla: error: `I!b` takes no arguments, but gets 1 argument
+ --> 3:8
+  |
+3 | a == I!b(1)
+  |        ^
+
+M.tla: error: `I` takes no arguments, but gets 1 argument
+ --> 3:6
+  |
+3 | a == I(1)!b
+  |      ^
+
+M.tla: error: `I` takes 1 argument, but gets no arguments
+ --> 3:6
+  |
+3 | a == I!b
+  |      ^
+
+M.tla: error: the module `A` has no `b`
+ --> 3:8
+  |
+3 | a == I!b
+  |        ^
+
+M.tla: error: `c` is a constant or variable of `A`
+ --> 3:8
+  |
+3 | a == I!c
+  |        ^
+  = help: use what stands for it in this module
+
+M.tla: error: `I!J` is an instance of a module; a name of the module has to follow
+ --> 3:6
+  |
+3 | a == I!J
+  |      ^^^
+  = help: write `I!J!Name`
+
+M.tla: error: Qedo cannot take this part of `a`
+ --> 3:8
+  |
+3 | b == a!c
+  |        ^
+  = help: only `!1`, `!2` and so on, and `!:` can follow the name of a definition
+
+M.tla: error: there is no `a!1`
+ --> 3:8
+  |
+3 | b == a!1
+  |        ^
+
+M.tla: error: Qedo cannot take this part of `a`
+ --> 3:8
+  |
+3 | b == a!0
+  |        ^
+  = help: only `!1`, `!2` and so on, and `!:` can follow the name of a definition
+
+M.tla: error: there is no `a!3`
+ --> 4:8
+  |
+4 | b == a!3
+  |        ^
+
+M.tla: error: Qedo cannot take this part of `a`
+ --> 3:8
+  |
+3 | b == a!(1)
+  |        ^^^
+  = help: only `!1`, `!2` and so on, and `!:` can follow the name of a definition
+
+M.tla: error: only a definition has parts, so there is no `a!1`
+ --> 3:8
+  |
+3 | b == a!1
+  |        ^
+
+M.tla: error: only a definition has parts, so there is no `x!1`
+ --> 2:11
+  |
+2 | f(x) == x!1
+  |           ^
+
+M.tla: error: this definition has no parts, so there is no `Nat!:`
+ --> 3:10
+  |
+3 | b == Nat!:
+  |          ^
+
+M.tla: error: `T` is a theorem with `PROVE`, not a formula
+ --> 3:6
+  |
+3 | a == T
+  |      ^
+
+M.tla: error: `c` stands here twice
+ --> 2:25
+  |
+2 | INSTANCE A WITH c <- 1, c <- 2
+  |                         ^
+
+M.tla: error: the module `A` has no constant or variable `d`
+ --> 2:17
+  |
+2 | INSTANCE A WITH d <- 1
+  |                 ^
+
+M.tla: error: nothing stands for `c` of the module `A`
+ --> 2:10
+  |
+2 | INSTANCE A
+  |          ^
+  = help: write `WITH c <- …`
+
+M.tla: error: `c` here cannot stand for `c` of the module `A`
+ --> 3:10
+  |
+3 | INSTANCE A
+  |          ^
+  = help: write `WITH c <- …`
+
+M.tla: error: `c` here cannot stand for `c` of the module `A`
+ --> 3:10
+  |
+3 | INSTANCE A
+  |          ^
+  = help: write `WITH c <- …`
+
+M.tla: error: an operator with 1 argument has to stand here, not a value
+ --> 2:22
+  |
+2 | INSTANCE A WITH c <- 1
+  |                      ^
+
+M.tla: error: there are two modules `I`
+ --> 4:13
+  |
+4 | ---- MODULE I ----
+  |             ^
+
+M.tla: error: unknown name `b`
+ --> 5:6
+  |
+5 | a == b
+  |      ^
+
+M.tla: error: there is no module `B`
+ --> 3:15
+  |
+3 | I == INSTANCE B
+  |               ^
+  = help: put the file `B.tla` next to this one
+
+M.tla: error: there are two modules `B`
+ --> 3:13
+  |
+3 | ---- MODULE B ----
+  |             ^
+
+M.tla: error: there is no module `I`
+ --> 3:15
+  |
+3 | K == INSTANCE I
+  |               ^
+  = help: put the file `I.tla` next to this one
+
+M.tla: error: an operator with 1 argument has to stand here, but `++` takes 2 arguments
+ --> 4:8
+  |
+4 | d == c(++)
+  |        ^^
+
+M.tla: error: expected a name, found `++`
+ --> 2:1
+  |
+2 | ++(x) == x
+  | ^^
+

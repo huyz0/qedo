@@ -1,0 +1,88 @@
+Instances 10 with C <- C2 -> Instances 10
+Instances 10 with F <- F2 -> Instances 10
+Instances 10 with x <- x -> Instances 4
+Instances 10:46 C2 -> Instances 10
+Instances 10:55 F2 -> Instances 10
+Instances 11 with c <- p -> Instances 11
+Instances 11:42 p -> Instances 11
+Instances 13 with c <- c -> Instances 12
+Instances 16:16 Next -> Small 4 copy
+Instances 16:28 Plus -> Small 5 copy
+Instances 16:43 Plus -> Small 5 copy
+Instances 16:5 Next -> Small 4 copy
+Instances 16:52 F -> Instances 5
+Instances 16:64 Init -> Small 8 copy
+Instances 16:84 n -> Instances 16
+Instances 17:13 Set -> Instances 3
+Instances 17:26 Sum -> Smaller 5 copy
+Instances 17:41 Id -> Smaller 4 copy
+Instances 17:5 Sum -> Smaller 5 copy
+Instances 17:60 Sum -> Smaller 5 copy
+Instances 17:69 F -> Instances 5
+Instances 17:82 x -> Instances 4
+Instances 18:19 F -> Instances 5
+Instances 18:23 Chosen -> Smaller 6 copy
+Instances 18:5 Chosen -> Smaller 6 copy
+Instances 18:52 + -> Naturals
+Instances 18:52 n -> Instances 18
+Instances 18:56 x -> Instances 4
+Instances 19:14 Chosen -> Smaller 6 copy
+Instances 19:28 Plus -> Small 5 copy
+Instances 25:11 Max -> Tools 4
+Instances 25:22 Len -> Sequences
+Instances 25:33 Cardinality -> FiniteSets copy
+Instances 25:45 Set -> Instances 3
+Instances 25:51 EmptyBag -> Bags copy
+Instances 25:63 + -> Naturals copy
+Instances 25:78 Nat -> Naturals copy
+Instances 28 with c <- q -> Instances 27
+Instances 28:39 q -> Instances 27
+Instances 29 with c <- + -> Naturals
+Instances 29:42 + -> Naturals
+Instances 29:42 q -> Instances 27
+Instances 29:46 r -> Instances 29
+Instances 30:18 Sum -> Smaller 5 copy
+Instances 30:20 q -> Instances 27
+Instances 30:7 + -> Naturals
+Instances 30:7 Sum -> Smaller 5 copy
+Instances 5:9 + -> Naturals
+Instances 5:9 n -> Instances 5
+Instances 7 with C <- C -> Instances 3
+Instances 7 with F <- F -> Instances 5
+Instances 7 with x <- x -> Instances 4
+Instances 8 with C <- + -> Naturals
+Instances 8 with F <- null
+Instances 8 with x <- null
+Instances 8:35 + -> Naturals
+Instances 8:35 C -> Instances 3
+Instances 8:49 x -> Instances 4
+Instances 8:52 y -> Instances 4
+Instances 8:73 + -> Naturals
+Instances 8:73 n -> Instances 8
+Instances 8:77 C -> Instances 3
+Instances 9 with C <- C -> Instances 3
+Instances 9 with F <- -. -> Integers
+Instances 9 with x <- x -> Instances 4
+Instances 9:35 -. -> Integers
+Instances 9:44 C -> Instances 3
+Small 4:14 F -> Small 2
+Small 4:16 C -> Small 2
+Small 4:9 x -> Small 3
+Small 5:12 F -> Small 2
+Small 5:14 n -> Small 5
+Small 6 with c <- C -> Small 2
+Small 6:37 C -> Small 2
+Small 7:17 C -> Small 2
+Small 8:13 Secret -> Small 7
+Small 8:9 x -> Small 3
+Smaller 4:10 n -> Smaller 4
+Smaller 5:11 + -> Naturals
+Smaller 5:11 n -> Smaller 5
+Smaller 5:15 c -> Smaller 3
+Smaller 6:17 G -> Smaller 6
+Smaller 6:19 c -> Smaller 3
+Tools 4:17 > -> Naturals
+Tools 4:17 a -> Tools 4
+Tools 4:21 b -> Tools 4
+Tools 4:28 a -> Tools 4
+Tools 4:35 b -> Tools 4
