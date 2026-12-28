@@ -1092,7 +1092,7 @@ fn mistakes() {
         ),
         (
             "fair: Take(_ + 1, _)",
-            "`_` is no value: it is for a `case` pattern, or for a whole value in a `fair` line",
+            "`_` is no value: it is for a `case` pattern, or for a whole value in a `fair` line or after `enabled`",
         ),
         ("fair: (for each v in 1..2: Take(v, _)) when lit", each),
         ("fair: some v in 1..2: for each w in 1..2: Take(v, _)", each),

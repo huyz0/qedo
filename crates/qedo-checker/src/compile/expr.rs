@@ -1,5 +1,6 @@
 //! Expressions, patterns, assignment targets, channel references and events.
 
+use super::props::{any_value, kind_of};
 use super::{Bind, BindKind, Compiler, Cx, G};
 use crate::infer;
 use crate::ir::*;
@@ -158,10 +159,24 @@ impl Compiler<'_> {
                     }
                     let pattern = std::mem::replace(&mut cx.pattern, false);
                     let asks = std::mem::replace(&mut cx.asks, true);
-                    let ev = self.event(cx, operand);
+                    let (event, args) = match &operand.kind {
+                        ExprKind::Call { callee, args }
+                            if matches!(callee.kind, ExprKind::Name(_) | ExprKind::Field { .. }) =>
+                        {
+                            (&**callee, Some(args.as_slice()))
+                        }
+                        _ => (&**operand, None),
+                    };
+                    let errors = self.diags.len();
+                    let ev = self.event(cx, event);
                     cx.asks = asks;
+                    let sound = self.diags.len() == errors;
+                    let values = match args {
+                        Some(args) if sound => self.asked_values(cx, &ev, event, args),
+                        _ => vec![],
+                    };
                     cx.pattern = pattern;
-                    K::Enabled(Box::new(ev))
+                    K::Enabled(Box::new(ev), values)
                 }
                 UnaryOp::Conserved => {
                     return self.bad(e, "`conserved` must be the whole property: `expect \"…\": conserved e`")
@@ -433,7 +448,7 @@ impl Compiler<'_> {
                 .unwrap_or_else(|| self.lit(Value::None, e)),
             None => {
                 if n.name == "_" {
-                    return self.bad(e, "`_` is no value: it is for a `case` pattern, or for a whole value in a `fair` line");
+                    return self.bad(e, "`_` is no value: it is for a `case` pattern, or for a whole value in a `fair` line or after `enabled`");
                 }
                 let help = self
                     .suggest(&n.name)
@@ -1270,6 +1285,111 @@ impl Compiler<'_> {
         }
     }
 
+    /// The values in `enabled Take(1, _)`, where `event` is `Take`.
+    fn asked_values(
+        &mut self,
+        cx: &mut Cx,
+        step: &EventPat,
+        event: &ast::Expr,
+        args: &[ast::Arg],
+    ) -> Vec<Option<E>> {
+        let EventPat::Step { who, name } = step else {
+            unreachable!("a name is an action or a step")
+        };
+        let actor = match who {
+            Who::Top => None,
+            Who::AnyCopy(a) | Who::Bind(a, _) => Some(*a),
+            Who::Expr(e) => match self.actor_of(cx, e) {
+                Some(a) => Some(a),
+                None => {
+                    let what = "it is not clear which actor this is, so its values are not known";
+                    let help = "name the actor, like `Phil[1].Take(1)`";
+                    self.error_help(event.span, what, help);
+                    return vec![];
+                }
+            },
+        };
+        let mut shown = self.syms.name(*name).to_string();
+        let action = self.action_named(actor, &shown);
+        if let Some(a) = actor {
+            shown = format!("{}.{shown}", self.m.actors[a as usize].name);
+        }
+        let Some(action) = action else {
+            let what = format!("`{shown}` is a step of a process, which takes no values");
+            self.error_help(event.span, what, "leave the brackets out");
+            return vec![];
+        };
+        let (takes, not) = (action.params.len(), args.len());
+        if takes != not {
+            let what = format!("`{shown}` takes {takes} value(s), not {not}");
+            let help = match takes {
+                0 => "leave the brackets out",
+                _ => "write `_` where any value will do, or leave the brackets out",
+            };
+            self.error_help(event.span, what, help);
+        }
+        let mut values = vec![];
+        for (i, arg) in args.iter().enumerate() {
+            if let Some(name) = &arg.name {
+                let help = "write only the values, in the order of the parameters";
+                self.error_help(name.span, "the values after `enabled` have no names", help);
+            }
+            if any_value(&arg.value) {
+                values.push(None);
+                continue;
+            }
+            let errors = self.diags.len();
+            let value = self.expr(cx, &arg.value);
+            if let (Some(param), true) = (action.params.get(i), self.diags.len() == errors) {
+                self.may_take(cx, &shown, param, &arg.value, &value);
+            }
+            values.push(Some(value));
+        }
+        values
+    }
+
+    /// Reports a value that the parameter `param` of `action` never has.
+    fn may_take(&mut self, cx: &Cx, action: &str, param: &ast::Param, arg: &ast::Expr, value: &E) {
+        // A mistake in the type is reported where the action is.
+        let errors = self.diags.len();
+        let takes = self.ty(&param.ty);
+        self.diags.truncate(errors);
+        let Some(takes) = takes else { return };
+        // Without the prefix that it has in another file.
+        let name = param.name.name.rsplit('.').next().unwrap_or_default();
+        // Another constant, or another value of a name, may fit.
+        if !self.is_const(cx, arg) {
+            if let Some(is) = self.ty_of(cx, value) {
+                if !infer::may_equal(&self.m, &takes, &is) {
+                    let m = self.synced();
+                    let (takes, is) = (takes.show(m), kind_of(&is, m));
+                    let what = format!("`{name}` of `{action}` is {takes}, and this is {is}");
+                    self.error(arg.span, what);
+                    return;
+                }
+            }
+        }
+        // With a name of `all` or `for each` it is one value of several.
+        let bound = matches!(&arg.kind, ExprKind::Name(n) if cx.lookup(&n.name).is_some());
+        if bound || !matches!(value.k, K::Lit(_) | K::Neg(_)) {
+            return;
+        }
+        let Ok(value) = crate::eval::eval_const(self.synced(), value, &mut vec![]) else {
+            return;
+        };
+        let env = crate::eval::Env::new(&self.m, &[]);
+        let has = |all: Vec<Value>| all.iter().any(|v| crate::eval::settled(&env, v, &value));
+        if takes.values().is_ok_and(|all| !has(all)) {
+            let value = self.m.show(&value);
+            let note = format!(
+                "`{action}` is never possible with `{name}` = {value}, because `{name}` never has this value."
+            );
+            if !self.m.notes.contains(&note) {
+                self.m.note(arg.span, note);
+            }
+        }
+    }
+
     /// The actor and the name in `A[p]`.
     fn copy_of<'e>(&self, cx: &Cx, e: &'e ast::Expr) -> Option<(u32, &'e ast::Ident)> {
         let ExprKind::Index { base, index } = &e.kind else {
@@ -1307,6 +1427,30 @@ impl Compiler<'_> {
             }
         }
         Who::Expr(self.expr(cx, e))
+    }
+}
+
+impl<'a> Compiler<'a> {
+    /// The action `name` of `actor`, or the one outside of all actors.
+    pub(super) fn action_named(
+        &self,
+        actor: Option<u32>,
+        name: &str,
+    ) -> Option<&'a ast::ActionDecl> {
+        let Some(actor) = actor else {
+            return self.ast.items.iter().find_map(|item| match &item.kind {
+                ItemKind::Action(a) if a.name.name == name => Some(a),
+                _ => None,
+            });
+        };
+        let item = &self.ast.items[self.actor_scopes[actor as usize].item];
+        let ItemKind::Actor(decl) = &item.kind else {
+            unreachable!("actor scope of a non-actor item")
+        };
+        decl.items.iter().find_map(|item| match item {
+            ast::ActorItem::Action(a) if a.name.name == name => Some(a),
+            _ => None,
+        })
     }
 }
 

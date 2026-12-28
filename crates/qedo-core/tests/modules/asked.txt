@@ -1,4 +1,8 @@
 use "library/ask.qed" as A with Names = {eve}
+-----
+use "gate.qed" as G
+var n: 0..1 = 0
+expect "here": always enabled G.Open(n, _) and enabled G.Man[1].Go(n)
 ===== library/ask.qed
 const Names = {ana, ben}
 channel c: Names max 1
@@ -7,6 +11,15 @@ actor S:
         pick n from Names
         send n on c
 def via(ana: Names) = enabled (S sends ana)
+===== gate.qed
+var n: 0..1 = 0
+type Name = ana | ben
+action Open(who: Name, n: 0..1):
+    n = 1
+actor Man count 2:
+    action Go(n: Name):
+        n = 0
+def can(who: Name) = enabled Open(who, n) and enabled Man[1].Go(ana) and enabled Open(_, _)
 =====>
 channel A.c: A.Names max 1
 actor A.S:
@@ -15,3 +28,14 @@ actor A.S:
     send A.n on A.c
 def A.via(A.ana: A.Names) = (enabled (sends A.S A.ana))
 const A.Names = (set eve)
+-----
+var n: 0..1 = 0
+expect "here": (always (and (enabled (call G.Open n _)) (enabled (call (. ([] G.Man 1) Go) n))))
+var G.n: 0..1 = 0
+type G.Name = G.ana | G.ben
+action G.Open(G.who: G.Name, G.n: 0..1):
+  G.n = 1
+actor G.Man count 2:
+  action Go(G.n: G.Name):
+    G.n = 0
+def G.can(G.who: G.Name) = (and (and (enabled (call G.Open G.who G.n)) (enabled (call (. ([] G.Man 1) Go) G.ana))) (enabled (call G.Open _ _)))

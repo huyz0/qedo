@@ -146,7 +146,7 @@ fn names_and_kinds() {
     );
     t.rejects(
         "action A:\n    x = _",
-        "`_` is no value: it is for a `case` pattern, or for a whole value in a `fair` line",
+        "`_` is no value: it is for a `case` pattern, or for a whole value in a `fair` line or after `enabled`",
     );
     t.rejects(
         "action A:\n    x = double",

@@ -55,12 +55,12 @@ struct FairPart<'e> {
 }
 
 /// Type `ty` in words, or its only value.
-fn kind_of(ty: &Ty, m: &Model) -> String {
+pub(super) fn kind_of(ty: &Ty, m: &Model) -> String {
     infer::only(ty).map_or_else(|| ty.show(m), |v| m.show(&v))
 }
 
 /// `_`, where any value will do.
-fn any_value(e: &ast::Expr) -> bool {
+pub(super) fn any_value(e: &ast::Expr) -> bool {
     matches!(&e.kind, ExprKind::Name(n) if n.name == "_")
 }
 
@@ -782,32 +782,18 @@ impl Compiler<'_> {
     /// Whether a `fair` line can be about this action. Reports why not.
     fn can_promise(&mut self, step: PromisedStep, name: &ast::Ident) -> Option<Vec<ast::Param>> {
         let errors = self.diags.len();
-        let mut top = self.ast.items.iter();
         let mut shown = name.name.clone();
-        let action = match step.who {
-            None => top.find_map(|item| match &item.kind {
-                ItemKind::Action(a) if a.name.name == name.name => Some(a),
-                _ => None,
-            }),
-            Some((actor, _)) => {
-                self.has_step(actor, name, true);
-                let info = &self.m.actors[actor as usize];
-                shown = format!("{}.{shown}", info.name);
-                if info.pauses {
-                    let who = info.name.clone();
-                    let what = "so nothing can be promised about its actions";
-                    self.error(name.span, format!("`{who}` `may pause`, {what}"));
-                }
-                let item = &self.ast.items[self.actor_scopes[actor as usize].item];
-                let ItemKind::Actor(decl) = &item.kind else {
-                    unreachable!("actor scope of a non-actor item")
-                };
-                decl.items.iter().find_map(|item| match item {
-                    ast::ActorItem::Action(a) if a.name.name == name.name => Some(a),
-                    _ => None,
-                })
+        if let Some((actor, _)) = step.who {
+            self.has_step(actor, name, true);
+            let info = &self.m.actors[actor as usize];
+            shown = format!("{}.{shown}", info.name);
+            if info.pauses {
+                let who = info.name.clone();
+                let what = "so nothing can be promised about its actions";
+                self.error(name.span, format!("`{who}` `may pause`, {what}"));
             }
-        };
+        }
+        let action = self.action_named(step.who.map(|who| who.0), &name.name);
         if self.diags.len() > errors {
             return None;
         }

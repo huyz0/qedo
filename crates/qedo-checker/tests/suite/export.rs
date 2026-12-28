@@ -749,3 +749,37 @@ fn a_run_ends_by_a_choice_that_only_a_definition_shows() {
         assert!(module.contains("Terminating == Ended = TRUE"), "{module}");
     }
 }
+
+/// A set of copies is a set of names for an action that takes such a set. In
+/// TLA+ it is not clear which of them is meant.
+#[test]
+fn sets_of_copies_after_enabled() {
+    let src = "\
+const S = {ana, ben}
+actor K in S
+actor N count 2
+var x: 0..1 = 0
+var before: K or none = none
+var told: set of S = {}
+action Next(who: set of S):
+    when ana in who
+    x = 1 - x
+    told = who
+action Meet(who: set of N, k: K):
+    when N[1] in who and k != before
+    before = k
+expect \"a\": always enabled Next({K[ana]}) and not enabled Next({K[ben]})
+expect \"b\": always all k in K: enabled Next({k, K[ana]})
+expect \"c\": always enabled Meet({N[1]}, ana) == (before != K[ana])
+expect \"d\": always not enabled Meet({N[2]}, _)
+expect \"e\": always (last step is Next implies enabled Next(was told | {ana}))
+";
+    let out = qedo_checker::render(&qedo_checker::check(src).unwrap()[0]);
+    assert!(out.contains("All 7 properties hold"), "{out}");
+    let (code, _, err, _) = export("sets_of_copies", src, &["--tla", "3 cups.qed"]);
+    let why = "this mixes copies of an actor with other values that are written the same in TLA+";
+    assert_eq!(
+        (code, err),
+        (0, format!("LEFT OUT a: {why}\nLEFT OUT b: {why}\n"))
+    );
+}

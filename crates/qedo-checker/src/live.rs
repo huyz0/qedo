@@ -1430,7 +1430,7 @@ fn parts(m: &Model, condition: &E, calls: usize) -> Option<Parts> {
             }
             // The result of a fold can grow with each item.
             K::Fold { .. }
-            | K::Enabled(_)
+            | K::Enabled(..)
             | K::Builtin(
                 Builtin::Range
                 | Builtin::Powerset

@@ -512,6 +512,13 @@ pub(super) struct Asks {
     /// The variables in the state that the question is about, unless it is
     /// the current one.
     pub state: Changes,
+    /// What the first parameters of an action have to equal.
+    pub given: Vec<Option<X>>,
+}
+
+/// Stands for what parameter `i` of an action has to equal.
+fn given_local(program: &Program, i: usize) -> Local {
+    (program.frame + i) as Local
 }
 
 /// The program being run.
@@ -1148,7 +1155,7 @@ impl<'m> Writer<'m> {
         let len = if bag { "BagCardinality" } else { "Len" };
         let one = X::tight(x.s.clone(), x.ty.clone());
         let add = |q: &X| match bag {
-            true => format!("{} (+) SetToBag({{{}}})", q.atom(), one.s),
+            true => format!("{} (+) SetToBag({{{}}})", q.atom(), element_text(&one.s)),
             false => format!("Append({}, {})", q.s, one.s),
         };
         let level = if bag { 6 } else { TIGHT };
@@ -1628,6 +1635,14 @@ impl<'m> Writer<'m> {
                     let (set, ty) = self.as_set(&d, span)?;
                     let name = self.bind(&mut path.cx, *l, ty);
                     out.push(Item::Some(name, set.at(OPERATOR)));
+                    let given = self.asks.as_ref().and_then(|asks| asks.given.get(pc));
+                    if let Some(Some(_)) = given {
+                        let is = |l| Box::new(E::new(K::Local(l), span));
+                        let given = given_local(code.prog, pc);
+                        let same = K::Binary(qedo_core::ast::BinaryOp::Eq, is(*l), is(given));
+                        let same = self.expr(&E::new(same, span), &mut path.cx, None)?;
+                        out.push(self.guard(&same));
+                    }
                     pc += 1;
                 }
                 I::JumpIfNot(..) | I::Match { .. } => {
@@ -2462,8 +2477,16 @@ impl<'m> Writer<'m> {
         let mut items = self.awake(unit, &me);
         let (prog, path) = match (&unit.kind, &me, at) {
             (UnitKind::Program { prog, .. }, ..) => {
-                let names = &self.m.programs[*prog as usize].names;
-                (*prog, self.path(me.clone(), names))
+                let program = &self.m.programs[*prog as usize];
+                let mut path = self.path(me.clone(), &program.names);
+                let given = self.asks.as_ref().map(|asks| asks.given.clone());
+                for (i, x) in given.into_iter().flatten().enumerate() {
+                    let Some(x) = x else { continue };
+                    self.step_names.insert(x.s.clone(), 1);
+                    path.cx.bound.push(x.s.clone());
+                    path.cx.set(given_local(program, i), x);
+                }
+                (*prog, path)
             }
             (_, Some((a, copy)), Some(at)) => {
                 let path = self.resume(*a, at, copy);

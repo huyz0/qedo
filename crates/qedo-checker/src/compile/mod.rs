@@ -1673,7 +1673,7 @@ impl<'a> Compiler<'a> {
                 | K::Expired(_)
                 | K::Was(_)
                 | K::LastStep(_)
-                | K::Enabled(_) => {
+                | K::Enabled(..) => {
                     error.get_or_insert_with(|| {
                         let msg = format!(
                             "the initial value of `{name}` can read variables, but nothing else of the state"

@@ -694,7 +694,8 @@ pub fn complete(src: &str, from: usize, to: usize) -> Option<Completions> {
             "process" | "statement" => s.kind == "var",
             "check" => s.kind == "const",
             "view" => true,
-            _ => !matches!(s.kind, "action" | "then" | "type"),
+            _ if s.kind == "action" => line.last() == Some(&T::Enabled),
+            _ => !matches!(s.kind, "then" | "type"),
         };
         if !keep {
             continue;
@@ -1026,6 +1027,22 @@ mod tests {
         // Elsewhere it is a name.
         let q = query("var fair: 0..1 = 0\naction Go:\n    fair ");
         assert!(q.keywords.contains(&"or"), "{:?}", q.keywords);
+    }
+    #[test]
+    fn actions_after_enabled() {
+        let base = "var x: 0..1 = 0\naction Go(n: 0..1):\n    x = n\nactor Kid count 2:\n    \
+                    var n: 0..1 = 0\n    action Up:\n        n = 1\n";
+        let at = |rule: &str| query(&format!("{base}expect \"a\": always {rule}"));
+        for rule in ["enabled ", "x == 1 and not enabled "] {
+            let q = at(rule);
+            assert!(has(&q, "Go") && has(&q, "Kid"), "{rule}");
+        }
+        assert!(has(&at("enabled Kid[1]."), "Up"));
+        // Its values are like any others.
+        for rule in ["", "enabled Go(", "enabled Go(x) == "] {
+            let q = at(rule);
+            assert!(has(&q, "x") && !has(&q, "Go"), "{rule}");
+        }
     }
     #[test]
     fn context_and_suppression() {

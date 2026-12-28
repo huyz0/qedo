@@ -1,0 +1,76 @@
+error: `Take` takes 1 value(s), not 2
+  --> 22:35
+   |
+22 | expect "too many": always enabled Take(1, 2)
+   |                                   ^^^^
+   = help: write `_` where any value will do, or leave the brackets out
+error: `P.Take` takes 2 value(s), not 1
+  --> 23:34
+   |
+23 | expect "too few": always enabled P[1].Take(1)
+   |                                  ^^^^^^^^^
+   = help: write `_` where any value will do, or leave the brackets out
+error: `Go` takes 0 value(s), not 1
+  --> 24:40
+   |
+24 | expect "no parameters": always enabled Go(1)
+   |                                        ^^
+   = help: leave the brackets out
+error: the values after `enabled` have no names
+  --> 26:38
+   |
+26 | expect "a name": always enabled Take(n: 1)
+   |                                      ^
+   = help: write only the values, in the order of the parameters
+error: `P.wait` is a step of a process, which takes no values
+  --> 27:33
+   |
+27 | expect "a step": always enabled P[1].wait(1)
+   |                                 ^^^^^^^^^
+   = help: leave the brackets out
+error: `n` of `Take` is 0..2, and this is red
+  --> 28:44
+   |
+28 | expect "another kind": always enabled Take(red)
+   |                                            ^^^
+error: `c` of `P.Take` is {red, blue}, and this is 0..2
+  --> 29:64
+   |
+29 | expect "another kind of variable": always enabled P[1].Take(0, x)
+   |                                                                ^
+error: `c` of `P.Take` is {red, blue}, and this is int
+  --> 30:77
+   |
+30 | expect "another kind below all": always all i in 0..2: enabled P[1].Take(i, i)
+   |                                                                             ^
+error: `y` is not defined
+  --> 31:41
+   |
+31 | expect "not known": always enabled Take(y)
+   |                                         ^
+   = help: declare it with `var`, `const`, `def` or `type`
+error: `_` is no value: it is for a `case` pattern, or for a whole value in a `fair` line or after `enabled`
+  --> 32:51
+   |
+32 | expect "any value elsewhere": always enabled Take(_ + 1)
+   |                                                   ^
+error: `f` is not an event; expected an action like `Go`, a step like `A[1].Send`, or a message like `(A sends M)`
+  --> 33:39
+   |
+33 | expect "a definition": always enabled f(1)
+   |                                       ^
+error: `Stop` is not an event; expected an action like `Go`, a step like `A[1].Send`, or a message like `(A sends M)`
+  --> 34:36
+   |
+34 | expect "no action": always enabled Stop(1)
+   |                                    ^^^^
+error: expected an event: an action like `Go`, a step like `A[1].Send`, a message like `A sends M`, or `[condition]`
+  --> 35:56
+   |
+35 | expect "steps remember no values": always last step is Take(1)
+   |                                                        ^^^^^^^
+error: expected an event: an action like `Go`, a step like `A[1].Send`, a message like `A sends M`, or `[condition]`
+  --> 36:31
+   |
+36 | expect "in a pattern": never (Take(1) then Go)
+   |                               ^^^^^^^

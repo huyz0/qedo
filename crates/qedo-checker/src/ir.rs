@@ -123,8 +123,9 @@ pub enum K {
     Was(Box<E>),
     /// `last step is E`
     LastStep(Box<EventPat>),
-    /// `enabled A`: some step from this state fits the pattern.
-    Enabled(Box<EventPat>),
+    /// `enabled A(1, _)`: some step from this state fits the pattern. The
+    /// values are those of the first parameters of the action; `None` is any.
+    Enabled(Box<EventPat>, Vec<Option<E>>),
 }
 
 impl E {

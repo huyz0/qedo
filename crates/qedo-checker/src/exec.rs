@@ -252,6 +252,8 @@ struct Run<'a> {
     /// The events of the step, for monitor handlers (`last step is`).
     events: &'a [Event],
     reach: Reach,
+    /// See [`Bounds::given`].
+    given: &'a [Option<Value>],
     only: Option<Only<'a>>,
     patience: Option<&'a Patience<'a>>,
     /// Takes the places where the step stops, if somebody asks for them.
@@ -351,6 +353,8 @@ struct Bounds<'a> {
     /// An action takes these for its parameters, or every choice of them if
     /// there are none.
     args: &'a [Value],
+    /// Of its first parameters, an action tries only what equals these.
+    given: &'a [Option<Value>],
     only: Option<Only<'a>>,
     patience: Option<&'a Patience<'a>>,
     halts: Option<&'a RefCell<Halts>>,
@@ -362,6 +366,7 @@ impl Bounds<'_> {
             reach: m.settings.reach,
             program: None,
             args: &[],
+            given: &[],
             only: None,
             patience: None,
             halts: None,
@@ -516,12 +521,18 @@ fn one_change(slot: usize, v: Value) -> Step {
 }
 
 /// Whether some step from the state of `env` fits `pat`, whose expressions
-/// speak of that state.
-pub(crate) fn can_step(env: &Env, pat: &EventPat, frame: &mut Vec<Value>) -> R<bool> {
+/// speak of that state, with the `given` values of its first parameters.
+pub(crate) fn can_step(
+    env: &Env,
+    pat: &EventPat,
+    given: &[Option<Value>],
+    frame: &mut Vec<Value>,
+) -> R<bool> {
     let state = env.state.to_vec();
     let mut out = Vec::new();
     let bounds = Bounds {
         reach: Reach::ALL,
+        given,
         ..Bounds::new(env.m)
     };
     let env = &Env {
@@ -625,6 +636,7 @@ fn unit_steps(m: &Model, state: &[Value], u: usize, bounds: Bounds, out: &mut Ve
                 monitor: false,
                 events: &[],
                 reach: bounds.reach,
+                given: bounds.given,
                 only: bounds.only,
                 patience: bounds.patience,
                 halts: bounds.halts,
@@ -880,6 +892,7 @@ fn process_step(m: &Model, state: &[Value], unit: &Unit, bounds: Bounds, out: &m
         monitor: false,
         events: &[],
         reach: bounds.reach,
+        given: &[],
         only: bounds.only,
         patience: bounds.patience,
         halts: bounds.halts,
@@ -997,6 +1010,7 @@ fn run_handler(
         monitor: true,
         events: evs,
         reach: m.settings.reach,
+        given: &[],
         only: None,
         patience,
         halts: None,
@@ -1170,6 +1184,11 @@ impl Run<'_> {
                         ) => Some(eval::Weights::new(&env(self, st!(w)), of)),
                         _ => None,
                     };
+                    // An action starts with its parameters.
+                    if let Some(Some(given)) = self.given.get(pc) {
+                        let en = env(self, st!(w));
+                        vals.retain(|v| eval::settled(&en, v, given));
+                    }
                     let first = self.out.len();
                     let only = self.only;
                     if let Some(only) = only {

@@ -1,0 +1,22 @@
+# A value that a parameter never has.
+model "Never possible"
+
+const Limit = 9
+const S = {ana, ben}
+var x: 0..2 = 0
+var empty: list of 0..2 max 2 = []
+
+actor K in S
+action Take(n: 0..2):
+    x = n
+action Meet(k: K):
+    x = 0
+
+expect "too large": always not enabled Take(9)
+expect "a constant": always not enabled Take(Limit)
+expect "below zero": always not enabled Take(-1)
+expect "one of many": always all i in 0..5: enabled Take(i) == (i <= 2)
+expect "for each": for each i in 2..3: always enabled Take(i) == (i <= 2)
+expect "a name of a copy": always enabled Meet(ana)
+expect "goes wrong": always enabled Take(empty[0])
+expect "goes wrong, but is not asked": always (x > 2 implies enabled Take(empty[0]))
