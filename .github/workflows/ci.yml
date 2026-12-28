@@ -327,6 +327,8 @@ jobs:
           cargo build --release -p qedo-tla --examples
           python3 crates/qedo-tla/tests/sany/compare.py tla2tools.jar target/release/examples \
             crates/qedo-tla/tests/{trees,modules,configs} tla-examples/specifications
+      - name: Compare flat TLA+ models with their modules in TLC
+        run: python3 crates/qedo-tla/tests/sany/flat.py tla2tools.jar crates/qedo-tla/tests/flat
 
   # Mutation testing on the lines a pull request changes: every mutant that
   # still compiles must make some test fail. Run a whole crate locally with

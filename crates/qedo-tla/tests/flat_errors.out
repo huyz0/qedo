@@ -1,0 +1,1027 @@
+CONSTANT N
+\* cfg
+-----
+M.tla: error: the constant `N` has no value
+ --> 2:10
+  |
+2 | CONSTANT N
+  |          ^
+  = help: write `CONSTANT N = …` in `M.cfg`
+=====
+CONSTANTS F(_)
+\* cfg
+CONSTANT N = 1
+-----
+M.tla: error: the constant `F` has no value
+ --> 2:11
+  |
+2 | CONSTANTS F(_)
+  |           ^
+  = help: write `CONSTANT F = …` in `M.cfg`
+=====
+D == 1
+\* cfg
+CONSTANT E <- D
+-----
+M.cfg: error: the module `M` has no `E`
+ --> 1:10
+  |
+1 | CONSTANT E <- D
+  |          ^
+  = help: only a constant or a definition can be replaced
+=====
+CONSTANT N
+D == 1
+\* cfg
+CONSTANT N <- E
+-----
+M.cfg: error: the module `M` has no `E`
+ --> 1:15
+  |
+1 | CONSTANT N <- E
+  |               ^
+  = help: name a definition of `M`; for a value, write `=`
+=====
+VARIABLE v
+\* cfg
+CONSTANT v <- v
+-----
+M.cfg: error: `v` is a variable
+ --> 1:10
+  |
+1 | CONSTANT v <- v
+  |          ^
+  = help: only a constant or a definition can be replaced
+=====
+VARIABLE v
+\* cfg
+CONSTANT v = 1
+INVARIANT v
+-----
+M.cfg: error: this file does not say how `M` behaves
+ --> 3:1
+  |
+3 | 
+  | ^
+  = help: write `SPECIFICATION` with the name of the formula, or `INIT` and `NEXT`
+=====
+CONSTANT N
+VARIABLE v
+\* cfg
+CONSTANT N <- v
+-----
+M.cfg: error: `v` is a variable
+ --> 1:15
+  |
+1 | CONSTANT N <- v
+  |               ^
+  = help: name a definition of `M`; for a value, write `=`
+=====
+EXTENDS Naturals
+CONSTANT N
+ASSUME T == N > 0
+I == INSTANCE A WITH K <- 1
+\* cfg
+CONSTANT N <- T
+\* A
+CONSTANT K
+-----
+M.cfg: error: `T` is an assumption or a theorem
+ --> 1:15
+  |
+1 | CONSTANT N <- T
+  |               ^
+  = help: name a definition of `M`; for a value, write `=`
+=====
+CONSTANT N
+I == INSTANCE A
+\* cfg
+CONSTANT N <- I
+\* A
+D == 1
+-----
+M.cfg: error: `I` is an instance of a module
+ --> 1:15
+  |
+1 | CONSTANT N <- I
+  |               ^
+  = help: name a definition of `M`; for a value, write `=`
+=====
+D == 1
+\* cfg
+CONSTANT I <- D T <- D
+-----
+M.cfg: error: the module `M` has no `I`
+ --> 1:10
+  |
+1 | CONSTANT I <- D T <- D
+  |          ^
+  = help: only a constant or a definition can be replaced
+=====
+CONSTANT N
+D(x) == x
+\* cfg
+CONSTANT N <- D
+-----
+M.cfg: error: `N` takes no arguments, but `D` takes 1 argument
+ --> 1:10
+  |
+1 | CONSTANT N <- D
+  |          ^^^^^^
+  = help: both need the same arguments
+=====
+CONSTANT N(_, _)
+D(x) == x
+\* cfg
+CONSTANT N <- D
+-----
+M.cfg: error: `N` takes 2 arguments, but `D` takes 1 argument
+ --> 1:10
+  |
+1 | CONSTANT N <- D
+  |          ^^^^^^
+  = help: both need the same arguments
+=====
+F(x, G(_)) == x
+D(x, y) == x
+\* cfg
+CONSTANT F <- D
+-----
+M.cfg: error: the arguments of `F` and `D` are not of the same kind
+ --> 1:10
+  |
+1 | CONSTANT F <- D
+  |          ^^^^^^
+  = help: both need the same arguments
+=====
+CONSTANT N(_)
+\* cfg
+CONSTANT N(1, 2) = 3
+-----
+M.cfg: error: `N` takes 1 argument, not 2
+ --> 1:10
+  |
+1 | CONSTANT N(1, 2) = 3
+  |          ^^^^^^^^^^^
+  = help: all lines for it need the same number of arguments
+=====
+CONSTANT N(_)
+\* cfg
+CONSTANT N(1) = 3 N(1, 2) = 4
+-----
+error: an earlier line gives `N` 1 argument
+ --> 1:19
+  |
+1 | CONSTANT N(1) = 3 N(1, 2) = 4
+  |                   ^^^^^^^^^^^
+=====
+CONSTANT N(_)
+\* cfg
+CONSTANT N(1) = 3 N = 4
+-----
+error: this file says already what `N` is
+ --> 1:19
+  |
+1 | CONSTANT N(1) = 3 N = 4
+  |                   ^^^^^
+=====
+CONSTANT N
+D == 1
+E == 2
+\* cfg
+CONSTANT N <- D D <- E
+-----
+M.cfg: error: `D` is replaced itself
+ --> 1:15
+  |
+1 | CONSTANT N <- D D <- E
+  |               ^
+  = help: a replacement cannot use a name that another line replaces
+=====
+D == 1
+\* cfg
+CONSTANT D <- [A]D
+-----
+M.cfg: error: the model uses no module `A`
+ --> 1:16
+  |
+1 | CONSTANT D <- [A]D
+  |                ^
+  = help: name a module that has its own file
+=====
+EXTENDS A
+D == 1
+\* cfg
+CONSTANT E <- [A]D
+\* A
+F == 1
+-----
+M.cfg: error: the module `A` has no `E`
+ --> 1:10
+  |
+1 | CONSTANT E <- [A]D
+  |          ^
+  = help: only a constant or a definition can be replaced
+=====
+CONSTANT N
+EXTENDS_A == 1
+\* cfg
+CONSTANT N <- [M]EXTENDS_A
+-----
+M.cfg: error: `N` is a constant of `M`, so `[M]` cannot stand here
+ --> 1:10
+  |
+1 | CONSTANT N <- [M]EXTENDS_A
+  |          ^
+  = help: only a constant or a definition can be replaced
+=====
+D == 1
+Init == TRUE
+Next == TRUE
+\* cfg
+SPECIFICATION D
+NEXT Next
+-----
+M.cfg: error: `SPECIFICATION` says already how the model starts and goes on
+ --> 2:6
+  |
+2 | NEXT Next
+  |      ^^^^
+  = help: keep either `SPECIFICATION`, or `INIT` and `NEXT`
+=====
+D == 1
+Init == TRUE
+Next == TRUE
+\* cfg
+SPECIFICATION D
+INIT Init
+-----
+M.cfg: error: `SPECIFICATION` says already how the model starts and goes on
+ --> 2:6
+  |
+2 | INIT Init
+  |      ^^^^
+  = help: keep either `SPECIFICATION`, or `INIT` and `NEXT`
+=====
+Init == TRUE
+\* cfg
+INIT Init
+-----
+M.cfg: error: `INIT` needs a `NEXT`
+ --> 1:6
+  |
+1 | INIT Init
+  |      ^^^^
+  = help: write `NEXT` with the name of the steps
+=====
+Next == TRUE
+\* cfg
+NEXT Next
+-----
+M.cfg: error: `NEXT` needs an `INIT`
+ --> 1:6
+  |
+1 | NEXT Next
+  |      ^^^^
+  = help: write `INIT` with the name of the first states
+=====
+VARIABLE v
+\* cfg
+-----
+M.cfg: error: this file does not say how `M` behaves
+ --> 1:1
+  |
+1 | 
+  | ^
+  = help: write `SPECIFICATION` with the name of the formula, or `INIT` and `NEXT`
+=====
+\* cfg
+SPECIFICATION Spec
+-----
+M.cfg: error: the module `M` has no `Spec`
+ --> 1:15
+  |
+1 | SPECIFICATION Spec
+  |               ^^^^
+  = help: name a definition of `M` here
+=====
+Spec(x) == x
+\* cfg
+SPECIFICATION Spec
+-----
+M.cfg: error: `Spec` has parameters
+ --> 1:15
+  |
+1 | SPECIFICATION Spec
+  |               ^^^^
+  = help: only a definition without parameters can stand here
+=====
+VARIABLE v
+Spec == v = 1
+\* cfg
+SPECIFICATION v
+-----
+M.cfg: error: `v` is a variable
+ --> 1:15
+  |
+1 | SPECIFICATION v
+  |               ^
+  = help: name a definition of `M` here
+=====
+Spec == TRUE
+\* cfg
+SPECIFICATION Spec
+CONSTANT Spec = TRUE
+-----
+M.cfg: error: `Spec` has a value from this file
+ --> 1:15
+  |
+1 | SPECIFICATION Spec
+  |               ^^^^
+  = help: a formula of the model has to stand here
+=====
+VARIABLE v
+Spec == v = 1
+Inv == TRUE
+\* cfg
+SPECIFICATION Spec
+CONSTANT Inv = FALSE
+INVARIANT Inv
+-----
+M.cfg: error: `Inv` has a value from this file
+ --> 3:11
+  |
+3 | INVARIANT Inv
+  |           ^^^
+  = help: a formula of the model has to stand here
+=====
+VARIABLE v
+Spec == v = 1
+Inv == TRUE
+\* cfg
+SPECIFICATION Spec
+CONSTANT Inv = TRUE
+VIEW Inv
+-----
+M.cfg: error: `Inv` has a value from this file
+ --> 3:6
+  |
+3 | VIEW Inv
+  |      ^^^
+  = help: a formula of the model has to stand here
+=====
+VARIABLE v
+Spec == v = 1
+THEOREM T == v = 1
+\* cfg
+SPECIFICATION Spec
+INVARIANT T
+-----
+M.cfg: error: `T` is an assumption or a theorem
+ --> 2:11
+  |
+2 | INVARIANT T
+  |           ^
+  = help: name a definition of `M` here
+=====
+VARIABLE v
+Spec == v = 1
+THEOREM T == v = 1
+\* cfg
+SPECIFICATION Spec
+PROPERTY T
+-----
+M.cfg: error: `T` cannot be checked as a property
+ --> 2:10
+  |
+2 | PROPERTY T
+  |          ^
+  = help: a theorem has to have the form `Spec => …`
+=====
+VARIABLE v
+Init == v = 1
+THEOREM T == Init => v = 1
+\* cfg
+INIT Init
+NEXT Init
+PROPERTY T
+-----
+M.cfg: error: `T` cannot be checked as a property
+ --> 3:10
+  |
+3 | PROPERTY T
+  |          ^
+  = help: this needs a `SPECIFICATION` and a theorem that starts with it
+=====
+VARIABLE v
+Spec == v = 1
+THEOREM T == ASSUME v = 1 PROVE TRUE
+\* cfg
+SPECIFICATION Spec
+PROPERTY T
+-----
+M.cfg: error: `T` cannot be checked as a property
+ --> 2:10
+  |
+2 | PROPERTY T
+  |          ^
+  = help: a theorem has to have the form `Spec => …`
+=====
+VARIABLE v
+Spec == (v = 1) \cdot (v' = 2)
+\* cfg
+SPECIFICATION Spec
+-----
+M.tla: error: Qedo cannot check `\cdot`
+ --> 3:9
+  |
+3 | Spec == (v = 1) \cdot (v' = 2)
+  |         ^^^^^^^^^^^^^^^^^^^^^^
+  = help: write the two steps as one
+=====
+VARIABLE v
+F(G(_)) == G(v = 1)
+Spec == F(ENABLED)
+\* cfg
+SPECIFICATION Spec
+-----
+M.tla: error: Qedo cannot take `ENABLED` as an argument
+ --> 4:11
+  |
+4 | Spec == F(ENABLED)
+  |           ^^^^^^^
+  = help: write `LAMBDA A : ENABLED A`, or a definition with it
+=====
+EXTENDS A, Naturals
+I(n) == INSTANCE A WITH N <- N + n
+D(x) == I(x)!G(x)
+VARIABLE v
+Spec == v = G(1)
+\* cfg
+SPECIFICATION Spec
+CONSTANTS
+  N = 1
+  F <- D
+\* A
+EXTENDS Naturals
+CONSTANT N
+F(x) == x
+G(x) == F(x) + 1
+-----
+M.tla: error: Qedo cannot make so many copies inside each other
+ --> 3:1
+  |
+3 | I(n) == INSTANCE A WITH N <- N + n
+  | ^
+  = help: a replacement in the `.cfg` file may lead back to this instance
+=====
+EXTENDS A
+VARIABLE v
+Spec == v = 1
+Inv == TRUE
+\* cfg
+SPECIFICATION Spec
+CONSTANTS
+  X = 3
+  X = [Zz]3
+  X = [A]4
+  v = 1
+  Inv = TRUE
+INVARIANT Inv
+\* A
+Y == 1
+-----
+M.cfg: warning: the module `M` has no `X`
+ --> 3:3
+  |
+3 |   X = 3
+  |   ^
+  = help: this line has no effect
+M.cfg: warning: the model uses no module `Zz`
+ --> 4:8
+  |
+4 |   X = [Zz]3
+  |        ^^
+  = help: this line has no effect
+M.cfg: warning: the module `A` has no `X`
+ --> 5:3
+  |
+5 |   X = [A]4
+  |   ^
+  = help: this line has no effect
+M.cfg: warning: `v` is a variable
+ --> 6:3
+  |
+6 |   v = 1
+  |   ^
+  = help: this line has no effect
+M.cfg: warning: `Inv` is `TRUE` here
+ --> 8:11
+  |
+8 | INVARIANT Inv
+  |           ^^^
+  = help: so there is nothing to check
+=====
+CONSTANT C
+VARIABLE v
+Init == v = 1
+\* cfg
+INIT Init
+NEXT Init
+CONSTANT C = 5
+INVARIANT C
+-----
+M.cfg: error: `C` has a value from this file
+ --> 4:11
+  |
+4 | INVARIANT C
+  |           ^
+  = help: a formula of the model has to stand here
+=====
+CONSTANT C
+VARIABLE v
+Init == v = 1
+\* cfg
+INIT Init
+NEXT Init
+CONSTANT C = TRUE
+INVARIANT C
+-----
+M.cfg: warning: `C` is `TRUE` here
+ --> 4:11
+  |
+4 | INVARIANT C
+  |           ^
+  = help: so there is nothing to check
+=====
+I == INSTANCE A
+\* cfg
+INIT I
+NEXT I
+\* A
+D == 1
+-----
+M.cfg: error: `I` is an instance of a module
+ --> 1:6
+  |
+1 | INIT I
+  |      ^
+  = help: name a definition of `M` here
+=====
+D == 1
+\* cfg
+CONSTANT D!x = 3
+-----
+M.cfg: warning: the module `M` has no `D!x`
+ --> 1:10
+  |
+1 | CONSTANT D!x = 3
+  |          ^^^
+  = help: this line has no effect
+=====
+I == INSTANCE A WITH N <- 1
+\* cfg
+CONSTANTS I!N = 3
+\* A
+CONSTANT N
+-----
+M.cfg: warning: the module `M` has no `I!N`
+ --> 1:11
+  |
+1 | CONSTANTS I!N = 3
+  |           ^^^
+  = help: this line has no effect
+=====
+CONSTANT N
+\* cfg
+CONSTANTS N = 3 N!N = 4
+-----
+M.cfg: warning: the module `M` has no `N!N`
+ --> 1:17
+  |
+1 | CONSTANTS N = 3 N!N = 4
+  |                 ^^^
+  = help: this line has no effect
+=====
+VARIABLE v
+Spec == v = 1
+Other == v = 1
+THEOREM T == Other => v = 1
+\* cfg
+SPECIFICATION Spec
+PROPERTY T
+-----
+M.cfg: error: `T` cannot be checked as a property
+ --> 2:10
+  |
+2 | PROPERTY T
+  |          ^
+  = help: a theorem has to have the form `Spec => …`
+=====
+VARIABLE v
+Spec == v = 1
+THEOREM T == Spec /\ v = 1
+\* cfg
+SPECIFICATION Spec
+PROPERTY T
+-----
+M.cfg: error: `T` cannot be checked as a property
+ --> 2:10
+  |
+2 | PROPERTY T
+  |          ^
+  = help: a theorem has to have the form `Spec => …`
+=====
+Prop == TRUE
+\* cfg
+PROPERTY Prop
+-----
+M.cfg: error: there is no behaviour to check this for
+ --> 1:10
+  |
+1 | PROPERTY Prop
+  |          ^^^^
+  = help: write `SPECIFICATION` with the name of the formula, or `INIT` and `NEXT`
+=====
+EXTENDS A
+CONSTANT N
+D == 1
+\* cfg
+CONSTANT N <- K K <- [A]D
+\* A
+K == 2
+-----
+M.cfg: error: `K` is replaced itself
+ --> 1:15
+  |
+1 | CONSTANT N <- K K <- [A]D
+  |               ^
+  = help: a replacement cannot use a name that another line replaces
+=====
+CONSTANTS N, M
+D == 1
+\* cfg
+CONSTANT N <- M M <- D
+-----
+M.cfg: error: `M` is replaced itself
+ --> 1:15
+  |
+1 | CONSTANT N <- M M <- D
+  |               ^
+  = help: a replacement cannot use a name that another line replaces
+=====
+CONSTANT N
+---- MODULE In ----
+K == 2
+====
+D == 1
+\* cfg
+CONSTANT N <- [In]D
+-----
+M.cfg: error: the module `In` is inside another one
+ --> 1:16
+  |
+1 | CONSTANT N <- [In]D
+  |                ^^
+  = help: name a module that has its own file
+=====
+EXTENDS A, Naturals
+VARIABLE v
+D(x) == LET I == INSTANCE A WITH N <- x IN IF x = 0 THEN 0 ELSE I!H(x - 1)
+Spec == v = H(1)
+\* cfg
+SPECIFICATION Spec
+CONSTANT N = 1 F <- D
+\* A
+CONSTANT N
+F(x) == x
+H(x) == F(x)
+-----
+M.tla: error: Qedo cannot make so many copies inside each other
+ --> 4:69
+  |
+4 | D(x) == LET I == INSTANCE A WITH N <- x IN IF x = 0 THEN 0 ELSE I!H(x - 1)
+  |                                                                     ^
+  = help: a replacement in the `.cfg` file may lead back to the `LET` around this
+=====
+EXTENDS A
+VARIABLE v
+I == INSTANCE A WITH x <- v
+D == ENABLED (x' = 1 /\ v' = 2)
+Init == x = 1 /\ v = 2 /\ I!E
+\* cfg
+INIT Init
+NEXT Init
+CONSTANT K <- [A] D
+\* A
+VARIABLE x
+K == TRUE
+E == K
+-----
+M.tla: error: Qedo cannot tell what `ENABLED` or fairness means in the instance `I`
+ --> 5:6
+  |
+5 | D == ENABLED (x' = 1 /\ v' = 2)
+  |      ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  = help: the `.cfg` file has a line with `<- D`, which uses variables or steps, and `x` of the instance `I` is not a variable `x` of the main module
+=====
+EXTENDS P, Q
+VARIABLE v
+I == INSTANCE A WITH x <- v
+B == INSTANCE Fair WITH y <- v
+D == B!Keeps
+Init == x = 1 /\ v = 2 /\ I!E
+\* cfg
+INIT Init
+NEXT Init
+CONSTANT K <- [A] D
+\* P
+VARIABLE x
+\* Q
+VARIABLE x
+\* A
+EXTENDS Q
+K == TRUE
+E == K
+\* Fair
+VARIABLE y
+Keeps == WF_y(y' = 1)
+-----
+Fair.tla: error: Qedo cannot tell what `ENABLED` or fairness means in the instance `I!B`
+ --> 3:10
+  |
+3 | Keeps == WF_y(y' = 1)
+  |          ^^^^^^^^^^^^
+  = help: the `.cfg` file has a line with `<- D`, which uses variables or steps, and `x` of the instance `I` is not a variable `x` of the main module
+=====
+EXTENDS Clock
+VARIABLE h
+MCNext == Tick /\ h' = x
+MCSpec == x = 0 /\ h = 0 /\ [][MCNext]_<<x, h>>
+I == INSTANCE Clock WITH x <- h
+P == I!Live
+\* cfg
+SPECIFICATION MCSpec
+PROPERTY P
+CONSTANT Next <- MCNext
+\* Clock
+EXTENDS Naturals
+VARIABLE x
+Tick == x' = (x + 1) % 3
+Next == Tick
+Live == WF_x(Next)
+-----
+Clock.tla: error: Qedo cannot tell what `ENABLED` or fairness means in the instance `I`
+ --> 6:9
+  |
+6 | Live == WF_x(Next)
+  |         ^^^^^^^^^^
+  = help: the `.cfg` file has a line with `<- MCNext`, which uses variables or steps, and `x` of the instance `I` is not a variable `x` of the main module
+=====
+VARIABLE v
+I == INSTANCE A WITH x <- v
+D == LET step == UNCHANGED v IN step
+Init == v = 1 /\ I!J!E
+\* cfg
+INIT Init
+NEXT Init
+CONSTANT K <- [B] D
+\* A
+VARIABLE x
+J == INSTANCE B WITH y <- x
+\* B
+VARIABLE y
+K == TRUE
+E == ENABLED (y' = 1 /\ K)
+-----
+B.tla: error: Qedo cannot tell what `ENABLED` or fairness means in the instance `I!J`
+ --> 4:6
+  |
+4 | E == ENABLED (y' = 1 /\ K)
+  |      ^^^^^^^^^^^^^^^^^^^^^
+  = help: the `.cfg` file has a line with `<- D`, which uses variables or steps, and `x` of the instance `I` is not a variable `x` of the main module
+=====
+EXTENDS Naturals
+VARIABLES v, z
+all == <<v, z>>
+Spec == v = 0 /\ z = 0 /\ [][v' = 1 - v /\ z' = z]_v
+I == INSTANCE A WITH x <- v, w <- z
+P == I!Live
+\* cfg
+SPECIFICATION Spec
+PROPERTY P
+CONSTANT rest <- [A] all
+\* A
+EXTENDS Naturals
+VARIABLES x, w
+rest == w
+Step == x' = 1 - x /\ UNCHANGED rest
+Live == WF_x(Step)
+-----
+A.tla: error: Qedo cannot tell what `ENABLED` or fairness means in the instance `I`
+ --> 6:9
+  |
+6 | Live == WF_x(Step)
+  |         ^^^^^^^^^^
+  = help: the `.cfg` file has a line with `<- all`, which uses variables or steps, and `x` of the instance `I` is not a variable `x` of the main module
+=====
+VARIABLE v
+K == TRUE
+D == v' = 2
+I == INSTANCE A WITH x <- v, op <- K
+Init == v = 1 /\ I!E
+\* cfg
+INIT Init
+NEXT Init
+CONSTANT K <- D
+\* A
+CONSTANT op
+VARIABLE x
+E == ENABLED (x' = 1 /\ op)
+-----
+A.tla: error: Qedo cannot tell what `ENABLED` or fairness means in the instance `I`
+ --> 4:6
+  |
+4 | E == ENABLED (x' = 1 /\ op)
+  |      ^^^^^^^^^^^^^^^^^^^^^^
+  = help: the `.cfg` file has a line with `<- D`, which uses variables or steps, and `x` of the instance `I` is not a variable `x` of the main module
+=====
+CONSTANT C(_)
+VARIABLE v
+D(a) == v' = a
+I == INSTANCE A WITH x <- v
+Init == v = 1 /\ I!E
+\* cfg
+INIT Init
+NEXT Init
+CONSTANT C <- D
+\* A
+CONSTANT C(_)
+VARIABLE x
+E == ENABLED (x' = 1 /\ C(2))
+-----
+A.tla: error: Qedo cannot tell what `ENABLED` or fairness means in the instance `I`
+ --> 4:6
+  |
+4 | E == ENABLED (x' = 1 /\ C(2))
+  |      ^^^^^^^^^^^^^^^^^^^^^^^^
+  = help: the `.cfg` file has a line with `<- D`, which uses variables or steps, and `x` of the instance `I` is not a variable `x` of the main module
+=====
+EXTENDS V
+VARIABLE v
+I == INSTANCE A WITH x <- 5
+D == x
+Init == v = 1 /\ x = 1 /\ I!J!E
+\* cfg
+INIT Init
+NEXT Init
+CONSTANT K <- [B] D
+\* V
+VARIABLE x
+\* A
+EXTENDS V
+J == INSTANCE B WITH y <- x
+\* B
+VARIABLE y
+K == TRUE
+E == ENABLED (y' = 1 /\ UNCHANGED K)
+-----
+B.tla: error: Qedo cannot tell what `ENABLED` or fairness means in the instance `I!J`
+ --> 4:6
+  |
+4 | E == ENABLED (y' = 1 /\ UNCHANGED K)
+  |      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  = help: the `.cfg` file has a line with `<- D`, which uses variables or steps, and `x` of the instance `I` is not a variable `x` of the main module
+=====
+EXTENDS A
+I == INSTANCE A WITH y <- x
+Can(P) == ENABLED P
+Init == x = 1 /\ y = 1 /\ I!T
+\* cfg
+INIT Init
+NEXT Init
+CONSTANT K <- Can
+\* A
+VARIABLES x, y
+K(P) == ENABLED P
+T == K(x' = 1 /\ y' = 2)
+-----
+M.tla: error: Qedo cannot tell what `ENABLED` or fairness means in the instance `I`
+ --> 4:11
+  |
+4 | Can(P) == ENABLED P
+  |           ^^^^^^^^^
+  = help: the `.cfg` file has a line with `<- Can`, which uses variables or steps, and `x` of the instance `I` is not a variable `x` of the main module
+=====
+VARIABLE v
+INSTANCE A WITH x <- v
+Same(P) == UNCHANGED P
+Init == v = 1 /\ T
+\* cfg
+INIT Init
+NEXT Init
+CONSTANT K <- [B] Same
+\* A
+VARIABLE x
+J == INSTANCE B WITH y <- x
+T == J!E
+\* B
+VARIABLE y
+K(P) == TRUE
+E == ENABLED (y' = 1 /\ K(y))
+-----
+B.tla: error: Qedo cannot tell what `ENABLED` or fairness means in the instance `J`
+ --> 4:6
+  |
+4 | E == ENABLED (y' = 1 /\ K(y))
+  |      ^^^^^^^^^^^^^^^^^^^^^^^^
+  = help: the `.cfg` file has a line with `<- Same`, which uses variables or steps, and `x` of the instance of `A` is not a variable `x` of the main module
+=====
+VARIABLE v
+INSTANCE A WITH x <- v
+All == v
+Init == v = 1 /\ T
+\* cfg
+INIT Init
+NEXT Init
+CONSTANT K <- [A] All
+\* A
+VARIABLE x
+K == 1
+T == WF_x(x' = K)
+-----
+A.tla: error: Qedo cannot tell what `ENABLED` or fairness means in the instance of `A`
+ --> 4:6
+  |
+4 | T == WF_x(x' = K)
+  |      ^^^^^^^^^^^^
+  = help: the `.cfg` file has a line with `<- All`, which uses variables or steps, and `x` of the instance of `A` is not a variable `x` of the main module
+=====
+EXTENDS A
+D == 2
+E == 3
+\* cfg
+CONSTANT N = 1
+CONSTANTS F <- [A] D F <- [B] E
+\* A
+CONSTANT N
+INSTANCE B
+K == F
+\* B
+F == 1
+-----
+M.cfg: error: this file says already what `F` is
+ --> 2:22
+  |
+2 | CONSTANTS F <- [A] D F <- [B] E
+  |                      ^^^^^^^^^^
+  = help: another module in `[…]` has the same definition
+=====
+EXTENDS A
+\* cfg
+CONSTANT N = 1
+CONSTANTS F = [A] 2 F = [B] 3
+\* A
+CONSTANT N
+INSTANCE B
+K == F
+\* B
+F == 1
+-----
+M.cfg: error: this file says already what `F` is
+ --> 2:21
+  |
+2 | CONSTANTS F = [A] 2 F = [B] 3
+  |                     ^^^^^^^^^
+  = help: another module in `[…]` has the same definition
+=====
+EXTENDS A
+\* cfg
+CONSTANTS F(1) = [A] 2 F = [B] 2
+\* A
+INSTANCE B
+\* B
+F(x) == x
+-----
+M.cfg: error: this file says already what `F` is
+ --> 1:24
+  |
+1 | CONSTANTS F(1) = [A] 2 F = [B] 2
+  |                        ^^^^^^^^^
+  = help: another module in `[…]` has the same definition
+=====
+EXTENDS A
+\* cfg
+CONSTANTS F = [A] 2 F(1) = [B] 2
+\* A
+INSTANCE B
+\* B
+F(x) == x
+-----
+M.cfg: error: this file says already what `F` is
+ --> 1:21
+  |
+1 | CONSTANTS F = [A] 2 F(1) = [B] 2
+  |                     ^^^^^^^^^^^^
+  = help: another module in `[…]` has the same definition
+=====
