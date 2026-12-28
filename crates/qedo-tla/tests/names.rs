@@ -82,7 +82,7 @@ fn errors() {
 #[test]
 fn no_file() {
     let problem = resolve("Bank", &|_| None).unwrap_err();
-    assert_eq!(problem.file, "Bank");
+    assert_eq!(problem.file, "Bank.tla");
     assert_eq!(problem.diagnostic.message, "there is no file `Bank.tla`");
 }
 
@@ -205,7 +205,7 @@ fn products_in_front() {
     }
 }
 
-/// With its own arguments, an instance needs no more, and they are not lost.
+/// With its own arguments, an instance needs no more, and only those of the operator are open.
 #[test]
 fn given_arguments_of_instances() {
     let (root, modules) = resolved(
@@ -215,11 +215,14 @@ fn given_arguments_of_instances() {
     let TermKind::Use { args, .. } = &*body(&modules, root, "z").kind else {
         panic!("no use");
     };
-    let TermKind::Use { path, args, .. } = &*args[0].kind else {
+    let TermKind::Lambda(params, body) = &*args[0].kind else {
         panic!("{args:?}");
     };
-    assert!(matches!(&*path[0].1[0].kind, TermKind::Number(text) if text == "3"));
-    assert!(args.is_empty());
+    let TermKind::Use { path, args, .. } = &*body.kind else {
+        panic!("{body:?}");
+    };
+    assert!(matches!(&*path[0].1[0].kind, TermKind::Number(text) if &**text == "3"));
+    assert!(matches!(&*args[0].kind, TermKind::Local(id, _) if [*id] == params[..]));
 }
 
 /// A second instance with the same name does not count, and Qedo says so.
@@ -242,7 +245,7 @@ fn repeated_instances() {
     let inner = modules.modules[root.at()].inner["N"];
     assert_eq!(first(root), first(inner));
     let value = &modules.instances[first(root).at()].with[0].1;
-    assert!(matches!(&*value.kind, TermKind::Number(text) if text == "1"));
+    assert!(matches!(&*value.kind, TermKind::Number(text) if &**text == "1"));
     let lines: Vec<String> = modules.notes.iter().map(|note| note.render()).collect();
     assert_eq!(lines.len(), 2);
     assert!(lines[0].contains("there is an instance `I` already, so this one does not count"));
@@ -371,8 +374,8 @@ fn parts() {
         other => panic!("{other:?}"),
     };
     assert!(matches!(term(0), TermKind::If(_)));
-    assert!(matches!(term(2), TermKind::Number(text) if text == "7"));
-    assert!(matches!(term(3), TermKind::Number(text) if text == "3"));
+    assert!(matches!(term(2), TermKind::Number(text) if &**text == "7"));
+    assert!(matches!(term(3), TermKind::Number(text) if &**text == "3"));
     assert!(matches!(term(4), TermKind::List { and: true, .. }));
     let whole = &modules.defs[ids[4].at()];
     assert_eq!(whole.name, "f!:");
@@ -511,7 +514,7 @@ fn depth() {
             problem.diagnostic.message,
             "too many modules use each other in a row"
         );
-        assert_eq!(problem.file, "M100");
+        assert_eq!(problem.file, "M100.tla");
     }
 }
 

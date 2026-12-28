@@ -1,0 +1,11 @@
+---- MODULE Flat ----
+EXTENDS Naturals, Integers, Sequences, FiniteSets, Bags, TLC
+VARIABLES v_0
+D1_D_0 == 50
+D2_G_0(lx_0) == ((lx_0) + (100))
+D3_IU_0(ln_1) == ((((D1_D_0) + (D2_G_0(2)))) + (D2_G_0(<<ln_1>>)))
+D5_Apply_0(lH_3(_)) == lH_3(1)
+D0_Init_0 == ((v_0) = (<<D1_D_0, D2_G_0(1), D3_IU_0(4), (CASE <<2>> = <<2>> -> 33 [] <<2>> = <<3>> -> 34), D5_Apply_0(LAMBDA l_2 : D2_G_0(l_2)), D5_Apply_0(LAMBDA l_4 : (CASE <<l_4>> = <<2>> -> 33 [] <<l_4>> = <<3>> -> 34))>>))
+R_5_INIT == D0_Init_0
+R_15_NEXT == D0_Init_0
+====

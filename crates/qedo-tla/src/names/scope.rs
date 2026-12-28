@@ -34,7 +34,7 @@ pub fn resolve(
     match resolver.load(root) {
         Ok(Some(root)) => Ok((root, resolver.out)),
         Ok(None) => Err(Problem {
-            file: root.to_string(),
+            file: format!("{root}.tla"),
             text: "".into(),
             diagnostic: Diagnostic::error(Span::at(0), format!("there is no file `{root}.tla`")),
         }),
@@ -117,7 +117,7 @@ impl Resolver<'_> {
         // A module that has no text yet is the root, which has no file.
         let file = &self.out.files[file.at()];
         Problem {
-            file: file.name.clone(),
+            file: format!("{}.tla", file.name),
             text: file.text.clone(),
             diagnostic,
         }
@@ -175,7 +175,7 @@ impl Resolver<'_> {
                 standard.name
             );
             self.out.notes.push(Problem {
-                file: standard.name.to_string(),
+                file: format!("{}.tla", standard.name),
                 text: "".into(),
                 diagnostic: Diagnostic::warning(Span::at(0), message),
             });
@@ -455,7 +455,7 @@ impl Resolver<'_> {
     /// A parameter or bound name, which ends where [`Resolver::end`] says.
     pub fn local(&mut self, name: &Name, args: usize) -> Result<LocalId> {
         let local = Local {
-            name: name.text.clone(),
+            name: name.text.as_str().into(),
             args,
             place: self.place(name.span),
         };

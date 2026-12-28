@@ -1,0 +1,319 @@
+CONSTANT N
+\* cfg
+=====
+CONSTANTS F(_)
+\* cfg
+CONSTANT N = 1
+=====
+D == 1
+\* cfg
+CONSTANT E <- D
+=====
+CONSTANT N
+D == 1
+\* cfg
+CONSTANT N <- E
+=====
+VARIABLE v
+\* cfg
+CONSTANT v <- v
+=====
+VARIABLE v
+\* cfg
+CONSTANT v = 1
+INVARIANT v
+=====
+CONSTANT N
+VARIABLE v
+\* cfg
+CONSTANT N <- v
+=====
+EXTENDS Naturals
+CONSTANT N
+ASSUME T == N > 0
+I == INSTANCE A WITH K <- 1
+\* cfg
+CONSTANT N <- T
+\* A
+CONSTANT K
+=====
+CONSTANT N
+I == INSTANCE A
+\* cfg
+CONSTANT N <- I
+\* A
+D == 1
+=====
+D == 1
+\* cfg
+CONSTANT I <- D T <- D
+=====
+CONSTANT N
+D(x) == x
+\* cfg
+CONSTANT N <- D
+=====
+CONSTANT N(_, _)
+D(x) == x
+\* cfg
+CONSTANT N <- D
+=====
+F(x, G(_)) == x
+D(x, y) == x
+\* cfg
+CONSTANT F <- D
+=====
+CONSTANT N(_)
+\* cfg
+CONSTANT N(1, 2) = 3
+=====
+CONSTANT N(_)
+\* cfg
+CONSTANT N(1) = 3 N(1, 2) = 4
+=====
+CONSTANT N(_)
+\* cfg
+CONSTANT N(1) = 3 N = 4
+=====
+CONSTANT N
+D == 1
+E == 2
+\* cfg
+CONSTANT N <- D D <- E
+=====
+D == 1
+\* cfg
+CONSTANT D <- [A]D
+=====
+EXTENDS A
+D == 1
+\* cfg
+CONSTANT E <- [A]D
+\* A
+F == 1
+=====
+CONSTANT N
+EXTENDS_A == 1
+\* cfg
+CONSTANT N <- [M]EXTENDS_A
+=====
+D == 1
+Init == TRUE
+Next == TRUE
+\* cfg
+SPECIFICATION D
+NEXT Next
+=====
+D == 1
+Init == TRUE
+Next == TRUE
+\* cfg
+SPECIFICATION D
+INIT Init
+=====
+Init == TRUE
+\* cfg
+INIT Init
+=====
+Next == TRUE
+\* cfg
+NEXT Next
+=====
+VARIABLE v
+\* cfg
+=====
+\* cfg
+SPECIFICATION Spec
+=====
+Spec(x) == x
+\* cfg
+SPECIFICATION Spec
+=====
+VARIABLE v
+Spec == v = 1
+\* cfg
+SPECIFICATION v
+=====
+Spec == TRUE
+\* cfg
+SPECIFICATION Spec
+CONSTANT Spec = TRUE
+=====
+VARIABLE v
+Spec == v = 1
+Inv == TRUE
+\* cfg
+SPECIFICATION Spec
+CONSTANT Inv = FALSE
+INVARIANT Inv
+=====
+VARIABLE v
+Spec == v = 1
+Inv == TRUE
+\* cfg
+SPECIFICATION Spec
+CONSTANT Inv = TRUE
+VIEW Inv
+=====
+VARIABLE v
+Spec == v = 1
+THEOREM T == v = 1
+\* cfg
+SPECIFICATION Spec
+INVARIANT T
+=====
+VARIABLE v
+Spec == v = 1
+THEOREM T == v = 1
+\* cfg
+SPECIFICATION Spec
+PROPERTY T
+=====
+VARIABLE v
+Init == v = 1
+THEOREM T == Init => v = 1
+\* cfg
+INIT Init
+NEXT Init
+PROPERTY T
+=====
+VARIABLE v
+Spec == v = 1
+THEOREM T == ASSUME v = 1 PROVE TRUE
+\* cfg
+SPECIFICATION Spec
+PROPERTY T
+=====
+VARIABLE v
+Spec == (v = 1) \cdot (v' = 2)
+\* cfg
+SPECIFICATION Spec
+=====
+VARIABLE v
+F(G(_)) == G(v = 1)
+Spec == F(ENABLED)
+\* cfg
+SPECIFICATION Spec
+=====
+EXTENDS A, Naturals
+I(n) == INSTANCE A WITH N <- N + n
+D(x) == I(x)!G(x)
+VARIABLE v
+Spec == v = G(1)
+\* cfg
+SPECIFICATION Spec
+CONSTANTS
+  N = 1
+  F <- D
+\* A
+EXTENDS Naturals
+CONSTANT N
+F(x) == x
+G(x) == F(x) + 1
+=====
+EXTENDS A
+VARIABLE v
+Spec == v = 1
+Inv == TRUE
+\* cfg
+SPECIFICATION Spec
+CONSTANTS
+  X = 3
+  X = [Zz]3
+  X = [A]4
+  v = 1
+  Inv = TRUE
+INVARIANT Inv
+\* A
+Y == 1
+=====
+CONSTANT C
+VARIABLE v
+Init == v = 1
+\* cfg
+INIT Init
+NEXT Init
+CONSTANT C = 5
+INVARIANT C
+=====
+CONSTANT C
+VARIABLE v
+Init == v = 1
+\* cfg
+INIT Init
+NEXT Init
+CONSTANT C = TRUE
+INVARIANT C
+=====
+I == INSTANCE A
+\* cfg
+INIT I
+NEXT I
+\* A
+D == 1
+=====
+D == 1
+\* cfg
+CONSTANT D!x = 3
+=====
+I == INSTANCE A WITH N <- 1
+\* cfg
+CONSTANTS I!N = 3
+\* A
+CONSTANT N
+=====
+CONSTANT N
+\* cfg
+CONSTANTS N = 3 N!N = 4
+=====
+VARIABLE v
+Spec == v = 1
+Other == v = 1
+THEOREM T == Other => v = 1
+\* cfg
+SPECIFICATION Spec
+PROPERTY T
+=====
+VARIABLE v
+Spec == v = 1
+THEOREM T == Spec /\ v = 1
+\* cfg
+SPECIFICATION Spec
+PROPERTY T
+=====
+Prop == TRUE
+\* cfg
+PROPERTY Prop
+=====
+EXTENDS A
+CONSTANT N
+D == 1
+\* cfg
+CONSTANT N <- K K <- [A]D
+\* A
+K == 2
+=====
+CONSTANTS N, M
+D == 1
+\* cfg
+CONSTANT N <- M M <- D
+=====
+CONSTANT N
+---- MODULE In ----
+K == 2
+====
+D == 1
+\* cfg
+CONSTANT N <- [In]D
+=====
+EXTENDS A, Naturals
+VARIABLE v
+D(x) == LET I == INSTANCE A WITH N <- x IN IF x = 0 THEN 0 ELSE I!H(x - 1)
+Spec == v = H(1)
+\* cfg
+SPECIFICATION Spec
+CONSTANT N = 1 F <- D
+\* A
+CONSTANT N
+F(x) == x
+H(x) == F(x)

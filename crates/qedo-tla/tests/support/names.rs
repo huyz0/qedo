@@ -142,7 +142,7 @@ impl Printer<'_> {
             }
             TermKind::Local(id, args) => {
                 let local = &self.modules.locals[id.at()];
-                if local.name == "@" {
+                if &*local.name == "@" {
                     let (line, column) = self.line_col(local.place.span.start);
                     // SANY has no place for a value that is only `@`.
                     if local.place.span != term.span {
@@ -180,6 +180,7 @@ impl Printer<'_> {
             }
             TermKind::Lambda(_, body)
             | TermKind::Let { body, .. }
+            | TermKind::Free { body, .. }
             | TermKind::Unbounded { body, .. } => self.term(body),
             TermKind::Quantified { bounds, body, .. }
             | TermKind::Each {
