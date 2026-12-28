@@ -929,6 +929,12 @@ mod tests {
             .check(&Value::Record(Arc::new(vec![(2, Value::Bool(true))])), b)
             .is_err());
         assert!(record.check(&Value::Record(Arc::new(vec![])), b).is_err());
+        // A map from no keys is `{}`, and no other set.
+        let no_keys = Ty::OneOf(Arc::new([].into_iter().collect()));
+        let map = |k: Ty| Ty::Map(Box::new(k), Box::new(Ty::Bool));
+        assert!(map(no_keys.clone()).check(&Value::set([]), b).is_ok());
+        assert!(map(no_keys).check(&Value::set([int(1)]), b).is_err());
+        assert!(map(Ty::Range(0, 1)).check(&Value::set([]), b).is_err());
         let tuple = Ty::Tuple(vec![Ty::Bool, Ty::Bool]);
         assert!(tuple
             .check(&Value::tuple(vec![Value::Bool(true)]), b)
