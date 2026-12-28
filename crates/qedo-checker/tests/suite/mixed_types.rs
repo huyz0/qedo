@@ -274,6 +274,18 @@ fn operations_on_an_empty_map() {
     );
 }
 
+/// Without weights, each value has the same.
+#[test]
+fn an_empty_map_of_weights() {
+    for weights in ["{}", "map k in K: 5"] {
+        let src = format!(
+            "{NO_KEYS}var x: 0..3 = 0\naction A:\n    pick v from 1..3 weighted {weights}\n    x = v\n\
+             expect \"all\": possible x == 3\n"
+        );
+        assert_eq!(all_hold(&src), 4);
+    }
+}
+
 /// A record of another type with `{}` in it, and a copy beside it.
 #[test]
 fn an_empty_map_goes_from_type_to_type() {

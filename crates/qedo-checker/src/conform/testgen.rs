@@ -110,7 +110,7 @@ pub fn generate_cases(
     let g = &ex.graph;
     for (i, slot) in shown().filter(|(_, slot)| may_look_alike(&slot.ty)) {
         let values = (0..g.states.len() as u32).map(|s| g.state(s)[i].clone());
-        if let Some((a, b, text)) = same_text(m, values) {
+        if let Some((a, b, text)) = same_text(m, Some(&slot.ty), values) {
             return Err(format!(
                 "{}: a test writes {} and {} the same way, as {text}. Give them \
                  variables of their own",

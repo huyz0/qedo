@@ -1124,6 +1124,10 @@ fn a_log_that_can_mean_two_values() {
              variables of their own"
         );
     }
+    // An empty map and an empty list are not.
+    let src = "const K = {k for k in 1..1 if k > 1}\nvar x: (map K to bool) or (list of 0..1 max 1) = {}\n\
+               action A:\n    x = []\n";
+    assert_eq!(tests(src), Ok(()));
     // Two keys of a map, wherever it is, and fields in another order.
     let map = |key: &str| format!("map k in {key}: 0");
     for (ty, value) in [

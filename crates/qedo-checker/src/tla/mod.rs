@@ -1138,7 +1138,6 @@ impl<'m> Writer<'m> {
                 Start::Text(s) => each(s),
                 Start::Var(Init::Value(e)) => {
                     let x = self.expr(e, &mut cx, Some(&v.ty))?;
-                    let x = self.as_map(&x, &v.ty);
                     // `typed` says more about a type that mixes kinds.
                     if !types::mixes(self.m, &v.ty) {
                         self.takes(&x.ty, &v.ty, e.span)?;

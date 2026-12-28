@@ -68,7 +68,7 @@ pub fn different_names(m: &Model, u: usize) -> Result<(), String> {
 /// Refuses a parameter with two values that a test writes the same way.
 pub fn different_values(m: &Model, u: usize) -> Result<(), String> {
     for (name, values) in parameters(m, u) {
-        if let Some((a, b, text)) = same_text(m, values) {
+        if let Some((a, b, text)) = same_text(m, None, values) {
             return Err(format!(
                 "{}: a test writes {} and {} in `{name}` the same way, as {text}. \
                  Give them actions of their own",

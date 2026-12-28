@@ -29,6 +29,18 @@ Turn ==
     /\ n' = 1 - n
     /\ UNCHANGED o
 
+Constant ==
+    /\ n = 1
+    /\ x' = <<>>
+    /\ r' = [r EXCEPT !.m = <<>>]
+    /\ o' = <<>>
+    /\ UNCHANGED <<s, n>>
+
+Plain ==
+    /\ x' = <<>>
+    /\ r' = [r EXCEPT !.m = <<>>]
+    /\ UNCHANGED <<s, o, n>>
+
 Take ==
     /\ x = <<>> /\ r.m = x
     /\ r' = [m |-> <<>>, n |-> 1]
@@ -37,6 +49,8 @@ Take ==
 
 Next ==
     \/ Turn
+    \/ Constant
+    \/ Plain
     \/ Take
 
 Spec == Init /\ [][Next]_vars
@@ -46,6 +60,9 @@ maps == x = <<>> /\ (o = none \/ o = <<>>)
 
 \* sets
 sets == s # {} \/ n = 0
+
+\* constant
+constant == x = <<>> /\ <<x>> = <<r.m>>
 
 \* taken
 taken == o = none
@@ -58,4 +75,5 @@ CHECK_DEADLOCK FALSE
 INVARIANT TypeOK
 INVARIANT maps
 INVARIANT sets
+INVARIANT constant
 INVARIANT taken

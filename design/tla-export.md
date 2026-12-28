@@ -169,8 +169,6 @@ Some differences remain, because TLC works in another way:
   For TLC such a run stops there, so a rule like `eventually n == 5` fails.
 - Qedo ends the search with an error where a definition calls itself several
   hundred times in a row. TLC goes on for longer.
-- Inside a set or list, Qedo takes `{}` and an empty map such as
-  `{k: 1 for k in K if false}` for two different values. For TLC they are equal.
 - TLC has no numbers above 2,147,483,647 and stops with an error at one.
 - TLC looks at `done when` in every state, Qedo only where no step is
   possible. A condition that has no value in some state stops TLC there.
