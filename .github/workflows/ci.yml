@@ -323,6 +323,8 @@ jobs:
           cargo build --release -p qedo-tla --examples
           python3 crates/qedo-tla/tests/sany/compare.py tla2tools.jar target/release/examples \
             crates/qedo-tla/tests/{trees,modules,configs} tla-examples/specifications
+      - name: Compare the levels of TLA+ terms with TLC
+        run: python3 crates/qedo-tla/tests/sany/levels.py tla2tools.jar crates/qedo-tla/tests
       - name: Compare flat TLA+ models with their modules in TLC
         run: python3 crates/qedo-tla/tests/sany/flat.py tla2tools.jar crates/qedo-tla/tests/flat
 

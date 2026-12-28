@@ -1,6 +1,7 @@
 //! `flat FOLDERS CFG OUT [MODULE]`: writes the flat model as one module to `OUT/Flat.tla` and
-//! `OUT/Flat.cfg`. The modules are next to the `.cfg` file or in one of `FOLDERS`, with `:` between
-//! them. The main one has the name of the `.cfg` file if there is no `MODULE`.
+//! `OUT/Flat.cfg`, and the level of each definition to `OUT/levels`. The modules are next to the
+//! `.cfg` file or in one of `FOLDERS`, with `:` between them. The main one has the name of the
+//! `.cfg` file if there is no `MODULE`.
 
 #[path = "../tests/support/flat.rs"]
 mod flat;
@@ -41,6 +42,11 @@ fn main() {
             fs::create_dir_all(out).unwrap();
             fs::write(out.join("Flat.tla"), module).unwrap();
             fs::write(out.join("Flat.cfg"), config).unwrap();
+            let levels = spec.defs.iter().map(|def| {
+                let file = def.place.map(|place| &*spec.files[place.file.at()].name);
+                format!("{} {} {}\n", file.unwrap_or("-"), def.name, def.level as u8)
+            });
+            fs::write(out.join("levels"), levels.collect::<String>()).unwrap();
             for note in &spec.notes {
                 println!("{}", note.render());
             }

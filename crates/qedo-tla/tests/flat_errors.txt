@@ -533,3 +533,347 @@ CONSTANTS F = [A] 2 F(1) = [B] 2
 INSTANCE B
 \* B
 F(x) == x
+=====
+VARIABLE v
+Init == v = 1
+Next == v'' = 1
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLE v
+Init == v = 1
+Next == (v' = 1)' /\ v = 1
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLE v
+Init == v = 1
+F(x) == x' = 1
+Next == F(v')
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLE v
+Init == v = 1
+F(o(_)) == o(1)' = 1
+Next == F(LAMBDA y : v')
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLE v
+Init == v = 1
+F(o(_)) == o(v') = 1
+Next == F(LAMBDA y : y')
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLE v
+Init == v = 1
+Next == UNCHANGED <<v, v'>>
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLE v
+Init == v = 1
+Next == [v' = 1]_(v')
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLE v
+Init == v = 1
+Next == ENABLED ([]v)
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLE v
+Init == v = 1
+Next == v = ([](v = 1))
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLE v
+Init == v = 1
+Next == LET a == v' IN a' = 1
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLE v
+Init == v = 1
+F(x) == LET a(y) == x' = y IN a(1)
+Next == F(v')
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLE v
+Init == v = 1
+Next == \E x \in ([]v) : x = 1
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLE v
+Init == v = 1
+Next == WF_(v')(v = 1)
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLE v
+Init == v = 1
+Next == v' = 1
+Spec == Init /\ [][Next]_v
+P == v' = 1
+\* cfg
+INIT Init
+NEXT Next
+INVARIANT P
+=====
+VARIABLE v
+Init == v = 1
+Next == v' = 1
+Spec == Init /\ [][Next]_v
+P == [](v = 1)
+\* cfg
+INIT Init
+NEXT Next
+INVARIANT P
+=====
+VARIABLE v
+Init == v = 1
+Next == v' = 1
+Spec == Init /\ [][Next]_v
+P == v' = 1
+\* cfg
+INIT Init
+NEXT Next
+PROPERTY P
+=====
+VARIABLE v
+Init == v = 1
+Next == v' = 1
+Spec == Init /\ [][Next]_v
+P == v' = 1
+\* cfg
+INIT Init
+NEXT Next
+CONSTRAINT P
+=====
+VARIABLE v
+Init == v = 1
+Next == v' = 1
+Spec == Init /\ [][Next]_v
+P == <>(v = 1)
+\* cfg
+INIT Init
+NEXT Next
+ACTION_CONSTRAINT P
+=====
+VARIABLE v
+Init == v = 1
+Next == v' = 1
+Spec == Init /\ [][Next]_v
+P == v'
+\* cfg
+INIT Init
+NEXT Next
+VIEW P
+=====
+VARIABLE v
+Init == v = 1
+Next == v' = 1
+Spec == Init /\ [][Next]_v
+P == [a |-> []v]
+\* cfg
+INIT Init
+NEXT Next
+ALIAS P
+=====
+VARIABLE v
+Init == v = 1
+Next == v' = 1
+Spec == Init /\ [][Next]_v
+P == {v}
+\* cfg
+INIT Init
+NEXT Next
+SYMMETRY P
+=====
+VARIABLE v
+Init == v = 1
+Next == v' = 1
+Spec == Init /\ [][Next]_v
+P == v = 1
+\* cfg
+INIT Init
+NEXT Next
+POSTCONDITION P
+=====
+VARIABLE v
+Init == v' = 1
+\* cfg
+INIT Init
+NEXT Init
+=====
+VARIABLE v
+Init == v = 1
+Next == Init /\ [][Init]_v
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLE v
+Spec == v' = 1
+\* cfg
+SPECIFICATION Spec
+=====
+CONSTANT C
+VARIABLE v
+D == v
+Init == v = C
+\* cfg
+CONSTANT C <- D
+INIT Init
+NEXT Init
+=====
+VARIABLE v
+One == 1
+D == v
+ASSUME One = 1
+Init == v = 1
+\* cfg
+CONSTANT One <- D
+INIT Init
+NEXT Init
+=====
+VARIABLE v
+I == INSTANCE A WITH x <- v'
+Init == I!D
+\* cfg
+INIT Init
+NEXT Init
+\* A
+VARIABLE x
+D == x' = 1
+=====
+VARIABLE v
+F(o(_, _), x) == o(x, x)
+Init == v = 1
+Next == F(LAMBDA a, b : a = b', v')
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLE v
+F(o(_), x) == o(x)
+Init == v = 1
+Next == F(DOMAIN, []v) = 1
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLE v
+Init == v = 1
+Next == [v' EXCEPT ![1] = LET a(y) == @' = y IN a(1)]
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLES v, w
+Init == v = 1 /\ w = 1
+F(x, y) == x /\ y'
+Next == F(v', w')
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLES v, w
+Init == v = 1 /\ w = 1
+F(o(_), p) == o(v') = 1 /\ p
+H(y) == ENABLED (y')
+Next == F(H, v')
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLES v, w
+Init == v = 1 /\ w = 1
+Next == [v' EXCEPT ![1] = LET a(y) == @' = y IN a(v)]
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLES v, w
+Init == v = 1 /\ w = 1
+P == [Init]_v
+Next == P'
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLES v, w
+Init == v = 1 /\ w = 1
+Next == Init
+V == TRUE
+W == v' = 1
+\* cfg
+CONSTANT V <- W
+INVARIANT V
+INIT Init
+NEXT Next
+=====
+VARIABLE v
+Init == v = 1
+Next == ([]Init)'
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLE v
+Init == v = 1
+F(A(_), B(_)) == A(v') /\ B(1)
+Next == F(LAMBDA x : ENABLED (x' = 1), LAMBDA x : [](v = x))
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLE v
+Init == v = 1
+F(A(_)) ==
+  LET D(B(_)) ==
+        B(1) /\ A(v') = 1
+  IN  D(LAMBDA z : v' = z)
+Next == F(LAMBDA x : x')
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLE v
+Init == v = 1
+F(A(_), B(_)) == A(B(1))
+Next == F(LAMBDA x : x', LAMBDA x : v')
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLE v
+I == INSTANCE A
+Init == v = 1
+Next == I!D
+\* cfg
+INIT Init
+NEXT Next
+\* A
+VARIABLE v
+A(o(_)) == o(1)
+D == A(LAMBDA y : v'' = y)
