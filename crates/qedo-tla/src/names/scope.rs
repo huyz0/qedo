@@ -631,14 +631,6 @@ impl Resolver<'_> {
         Ok(def)
     }
 
-    /// Whether there is something in `module` or around it that an `INSTANCE` could replace.
-    fn has_symbols(&self, module: ModuleId) -> bool {
-        // SANY looks at `module` alone. Then TLC fails for a definition that uses a constant of
-        // the module around it.
-        let module = &self.out.modules[module.at()];
-        !module.symbols.is_empty() || module.around.is_some_and(|around| self.has_symbols(around))
-    }
-
     /// `INSTANCE M WITH …`: the names of `M` become names here.
     fn nameless(&mut self, instance: &ast::Instance, unit: &Unit) -> Result<()> {
         let id = self.instance(None, &[], instance, unit.span)?;
@@ -668,7 +660,7 @@ impl Resolver<'_> {
             let meaning = match entry.meaning {
                 Meaning::Def(path, def) => {
                     let home = self.out.defs[def.at()].module;
-                    if !unit.local && !self.has_symbols(home) {
+                    if !unit.local && !self.out.has_symbols(home) {
                         Meaning::Def(path, def)
                     } else {
                         Meaning::Def(through(path), def)

@@ -957,3 +957,40 @@ A.tla: error: Qedo cannot tell what `ENABLED` or fairness means in the instance 
   |      ^^^^^^^^^^^^
   = help: the `.cfg` file has a line with `<- All`, which uses variables or steps, and `x` of the instance of `A` is not a variable `x` of the main module
 =====
+EXTENDS A
+D == 2
+\* cfg
+CONSTANT N = 1
+CONSTANTS F <- [A] D F <- [B] D
+\* A
+CONSTANT N
+INSTANCE B
+K == F
+\* B
+F == 1
+-----
+M.cfg: error: this file says already what `F` is
+ --> 2:22
+  |
+2 | CONSTANTS F <- [A] D F <- [B] D
+  |                      ^^^^^^^^^^
+  = help: another module in `[…]` has the same definition
+=====
+EXTENDS A
+\* cfg
+CONSTANT N = 1
+CONSTANTS F = [A] 2 F = [B] 3
+\* A
+CONSTANT N
+INSTANCE B
+K == F
+\* B
+F == 1
+-----
+M.cfg: error: this file says already what `F` is
+ --> 2:21
+  |
+2 | CONSTANTS F = [A] 2 F = [B] 3
+  |                     ^^^^^^^^^
+  = help: another module in `[…]` has the same definition
+=====

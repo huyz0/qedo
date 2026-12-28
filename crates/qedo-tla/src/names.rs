@@ -73,6 +73,16 @@ pub struct Modules {
     pub notes: Vec<Problem>,
 }
 
+impl Modules {
+    /// Whether there is something in `module` or around it that an `INSTANCE` could replace.
+    pub fn has_symbols(&self, module: ModuleId) -> bool {
+        // SANY looks at `module` alone. Then TLC fails for a definition that uses a constant of
+        // the module around it.
+        let module = &self.modules[module.at()];
+        !module.symbols.is_empty() || module.around.is_some_and(|around| self.has_symbols(around))
+    }
+}
+
 #[derive(Debug)]
 pub struct File {
     pub name: String,

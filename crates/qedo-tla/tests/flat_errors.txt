@@ -493,3 +493,26 @@ CONSTANT K <- [A] All
 VARIABLE x
 K == 1
 T == WF_x(x' = K)
+=====
+EXTENDS A
+D == 2
+\* cfg
+CONSTANT N = 1
+CONSTANTS F <- [A] D F <- [B] D
+\* A
+CONSTANT N
+INSTANCE B
+K == F
+\* B
+F == 1
+=====
+EXTENDS A
+\* cfg
+CONSTANT N = 1
+CONSTANTS F = [A] 2 F = [B] 3
+\* A
+CONSTANT N
+INSTANCE B
+K == F
+\* B
+F == 1

@@ -4,7 +4,7 @@
 //! A definition of a module may be needed several times, once for each way through the instances.
 //! Such a way is a [`Context`]: it says what the constants and variables of a module stand for.
 
-use super::given::{find, params, AllGiven, Found, Instead, Node};
+use super::given::{find, params, parts, AllGiven, Found, Instead, Node};
 use super::*;
 use crate::ast::Name;
 use crate::ops::Op;
@@ -603,8 +603,8 @@ impl<'a> Copier<'a> {
         limit: usize,
     ) -> Result<Stand> {
         let node = (path.to_vec(), def);
-        let instead = self.given.nodes.get(&node);
-        match instead.or_else(|| self.given.bodies.get(&def)).cloned() {
+        let instead = self.given.instead(self.modules, &node);
+        match instead.map(|(instead, _)| instead).cloned() {
             None => self.plain(path, def, context, limit),
             Some(Instead::Given(given)) => Ok(self.value(def, given)),
             // As in TLC, this has the meaning that it has where the name stands: for constants and
@@ -701,12 +701,8 @@ impl<'a> Copier<'a> {
                     terms.extend(term.kind.inside());
                 }
                 if !is_constant {
-                    let name = self
-                        .def(replacement)
-                        .name
-                        .rsplit('!')
-                        .next()
-                        .unwrap_or_default();
+                    let name = &self.def(replacement).name;
+                    let name = parts(name).pop().unwrap_or_default();
                     let variable = self.symbol(*variable);
                     let message = format!(
                         "Qedo cannot tell what `ENABLED` or fairness means in {}",
@@ -746,7 +742,8 @@ impl<'a> Copier<'a> {
 
     /// Whether a line with `[M]` in the `.cfg` file says what stands for `node`.
     fn is_of_body(&self, node: &Node) -> bool {
-        self.given.bodies.contains_key(&node.1) && !self.given.nodes.contains_key(node)
+        let instead = self.given.instead(self.modules, node);
+        instead.is_some_and(|(_, is_of_body)| is_of_body)
     }
 
     /// Whether a definition of the root module means the same in `context` as in the root module.
