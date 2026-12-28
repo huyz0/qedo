@@ -11,6 +11,24 @@ B == 1..2
 VARIABLES x, v, w, pc
 vars == <<x, v, w, pc>>
 
+Can_A_Same(self, n) ==
+    /\ \E n_1 \in {0, 1}:
+         /\ n_1 = n
+         /\ n_1 # v[self]
+same(k, n) == Can_A_Same(k, n)
+Can_A_Same_2(self) ==
+    /\ \E n \in {0, 1}:
+         /\ n # v[self]
+any_same(k) == Can_A_Same_2(k)
+Can_B_Same(self, m) ==
+    /\ \E m_1 \in {0, 1}:
+         /\ m_1 = m
+         /\ m_1 = w[self]
+same_2(k, n) == Can_B_Same(k, n)
+Can_B_Same_2(self) ==
+    /\ \E m \in {0, 1}:
+         /\ m = w[self]
+any_same_2(k) == Can_B_Same_2(k)
 Can_A_Go(self, n) ==
     /\ \E n_1 \in {0, 1}:
          /\ n_1 = n
@@ -63,6 +81,12 @@ A_Take(self) ==
          /\ v' = [v EXCEPT ![self] = n]
          /\ UNCHANGED <<x, w, pc>>
 
+A_Same(self) ==
+    /\ \E n \in {0, 1}:
+         /\ n # v[self]
+         /\ v' = [v EXCEPT ![self] = n]
+         /\ UNCHANGED <<x, w, pc>>
+
 B_start(self) ==
     /\ pc[self] = "start"
     /\ x' = 1
@@ -91,19 +115,33 @@ B_Off(self) ==
               /\ w' = [w EXCEPT ![self] = n]
               /\ UNCHANGED <<x, v, pc>>
 
+B_Same(self) ==
+    /\ \E m \in {0, 1}:
+         /\ m = w[self]
+         /\ w' = [w EXCEPT ![self] = m]
+         /\ UNCHANGED <<x, v, pc>>
+
 Next ==
     \/ \E self \in A: A_Go(self)
     \/ \E self \in A: A_Off(self)
     \/ \E self \in A: A_Take(self)
+    \/ \E self \in A: A_Same(self)
     \/ \E self \in B: B_process(self)
     \/ \E self \in B: B_Go(self)
     \/ \E self \in B: B_Off(self)
+    \/ \E self \in B: B_Same(self)
 
 \* The run may stop here, so this is no deadlock.
 Ended == \A c \in B: pc[c] = "Done"
 Terminating == Ended /\ UNCHANGED vars
 
 Spec == Init /\ [][Next \/ Terminating]_vars
+
+\* as many
+as_many == \A a \in A: same(a, 1) = (v[a] = 0) /\ any_same(a)
+
+\* as many, but another action
+as_many_but_another_action == \A b \in B: same_2(b, 1) = (w[b] = 1) /\ any_same_2(b)
 
 \* their own
 their_own == \A a \in A: go(a) /\ off(a) /\ take(a) /\ any_take(a)
@@ -125,6 +163,8 @@ no_values == \A b \in B: any_take_2(b) = (pc[b] = "Take")
 SPECIFICATION Spec
 CONSTANT none = none
 INVARIANT TypeOK
+INVARIANT as_many
+INVARIANT as_many_but_another_action
 INVARIANT their_own
 INVARIANT more_parameters
 INVARIANT fewer_parameters

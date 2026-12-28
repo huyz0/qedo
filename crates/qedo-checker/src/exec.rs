@@ -521,19 +521,19 @@ fn one_change(slot: usize, v: Value) -> Step {
 }
 
 /// Whether some step from the state of `env` fits `pat`, whose expressions
-/// speak of that state. With `given`, it is an action with these values of its
-/// parameters, and of this actor if there is one.
+/// speak of that state. With `given`, it is one of an action with these values
+/// of its parameters.
 pub(crate) fn can_step(
     env: &Env,
     pat: &EventPat,
-    given: Option<(Option<u32>, &[Option<Value>])>,
+    given: &[Option<Value>],
     frame: &mut Vec<Value>,
 ) -> R<bool> {
     let state = env.state.to_vec();
     let mut out = Vec::new();
     let bounds = Bounds {
         reach: Reach::ALL,
-        given: given.map_or(&[], |(_, values)| values),
+        given,
         ..Bounds::new(env.m)
     };
     let env = &Env {
@@ -548,11 +548,8 @@ pub(crate) fn can_step(
         reads: None,
     };
     for (u, unit) in env.m.units.iter().enumerate() {
-        if let Some((actor, values)) = given {
-            let owner = unit.owner.map(|o| o.0);
-            if !env.m.takes(unit, values.len()) || actor.is_some() && owner != actor {
-                continue;
-            }
+        if !given.is_empty() && !env.m.takes(unit, given.len()) {
+            continue;
         }
         // Most units have one action, which says enough to pass them over.
         if let (EventPat::Step { name, .. }, UnitKind::Program { event, .. }) = (pat, &unit.kind) {

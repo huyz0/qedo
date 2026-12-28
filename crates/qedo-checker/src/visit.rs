@@ -83,10 +83,9 @@ pub fn walk(e: &E, f: &mut dyn FnMut(&E)) {
             walk(body, f);
         }
         K::LastStep(p) => event_pat(p, &mut |x| walk(x, f)),
-        K::Enabled(p, given) => {
+        K::Enabled(p, values) => {
             event_pat(p, &mut |x| walk(x, f));
-            let values = given.iter().flat_map(|g| g.values.iter().flatten());
-            values.for_each(|x| walk(x, f));
+            values.iter().flatten().for_each(|x| walk(x, f));
         }
     }
 }

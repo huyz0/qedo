@@ -203,7 +203,7 @@ impl Writer<'_> {
     pub(super) fn enabled(
         &mut self,
         pat: &EventPat,
-        values: Option<&Given>,
+        values: &[Option<E>],
         cx: &mut Cx,
         span: Span,
     ) -> R<X> {
@@ -218,7 +218,7 @@ impl Writer<'_> {
         // Computed even if the step is not possible, as TLC would not do.
         let mut before = String::new();
         let mut given = vec![];
-        for value in values.iter().flat_map(|g| &g.values) {
+        for value in values {
             given.push(match value {
                 None => None,
                 Some(e) => {
@@ -255,13 +255,9 @@ impl Writer<'_> {
         let mut test = None;
         let mut any = vec![];
         for part in self.parts(pat, actor) {
-            if let Some(given) = values {
-                let unit = &self.m.units[part.unit];
-                let owner = unit.owner.map(|o| o.0);
-                let other = given.actor.is_some() && owner != given.actor;
-                if other || !self.m.takes(unit, given.values.len()) {
-                    continue;
-                }
+            let unit = &self.m.units[part.unit];
+            if !values.is_empty() && !self.m.takes(unit, values.len()) {
+                continue;
             }
             let Some(name) = self.asked(part, kind, src, &types)? else {
                 continue;

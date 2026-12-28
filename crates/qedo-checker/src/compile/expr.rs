@@ -171,12 +171,12 @@ impl Compiler<'_> {
                     let ev = self.event(cx, event);
                     cx.asks = asks;
                     let sound = self.diags.len() == errors;
-                    let given = match args {
+                    let values = match args {
                         Some(args) if sound => self.asked_values(cx, &ev, event, args),
-                        _ => None,
+                        _ => vec![],
                     };
                     cx.pattern = pattern;
-                    K::Enabled(Box::new(ev), given.map(Box::new))
+                    K::Enabled(Box::new(ev), values)
                 }
                 UnaryOp::Conserved => {
                     return self.bad(e, "`conserved` must be the whole property: `expect \"…\": conserved e`")
@@ -1303,7 +1303,7 @@ impl Compiler<'_> {
         step: &EventPat,
         event: &ast::Expr,
         args: &[ast::Arg],
-    ) -> Option<Given> {
+    ) -> Vec<Option<E>> {
         let EventPat::Step { who, name } = step else {
             unreachable!("a name is an action or a step")
         };
@@ -1331,13 +1331,13 @@ impl Compiler<'_> {
                 if let (Some(a), ExprKind::Field { field, .. }) = (actor, &event.kind) {
                     if !self.actor_scopes[a as usize].labels.contains(&field.name) {
                         self.has_step(a, field, true);
-                        return None;
+                        return vec![];
                     }
                 }
                 let shown = self.shown_step(actor, &name);
                 let what = format!("`{shown}` is a step of a process, which takes no values");
                 self.error_help(event.span, what, "leave the brackets out");
-                return None;
+                return vec![];
             }
             [(ref shown, _)] => shown.clone(),
             _ => name.clone(),
@@ -1377,7 +1377,7 @@ impl Compiler<'_> {
             }
             values.push(Some(value));
         }
-        Some(Given { actor, values })
+        values
     }
 
     /// Reports a value that the parameter `param` of `action` never has.

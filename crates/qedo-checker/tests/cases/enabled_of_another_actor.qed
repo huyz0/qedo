@@ -1,5 +1,5 @@
 # A definition does not look at the kind of its arguments, so it can ask a copy
-# of an actor for the action of another one.
+# of another actor. It then asks for the action of that one.
 model "Not their action"
 var x: 0..1 = 0
 actor A count 2:
@@ -10,6 +10,9 @@ actor A count 2:
         v = n
     action Take(n: 0..1):
         v = n
+    action Same(n: 0..1):
+        when n != v
+        v = n
 actor B count 2:
     var w: 0..1 = 0
     action Go(n: 0..1, m: 0..1):
@@ -17,6 +20,9 @@ actor B count 2:
     action Off(n: 0..1):
         pick m from 0..1
         w = n
+    action Same(m: 0..1):
+        when m == w
+        w = m
     process:
         x = 1
         then Take
@@ -25,6 +31,10 @@ def go(k: A) = enabled k.Go(1)
 def off(k: A) = enabled k.Off(1, _)
 def take(k: A) = enabled k.Take(1)
 def any_take(k: A) = enabled k.Take
+def same(k: A, n: 0..1) = enabled k.Same(n)
+def any_same(k: A) = enabled k.Same(_)
+expect "as many": always all a in A: same(a, 1) == (a.v == 0) and any_same(a)
+expect "as many, but another action": always all b in B: same(b, 1) == (b.w == 1) and any_same(b)
 expect "their own": always all a in A: go(a) and off(a) and take(a) and any_take(a)
 expect "more parameters": always all b in B: not go(b)
 expect "fewer parameters": always all b in B: not off(b)

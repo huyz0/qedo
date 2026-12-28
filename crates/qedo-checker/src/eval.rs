@@ -1494,17 +1494,16 @@ pub fn eval(env: &Env, e: &E, frame: &mut Vec<Value>) -> R<Value> {
             }
             Ok(Value::Bool(false))
         }
-        K::Enabled(pat, given) => {
+        K::Enabled(pat, values) => {
             if env.state.base.len() < env.m.slots.len() {
                 return err(span, "`enabled` needs a state, so it cannot be used here");
             }
-            let mut values = vec![];
-            for value in given.iter().flat_map(|g| &g.values) {
+            let mut given = Vec::with_capacity(values.len());
+            for value in values {
                 let value = value.as_ref().map(|e| eval(env, e, frame));
-                values.push(value.transpose()?);
+                given.push(value.transpose()?);
             }
-            let given = given.as_ref().map(|g| (g.actor, &values[..]));
-            crate::exec::can_step(env, pat, given, frame).map(Value::Bool)
+            crate::exec::can_step(env, pat, &given, frame).map(Value::Bool)
         }
     }
 }

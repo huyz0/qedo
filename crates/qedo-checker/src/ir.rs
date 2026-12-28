@@ -123,18 +123,9 @@ pub enum K {
     Was(Box<E>),
     /// `last step is E`
     LastStep(Box<EventPat>),
-    /// `enabled A(1, _)`: some step from this state fits the pattern.
-    Enabled(Box<EventPat>, Option<Box<Given>>),
-}
-
-/// The values in `enabled P.Take(1, _)`.
-#[derive(Clone, Debug)]
-pub struct Given {
-    /// The actor whose action it is, where that is known. The copy in the
-    /// pattern can be one of another actor, which then has no such action.
-    pub actor: Option<u32>,
-    /// One for each parameter; `None` is any.
-    pub values: Vec<Option<E>>,
+    /// `enabled A(1, _)`: some step from this state fits the pattern. With
+    /// values, it is one of an action with that many parameters. `None` is any.
+    Enabled(Box<EventPat>, Vec<Option<E>>),
 }
 
 impl E {
@@ -802,7 +793,7 @@ pub struct Model {
 }
 
 impl Model {
-    /// Whether `unit` is an action with so many parameters, or a handler.
+    /// Whether `unit` can take so many values for its parameters.
     pub fn takes(&self, unit: &Unit, values: usize) -> bool {
         let UnitKind::Program { prog, .. } = &unit.kind else {
             return false;
