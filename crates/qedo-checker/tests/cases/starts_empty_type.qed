@@ -1,0 +1,9 @@
+# The type of `k` has no values, so this reads no copy.
+const S = {}
+actor Kid count 2:
+    var plate: 0..3 = 1
+    action Go:
+        plate = 0
+var those: set of S = {}
+var hungry: bool = some k in those: k.plate == 0
+expect "nobody": always not hungry

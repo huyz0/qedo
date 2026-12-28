@@ -416,7 +416,7 @@ fn explore(job: &Job) -> Outcome {
     let count = starts.len();
     let Some(state) = starts.into_iter().nth(index) else {
         return Err(match count {
-            0 => "no initial state satisfies the `assume` conditions".into(),
+            0 => qedo_checker::report::why_no_start(&m).into(),
             _ => format!(
                 "`start` is {index}, but the initial states are 0 to {}",
                 count - 1

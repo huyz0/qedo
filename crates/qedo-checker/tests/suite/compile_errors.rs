@@ -89,7 +89,7 @@ fn names_and_kinds() {
     );
     t.rejects(
         "def waiting = len(net)\nvar z: 0..1 = waiting",
-        "only a rule or monitor can look into a channel; a step takes messages with `on` or `receive`",
+        "the initial value of `z` can read variables, but nothing else of the state",
     );
     t.accepts("def waiting = len(net)\nexpect \"w\": always waiting < 9");
     t.accepts("expect \"w\": always (net == [] or net[0] == first(net))");
@@ -129,7 +129,7 @@ fn names_and_kinds() {
     );
     t.rejects(
         "var y: 0..3 = was 1",
-        "`was` needs a step, so it cannot be used here",
+        "the initial value of `y` can read variables, but nothing else of the state",
     );
     t.rejects("action A:\n    when always x == 0", "temporal operators (always, eventually, never, possible, next) are only allowed in `expect`, outside other expressions");
     t.rejects(

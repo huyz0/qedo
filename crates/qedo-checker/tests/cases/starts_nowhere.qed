@@ -1,0 +1,8 @@
+# There is no `assume` that leaves out every beginning.
+model "No beginning"
+
+const N = 1
+var x: 0..1 = any
+var z: 0..3 = any of {k for k in 0..3 if k > x + 5}
+check:
+    N in 1..2

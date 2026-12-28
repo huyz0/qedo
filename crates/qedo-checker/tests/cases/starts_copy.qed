@@ -1,0 +1,7 @@
+# The checker sees only while it runs that this reads a copy.
+model "Another kid"
+
+actor Kid count 2:
+    var plate: 0..3 = 1
+    var all_full: bool = full(me)
+    def full(k: Kid) = k.plate > 0

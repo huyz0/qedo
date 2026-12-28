@@ -1,0 +1,2 @@
+Checking "Another kid"
+  Model error: `plate` of `Kid[1]` cannot be read, because a copy may have no value yet, in the initial value of `Kid[1].all_full`

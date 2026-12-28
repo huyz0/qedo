@@ -491,27 +491,34 @@ impl<'a> System<'a> {
         Ok(smt::and(all))
     }
 
-    /// The initial states.
+    /// The initial states. A value may depend on the variables above it.
     pub fn initial(&self, cx: &mut Cx<'a>, state: &State) -> R<String> {
-        let empty = State::new();
         let mut all = vec![self.domain(cx, state)?];
         for v in &cx.m.vars {
-            let env = Env::new(&empty);
+            let mut env = Env::new(state);
+            env.start = true;
+            let before = cx.duties.len();
             let ty = cx.ty(&v.ty)?;
             let value = Val::Term(ty, state[&v.name.name].clone());
-            all.push(self.starts(cx, &env, v.init.as_ref(), &value, v.span)?);
+            let start = self.starts(cx, &env, v.init.as_ref(), &value, v.span)?;
+            given(&all, state, &mut cx.duties[before..]);
+            all.push(start);
         }
         for (a, actor) in cx.m.actors.iter().enumerate() {
             let copies = cx.copies(a)?;
             for v in &actor.vars {
+                let before = cx.duties.len();
                 let ty = cx.ty(&v.ty)?;
                 let array = state[&format!("{}.{}", actor.name, v.name.name)].clone();
-                all.push(cx.each(&copies, "Int", |cx, id| {
-                    let mut env = Env::new(&empty);
+                let start = cx.each(&copies, "Int", |cx, id| {
+                    let mut env = Env::new(state);
+                    env.start = true;
                     env.me = Some((a, id.into()));
                     let value = Val::Term(ty.clone(), smt::select(&array, id));
                     self.starts(cx, &env, v.init.as_ref(), &value, v.span)
-                })?);
+                })?;
+                given(&all, state, &mut cx.duties[before..]);
+                all.push(start);
             }
             for (key, value) in [
                 (
@@ -542,7 +549,10 @@ impl<'a> System<'a> {
         }
         let env = Env::new(state);
         for e in &cx.m.assumes {
-            all.push(cx.truth(&env, e)?);
+            let before = cx.duties.len();
+            let holds = cx.truth(&env, e)?;
+            given(&all, state, &mut cx.duties[before..]);
+            all.push(holds);
         }
         Ok(smt::and(all))
     }
@@ -1463,6 +1473,19 @@ impl<'a> Run<'_, 'a> {
         let new = smt::store(&path.state[&key], me, &symbol);
         path.state.insert(key, new);
         Ok(())
+    }
+}
+
+/// Lets duties that read the state count only where `facts` hold. The others are
+/// about constants, and stay short.
+fn given(facts: &[String], state: &State, duties: &mut [Duty]) {
+    let reads = |text: &str| state.values().any(|symbol| text.contains(symbol.as_str()));
+    for duty in duties {
+        for text in [&mut duty.cond, &mut duty.sure] {
+            if reads(text) {
+                *text = smt::implies(&smt::and(facts), text);
+            }
+        }
     }
 }
 

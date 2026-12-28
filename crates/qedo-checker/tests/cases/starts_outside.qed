@@ -1,0 +1,5 @@
+# Only some of the values above lead to a value outside of the type.
+model "Too high"
+
+var x: 0..3 = any
+var y: 0..3 = x + 1

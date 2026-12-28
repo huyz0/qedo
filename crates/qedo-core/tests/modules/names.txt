@@ -242,7 +242,7 @@ actor E.User count 1:
 monitor "m (E)":
   var Go: 0..1 = 0
   var User: 0..1 = 0
-  var one: E.User = ([] E.User 1)
+  var one: E.User = ([] User 1)
   on E.Go:
     Go = 1
   on (. User Step):

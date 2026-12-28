@@ -14,7 +14,7 @@ TypeOK ==
     /\ x \in 0..2
 
 Init ==
-    /\ l = LET s == [i \in 1..999 |-> i] IN [i \in DOMAIN s |-> LET x_1 == s[i] IN 0]
+    /\ l = (LET s == [i \in 1..999 |-> i] IN [i \in DOMAIN s |-> LET x_1 == s[i] IN 0])
     /\ r = [l |-> <<>>, n |-> 0]
     /\ x = 0
 

@@ -1,0 +1,2 @@
+Checking "Too many pairs"
+  Model error: there are more than 6 ways to give the variables their initial values, and 6 is the limit

@@ -649,3 +649,78 @@ fn a_refinement_where_a_name_is_something_else() {
         }
     }
 }
+
+/// First values use the variables above them. Those of a module come after the
+/// ones of the model, and those of a role after the ones of the actor. A module
+/// can use what it is given.
+#[test]
+fn first_values_across_files() {
+    const HOLDER: &str = "var held: 0..3 = 0\nvar next: 0..4 = held + 1\n\
+                  actor User:\n    var mine: 0..4 = next\n    var more: 0..5 = mine + 1\n    action Go:\n        mine = 0\n\
+                  monitor \"later\":\n    var a: 0..4 = next\n    var b: 0..5 = a + 1\n    assert b == a + 1 and a == next\n";
+    const FILES: Files = &[("a.qed", HOLDER)];
+    let use_a = "use \"a.qed\" as A";
+    let holds = |src: &str| {
+        let report = check(src, FILES);
+        assert!(
+            report.all_hold(),
+            "{src}{:?} {:?}",
+            report.error,
+            report.results
+        );
+    };
+    holds(&format!(
+        "{use_a}\nactor Kid count 2 is A.User:\n    var first: 0..4 = A.next\n\
+         expect \"r\": always all k in Kid: k.first == 1 and k.more == 2 and k.mine in {{0, 1}}\n"
+    ));
+    holds(&format!(
+        "{use_a} with held = top\nvar top: 0..3 = 2\naction Go:\n    top = top\nexpect \"r\": always A.next == 3\n"
+    ));
+    holds(&format!(
+        "{use_a}\nuse \"a.qed\" as B with held = A.held\naction Go:\n    A.held = A.held\nexpect \"r\": always B.next == 1\n"
+    ));
+    holds(&format!(
+        "{use_a}\nmonitor \"m\":\n    var see: 0..4 = A.next\n    assert see == A.next\naction Go:\n    A.held = 0\n"
+    ));
+    let later = |name: &str, other: &str| {
+        format!(
+            "the initial value of `{name}` cannot read `{other}`: `{other}` gets its value later"
+        )
+    };
+    for (src, message) in [
+        (
+            format!("{use_a}\nvar x: 0..4 = A.next\n"),
+            later("x", "A.next"),
+        ),
+        (
+            format!("{use_a} with held = B.held\nuse \"a.qed\" as B\n"),
+            later("A.next", "B.held"),
+        ),
+        (
+            format!("{use_a}\nactor Kid count 2 is A.User:\n    var first: 0..4 = mine\n"),
+            later("first", "mine"),
+        ),
+    ] {
+        let messages: Vec<_> = errors(&src, FILES).into_iter().map(|(_, m)| m).collect();
+        assert!(
+            matches!(&messages[..], [m] if m.ends_with(&message)),
+            "{src}{messages:?}"
+        );
+    }
+}
+
+/// A first value of the simpler model has to be in its type there too, where it
+/// depends on others.
+#[test]
+fn a_refinement_starts_in_the_types() {
+    const FILES: Files = &[(
+        "simple.qed",
+        "var x: 0..3 = any\nvar y: 0..3 = x + 1\naction Go:\n    y = 0\n",
+    )];
+    for (first, holds) in [("any of 0..2", true), ("any", false)] {
+        let src = format!(
+            "var x: 0..3 = {first}\nvar y: 0..4 = x + 1\naction Go:\n    y = 0\nrefines \"simple.qed\"\n"
+        );
+        assert_eq!(check(&src, FILES).all_hold(), holds, "{first}");
+    }
+}

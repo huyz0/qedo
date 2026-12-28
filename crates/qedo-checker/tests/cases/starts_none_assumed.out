@@ -1,0 +1,2 @@
+Checking model
+  Model error: there is no initial state, because some variable has no value to start with, so there is nothing to check

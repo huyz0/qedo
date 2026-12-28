@@ -1199,17 +1199,18 @@ impl<'n> Names<'n> {
     }
 
     fn monitor(&mut self, m: &mut MonitorDecl) {
-        self.own = m
-            .items
-            .iter()
-            .filter_map(|item| match item {
-                MonitorItem::Var(v) => Some((v.name.name.clone(), Kind::Var)),
-                _ => None,
-            })
-            .collect();
+        // A first value uses the variables above. Another name means what it
+        // means outside of the monitor, as in `var top: 0..3 = top`.
+        self.own.clear();
+        for item in &mut m.items {
+            if let MonitorItem::Var(v) = item {
+                self.within(|s| s.var(v));
+                self.own.insert(v.name.name.clone(), Kind::Var);
+            }
+        }
         for item in &mut m.items {
             self.within(|s| match item {
-                MonitorItem::Var(v) => s.at_top(|s| s.var(v)),
+                MonitorItem::Var(_) => {}
                 MonitorItem::Handler(h) => {
                     s.binds = true;
                     s.event(&mut h.event);

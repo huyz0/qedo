@@ -149,6 +149,7 @@ The checker stores every reachable state. The product of all variable ranges is 
 | `` `P` has no step named `x` `` | the label or action belongs to another actor |
 | `… is about one state, so it cannot use was or last step is` | use `always` or `never` for conditions on steps |
 | `constants, types and sizes cannot use the definition` | write the value out, or make it a `const` |
+| `there is no initial state, because some variable has no value to start with` | in every beginning, some `any of` has nothing to choose from |
 | `no initial state satisfies the assume conditions` | the `assume`s contradict each other or the initial values |
 | `this expression is too long` | a line may chain at most 1000 operators; split it with `def` |
 | `unknown check setting` | see the table above |

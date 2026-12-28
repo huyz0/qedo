@@ -1,0 +1,34 @@
+# Initial values that read the variables above them.
+model "One value after the other"
+
+var leader: 1..3 = any
+var votes: map 1..3 to bool = map i in 1..3: i == leader
+def most = leader + 1
+var left: 0..4 = any of {k for k in 0..4 if k > most}
+var i: set of 1..3 = {i for i in 1..3 if votes[i]}
+var both: 0..9 = left + leader
+
+actor Kid count 2:
+    var first: bool = me.id == leader
+    def one(b: bool) = 1 if b else 0
+    var turn: 0..5 = any of {one(first), left}
+
+assume both != 5
+
+action Next:
+    when left > 0
+    left -= 1
+
+monitor "from the start":
+    var begin: 0..4 = left
+    var twice: 0..8 = begin * 2
+    var most: 0..9 = most + 0
+    on Next:
+        assert twice == 2 * begin and begin >= left and most == leader + 1
+
+expect "one vote": always i == {leader} and votes[leader]
+expect "the sum": both == left + leader
+expect "sums": possible both == 6
+expect "a turn": all k in Kid: k.turn in {1 if k.first else 0, left}
+expect "above": left > leader + 1
+done when left == 0

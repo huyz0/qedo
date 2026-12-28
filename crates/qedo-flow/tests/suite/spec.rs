@@ -375,3 +375,25 @@ fn rules_from_other_files_are_not_forgotten() {
     let error = Spec::read(&uses, "go").err().unwrap();
     assert_eq!(error, "cannot prove a model that uses floor.qed yet");
 }
+
+/// The first value of `total` depends on that of `n`, and has to fit its type.
+#[test]
+fn first_values_that_depend_on_others() {
+    let code = "go(self:ref) other
+                -
+                put i32 self out 1
+                return";
+    let names = [
+        ("n", "n"),
+        ("out", "out"),
+        ("lit", "lit"),
+        ("total", "total"),
+    ];
+    let first = |init: &str| {
+        let items = format!("var total: 0..9 = {init}");
+        prove(&model(&items, "out = 1"), &names, code)
+    };
+    assert_eq!(first("n + 5"), "proved");
+    let wrong = first("n + 6");
+    assert!(wrong.contains("initial-domain"), "{wrong}");
+}

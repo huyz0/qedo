@@ -1,0 +1,16 @@
+# The values above depend on the constant.
+model "Sizes"
+
+const N = 2
+var leader: 1..N = any
+var rest: set of 1..N = {i for i in 1..N if i != leader}
+actor Kid count N:
+    var first: bool = me.id == leader
+    var other: 0..N = 0 if first else len(rest)
+    action Go:
+        first = first
+
+expect "one": always len({k for k in Kid if k.first}) == 1
+expect "others": always all k in Kid: k.first or k.other == N - 1
+check:
+    N in 1..3

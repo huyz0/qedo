@@ -1,0 +1,13 @@
+# All copies get `a` before one gets `b`, so there is no division by zero: with
+# `x` 0, the second copy has no value for `a`.
+model "Copies in turn"
+
+var x: 0..1 = any
+
+actor A count 2:
+    var a: 0..3 = any of {k for k in 0..3 if k + me.id < 2 + x}
+    var b: 0..3 = 1 / x
+    action Go:
+        a = a
+
+expect "r": always x == 1

@@ -1,0 +1,9 @@
+# A variable without a value leaves out that beginning.
+model "Nothing below"
+
+var x: 0..3 = any
+var y: 0..3 = any of {k for k in 0..3 if k < x}
+action Go:
+    y = 0
+expect "below": y < x
+expect "not from the lowest": always x > 0

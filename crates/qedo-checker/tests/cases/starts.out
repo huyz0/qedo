@@ -1,0 +1,10 @@
+Checking "One value after the other"
+  ✓ "one vote" holds
+  ✓ "the sum" holds
+  ✓ "sums" holds; it is reached in 0 steps:
+    0. initial state: leader = 2, votes = {1: false, 2: true, 3: false}, left = 4, i = {2}, both = 6, Kid[1].first = false, Kid[1].turn = 0, Kid[2].first = true, Kid[2].turn = 1, begin (monitor) = 4, twice (monitor) = 8, most (monitor) = 3
+  ✓ "a turn" holds
+  ✓ "above" holds
+  ✓ no runtime errors
+  ✓ no deadlock
+All 7 properties hold in all 36 reachable states.

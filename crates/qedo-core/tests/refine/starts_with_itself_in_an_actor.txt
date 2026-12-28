@@ -1,0 +1,18 @@
+var x: 0..3 = 1
+actor A:
+    var u: 0..3 = u
+    action Go:
+        u = 0
+=====
+var x: 0..3 = 1
+actor A:
+    var u: 0..3 = 1
+    action Go:
+        u = 0
+refines "simple.qed"
+=====
+error: simple.qed, line 3: `refines` does not support a first value that reads a variable without one
+ --> 6:9
+  |
+6 | refines "simple.qed"
+  |         ^^^^^^^^^^^^

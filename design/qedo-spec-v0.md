@@ -155,7 +155,7 @@ var mode: Colour = any               # every value of the type is a possible sta
 var seen: map 1..N to 0..100 = map i in 1..N: 0
 ```
 
-`= any` and `= any of S` give several initial states; the checker starts from all of them. `assume P` (top level) removes initial states (and constant values in a sweep) where `P` is false.
+`= any` and `= any of S` give several initial states; the checker starts from all of them. An initial value may read the variables above it, as in `var votes: map 1..N to bool = map i in 1..N: i == leader`; one of an actor reads those outside of actors and the ones above it in the same copy. `assume P` (top level) removes initial states (and constant values in a sweep) where `P` is false.
 
 ### 3.4 Actions
 
@@ -366,7 +366,7 @@ This section is the reference meaning. Everything else desugars to it.
 
 ### 5.1 States and initial states
 
-A **state** assigns a value of the declared type to every variable, including actor variables, process positions and channel contents. The **initial states** are all combinations of initial values (with `any` expanded) that satisfy every `assume`.
+A **state** assigns a value of the declared type to every variable, including actor variables, process positions and channel contents. The **initial states** are all states in which each variable has one of its initial values (with `any` expanded), given the values of the variables before it, and that satisfy every `assume`.
 
 ### 5.2 Steps
 

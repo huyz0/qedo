@@ -24,6 +24,11 @@ struct Index {
     fields: HashMap<String, Vec<(String, Ty)>>,
     aliases: HashMap<String, String>,
     literals: HashSet<String>,
+    /// Variables that get their first value again later, so it cannot use other
+    /// variables.
+    again: HashSet<Id>,
+    /// The definitions, each with the place of its value.
+    bodies: Vec<(Id, Span)>,
     /// Inside `enabled`, where names in patterns are values.
     asks: bool,
     /// Inside the message of `A receives M` or `A sends M`.
@@ -169,6 +174,16 @@ impl Index {
                         ActorItem::Timer { name, .. } => self.declare(name, "timer", None),
                         _ => {}
                     }
+                }
+                // Only `restart resetting …` has more than two words.
+                let words = a.modifiers.iter().flat_map(|m| m.words.iter().skip(2));
+                let reset: HashSet<_> = words.map(|w| w.name.as_str()).collect();
+                let pool = matches!(a.multiplicity, Multiplicity::Pool(_));
+                if let Some(own) = self.names.get(&self.owner) {
+                    let again = own
+                        .iter()
+                        .filter(|(name, _)| pool || reset.contains(name.as_str()));
+                    self.again.extend(again.map(|(_, id)| *id));
                 }
                 self.owner.clear();
             }
@@ -666,6 +681,7 @@ impl Index {
         let t = self.expr(cx, &d.body);
         if let Some(id) = self.get(&self.owner, &d.name) {
             self.symbols[id].ty = t;
+            self.bodies.push((id, d.body.span));
         }
     }
     fn action(&mut self, cx: &mut Cx, a: &ActionDecl) {
