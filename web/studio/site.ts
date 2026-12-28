@@ -15,6 +15,13 @@ export const local =
   "document" in globalThis &&
   document.documentElement.dataset.local === protocol;
 
+/**
+ * Whether Studio opens TLA+ files. Only tests turn it on, until the importer
+ * can do more than find mistakes in the syntax.
+ */
+export const tla =
+  "document" in globalThis && "tla" in document.documentElement.dataset;
+
 /** Whether the page runs on a local server that it does not fit. */
 const mismatched =
   !local &&

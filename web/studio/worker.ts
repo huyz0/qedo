@@ -3,6 +3,7 @@ import { atIndex, required } from "./guards.ts";
 import type * as T from "./types.ts";
 import type { TreeRequest } from "./hierarchy.ts";
 import type { DebugAnswer, DebugRequest } from "./debugger.ts";
+import type { ImportRequest } from "./tla-files.ts";
 export interface ProjectionQuery {
   query: number;
   tree: TreeRequest | null;
@@ -23,6 +24,7 @@ type WorkerInput =
   | string
   | ProjectionQuery
   | DebugRequest
+  | { tla: ImportRequest }
   | { source: string; files: Files }
   | { id: number; source: string };
 /** What each file that `use` or `refines` names holds, or why it cannot be read. */
@@ -47,7 +49,12 @@ export interface Projection {
 }
 import { hierarchy } from "./hierarchy.ts";
 let levels: Uint32Array[];
-import { initSync, Explorer, expressions } from "./pkg/qedo_wasm_viz.js";
+import {
+  initSync,
+  Explorer,
+  expressions,
+  import_tla,
+} from "./pkg/qedo_wasm_viz.js";
 
 let session: Explorer,
   activeIndex: number | undefined,
@@ -129,6 +136,9 @@ onmessage = ({ data }: MessageEvent<WorkerInput>) => {
     check(data);
   } else if ("debug" in data) {
     debug(data);
+  } else if ("tla" in data) {
+    const { root, config, names, texts } = data.tla;
+    postMessage({ tla: import_tla(root, config, names, texts) });
   } else if ("files" in data) {
     check(data.source, data.files);
   } else if ("query" in data) {

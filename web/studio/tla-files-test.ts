@@ -1,0 +1,125 @@
+import assert from "node:assert/strict";
+import { choose, configFor, moduleFor, readAnswer } from "./tla-files.ts";
+
+const modules = ["Bank", "MC", "MCBank"];
+assert.equal(moduleFor("MCBank.cfg", modules), "MCBank");
+assert.equal(moduleFor("MCBank_small.cfg", modules), "MCBank");
+assert.equal(moduleFor("MCsmall.cfg", modules), "MC");
+assert.equal(moduleFor("other.cfg", modules), undefined);
+
+const files = (...items: string[]) =>
+  new Map(
+    items.map((item) => {
+      const [name = "", text = ""] = item.split("|");
+      return [name, text] as const;
+    }),
+  );
+const chosen = (...args: Parameters<typeof choose>) => {
+  const { module, config, certain } = choose(...args);
+  return [module, config, certain];
+};
+
+assert.deepEqual(chosen(files()), [undefined, undefined, false]);
+assert.deepEqual(chosen(files("A.tla")), ["A", undefined, false]);
+assert.deepEqual(chosen(files("A.cfg")), [undefined, "A.cfg", false]);
+assert.deepEqual(chosen(files("A.tla", "x.cfg")), ["A", "x.cfg", true]);
+// The .cfg with the name of a module comes first.
+const several = files("Bank.tla", "MC.tla", "x.cfg", "MC.cfg");
+assert.deepEqual(chosen(several), ["MC", "MC.cfg", false]);
+assert.deepEqual(chosen(files("Bank.tla", "MC.tla", "MC.cfg")), [
+  "MC",
+  "MC.cfg",
+  true,
+]);
+assert.deepEqual(chosen(files("Bank.tla", "MC.tla", "MC1.cfg")), [
+  "MC",
+  "MC1.cfg",
+  false,
+]);
+// Without a name that fits: the module that no other one uses.
+for (const use of [
+  "EXTENDS Naturals, A",
+  "EXTENDS Naturals,\n  A\nVARIABLE x",
+  "I == INSTANCE A WITH x <- 1",
+])
+  assert.equal(choose(files("A.tla", "B.tla|" + use, "x.cfg")).module, "B");
+const circle = files("A.tla|EXTENDS B", "B.tla|EXTENDS A", "x.cfg");
+assert.equal(choose(circle).module, "A");
+// A module inside a file may have its name.
+assert.equal(choose(files("A.tla|INSTANCE A", "B.tla")).module, "A");
+
+// What the reader picked stays, and a .cfg goes with the picked module.
+const own = { module: "Bank", config: "x.cfg" };
+assert.deepEqual(chosen(several, own), ["Bank", "x.cfg", false]);
+const picked = { module: "Bank" };
+const three = ["MC.tla", "Bank.tla", "MC.cfg"];
+for (const config of ["Bank.cfg", "Bank2.cfg"]) {
+  assert.deepEqual(chosen(files(...three, config), picked), [
+    "Bank",
+    config,
+    false,
+  ]);
+  assert.equal(configFor("Bank", [...three, config], "MC.cfg"), config);
+}
+assert.equal(
+  configFor("Bank", ["Bank.tla", "Bank.cfg", "Bank2.cfg"], "Bank2.cfg"),
+  "Bank2.cfg",
+);
+assert.equal(configFor("Bank", three, "MC.cfg"), undefined);
+assert.deepEqual(chosen(files(...three), picked), ["Bank", "MC.cfg", false]);
+// A .cfg that comes later does not replace the one that is shown.
+assert.deepEqual(
+  chosen(files(...three, "Bank.cfg"), picked, {
+    module: "Bank",
+    config: "MC.cfg",
+  }),
+  ["Bank", "MC.cfg", false],
+);
+// A picked .cfg takes its module along, also one that comes later.
+const mc = { config: "MC.cfg" };
+const before = { module: "Bank", config: "Foo.cfg" };
+assert.deepEqual(
+  chosen(files("Up.tla", "Bank.tla", "Foo.cfg", "MC.cfg"), mc, before),
+  ["Bank", "MC.cfg", false],
+);
+assert.deepEqual(
+  chosen(files("Bank.tla", "Foo.cfg", "MC.cfg", "MC.tla"), mc, before),
+  ["MC", "MC.cfg", false],
+);
+// What Studio chose stays too, whatever comes after it.
+const small = { module: "Bank", config: "small.cfg" };
+assert.deepEqual(
+  chosen(files("Top.tla", "Bank.tla", "small.cfg", "Bank.cfg"), {}, small),
+  ["Bank", "small.cfg", false],
+);
+// But a module that fits better, or the first .cfg, changes the module.
+assert.deepEqual(
+  chosen(
+    files("A.tla", "MC.cfg", "MC.tla"),
+    {},
+    { module: "A", config: "MC.cfg" },
+  ),
+  ["MC", "MC.cfg", true],
+);
+assert.deepEqual(
+  chosen(files("A.tla", "MC.tla|EXTENDS A", "x.cfg"), {}, { module: "A" }),
+  ["MC", "x.cfg", false],
+);
+
+const note = {
+  file: "A.tla",
+  from: 1,
+  to: 2,
+  line: 1,
+  column: 2,
+  severity: "error",
+  message: "no",
+  help: null,
+};
+for (const answer of [
+  { qedo: "var x", notes: [note], map: [1] },
+  { error: { ...note, help: "yes", more: 1 }, missing: ["B"] },
+])
+  assert.ok(readAnswer(JSON.stringify(answer)));
+for (const answer of ["", "{}", '{"qedo":"x"}', '{"error":"x","missing":[]}'])
+  assert.throws(() => readAnswer(answer));
