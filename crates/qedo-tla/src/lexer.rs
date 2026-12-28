@@ -162,32 +162,21 @@ pub(crate) fn lex(src: &str) -> Option<Vec<Token>> {
             lexer.skip()?;
         }
     }
-    let mut tokens = Vec::new();
-    loop {
-        let trivia = lexer.trivia();
-        let (start, column) = (lexer.at, lexer.column);
-        let (tok, len) = match trivia {
-            Err(bad) => (Tok::Bad(bad), 0),
-            Ok(()) => lexer.token(),
-        };
-        while lexer.at < start + len {
-            lexer.skip();
-        }
-        let last = matches!(tok, Tok::Bad(_) | Tok::End);
-        tokens.push(Token {
-            tok,
-            span: Span::new(start, start + len),
-            column,
-            defines: false,
-            closed: None,
-        });
-        if last {
-            break;
-        }
-    }
+    let mut tokens = lexer.tokens();
     mark_definitions(&mut tokens);
     pair_angles(src, &mut tokens);
     Some(tokens)
+}
+
+/// The tokens of a `.cfg` file, which has no module around them. The last one is as in [`lex`].
+pub(crate) fn lex_config(src: &str) -> Vec<Token> {
+    let mut lexer = Lexer {
+        src,
+        at: 0,
+        column: 1,
+        split: 0,
+    };
+    lexer.tokens()
 }
 
 /// The length of `---- MODULE` at the start of `text`.
@@ -232,6 +221,33 @@ impl<'a> Lexer<'a> {
             _ => self.column += c.len_utf16() as u32,
         }
         Some(c)
+    }
+
+    /// All tokens from here on.
+    fn tokens(&mut self) -> Vec<Token> {
+        let mut tokens = Vec::new();
+        loop {
+            let trivia = self.trivia();
+            let (start, column) = (self.at, self.column);
+            let (tok, len) = match trivia {
+                Err(bad) => (Tok::Bad(bad), 0),
+                Ok(()) => self.token(),
+            };
+            while self.at < start + len {
+                self.skip();
+            }
+            let last = matches!(tok, Tok::Bad(_) | Tok::End);
+            tokens.push(Token {
+                tok,
+                span: Span::new(start, start + len),
+                column,
+                defines: false,
+                closed: None,
+            });
+            if last {
+                return tokens;
+            }
+        }
     }
 
     /// Moves over spaces and comments.

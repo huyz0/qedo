@@ -1,0 +1,6 @@
+specification Spec
+alias Alias
+postcondition Post
+postcondition Post2
+postcondition Post3
+TYPE = name TYPE

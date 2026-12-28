@@ -1,0 +1,196 @@
+; Init
+=====
+Spec == Init
+=====
+---- MODULE M ----
+=====
+INVARIANTS Inv ; Inv2
+=====
+SPECIFICATION
+=====
+SPECIFICATION Spec Inv
+=====
+INIT NEXT Next
+=====
+INIT Init INIT Init2
+=====
+INIT "Init"
+=====
+SPECIFICATION I!Spec
+=====
+INVARIANTS I!Inv
+=====
+INVARIANTS Inv, Inv2
+=====
+INVARIANT TRUE
+=====
+CHECK_DEADLOCK
+=====
+CHECK_DEADLOCK No
+=====
+CHECK_DEADLOCK TRUE CHECK_DEADLOCK TRUE
+=====
+_PERIODIC Inv
+=====
+CONSTANTS N
+=====
+CONSTANTS N 3
+=====
+CONSTANTS N == 3
+=====
+CONSTANTS N = 3, M = 4
+=====
+CONSTANTS 3 = N
+=====
+CONSTANTS TRUE = 1
+=====
+CONSTANTS I! = 3
+=====
+CONSTANTS N =
+INVARIANT Inv
+=====
+CONSTANTS N =
+=====
+CONSTANTS N = -1
+=====
+CONSTANTS N = <<1, 2>>
+=====
+CONSTANTS N = [a |-> 1]
+=====
+CONSTANTS N = [M 1
+=====
+CONSTANTS N = 1 .. 3
+=====
+CONSTANTS N = @
+=====
+CONSTANTS N = \b101
+=====
+CONSTANTS N = 2147483648
+=====
+CONSTANTS N = 1.5
+=====
+CONSTANTS N = "a\n"
+=====
+CONSTANTS N = "a
+=====
+CONSTANTS N = {1, 2
+=====
+CONSTANTS N = {1 2}
+=====
+CONSTANTS N = {1, }
+=====
+CONSTANTS N = {1,
+INVARIANT Inv
+=====
+CONSTANTS F(1 = 2
+=====
+CONSTANTS F() = 2
+=====
+CONSTANTS F(1) <- G
+=====
+CONSTANTS N <- 3
+=====
+CONSTANTS N <- {1}
+=====
+CONSTANTS N <- I!D
+=====
+CONSTANTS N <-
+SPECIFICATION Spec
+=====
+CONSTANTS N <- [1] D
+=====
+CONSTANTS N = 1 N = 1
+=====
+CONSTANTS N = 1 N <- D
+=====
+CONSTANTS N <- [M] D N = [M] 1
+=====
+CONSTANTS F(1) = 2 F(1) = 3
+=====
+CONSTANTS F({1, 2}) = 2 F({2, 1, 1}) = 3
+=====
+CONSTANTS F(1) = 2 F(1, 2) = 3
+=====
+CONSTANTS F(1) = 2 F = 3
+=====
+CONSTANTS F = 2 F(1) = 3
+=====
+SPECIFICATION Spec (* CONSTANTS
+=====
+CONSTANTS N = é
+=====
+CONSTANTS N <- 1 .. 3
+=====
+CONSTANTS N <- -1
+=====
+CONSTANTS N <- <<1, 2>>
+=====
+CONSTANTS N <- TRUE
+=====
+CONSTANTS N <- D(3)
+=====
+CONSTANTS N <- - M <- D(3)
+=====
+CONSTANTS N = {1 .. 3}
+=====
+CONSTANTS N = {x \in S : x}
+=====
+CONSTANTS N = {a -> 1}
+=====
+CONSTANTS N = Seq(1)
+=====
+CONSTANTS N = f[x]
+=====
+CONSTANTS N = I!D
+=====
+CONSTANTS N = IF a THEN b ELSE c
+=====
+CONSTANTS N =
+  M = 4
+=====
+CONSTANTS N <-
+  M <- D
+=====
+CONSTANTS N = 3
+# a comment
+=====
+CONSTANTS N = 3 // three
+=====
+INVARIANT Inv
+-- PROPERTY Live
+=====
+INVARIANTS Inv /\ Inv2
+=====
+INVARIANTS ~Bad
+=====
+PROPERTIES []P
+=====
+PROPERTIES Fair(x)
+=====
+INIT []Init
+=====
+INIT Init, NEXT Next
+=====
+INIT Init /\ Init2
+=====
+INVARIANTS I!J!Inv
+=====
+INVARIANTS I!(x)
+=====
+CONSTANTS <= <- Less
+=====
+CONSTANTS Less <- >=
+=====
+CONSTANTS (+) = 1
+=====
+CONSTANTS \cup = 1
+=====
+CONSTANTS And <- \land
+=====
+CONSTANTS N ← D
+=====
+CONSTANTS N = ℕ
+=====
+CONSTANTS ℕ <- D
+=====
+CONSTANTS F(1 .. 2) = 3

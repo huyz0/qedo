@@ -1,0 +1,624 @@
+error: TLA+ has no sign `;`
+ --> 1:1
+  |
+1 | ; Init
+  | ^
+
+error: expected a keyword such as `CONSTANTS` or `INVARIANTS`, found `Spec`
+ --> 1:1
+  |
+1 | Spec == Init
+  | ^^^^
+  = help: this file says what to check: `SPECIFICATION`, or `INIT` and `NEXT`, then `CONSTANTS`, `INVARIANTS` and `PROPERTIES`
+
+error: expected a keyword such as `CONSTANTS` or `INVARIANTS`, found `---- MODULE`
+ --> 1:1
+  |
+1 | ---- MODULE M ----
+  | ^^^^^^^^^^^
+  = help: this file says what to check: `SPECIFICATION`, or `INIT` and `NEXT`, then `CONSTANTS`, `INVARIANTS` and `PROPERTIES`
+
+error: TLA+ has no sign `;`
+ --> 1:16
+  |
+1 | INVARIANTS Inv ; Inv2
+  |                ^
+
+error: expected a name after `SPECIFICATION`, but the file ends here
+ --> 2:1
+  |
+2 | 
+  | ^
+
+error: expected a keyword such as `CONSTANTS` or `INVARIANTS`, found `Inv`
+ --> 1:20
+  |
+1 | SPECIFICATION Spec Inv
+  |                    ^^^
+  = help: only names can stand here; write a definition in the module, and its name in this file
+
+error: expected a name after `INIT`, found `NEXT`
+ --> 1:6
+  |
+1 | INIT NEXT Next
+  |      ^^^^
+
+error: `INIT` may stand only once in a file
+ --> 1:11
+  |
+1 | INIT Init INIT Init2
+  |           ^^^^
+
+error: expected a name after `INIT`, found `"Init"`
+ --> 1:6
+  |
+1 | INIT "Init"
+  |      ^^^^^^
+  = help: only names can stand here; write a definition in the module, and its name in this file
+
+error: a name with `!` cannot stand here
+ --> 1:16
+  |
+1 | SPECIFICATION I!Spec
+  |                ^
+  = help: write a definition such as `Spec == I!Spec` in the module, and `Spec` here
+
+error: a name with `!` cannot stand here
+ --> 1:13
+  |
+1 | INVARIANTS I!Inv
+  |             ^
+  = help: write a definition such as `Inv == I!Inv` in the module, and `Inv` here
+
+error: expected a name after `INVARIANTS`, found `,`
+ --> 1:15
+  |
+1 | INVARIANTS Inv, Inv2
+  |               ^
+  = help: this file has no commas between its entries
+
+error: expected a name after `INVARIANT`, found `TRUE`
+ --> 1:11
+  |
+1 | INVARIANT TRUE
+  |           ^^^^
+  = help: only names can stand here; write a definition in the module, and its name in this file
+
+error: expected `TRUE` or `FALSE` after `CHECK_DEADLOCK`, but the file ends here
+ --> 2:1
+  |
+2 | 
+  | ^
+
+error: expected `TRUE` or `FALSE` after `CHECK_DEADLOCK`, found `No`
+ --> 1:16
+  |
+1 | CHECK_DEADLOCK No
+  |                ^^
+
+error: `CHECK_DEADLOCK` may stand only once in a file
+ --> 1:21
+  |
+1 | CHECK_DEADLOCK TRUE CHECK_DEADLOCK TRUE
+  |                     ^^^^^^^^^^^^^^
+
+error: Qedo does not support `_PERIODIC`
+ --> 1:1
+  |
+1 | _PERIODIC Inv
+  | ^^^^^^^^^
+
+error: expected `=` or `<-` after `N`, but the file ends here
+ --> 2:1
+  |
+2 | 
+  | ^
+
+error: expected `=` or `<-` after `N`, found `3`
+ --> 1:13
+  |
+1 | CONSTANTS N 3
+  |             ^
+
+error: expected `=` or `<-` after `N`, found `==`
+ --> 1:13
+  |
+1 | CONSTANTS N == 3
+  |             ^^
+  = help: in this file, a single `=` gives a value
+
+error: expected the name of a constant, found `,`
+ --> 1:16
+  |
+1 | CONSTANTS N = 3, M = 4
+  |                ^
+  = help: this file has no commas between its entries
+
+error: expected the name of a constant, found `3`
+ --> 1:11
+  |
+1 | CONSTANTS 3 = N
+  |           ^
+  = help: a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name
+
+error: expected the name of a constant, found `TRUE`
+ --> 1:11
+  |
+1 | CONSTANTS TRUE = 1
+  |           ^^^^
+  = help: a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name
+
+error: expected a name after `!`, found `=`
+ --> 1:14
+  |
+1 | CONSTANTS I! = 3
+  |              ^
+  = help: a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name
+
+error: expected a value, found `INVARIANT`
+ --> 2:1
+  |
+2 | INVARIANT Inv
+  | ^^^^^^^^^
+
+error: expected a value, but the file ends here
+ --> 2:1
+  |
+2 | 
+  | ^
+
+error: expected a value, found `-`
+ --> 1:15
+  |
+1 | CONSTANTS N = -1
+  |               ^
+  = help: a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name
+
+error: expected a value, found `<<`
+ --> 1:15
+  |
+1 | CONSTANTS N = <<1, 2>>
+  |               ^^
+  = help: a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name
+
+error: expected a value, found `[`
+ --> 1:15
+  |
+1 | CONSTANTS N = [a |-> 1]
+  |               ^
+  = help: a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name
+
+error: expected a value, found `[`
+ --> 1:15
+  |
+1 | CONSTANTS N = [M 1
+  |               ^
+  = help: a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name
+
+error: expected the name of a constant, found `..`
+ --> 1:17
+  |
+1 | CONSTANTS N = 1 .. 3
+  |                 ^^
+  = help: a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name
+
+error: expected a value, found `@`
+ --> 1:15
+  |
+1 | CONSTANTS N = @
+  |               ^
+
+error: expected a value, found `\b101`
+ --> 1:15
+  |
+1 | CONSTANTS N = \b101
+  |               ^^^^^
+  = help: numbers in this file have only the digits `0` to `9`
+
+error: this number is too large; the largest in TLC is 2147483647
+ --> 1:15
+  |
+1 | CONSTANTS N = 2147483648
+  |               ^^^^^^^^^^
+
+error: expected the name of a constant, found `.`
+ --> 1:16
+  |
+1 | CONSTANTS N = 1.5
+  |                ^
+  = help: a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name
+
+error: a string in this file cannot have a `\`
+ --> 1:15
+  |
+1 | CONSTANTS N = "a\n"
+  |               ^^^^^
+
+error: this string does not end on its line
+ --> 1:15
+  |
+1 | CONSTANTS N = "a
+  |               ^
+
+error: expected `,` or `}` after a member of a set, but the file ends here
+ --> 2:1
+  |
+2 | 
+  | ^
+
+error: expected `,` or `}` after a member of a set, found `2`
+ --> 1:18
+  |
+1 | CONSTANTS N = {1 2}
+  |                  ^
+
+error: expected a value, found `}`
+ --> 1:19
+  |
+1 | CONSTANTS N = {1, }
+  |                   ^
+
+error: expected `,` or `}` after a member of a set, found `Inv`
+ --> 2:11
+  |
+2 | INVARIANT Inv
+  |           ^^^
+
+error: expected `,` or `)` after an argument, found `=`
+ --> 1:15
+  |
+1 | CONSTANTS F(1 = 2
+  |               ^
+  = help: a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name
+
+error: expected a value, found `)`
+ --> 1:13
+  |
+1 | CONSTANTS F() = 2
+  |             ^
+
+error: expected `=` after `F`, found `<-`
+ --> 1:16
+  |
+1 | CONSTANTS F(1) <- G
+  |                ^^
+
+error: expected the name of a definition, found `3`
+ --> 1:16
+  |
+1 | CONSTANTS N <- 3
+  |                ^
+  = help: to give a value, write `N = …`
+
+error: expected the name of a definition, found `{`
+ --> 1:16
+  |
+1 | CONSTANTS N <- {1}
+  |                ^
+  = help: to give a value, write `N = …`
+
+error: a name with `!` cannot stand here
+ --> 1:17
+  |
+1 | CONSTANTS N <- I!D
+  |                 ^
+  = help: write a definition such as `D == I!D` in the module, and `D` here
+
+error: expected the name of a definition, found `SPECIFICATION`
+ --> 2:1
+  |
+2 | SPECIFICATION Spec
+  | ^^^^^^^^^^^^^
+
+error: expected the name of a module, found `1`
+ --> 1:17
+  |
+1 | CONSTANTS N <- [1] D
+  |                 ^
+  = help: a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name
+
+error: this file says already what `N` is
+ --> 1:17
+  |
+1 | CONSTANTS N = 1 N = 1
+  |                 ^^^^^
+
+error: this file says already what `N` is
+ --> 1:17
+  |
+1 | CONSTANTS N = 1 N <- D
+  |                 ^^^^^^
+
+error: this file says already what `N` is
+ --> 1:22
+  |
+1 | CONSTANTS N <- [M] D N = [M] 1
+  |                      ^^^^^^^^^
+
+error: `F` has a value for these arguments already
+ --> 1:20
+  |
+1 | CONSTANTS F(1) = 2 F(1) = 3
+  |                    ^^^^^^^^
+
+error: `F` has a value for these arguments already
+ --> 1:25
+  |
+1 | CONSTANTS F({1, 2}) = 2 F({2, 1, 1}) = 3
+  |                         ^^^^^^^^^^^^^^^^
+
+error: an earlier line gives `F` 1 argument
+ --> 1:20
+  |
+1 | CONSTANTS F(1) = 2 F(1, 2) = 3
+  |                    ^^^^^^^^^^^
+
+error: this file says already what `F` is
+ --> 1:20
+  |
+1 | CONSTANTS F(1) = 2 F = 3
+  |                    ^^^^^
+
+error: this file says already what `F` is
+ --> 1:17
+  |
+1 | CONSTANTS F = 2 F(1) = 3
+  |                 ^^^^^^^^
+
+error: this comment does not end
+ --> 1:20
+  |
+1 | SPECIFICATION Spec (* CONSTANTS
+  |                    ^^
+  = help: end it with `*)`
+
+error: TLA+ has no sign `é`
+ --> 1:15
+  |
+1 | CONSTANTS N = é
+  |               ^
+
+error: expected the name of a definition, found `1`
+ --> 1:16
+  |
+1 | CONSTANTS N <- 1 .. 3
+  |                ^
+  = help: a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name
+
+error: expected the name of a definition, found `-`
+ --> 1:16
+  |
+1 | CONSTANTS N <- -1
+  |                ^
+  = help: a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name
+
+error: expected the name of a definition, found `<<`
+ --> 1:16
+  |
+1 | CONSTANTS N <- <<1, 2>>
+  |                ^^
+  = help: a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name
+
+error: expected the name of a definition, found `TRUE`
+ --> 1:16
+  |
+1 | CONSTANTS N <- TRUE
+  |                ^^^^
+  = help: to give a value, write `N = …`
+
+error: expected the name of a constant, found `(`
+ --> 1:17
+  |
+1 | CONSTANTS N <- D(3)
+  |                 ^
+  = help: a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name
+
+error: expected the name of a constant, found `(`
+ --> 1:24
+  |
+1 | CONSTANTS N <- - M <- D(3)
+  |                        ^
+  = help: a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name
+
+error: expected `,` or `}` after a member of a set, found `..`
+ --> 1:18
+  |
+1 | CONSTANTS N = {1 .. 3}
+  |                  ^^
+  = help: a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name
+
+error: expected `,` or `}` after a member of a set, found `\in`
+ --> 1:18
+  |
+1 | CONSTANTS N = {x \in S : x}
+  |                  ^^^
+  = help: a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name
+
+error: expected `,` or `}` after a member of a set, found `->`
+ --> 1:18
+  |
+1 | CONSTANTS N = {a -> 1}
+  |                  ^^
+  = help: a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name
+
+error: expected the name of a constant, found `(`
+ --> 1:18
+  |
+1 | CONSTANTS N = Seq(1)
+  |                  ^
+  = help: a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name
+
+error: expected the name of a constant, found `[`
+ --> 1:16
+  |
+1 | CONSTANTS N = f[x]
+  |                ^
+  = help: a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name
+
+error: expected the name of a constant, found `!`
+ --> 1:16
+  |
+1 | CONSTANTS N = I!D
+  |                ^
+  = help: a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name
+
+error: expected a value, found `IF`
+ --> 1:15
+  |
+1 | CONSTANTS N = IF a THEN b ELSE c
+  |               ^^
+  = help: a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name
+
+error: `M` is already what `N` gets
+ --> 2:5
+  |
+2 |   M = 4
+  |     ^
+  = help: if `M` starts an entry, `N` has no value
+
+error: `M` is already what `N` gets
+ --> 2:5
+  |
+2 |   M <- D
+  |     ^^
+  = help: if `M` starts an entry, `N` has no value
+
+error: expected the name of a constant, found `#`
+ --> 2:1
+  |
+2 | # a comment
+  | ^
+  = help: a comment starts with `\*`
+
+error: expected the name of a constant, found `//`
+ --> 1:17
+  |
+1 | CONSTANTS N = 3 // three
+  |                 ^^
+  = help: a comment starts with `\*`
+
+error: expected a name after `INVARIANT`, found `--`
+ --> 2:1
+  |
+2 | -- PROPERTY Live
+  | ^^
+  = help: a comment starts with `\*`
+
+error: expected a name after `INVARIANTS`, found `/\`
+ --> 1:16
+  |
+1 | INVARIANTS Inv /\ Inv2
+  |                ^^
+  = help: only names can stand here; write a definition in the module, and its name in this file
+
+error: expected a name after `INVARIANTS`, found `~`
+ --> 1:12
+  |
+1 | INVARIANTS ~Bad
+  |            ^
+  = help: only names can stand here; write a definition in the module, and its name in this file
+
+error: expected a name after `PROPERTIES`, found `[]`
+ --> 1:12
+  |
+1 | PROPERTIES []P
+  |            ^^
+  = help: only names can stand here; write a definition in the module, and its name in this file
+
+error: expected a name after `PROPERTIES`, found `(`
+ --> 1:16
+  |
+1 | PROPERTIES Fair(x)
+  |                ^
+  = help: only names can stand here; write a definition in the module, and its name in this file
+
+error: expected a name after `INIT`, found `[]`
+ --> 1:6
+  |
+1 | INIT []Init
+  |      ^^
+  = help: only names can stand here; write a definition in the module, and its name in this file
+
+error: expected a keyword such as `CONSTANTS` or `INVARIANTS`, found `,`
+ --> 1:10
+  |
+1 | INIT Init, NEXT Next
+  |          ^
+  = help: this file has no commas between its entries
+
+error: expected a keyword such as `CONSTANTS` or `INVARIANTS`, found `/\`
+ --> 1:11
+  |
+1 | INIT Init /\ Init2
+  |           ^^
+  = help: only names can stand here; write a definition in the module, and its name in this file
+
+error: a name with `!` cannot stand here
+ --> 1:13
+  |
+1 | INVARIANTS I!J!Inv
+  |             ^
+  = help: write a definition such as `Inv == I!J!Inv` in the module, and `Inv` here
+
+error: a name with `!` cannot stand here
+ --> 1:13
+  |
+1 | INVARIANTS I!(x)
+  |             ^
+
+error: TLC knows this operator only as `\leq` here
+ --> 1:11
+  |
+1 | CONSTANTS <= <- Less
+  |           ^^
+
+error: TLC knows this operator only as `\geq` here
+ --> 1:19
+  |
+1 | CONSTANTS Less <- >=
+  |                   ^^
+
+error: TLC knows this operator only as `\oplus` here
+ --> 1:11
+  |
+1 | CONSTANTS (+) = 1
+  |           ^^^
+
+error: `\cup` belongs to TLA+ itself and is no definition
+ --> 1:11
+  |
+1 | CONSTANTS \cup = 1
+  |           ^^^^
+
+error: `\land` belongs to TLA+ itself and is no definition
+ --> 1:18
+  |
+1 | CONSTANTS And <- \land
+  |                  ^^^^^
+
+error: expected `=` or `<-` after `N`, found `←`
+ --> 1:13
+  |
+1 | CONSTANTS N ← D
+  |             ^
+
+error: expected a value, found `ℕ`
+ --> 1:15
+  |
+1 | CONSTANTS N = ℕ
+  |               ^
+
+error: expected the name of a constant, found `ℕ`
+ --> 1:11
+  |
+1 | CONSTANTS ℕ <- D
+  |           ^
+  = help: a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name
+
+error: expected `,` or `)` after an argument, found `..`
+ --> 1:15
+  |
+1 | CONSTANTS F(1 .. 2) = 3
+  |               ^^
+  = help: a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name
+

@@ -322,11 +322,11 @@ jobs:
             examples/*.qed examples/{modules,patterns}/*.qed skills/qedo/examples/*.qed
       - name: Compare random models with TLC
         run: python3 crates/qedo-checker/tests/tlc/export_check.py tla2tools.jar target/release/qedo --random 1 400
-      - name: Compare the TLA+ parser with SANY
+      - name: Compare how Qedo and TLC read TLA+ files
         run: |
-          cargo build --release -p qedo-tla --example tree
-          python3 crates/qedo-tla/tests/sany/compare.py tla2tools.jar target/release/examples/tree \
-            crates/qedo-tla/tests/trees tla-examples/specifications
+          cargo build --release -p qedo-tla --examples
+          python3 crates/qedo-tla/tests/sany/compare.py tla2tools.jar target/release/examples \
+            crates/qedo-tla/tests/{trees,configs} tla-examples/specifications
 
   # Mutation testing on the lines a pull request changes: every mutant that
   # still compiles must make some test fail. Run a whole crate locally with

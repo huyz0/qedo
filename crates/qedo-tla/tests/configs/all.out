@@ -1,0 +1,48 @@
+specification Spec
+view View
+symmetry Perms
+invariant Inv
+invariant TypeOK
+invariant Inv
+property Live
+property Safe
+property Safe2
+constraint Small
+constraint Tiny
+constraint Low
+action constraint Slow
+action constraint Slower
+action constraint Slowest
+deadlock false
++ <- Plus
+++ <- +
+1a = name x
+Empty = {}
+F(number 1) = number 2
+F(number 2) = number 3
+F2(name NEXT) = number 1
+G({name a, name b}, {}) = string g
+G({name a}, {}) = string h
+I!++ <- Def
+I!J!K = number 2
+I!K <- Def
+K <- [Other] Def
+K = [Nano] name KVal
+K = name KVal
+L <- [Nano] Def
+Largest = number 2147483647
+Last = number 1
+M = number 7
+N = number 3
+Nested = {{}, {number 1, {bool true, string x}}, name a_1}
+No = bool false
+NoText = string 
+Op <- OpDef
+Phil = {name p1, name p2, name p1}
+Text = string a b
+Word = name NEW
+Words = {name STATE, name INIT, name INVARIANTS}
+Yes = bool true
+\geq <- \o
+\leq = number 1
+_t = name _x
