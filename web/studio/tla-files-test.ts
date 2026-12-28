@@ -149,6 +149,15 @@ for (const path of ["specs/Bank.tla", "tool/setup.cfg", "specs/a.qed", ""])
   assert.deepEqual(partsOf(repo, path), []);
 assert.equal(hasModules(repo, "specs/MC.cfg", ["Nope", "Bank"]), true);
 assert.equal(hasModules(repo, "specs/MC.cfg", ["Top"]), false);
+// A link cannot be read, but it is there. A shortened list proves nothing.
+const linked = { ...repo, links: new Set(["specs/L.tla"]) };
+assert.equal(hasModules(linked, "specs/MC.cfg", ["L"]), true);
+const partial = { ...repo, partial: true };
+assert.equal(hasModules(partial, "specs/MC.cfg", ["Top"]), true);
+assert.equal(hasModules(partial, "specs/MC.cfg", []), false);
+assert.deepEqual(partsOf(partial, "far/A.cfg"), ["far/A.cfg", "far/A.tla"]);
+assert.deepEqual(partsOf(partial, "far/A.tla"), ["far/A.tla", "far/A.cfg"]);
+assert.deepEqual(partsOf(partial, "specs/a.qed"), []);
 
 const note = {
   file: "A.tla",

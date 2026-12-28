@@ -5,10 +5,10 @@ import { configsOf, moduleFor, modulesOf, type TlaFile } from "./tla-files.ts";
 
 const folderOf = (path: string) => path.slice(0, path.lastIndexOf("/") + 1);
 
-/** The names of the files in the folder of a file. */
+/** The names in the folder of a file. A link says itself that it cannot be read. */
 function beside(repo: Repo, path: string) {
   const folder = folderOf(path);
-  return [...repo.files.keys()]
+  return [...repo.files.keys(), ...repo.links]
     .filter((other) => folderOf(other) === folder)
     .map((other) => other.slice(folder.length));
 }
@@ -40,6 +40,9 @@ export function partsOf(repo: Repo, path: string): string[] {
     const module = name.slice(0, -4);
     others = configsOf(names).filter((c) => moduleFor(c, modules) === module);
   } else return [];
+  // The list may lack them, which only reading them shows.
+  if (!others.length && repo.partial)
+    others = [name.slice(0, -4) + (name.endsWith(".cfg") ? ".tla" : ".cfg")];
   return others.length ? [path, ...others.map((other) => folder + other)] : [];
 }
 
@@ -59,9 +62,11 @@ export const readParts = (repo: Repo, paths: string[]): Promise<TlaFile[]> =>
 
 const inFolder = (repo: Repo, from: string, modules: string[]) => {
   const names = new Set(beside(repo, from));
-  return modules.map((m) => m + ".tla").filter((m) => names.has(m));
+  return modules
+    .map((m) => m + ".tla")
+    .filter((m) => repo.partial || names.has(m));
 };
-/** Whether the folder of a file has one of the modules. */
+/** Whether the folder of a file has, or may have, one of the modules. */
 export const hasModules = (repo: Repo, from: string, modules: string[]) =>
   inFolder(repo, from, modules).length > 0;
 /** Reads those of the modules that are in the folder of a file. */

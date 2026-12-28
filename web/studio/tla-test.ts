@@ -209,6 +209,15 @@ export async function testTla(browser: Browser) {
       root: "MC",
       names: ["MC.tla", "MC2.cfg", "Bank.tla"],
     });
+    // Another place with the same model has a draft and a link of its own.
+    await page.evaluate(() => {
+      location.hash = "#repo=c/d&model=specs%2FMC2.cfg";
+    });
+    await page.locator("#filename").getByText("MC (3).qed").waitFor();
+    assert.match(
+      (await page.getAttribute("#fileStatus", "title")) ?? "",
+      /^c\/d at/,
+    );
     await follow("other/Lone.tla");
     await page.locator("#repoList").getByText("No model matches.").waitFor();
     await page.keyboard.press("Escape");

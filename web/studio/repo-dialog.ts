@@ -202,7 +202,9 @@ export function installRepos({
 
     /** What GitHub just showed or refused may be due to a change of sign-in. */
     function checkAccount() {
-      if (local && dialog.open) void showAccount($("account"));
+      // An import may have taken over the dialog.
+      if (local && dialog.open && status.isConnected)
+        void showAccount($("account"));
     }
 
     function list(repo: Repo, folder: string) {
