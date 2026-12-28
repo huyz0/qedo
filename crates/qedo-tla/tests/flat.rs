@@ -298,6 +298,38 @@ CONSTANTS c = 1 K <- [A]D"
     }
 }
 
+/// Where an instance renames variables, a replacement with steps is fine without `ENABLED` or
+/// fairness there, and a constant one always.
+#[test]
+fn replacement_with_other_names_of_variables() {
+    for (step, config) in [
+        ("[][Next]_x", "Next <- Longer N = 2"),
+        ("WF_x(Next)", "One <- Two N = 2"),
+    ] {
+        good(&format!(
+            "EXTENDS Clock
+CONSTANT N
+VARIABLE h
+Longer == x' = x + 2 /\\ h' = x
+Two == N
+I == INSTANCE Clock WITH x <- h
+Init == x = 0 /\\ h = 0
+P == I!Steps
+\\* Clock
+EXTENDS Naturals
+VARIABLE x
+One == 1
+Next == x' = x + One
+Steps == {step}
+\\* cfg
+INIT Init
+NEXT Next
+PROPERTY P
+CONSTANT {config}"
+        ));
+    }
+}
+
 /// A constant after `<-` is its value in the `.cfg` file, also where the instance has another one.
 #[test]
 fn constant_for_a_definition() {

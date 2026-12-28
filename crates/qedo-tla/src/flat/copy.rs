@@ -87,7 +87,7 @@ struct Frame {
     shared: HashMap<usize, Rc<HashMap<Variable, usize>>>,
     free: HashMap<usize, Rc<[DefId]>>,
     like_root: HashMap<usize, bool>,
-    renamed: HashMap<usize, Option<SymbolId>>,
+    renamed: HashMap<usize, Option<Renamed>>,
     waiting: Vec<(DefId, Job)>,
     defs: Vec<DefId>,
 }
@@ -95,6 +95,9 @@ struct Frame {
 /// A place in [`Copier::copies`].
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 struct CopyId(usize);
+
+/// An instance and a variable of it that is not the one with the same name of the root module.
+type Renamed = (Rc<str>, SymbolId);
 
 /// A variable of the root module, or the definition that stands for one of an instance.
 #[derive(PartialEq, Eq, Hash)]
@@ -145,6 +148,13 @@ enum Stand {
 }
 
 impl Stand {
+    fn copy(&self) -> Option<CopyId> {
+        match self {
+            Stand::Def { def, .. } => Some(*def),
+            _ => None,
+        }
+    }
+
     /// Whether both are the same name of the root module.
     fn is_same(&self, other: &Stand) -> bool {
         match (self, other) {
@@ -174,9 +184,12 @@ struct Copier<'a> {
     values: HashMap<*const Given, CopyId>,
     with: HashMap<InstanceId, Rc<HashMap<SymbolId, &'a Term>>>,
     contexts: usize,
-    /// What replacements put into instances with a variable that is not the one with the same name
-    /// of the root module: the instance and the variable.
-    placed: HashMap<CopyId, (Rc<str>, SymbolId)>,
+    /// What stands in the place of something else because of a `K <- D`.
+    replacements: HashSet<CopyId>,
+    /// The definitions that stand for variables of instances.
+    variables: HashSet<CopyId>,
+    /// The first `ENABLED` or fairness in an instance that renames variables, and the instance.
+    renamed_steps: Option<(Place, Rc<str>, Renamed)>,
     left: usize,
     depth: usize,
     notes: Vec<Problem>,
@@ -221,7 +234,9 @@ pub fn spec(
         values: HashMap::new(),
         with: HashMap::new(),
         contexts: 1,
-        placed: HashMap::new(),
+        replacements: HashSet::new(),
+        variables: HashSet::new(),
+        renamed_steps: None,
         left: MAX_TERMS,
         depth: 0,
         notes,
@@ -241,7 +256,7 @@ pub fn spec(
         }
     }
     copier.work()?;
-    copier.steps_in_replacements()?;
+    copier.unclear_steps()?;
     for id in &root.symbols {
         if modules.symbols[id.at()].variable {
             spec.variables.push(*id);
@@ -599,11 +614,7 @@ impl<'a> Copier<'a> {
                     true => self.plain(&path, def, &self.root.clone(), 0)?,
                     false => self.plain(&path, def, context, limit)?,
                 };
-                if let (Stand::Def { def, .. }, Some(id)) = (&stand, self.renamed(context)?) {
-                    self.placed
-                        .entry(*def)
-                        .or_insert((context.name.clone(), id));
-                }
+                self.replacements.extend(stand.copy());
                 Ok(stand)
             }
         }
@@ -616,12 +627,12 @@ impl<'a> Copier<'a> {
 
     /// The first variable of the instances around a text that is not the variable of the root
     /// module with the same name.
-    fn renamed(&mut self, context: &Rc<Context>) -> Result<Option<SymbolId>> {
+    fn renamed(&mut self, context: &Rc<Context>) -> Result<Option<Renamed>> {
         let Some((parent, _)) = &context.parent else {
             return Ok(None);
         };
         if let Some(known) = self.frames[context.frame].renamed.get(&context.id) {
-            return Ok(*known);
+            return Ok(known.clone());
         }
         let mut renamed = self.renamed(parent)?;
         let symbols = &self.modules.symbols;
@@ -632,64 +643,83 @@ impl<'a> Copier<'a> {
                 let name = &symbols[id.at()].name;
                 let stand = self.stand(id, context)?;
                 if !matches!(stand, Stand::Symbol(root) if symbols[root.at()].name == *name) {
-                    renamed = Some(id);
+                    renamed = Some((context.name.clone(), id));
                 }
             }
         }
         let known = &mut self.frames[context.frame].renamed;
-        known.insert(context.id, renamed);
+        known.insert(context.id, renamed.clone());
         Ok(renamed)
     }
 
-    /// `ENABLED` in an instance has new values for the variables of the instance. In a text of the
-    /// main module, a primed variable can be another one than in the text around it, or the same
-    /// one with another name. So a replacement with steps can be in an instance only where each
-    /// variable has the same name.
-    fn steps_in_replacements(&self) -> Result<()> {
-        let mut placed: Vec<_> = self.placed.iter().collect();
-        placed.sort_by_key(|(copy, _)| copy.0);
+    /// Refuses `ENABLED` or fairness in an instance that renames variables if the model also has a
+    /// replacement that is not constant. The replacement can name the variables of the main module
+    /// next to those of the instance, on many ways: written there, as a constant, in a `WITH`. Then
+    /// it is not clear which of them share a new value.
+    fn unclear_steps(&self) -> Result<()> {
+        let Some((place, instance, (owner, variable))) = &self.renamed_steps else {
+            return Ok(());
+        };
+        let used = |copy: &CopyId| match self.copies[copy.0] {
+            Copy::Used(def) => Some(def),
+            Copy::Unused(_) => None,
+        };
+        let variables: HashSet<_> = self.variables.iter().filter_map(used).collect();
+        let mut replacements: Vec<_> = self.replacements.iter().filter_map(used).collect();
+        replacements.sort();
         let mut seen = HashSet::new();
-        for (copy, (instance, variable)) in placed {
-            let Copy::Used(def) = self.copies[copy.0] else {
-                continue;
-            };
-            let mut waiting = vec![def];
+        for replacement in replacements {
+            let mut waiting = vec![replacement];
             while let Some(def) = waiting.pop() {
-                let flat = self.defs[def.at()].as_ref().expect("all copies are done");
-                let (FlatBody::Term(term), true) = (&flat.body, seen.insert(def)) else {
+                if !seen.insert(def) {
                     continue;
-                };
-                let mut terms = vec![term];
+                }
+                let flat = self.def(def);
+                let mut terms = Vec::new();
+                if let FlatBody::Term(term) = &flat.body {
+                    terms.push(term);
+                }
+                let mut is_constant = !variables.contains(&def);
                 while let Some(term) = terms.pop() {
                     match &*term.kind {
                         TermKind::Use { def, .. } => waiting.push(*def),
-                        TermKind::Op(
-                            Op {
-                                name: "'" | "UNCHANGED" | "ENABLED",
-                                ..
-                            },
-                            _,
-                        )
-                        | TermKind::Action { .. }
-                        | TermKind::Fair { .. } => {
-                            let variable = &self.modules.symbols[variable.at()].name;
-                            let instance = instance.trim_end_matches('!');
-                            let message = format!(
-                                "a replacement in `{instance}` cannot have steps, because `{variable}` \
-                                 there is not a variable `{variable}` of the main module"
-                            );
-                            let help = "a line with `<-` in the `.cfg` file puts this into the \
-                                        instance";
-                            let place = flat.place.as_ref().map_or(self.place.file, |p| p.file);
-                            return self.problem_in(place, term.span, message, help);
+                        TermKind::Symbol(id, _) if self.modules.symbols[id.at()].variable => {
+                            is_constant = false;
                         }
                         _ => {}
                     }
                     terms.extend(term.kind.inside());
                 }
+                if !is_constant {
+                    let name = self
+                        .def(replacement)
+                        .name
+                        .rsplit('!')
+                        .next()
+                        .unwrap_or_default();
+                    let variable = self.symbol(*variable);
+                    let [instance, owner] =
+                        [instance, owner].map(|name| name.trim_end_matches('!'));
+                    let message = format!(
+                        "Qedo cannot tell what `ENABLED` or fairness means in the instance `{instance}`"
+                    );
+                    let help = format!(
+                        "the `.cfg` file has a line with `<- {name}`, which uses variables, and `{variable}` \
+                         of `{owner}` is not a variable `{variable}` of the main module"
+                    );
+                    return self.problem_in(place.file, place.span, message, &help);
+                }
             }
         }
         Ok(())
+    }
+
+    fn def(&self, id: DefId) -> &Flat {
+        self.defs[id.at()].as_ref().expect("all copies are done")
+    }
+
+    fn symbol(&self, id: SymbolId) -> &str {
+        &self.modules.symbols[id.at()].name
     }
 
     /// Whether a line with `[M]` in the `.cfg` file says what stands for `node`.
@@ -906,7 +936,11 @@ impl<'a> Copier<'a> {
 
     fn at_root(&mut self, id: SymbolId) -> Result<Stand> {
         match self.given.symbols.get(&id).cloned() {
-            Some(Instead::Node((path, def))) => self.plain(&path, def, &self.root.clone(), 0),
+            Some(Instead::Node((path, def))) => {
+                let stand = self.plain(&path, def, &self.root.clone(), 0)?;
+                self.replacements.extend(stand.copy());
+                Ok(stand)
+            }
             Some(Instead::Given(_)) | None => Ok(Stand::Symbol(id)),
         }
     }
@@ -961,6 +995,9 @@ impl<'a> Copier<'a> {
         };
         let name = format!("{}{}", context.name, symbol.name);
         let def = self.later(context.frame, name, params, place, body, parent, names)?;
+        if symbol.variable {
+            self.variables.insert(def);
+        }
         Ok(Stand::Def {
             def,
             first: context.params[..].into(),
@@ -1118,7 +1155,15 @@ impl<'a> Copier<'a> {
 
     /// `term` has an `ENABLED` in it, which chooses new values for the variables of its module.
     fn with_free(&mut self, body: Term) -> Result<Term> {
-        let defs = self.free(&self.context.clone())?;
+        let context = self.context.clone();
+        if self.renamed_steps.is_none() {
+            if let Some(variable) = self.renamed(&context)? {
+                let span = body.span;
+                let place = Place { span, ..self.place };
+                self.renamed_steps = Some((place, context.name.clone(), variable));
+            }
+        }
+        let defs = self.free(&context)?;
         if defs.is_empty() {
             return Ok(body);
         }

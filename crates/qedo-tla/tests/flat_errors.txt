@@ -386,3 +386,67 @@ J == INSTANCE B WITH y <- x
 VARIABLE y
 K == TRUE
 E == ENABLED (y' = 1 /\ K)
+=====
+EXTENDS Naturals
+VARIABLES v, z
+all == <<v, z>>
+Spec == v = 0 /\ z = 0 /\ [][v' = 1 - v /\ z' = z]_v
+I == INSTANCE A WITH x <- v, w <- z
+P == I!Live
+\* cfg
+SPECIFICATION Spec
+PROPERTY P
+CONSTANT rest <- [A] all
+\* A
+EXTENDS Naturals
+VARIABLES x, w
+rest == w
+Step == x' = 1 - x /\ UNCHANGED rest
+Live == WF_x(Step)
+=====
+VARIABLE v
+K == TRUE
+D == v' = 2
+I == INSTANCE A WITH x <- v, op <- K
+Init == v = 1 /\ I!E
+\* cfg
+INIT Init
+NEXT Init
+CONSTANT K <- D
+\* A
+CONSTANT op
+VARIABLE x
+E == ENABLED (x' = 1 /\ op)
+=====
+CONSTANT C(_)
+VARIABLE v
+D(a) == v' = a
+I == INSTANCE A WITH x <- v
+Init == v = 1 /\ I!E
+\* cfg
+INIT Init
+NEXT Init
+CONSTANT C <- D
+\* A
+CONSTANT C(_)
+VARIABLE x
+E == ENABLED (x' = 1 /\ C(2))
+=====
+EXTENDS V
+VARIABLE v
+I == INSTANCE A WITH x <- 5
+D == x
+Init == v = 1 /\ x = 1 /\ I!J!E
+\* cfg
+INIT Init
+NEXT Init
+CONSTANT K <- [B] D
+\* V
+VARIABLE x
+\* A
+EXTENDS V
+J == INSTANCE B WITH y <- x
+\* B
+VARIABLE y
+K == TRUE
+E == ENABLED (y' = 1 /\ UNCHANGED K)
