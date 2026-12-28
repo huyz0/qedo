@@ -413,7 +413,8 @@ jobs:
           go tool cover -func=cover.out | awk '/^total:/ { sub("%", "", $3); print "coverage " $3 "%"; if ($3 < 95) exit 1 }'
       - name: Mutation testing
         run: |
-          go install github.com/go-gremlins/gremlins/cmd/gremlins@v0.9.2
+          # Building it needs a newer Go than the tests run with.
+          GOTOOLCHAIN=auto go install github.com/go-gremlins/gremlins/cmd/gremlins@v0.9.2
           # One mutant in Same is equivalent (a variant compared with a non-object).
           gremlins unleash -E 'examples/.*' --threshold-efficacy 95 .
 
