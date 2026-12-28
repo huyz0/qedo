@@ -155,6 +155,7 @@ pub(crate) fn lex(src: &str) -> Option<Vec<Token>> {
         at: 0,
         column: 1,
         split: 0,
+        config: false,
     };
     while begin(lexer.rest()).is_none() {
         // A module can only start at the first of several dashes.
@@ -162,32 +163,22 @@ pub(crate) fn lex(src: &str) -> Option<Vec<Token>> {
             lexer.skip()?;
         }
     }
-    let mut tokens = Vec::new();
-    loop {
-        let trivia = lexer.trivia();
-        let (start, column) = (lexer.at, lexer.column);
-        let (tok, len) = match trivia {
-            Err(bad) => (Tok::Bad(bad), 0),
-            Ok(()) => lexer.token(),
-        };
-        while lexer.at < start + len {
-            lexer.skip();
-        }
-        let last = matches!(tok, Tok::Bad(_) | Tok::End);
-        tokens.push(Token {
-            tok,
-            span: Span::new(start, start + len),
-            column,
-            defines: false,
-            closed: None,
-        });
-        if last {
-            break;
-        }
-    }
+    let mut tokens = lexer.tokens();
     mark_definitions(&mut tokens);
     pair_angles(src, &mut tokens);
     Some(tokens)
+}
+
+/// The tokens of a `.cfg` file, which has no module around them. The last one is as in [`lex`].
+pub(crate) fn lex_config(src: &str) -> Vec<Token> {
+    let mut lexer = Lexer {
+        src,
+        at: 0,
+        column: 1,
+        split: 0,
+        config: true,
+    };
+    lexer.tokens()
 }
 
 /// The length of `---- MODULE` at the start of `text`.
@@ -213,6 +204,8 @@ struct Lexer<'a> {
     column: u32,
     /// Up to here stands text such as `1_2_3`, which is no name and splits into numbers and `_`.
     split: usize,
+    /// This is a `.cfg` file, where strings have no `\n` and the like.
+    config: bool,
 }
 
 impl<'a> Lexer<'a> {
@@ -232,6 +225,33 @@ impl<'a> Lexer<'a> {
             _ => self.column += c.len_utf16() as u32,
         }
         Some(c)
+    }
+
+    /// All tokens from here on.
+    fn tokens(&mut self) -> Vec<Token> {
+        let mut tokens = Vec::new();
+        loop {
+            let trivia = self.trivia();
+            let (start, column) = (self.at, self.column);
+            let (tok, len) = match trivia {
+                Err(bad) => (Tok::Bad(bad), 0),
+                Ok(()) => self.token(),
+            };
+            while self.at < start + len {
+                self.skip();
+            }
+            let last = matches!(tok, Tok::Bad(_) | Tok::End);
+            tokens.push(Token {
+                tok,
+                span: Span::new(start, start + len),
+                column,
+                defines: false,
+                closed: None,
+            });
+            if last {
+                return tokens;
+            }
+        }
     }
 
     /// Moves over spaces and comments.
@@ -354,6 +374,11 @@ impl<'a> Lexer<'a> {
             match c {
                 '"' => return (Tok::Text(text), at + 1),
                 '\n' | '\r' => break,
+                '\\' if self.config => {
+                    let start = self.at + at;
+                    let message = "a string in this file cannot have a `\\`";
+                    return bad(Span::new(start, start + 1), message);
+                }
                 '\\' => match chars.next() {
                     Some((_, 'n')) => text.push('\n'),
                     Some((_, 't')) => text.push('\t'),
@@ -380,7 +405,7 @@ impl<'a> Lexer<'a> {
 
 /// How a character that is not allowed appears in a message.
 fn shown(c: char) -> String {
-    if c.is_control() || c.is_whitespace() {
+    if c.is_control() || c.is_whitespace() || c == '\u{feff}' {
         format!("U+{:04X}", u32::from(c))
     } else {
         c.to_string()

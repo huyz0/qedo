@@ -241,6 +241,40 @@ pub static ALIASES: &[(&str, &str)] = &[
     ("∝", "\\propto"),
 ];
 
+/// The operators that belong to the language. No module defines them, all others are like names.
+static LANGUAGE: &[&str] = &[
+    "'",
+    "=",
+    "~",
+    "/\\",
+    "\\/",
+    "~>",
+    "=>",
+    "[]",
+    "<>",
+    "ENABLED",
+    "UNCHANGED",
+    "SUBSET",
+    "UNION",
+    "DOMAIN",
+    "\\cdot",
+    "<=>",
+    "-+->",
+    "#",
+    "\\subseteq",
+    "\\in",
+    "\\notin",
+    "\\X",
+    "\\",
+    "\\cap",
+    "\\cup",
+];
+
+/// Whether `op` belongs to the language, so that no module can define it.
+pub fn of_language(op: &Op) -> bool {
+    LANGUAGE.contains(&op.name)
+}
+
 /// The operator that is spelled exactly `text`.
 pub fn find(text: &str) -> Option<&'static Op> {
     let alias = ALIASES.iter().find(|(spelling, _)| *spelling == text);

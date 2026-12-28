@@ -3,38 +3,20 @@
 //! `tests/trees` holds modules and their trees. `tests/sany/compare.py` checks that SANY, the
 //! reader that TLC uses, makes the same trees. `UPDATE_GOLDEN=1` writes the expected files.
 
+#[path = "support/golden.rs"]
+mod golden;
 #[path = "support/tree.rs"]
 mod tree;
 
+use golden::{folder, golden};
 use qedo_tla::ast::{ExprKind, PartKind, UnitKind};
 use std::fs;
-use std::path::{Path, PathBuf};
-
-fn folder(name: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests")
-        .join(name)
-}
 
 fn result(src: &str) -> String {
     match qedo_tla::parse(src) {
         Ok(module) => tree::print(src, &module),
         Err(error) => error.render(src) + "\n",
     }
-}
-
-/// Compares with the file `path`, or writes it.
-fn golden(path: &Path, actual: &str) {
-    if std::env::var_os("UPDATE_GOLDEN").is_some() {
-        fs::write(path, actual).unwrap();
-        return;
-    }
-    let expected = fs::read_to_string(path).unwrap_or_default();
-    assert!(
-        actual == expected,
-        "{} differs, run with UPDATE_GOLDEN=1 and look at the change:\n{actual}",
-        path.display()
-    );
 }
 
 #[test]
