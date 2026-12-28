@@ -1,6 +1,6 @@
 # Qedo views
 
-A `view:` block says how to draw a model: its colours, shapes, extra values and groups of states. It never changes the steps or the results of a check. A model without one is drawn with default colours, so add a view only to make a picture easier to read. The model at the end uses most forms and passes `qedo check`.
+A `view:` block says how to draw a model: its colours, shapes, extra values and groups of states. It never changes the steps or the results of a check. With interchangeable copies or names, the graph has one state for all that differ only in which one is which, so a `group` or `state when` about one of them can miss states; `symmetry off` shows all. A model without one is drawn with default colours, so add a view only to make a picture easier to read. The model at the end uses most forms and passes `qedo check`.
 
 ```
 view:

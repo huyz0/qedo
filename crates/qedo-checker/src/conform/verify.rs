@@ -225,6 +225,7 @@ impl<'a> Checker<'a> {
                 unit: node.unit,
                 events: node.events.clone(),
                 state: node.state.clone(),
+                at: None,
             });
             cur = node.parent;
         }

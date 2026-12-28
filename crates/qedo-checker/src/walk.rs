@@ -39,6 +39,7 @@ pub fn start(state: Vec<Value>) -> Taken {
             unit: None,
             events: vec![],
             state: state.into(),
+            at: None,
         },
         progress: false,
     }
@@ -74,6 +75,7 @@ pub fn choices(m: &Model, state: &State) -> Vec<Choice> {
                             unit: Some(unit),
                             events,
                             state: state.into(),
+                            at: None,
                         },
                         progress,
                     }),

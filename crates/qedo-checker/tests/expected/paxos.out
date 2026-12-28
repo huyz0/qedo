@@ -10,5 +10,6 @@ Checking "Paxos"
     6. Phase2b: votes = {{ acc: a1, bal: 0, val: v1 }, { acc: a2, bal: 0, val: v1 }}, max_vbal = {a1: 0, a2: 0, a3: none}, max_val = {a1: v1, a2: v1, a3: none}
   ✓ no runtime errors
   ✓ no deadlock
-All 4 properties hold in all 185,369 reachable states.
+All 4 properties hold in all 34,113 reachable states.
 Note: Approximate memory is not implemented yet; states were stored exactly.
+Note: symmetry: the names `a1`, `a2` and `a3` are interchangeable, so states that differ only in which name is which were checked once (`symmetry off` checks every one).
