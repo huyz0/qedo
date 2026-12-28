@@ -560,6 +560,33 @@ fn questions_inside_each_other() {
     assert!(out.contains("\u{2717} \"it can\" fails"), "{out}");
 }
 
+/// Threads have room for questions that are deep inside each other.
+#[test]
+fn questions_on_other_threads() {
+    let nested = |i: usize| {
+        let ask = format!("enabled S{i}");
+        (0..4).fold(ask, |e, n| format!("(x == 1 or (some q{n} in 0..0: {e}))"))
+    };
+    let src = (1..190).fold(chain(190), |src, i| {
+        src.replace(
+            &format!("when enabled S{i}\n"),
+            &format!("when {}\n", nested(i)),
+        )
+    });
+    let src = format!("{src}    engine simulate\n    runs 8\n");
+    // This is not about the thread of the test.
+    let own = std::thread::Builder::new().stack_size(64 << 20);
+    let check = own.spawn(move || {
+        let options = qedo_checker::explore::Options {
+            workers: 2,
+            ..Default::default()
+        };
+        qedo_checker::check_with(&src, &options).unwrap()
+    });
+    let report = check.unwrap().join().unwrap();
+    assert!(!qedo_checker::render(&report[0]).contains('\u{2717}'));
+}
+
 /// `enabled me.Rest` is about the own actor only, so this is no circle.
 #[test]
 fn a_question_about_the_own_actor() {

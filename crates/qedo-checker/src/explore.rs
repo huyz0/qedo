@@ -872,6 +872,10 @@ pub struct Progress {
     pub memory: usize,
 }
 
+/// The stack of a worker thread. By default it is smaller than that of the main
+/// one, and definitions and questions about `enabled` can go deep.
+pub(crate) const STACK: usize = 8 << 20;
+
 /// Runs `f` on `0..n` on up to `workers` threads, `chunk` items at a time,
 /// and returns the results in order.
 pub fn par_map<T: Send>(
@@ -889,7 +893,8 @@ pub fn par_map<T: Send>(
     let mut parts: Vec<(usize, Vec<T>)> = std::thread::scope(|scope| {
         let handles: Vec<_> = (0..threads)
             .map(|_| {
-                scope.spawn(|| {
+                let thread = std::thread::Builder::new().stack_size(STACK);
+                let work = || {
                     let mut mine = Vec::new();
                     loop {
                         let c = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -899,7 +904,8 @@ pub fn par_map<T: Send>(
                         }
                         mine.push((c, (start..(start + chunk).min(n)).map(&f).collect()));
                     }
-                })
+                };
+                thread.spawn_scoped(scope, work).expect("a new thread")
             })
             .collect();
         handles
