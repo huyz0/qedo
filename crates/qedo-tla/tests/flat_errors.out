@@ -1025,3 +1025,567 @@ M.cfg: error: this file says already what `F` is
   |                     ^^^^^^^^^^^^
   = help: another module in `[…]` has the same definition
 =====
+VARIABLE v
+Init == v = 1
+Next == v'' = 1
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this speaks of the next state already
+ --> 4:9
+  |
+4 | Next == v'' = 1
+  |         ^^
+  = help: it has a `'`, `UNCHANGED` or `[…]_v`, maybe through a definition
+=====
+VARIABLE v
+Init == v = 1
+Next == (v' = 1)' /\ v = 1
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this speaks of the next state already
+ --> 4:10
+  |
+4 | Next == (v' = 1)' /\ v = 1
+  |          ^^^^^^
+  = help: it has a `'`, `UNCHANGED` or `[…]_v`, maybe through a definition
+=====
+VARIABLE v
+Init == v = 1
+F(x) == x' = 1
+Next == F(v')
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: something about a step cannot be an argument of `F`
+ --> 5:11
+  |
+5 | Next == F(v')
+  |           ^^
+  = help: line 4 of `M.tla` uses it where that is not possible
+=====
+VARIABLE v
+Init == v = 1
+F(o(_)) == o(1)' = 1
+Next == F(LAMBDA y : v')
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: something about a step cannot be an argument of `F`
+ --> 5:11
+  |
+5 | Next == F(LAMBDA y : v')
+  |           ^^^^^^^^^^^^^
+  = help: line 4 of `M.tla` uses it where that is not possible
+=====
+VARIABLE v
+Init == v = 1
+F(o(_)) == o(v') = 1
+Next == F(LAMBDA y : y')
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: something about a step cannot be an argument of `F`
+ --> 5:11
+  |
+5 | Next == F(LAMBDA y : y')
+  |           ^^^^^^^^^^^^^
+  = help: line 4 of `M.tla` uses it where that is not possible
+=====
+VARIABLE v
+Init == v = 1
+Next == UNCHANGED <<v, v'>>
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: something about a step cannot be an operand of `UNCHANGED`
+ --> 4:19
+  |
+4 | Next == UNCHANGED <<v, v'>>
+  |                   ^^^^^^^^^
+  = help: it has a `'`, `UNCHANGED` or `[…]_v`, maybe through a definition
+=====
+VARIABLE v
+Init == v = 1
+Next == [v' = 1]_(v')
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: something about a step cannot stand after the `_`
+ --> 4:19
+  |
+4 | Next == [v' = 1]_(v')
+  |                   ^^
+  = help: it has a `'`, `UNCHANGED` or `[…]_v`, maybe through a definition
+=====
+VARIABLE v
+Init == v = 1
+Next == ENABLED ([]v)
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: a formula about behaviours cannot be an operand of `ENABLED`
+ --> 4:18
+  |
+4 | Next == ENABLED ([]v)
+  |                  ^^^
+  = help: it has `[]`, `<>`, fairness or the like, maybe through a definition
+=====
+VARIABLE v
+Init == v = 1
+Next == v = ([](v = 1))
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: a formula about behaviours cannot be an operand of `=`
+ --> 4:14
+  |
+4 | Next == v = ([](v = 1))
+  |              ^^^^^^^^^
+  = help: it has `[]`, `<>`, fairness or the like, maybe through a definition
+=====
+VARIABLE v
+Init == v = 1
+Next == LET a == v' IN a' = 1
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this speaks of the next state already
+ --> 4:24
+  |
+4 | Next == LET a == v' IN a' = 1
+  |                        ^
+  = help: it has a `'`, `UNCHANGED` or `[…]_v`, maybe through a definition
+=====
+VARIABLE v
+Init == v = 1
+F(x) == LET a(y) == x' = y IN a(1)
+Next == F(v')
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: something about a step cannot be an argument of `F`
+ --> 5:11
+  |
+5 | Next == F(v')
+  |           ^^
+  = help: line 4 of `M.tla` uses it where that is not possible
+=====
+VARIABLE v
+Init == v = 1
+Next == \E x \in ([]v) : x = 1
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: a formula about behaviours cannot be part of a value
+ --> 4:19
+  |
+4 | Next == \E x \in ([]v) : x = 1
+  |                   ^^^
+  = help: it has `[]`, `<>`, fairness or the like, maybe through a definition
+=====
+VARIABLE v
+Init == v = 1
+Next == WF_(v')(v = 1)
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: something about a step cannot stand after the `_`
+ --> 4:13
+  |
+4 | Next == WF_(v')(v = 1)
+  |             ^^
+  = help: it has a `'`, `UNCHANGED` or `[…]_v`, maybe through a definition
+=====
+VARIABLE v
+Init == v = 1
+Next == v' = 1
+Spec == Init /\ [][Next]_v
+P == v' = 1
+\* cfg
+INIT Init
+NEXT Next
+INVARIANT P
+-----
+M.cfg: error: `P` is something about a step
+ --> 3:11
+  |
+3 | INVARIANT P
+  |           ^
+  = help: this has to speak of one state, without `'` and `[]`
+=====
+VARIABLE v
+Init == v = 1
+Next == v' = 1
+Spec == Init /\ [][Next]_v
+P == [](v = 1)
+\* cfg
+INIT Init
+NEXT Next
+INVARIANT P
+-----
+M.cfg: error: `P` is a formula about behaviours
+ --> 3:11
+  |
+3 | INVARIANT P
+  |           ^
+  = help: this has to speak of one state, without `'` and `[]`
+=====
+VARIABLE v
+Init == v = 1
+Next == v' = 1
+Spec == Init /\ [][Next]_v
+P == v' = 1
+\* cfg
+INIT Init
+NEXT Next
+PROPERTY P
+-----
+M.cfg: error: `P` is something about a step
+ --> 3:10
+  |
+3 | PROPERTY P
+  |          ^
+  = help: for something about every step, write `[][…]_v` with the variables `v`
+=====
+VARIABLE v
+Init == v = 1
+Next == v' = 1
+Spec == Init /\ [][Next]_v
+P == v' = 1
+\* cfg
+INIT Init
+NEXT Next
+CONSTRAINT P
+-----
+M.cfg: error: `P` is something about a step
+ --> 3:12
+  |
+3 | CONSTRAINT P
+  |            ^
+  = help: this has to speak of one state, without `'` and `[]`
+=====
+VARIABLE v
+Init == v = 1
+Next == v' = 1
+Spec == Init /\ [][Next]_v
+P == <>(v = 1)
+\* cfg
+INIT Init
+NEXT Next
+ACTION_CONSTRAINT P
+-----
+M.cfg: error: `P` is a formula about behaviours
+ --> 3:19
+  |
+3 | ACTION_CONSTRAINT P
+  |                   ^
+  = help: this has to speak of one step, without `[]` and fairness
+=====
+VARIABLE v
+Init == v = 1
+Next == v' = 1
+Spec == Init /\ [][Next]_v
+P == v'
+\* cfg
+INIT Init
+NEXT Next
+VIEW P
+-----
+M.cfg: error: `P` is something about a step
+ --> 3:6
+  |
+3 | VIEW P
+  |      ^
+  = help: this has to speak of one state, without `'` and `[]`
+=====
+VARIABLE v
+Init == v = 1
+Next == v' = 1
+Spec == Init /\ [][Next]_v
+P == [a |-> []v]
+\* cfg
+INIT Init
+NEXT Next
+ALIAS P
+-----
+M.cfg: error: `P` is a formula about behaviours
+ --> 3:7
+  |
+3 | ALIAS P
+  |       ^
+  = help: this has to speak of one step, without `[]` and fairness
+=====
+VARIABLE v
+Init == v = 1
+Next == v' = 1
+Spec == Init /\ [][Next]_v
+P == {v}
+\* cfg
+INIT Init
+NEXT Next
+SYMMETRY P
+-----
+M.cfg: error: `P` is something that depends on variables
+ --> 3:10
+  |
+3 | SYMMETRY P
+  |          ^
+  = help: this may use constants only
+=====
+VARIABLE v
+Init == v = 1
+Next == v' = 1
+Spec == Init /\ [][Next]_v
+P == v = 1
+\* cfg
+INIT Init
+NEXT Next
+POSTCONDITION P
+-----
+M.cfg: error: `P` is something that depends on variables
+ --> 3:15
+  |
+3 | POSTCONDITION P
+  |               ^
+  = help: this may use constants only
+=====
+VARIABLE v
+Init == v' = 1
+\* cfg
+INIT Init
+NEXT Init
+-----
+M.cfg: error: `Init` is something about a step
+ --> 1:6
+  |
+1 | INIT Init
+  |      ^^^^
+  = help: this has to speak of one state, without `'` and `[]`
+=====
+VARIABLE v
+Init == v = 1
+Next == Init /\ [][Init]_v
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.cfg: error: `Next` is a formula about behaviours
+ --> 2:6
+  |
+2 | NEXT Next
+  |      ^^^^
+  = help: this has to speak of one step, without `[]` and fairness
+=====
+VARIABLE v
+Spec == v' = 1
+\* cfg
+SPECIFICATION Spec
+-----
+M.cfg: error: `Spec` is something about a step
+ --> 1:15
+  |
+1 | SPECIFICATION Spec
+  |               ^^^^
+  = help: this needs a formula such as `Init /\ [][Next]_v`
+=====
+CONSTANT C
+VARIABLE v
+D == v
+Init == v = C
+\* cfg
+CONSTANT C <- D
+INIT Init
+NEXT Init
+-----
+M.cfg: error: `D` is something that depends on variables
+ --> 1:15
+  |
+1 | CONSTANT C <- D
+  |               ^
+  = help: only something constant can stand for a constant
+=====
+VARIABLE v
+One == 1
+D == v
+ASSUME One = 1
+Init == v = 1
+\* cfg
+CONSTANT One <- D
+INIT Init
+NEXT Init
+-----
+M.tla: error: something that depends on variables cannot be assumed
+ --> 5:8
+  |
+5 | ASSUME One = 1
+  |        ^^^^^^^
+  = help: an `ASSUME` is about constants, also when the `.cfg` file replaces a name in it
+=====
+VARIABLE v
+I == INSTANCE A WITH x <- v'
+Init == I!D
+\* cfg
+INIT Init
+NEXT Init
+\* A
+VARIABLE x
+D == x' = 1
+-----
+A.tla: error: this speaks of the next state already
+ --> 3:6
+  |
+3 | D == x' = 1
+  |      ^
+  = help: it has a `'`, `UNCHANGED` or `[…]_v`, maybe through a definition
+=====
+VARIABLE v
+F(o(_, _), x) == o(x, x)
+Init == v = 1
+Next == F(LAMBDA a, b : a = b', v')
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: something about a step cannot be an argument of `F`
+ --> 5:33
+  |
+5 | Next == F(LAMBDA a, b : a = b', v')
+  |                                 ^^
+  = help: line 3 of `M.tla` uses it where that is not possible
+=====
+VARIABLE v
+F(o(_), x) == o(x)
+Init == v = 1
+Next == F(DOMAIN, []v) = 1
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: a formula about behaviours cannot be an argument of `F`
+ --> 5:19
+  |
+5 | Next == F(DOMAIN, []v) = 1
+  |                   ^^^
+  = help: line 3 of `M.tla` uses it where that is not possible
+=====
+VARIABLE v
+Init == v = 1
+Next == [v' EXCEPT ![1] = LET a(y) == @' = y IN a(1)]
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this speaks of the next state already
+ --> 4:39
+  |
+4 | Next == [v' EXCEPT ![1] = LET a(y) == @' = y IN a(1)]
+  |                                       ^
+  = help: it has a `'`, `UNCHANGED` or `[…]_v`, maybe through a definition
+=====
+VARIABLES v, w
+Init == v = 1 /\ w = 1
+F(x, y) == x /\ y'
+Next == F(v', w')
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: something about a step cannot be an argument of `F`
+ --> 5:15
+  |
+5 | Next == F(v', w')
+  |               ^^
+  = help: line 4 of `M.tla` uses it where that is not possible
+=====
+VARIABLES v, w
+Init == v = 1 /\ w = 1
+F(o(_), p) == o(v') = 1 /\ p
+H(y) == ENABLED (y')
+Next == F(H, v')
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: something that depends on variables cannot be an argument of `F`
+ --> 6:11
+  |
+6 | Next == F(H, v')
+  |           ^
+  = help: line 4 of `M.tla` uses it where that is not possible
+=====
+VARIABLES v, w
+Init == v = 1 /\ w = 1
+Next == [v' EXCEPT ![1] = LET a(y) == @' = y IN a(v)]
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this speaks of the next state already
+ --> 4:39
+  |
+4 | Next == [v' EXCEPT ![1] = LET a(y) == @' = y IN a(v)]
+  |                                       ^
+  = help: it has a `'`, `UNCHANGED` or `[…]_v`, maybe through a definition
+=====
+VARIABLES v, w
+Init == v = 1 /\ w = 1
+P == [Init]_v
+Next == P'
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this speaks of the next state already
+ --> 5:9
+  |
+5 | Next == P'
+  |         ^
+  = help: it has a `'`, `UNCHANGED` or `[…]_v`, maybe through a definition
+=====
+VARIABLES v, w
+Init == v = 1 /\ w = 1
+Next == Init
+V == TRUE
+W == v' = 1
+\* cfg
+CONSTANT V <- W
+INVARIANT V
+INIT Init
+NEXT Next
+-----
+M.cfg: error: `V`, which is `W`, is something about a step
+ --> 2:11
+  |
+2 | INVARIANT V
+  |           ^
+  = help: this has to speak of one state, without `'` and `[]`
+=====
+VARIABLE v
+Init == v = 1
+Next == ([]Init)'
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: a formula about behaviours cannot be an operand of `'`
+ --> 4:10
+  |
+4 | Next == ([]Init)'
+  |          ^^^^^^
+  = help: it has `[]`, `<>`, fairness or the like, maybe through a definition
+=====

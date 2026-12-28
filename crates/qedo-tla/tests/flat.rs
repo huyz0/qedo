@@ -651,3 +651,174 @@ fn time() {
         assert!(start.elapsed().as_secs() < 20, "{:?}", start.elapsed());
     }
 }
+
+/// Each of these takes one step more for each definition, or is refused soon.
+#[test]
+fn time_of_levels() {
+    let config = "\\* cfg\nINIT Init\nNEXT Init\n";
+    let count = 20_000;
+    // The level of the first one is known last, and then all others change.
+    let mut ring = "VARIABLE v\nRECURSIVE A0(_)\n".to_string();
+    for i in 1..count {
+        ring += &format!("A{i}(x) == A{}(x)\n", i - 1);
+    }
+    ring += &format!(
+        "A0(x) == IF x = 0 THEN v ELSE A{}(x)\nInit == A0(v)\n",
+        count - 1
+    );
+    // Calls inside of operators that are arguments.
+    let mut term = "1".to_string();
+    for i in 0..20 {
+        term = format!("Ap(LAMBDA x{i}, y{i} : <<{term}, x{i}>>, v)");
+    }
+    let nested = format!("VARIABLE v\nAp(o(_, _), x) == o(x, 1)\nInit == v = {term}\n");
+    // Arguments that take each other's places.
+    let names = |from: usize| {
+        (from..30)
+            .map(|i| format!("p{i}"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let turns = format!(
+        "VARIABLE v\nRECURSIVE r({})\nr({}) == IF p0 = 0 THEN p1 ELSE IF p0 = 1 THEN r({}, p0) \
+         ELSE r(v, {})\nInit == r({}) = v\n",
+        vec!["_"; 30].join(", "),
+        names(0),
+        names(1),
+        names(1),
+        vec!["1"; 30].join(", ")
+    );
+    // What an argument cannot be is found often, and no message is needed. The comment is long.
+    let comment = "\\* A comment.\n".repeat(50_000);
+    let quiet = format!(
+        "{comment}VARIABLE v\nP(y) == y'\nA(o(_)) == o(1)\nInit == v = 1 /\\ <<{}>> = 1\n",
+        vec!["A(LAMBDA y : ENABLED P(y))"; 10_000].join(", ")
+    );
+    for text in [ring, nested, turns, quiet] {
+        let start = Instant::now();
+        let spec = good(&(text + config));
+        let init = spec.defs.iter().find(|def| def.name == "Init").unwrap();
+        assert_eq!(init.level, Level::State);
+        assert!(start.elapsed().as_secs() < 20, "{:?}", start.elapsed());
+    }
+    // Definitions of a `LET` with many names around them.
+    let many = |names: usize, uses: usize| {
+        let list = |one: &dyn Fn(usize) -> String, count: usize| {
+            (0..count).map(one).collect::<Vec<_>>().join(", ")
+        };
+        let params = list(&|i| format!("p{i}"), names);
+        let args = list(&|_| "v".to_string(), names);
+        let lets: String = (0..uses)
+            .map(|i| format!("L{i}(q) == <<q, p1>> "))
+            .collect();
+        let used = list(&|i| format!("L{i}(p{})", i % names), uses);
+        format!("VARIABLE v\nF({params}) == LET {lets} IN <<{used}>>\nInit == v = F({args})\n")
+    };
+    good(&(many(300, 1000) + config));
+    {
+        let text = many(9000, 6000);
+        let start = Instant::now();
+        let message = message(&(text + config));
+        assert!(message.contains("too large for Qedo"), "{message}");
+        assert!(start.elapsed().as_secs() < 20, "{:?}", start.elapsed());
+    }
+}
+
+/// The highest level that each line of the `.cfg` file may have. `tests/flat_errors.txt` has those
+/// that are too high.
+#[test]
+fn highest_levels_of_rules() {
+    good(
+        "CONSTANT C
+VARIABLE v
+Constant == {1} = {1}
+None == {}
+State == v = 1
+Step == v' = 1
+Later == <>State
+\\* cfg
+CONSTANT C <- None
+INIT State
+NEXT Step
+INVARIANT State
+CONSTRAINT State
+ACTION_CONSTRAINT Step
+VIEW State
+ALIAS Step
+SYMMETRY C
+POSTCONDITION Constant
+PROPERTIES Later State",
+    );
+}
+
+/// The level of a term that is no definition.
+#[test]
+fn levels_of_terms() {
+    let spec = good(
+        "VARIABLE v
+Can(A) == ENABLED A
+Step == v' = 1
+Next ==
+    /\\ Can(Step)
+    /\\ v = 1
+    /\\ \\E x \\in {1} : v' = x
+Init == v = 1
+\\* cfg
+INIT Init
+NEXT Next",
+    );
+    let mut levels = Levels::new(&spec);
+    let next = spec.defs.iter().find(|def| def.name == "Next").unwrap();
+    let FlatBody::Term(next) = &next.body else {
+        panic!("a term")
+    };
+    let mut all = vec![next];
+    all.extend(next.kind.inside());
+    let found: Vec<_> = all.iter().map(|term| levels.level(term)).collect();
+    let expected = [Level::Step, Level::State, Level::State, Level::Step];
+    assert_eq!(found, expected.map(Some));
+    // The same again, and `(Can(Step) /\ …)'`, which cannot be.
+    assert_eq!(levels.level(next), Some(Level::Step));
+    let prime = qedo_tla::ops::OPS.iter().find(|op| op.name == "'").unwrap();
+    let wrong = Term::new(TermKind::Op(prime, vec![next.clone()]), next.span);
+    let mut levels = Levels::new(&spec);
+    assert_eq!(levels.level(&wrong), None);
+    assert_eq!(levels.level(next), Some(Level::Step));
+}
+
+/// The level of each term in `tests/levels.txt` with something constant, a state, a step, and a
+/// formula about behaviours in the place of `?`. `-` is where that cannot stand. The script
+/// `tests/sany/levels.py` compares them with those of TLC.
+#[test]
+fn levels() {
+    let text = fs::read_to_string(folder("levels.txt")).unwrap();
+    let (definitions, terms) = text.split_once("=====\n").unwrap();
+    let level = |term: &str| {
+        let spec = split(&format!(
+            "{definitions}R == {term}\nInit == v = 1\nLater == []R\n\\* cfg\nCONSTANTS c = 1 K = 1\n\
+             INIT Init\nNEXT Init\nPROPERTY Later\n"
+        ));
+        match spec {
+            Ok(spec) => {
+                let of = |name: &str| spec.defs.iter().find(|def| def.name == name);
+                (of("R").unwrap().level as u8).to_string()
+            }
+            Err(message) => {
+                let signs = [
+                    " cannot be ",
+                    " cannot stand ",
+                    "speaks of the next state already",
+                ];
+                assert!(signs.iter().any(|sign| message.contains(sign)), "{message}");
+                "-".to_string()
+            }
+        }
+    };
+    let mut out = String::new();
+    for term in terms.lines() {
+        let with = |what: &str| level(&term.replace('?', what));
+        let all = ["(1)", "(v)", "(v')", "([]v)"].map(with).join(" ");
+        out += &format!("{all}  {term}\n");
+    }
+    golden(&folder("levels.out"), &out);
+}

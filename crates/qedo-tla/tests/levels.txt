@@ -1,0 +1,212 @@
+EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
+CONSTANTS c, K(_)
+VARIABLE v
+F(p) == p
+G(p) == p'
+H(p) == ENABLED p
+P(o(_)) == o(1)
+Q(o(_)) == o(1)'
+O(o(_), p) == o(p)
+T(o(_, _), p, q) == o(p, q)
+U(p) == TRUE
+W(o(_), p) == LET a(q) == o(q) = o(p) IN a(1)
+Deep(p) == O(LAMBDA y : O(LAMBDA z : z = y, p), 1)
+RECURSIVE Even(_)
+RECURSIVE Odd(_)
+Even(n) == IF n = 0 THEN v = 1 ELSE Odd(n - 1)
+Odd(n) == IF n = 0 THEN FALSE ELSE Even(n - 1)
+Wide(o(_, _, _, _, _, _, _, _, _), p) == o(p, 1, 1, 1, 1, 1, 1, 1, 1)
+Eight(o(_, _, _, _, _, _, _, _), p) == o(p, 1, 1, 1, 1, 1, 1, 1)
+PassOn(o(_, _, _, _, _, _, _, _, _), p) == Wide(o, p)
+=====
+(?)'
+UNCHANGED ?
+ENABLED ?
+[]?
+<>?
+~?
+DOMAIN ?
+{{}}
+<<?>>
+\A x \in ? : TRUE
+\A x : ?
+\A x \in c : ?
+\E x \in c : ?
+\EE x : ?
+CHOOSE x \in ? : TRUE
+CHOOSE x : ?
+{x \in ? : TRUE}
+{x \in c : {}}
+{x : x \in {}}
+{? : x \in c}
+[x \in ? |-> 1]
+[x \in c |-> ?]
+[? -> c]
+[c -> ?]
+[a |-> ?]
+[a : ?]
+(?).a
+(?)[1]
+c[?]
+[c EXCEPT ![1] = ?]
+[c EXCEPT ![?] = 1]
+[? EXCEPT ![1] = 1]
+IF ? THEN c ELSE c
+IF c THEN ? ELSE c
+CASE ? -> c
+CASE c -> ?
+CASE c -> c [] OTHER -> ?
+[?]_v
+[c]_?
+<<?>>_v
+<<c>>_?
+WF_v(?)
+WF_?(c)
+SF_v(?)
+SF_?(c)
+LET q == ? IN q
+SUBSET ?
+UNION ?
+-?
+F(?)
+G(?)
+H(?)
+P(LAMBDA y : ?)
+Q(LAMBDA y : ?)
+? /\ c
+c /\ ?
+? \/ c
+c \/ ?
+? => c
+c => ?
+? <=> c
+c <=> ?
+? = c
+c = ?
+? # c
+c # ?
+? \in c
+c \in ?
+? ~> c
+c ~> ?
+? -+-> c
+c -+-> ?
+? + c
+c + ?
+? \cup c
+c \cup ?
+? \X c
+c \X ?
+? .. c
+c .. ?
+? < c
+c < ?
+? \subseteq c
+c \subseteq ?
+? - c
+c - ?
+? * c
+c * ?
+? ^ c
+c ^ ?
+? > c
+c > ?
+? <= c
+c <= ?
+? >= c
+c >= ?
+? % c
+c % ?
+? \div c
+c \div ?
+-(?)
+Seq(?)
+Len(?)
+? \o c
+c \o ?
+Append(?, c)
+Append(c, ?)
+Head(?)
+Tail(?)
+SubSeq(?, c, c)
+SubSeq(c, ?, c)
+SubSeq(c, c, ?)
+SelectSeq(?, LAMBDA p : c)
+SelectSeq(c, LAMBDA p : ?)
+IsFiniteSet(?)
+Cardinality(?)
+IsABag(?)
+BagToSet(?)
+SetToBag(?)
+BagIn(?, c)
+BagIn(c, ?)
+? \oplus c
+c \oplus ?
+? \ominus c
+c \ominus ?
+BagUnion(?)
+? \sqsubseteq c
+c \sqsubseteq ?
+SubBag(?)
+BagOfAll(LAMBDA p : ?, c)
+BagOfAll(LAMBDA p : c, ?)
+BagCardinality(?)
+CopiesIn(?, c)
+CopiesIn(c, ?)
+Print(?, c)
+Print(c, ?)
+PrintT(?)
+Assert(?, c)
+Assert(c, ?)
+TLCGet(?)
+TLCSet(?, c)
+TLCSet(c, ?)
+? :> c
+c :> ?
+? @@ c
+c @@ ?
+Permutations(?)
+SortSeq(?, LAMBDA p, q : c)
+SortSeq(c, LAMBDA p, q : ?)
+RandomElement(?)
+ToString(?)
+TLCEval(?)
+[? EXCEPT ![1] = @']
+[c EXCEPT ![1] = @'][?]
+\EE x : x' = ?
+\A x \in ? : x'
+LET f[x \in ?] == f[x]' IN f
+LET f[x \in c] == f[x - 1] + ? IN f'
+(CHOOSE x \in ? : x')'
+{x' : x \in ?}
+\E x \in ? : x = 1
+O(LAMBDA y : y', ?)
+O(LAMBDA y : y, ?)
+O(DOMAIN, ?)
+O(-., ?)
+O(G, ?)
+O(H, ?)
+T(LAMBDA x, y : x = y', 1, ?)
+T(LAMBDA x, y : x = y', ?, 1)
+T(=>, ?, 1)
+T(\in, ?, 1)
+T(+, ?, 1)
+T(~>, ?, 1)
+O(K, ?)
+K(?)
+U(?)
+U(F(?))
+W(LAMBDA y : y', ?)
+Deep(?)
+LET a == ? IN a'
+LET a(y) == y = ? IN a(c)
+LET a(y) == y' = ? IN a(v)
+LET RECURSIVE r(_) r(n) == IF n = 0 THEN ? ELSE r(n - 1) IN r(3)
+Even(?)
+Wide(LAMBDA a1, a2, a3, a4, a5, a6, a7, a8, a9 : a1 = a9, ?)
+Wide(LAMBDA a1, a2, a3, a4, a5, a6, a7, a8, a9 : a1 = a9', ?)
+Eight(LAMBDA a1, a2, a3, a4, a5, a6, a7, a8 : a1 = a8', ?)
+PassOn(LAMBDA a1, a2, a3, a4, a5, a6, a7, a8, a9 : a1 = a9, ?)
+\E x \in c : LET a(y) == <<x, y>> IN LET b(z) == a(z) IN b(?)
+[c EXCEPT ![?] = LET a(y) == <<@, y>> IN a(1)]
+[c EXCEPT ![?] = O(LAMBDA y : ENABLED <<@, y>>, v)]

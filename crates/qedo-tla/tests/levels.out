@@ -1,0 +1,191 @@
+2 2 - -  (?)'
+2 2 - -  UNCHANGED ?
+1 1 1 -  ENABLED ?
+3 3 3 3  []?
+3 3 3 3  <>?
+0 1 2 3  ~?
+0 1 2 -  DOMAIN ?
+0 0 0 0  {{}}
+0 1 2 -  <<?>>
+0 1 2 -  \A x \in ? : TRUE
+0 1 2 3  \A x : ?
+0 1 2 3  \A x \in c : ?
+0 1 2 3  \E x \in c : ?
+3 3 3 3  \EE x : ?
+0 1 2 -  CHOOSE x \in ? : TRUE
+0 1 2 -  CHOOSE x : ?
+0 1 2 -  {x \in ? : TRUE}
+0 0 0 0  {x \in c : {}}
+0 0 0 0  {x : x \in {}}
+0 1 2 -  {? : x \in c}
+0 1 2 -  [x \in ? |-> 1]
+0 1 2 3  [x \in c |-> ?]
+0 1 2 -  [? -> c]
+0 1 2 -  [c -> ?]
+0 1 2 3  [a |-> ?]
+0 1 2 -  [a : ?]
+0 1 2 -  (?).a
+0 1 2 -  (?)[1]
+0 1 2 -  c[?]
+0 1 2 -  [c EXCEPT ![1] = ?]
+0 1 2 -  [c EXCEPT ![?] = 1]
+0 1 2 -  [? EXCEPT ![1] = 1]
+0 1 2 3  IF ? THEN c ELSE c
+0 1 2 3  IF c THEN ? ELSE c
+0 1 2 3  CASE ? -> c
+0 1 2 3  CASE c -> ?
+0 1 2 3  CASE c -> c [] OTHER -> ?
+2 2 2 -  [?]_v
+2 2 - -  [c]_?
+2 2 2 -  <<?>>_v
+2 2 - -  <<c>>_?
+3 3 3 -  WF_v(?)
+3 3 - -  WF_?(c)
+3 3 3 -  SF_v(?)
+3 3 - -  SF_?(c)
+0 1 2 3  LET q == ? IN q
+0 1 2 -  SUBSET ?
+0 1 2 -  UNION ?
+0 1 2 -  -?
+0 1 2 3  F(?)
+2 2 - -  G(?)
+1 1 1 -  H(?)
+0 1 2 3  P(LAMBDA y : ?)
+2 2 - -  Q(LAMBDA y : ?)
+0 1 2 3  ? /\ c
+0 1 2 3  c /\ ?
+0 1 2 3  ? \/ c
+0 1 2 3  c \/ ?
+0 1 2 3  ? => c
+0 1 2 3  c => ?
+0 1 2 3  ? <=> c
+0 1 2 3  c <=> ?
+0 1 2 -  ? = c
+0 1 2 -  c = ?
+0 1 2 -  ? # c
+0 1 2 -  c # ?
+0 1 2 -  ? \in c
+0 1 2 -  c \in ?
+3 3 3 3  ? ~> c
+3 3 3 3  c ~> ?
+3 3 3 3  ? -+-> c
+3 3 3 3  c -+-> ?
+0 1 2 -  ? + c
+0 1 2 -  c + ?
+0 1 2 -  ? \cup c
+0 1 2 -  c \cup ?
+0 1 2 -  ? \X c
+0 1 2 -  c \X ?
+0 1 2 -  ? .. c
+0 1 2 -  c .. ?
+0 1 2 -  ? < c
+0 1 2 -  c < ?
+0 1 2 -  ? \subseteq c
+0 1 2 -  c \subseteq ?
+0 1 2 -  ? - c
+0 1 2 -  c - ?
+0 1 2 -  ? * c
+0 1 2 -  c * ?
+0 1 2 -  ? ^ c
+0 1 2 -  c ^ ?
+0 1 2 -  ? > c
+0 1 2 -  c > ?
+0 1 2 -  ? <= c
+0 1 2 -  c <= ?
+0 1 2 -  ? >= c
+0 1 2 -  c >= ?
+0 1 2 -  ? % c
+0 1 2 -  c % ?
+0 1 2 -  ? \div c
+0 1 2 -  c \div ?
+0 1 2 -  -(?)
+0 1 2 -  Seq(?)
+0 1 2 -  Len(?)
+0 1 2 -  ? \o c
+0 1 2 -  c \o ?
+0 1 2 -  Append(?, c)
+0 1 2 -  Append(c, ?)
+0 1 2 -  Head(?)
+0 1 2 -  Tail(?)
+0 1 2 -  SubSeq(?, c, c)
+0 1 2 -  SubSeq(c, ?, c)
+0 1 2 -  SubSeq(c, c, ?)
+0 1 2 -  SelectSeq(?, LAMBDA p : c)
+0 1 2 -  SelectSeq(c, LAMBDA p : ?)
+0 1 2 -  IsFiniteSet(?)
+0 1 2 -  Cardinality(?)
+0 1 2 -  IsABag(?)
+0 1 2 -  BagToSet(?)
+0 1 2 -  SetToBag(?)
+0 1 2 -  BagIn(?, c)
+0 1 2 -  BagIn(c, ?)
+0 1 2 -  ? \oplus c
+0 1 2 -  c \oplus ?
+0 1 2 -  ? \ominus c
+0 1 2 -  c \ominus ?
+0 1 2 -  BagUnion(?)
+0 1 2 -  ? \sqsubseteq c
+0 1 2 -  c \sqsubseteq ?
+0 1 2 -  SubBag(?)
+0 1 2 -  BagOfAll(LAMBDA p : ?, c)
+0 1 2 -  BagOfAll(LAMBDA p : c, ?)
+0 1 2 -  BagCardinality(?)
+0 1 2 -  CopiesIn(?, c)
+0 1 2 -  CopiesIn(c, ?)
+0 1 2 -  Print(?, c)
+0 1 2 -  Print(c, ?)
+0 1 2 -  PrintT(?)
+0 1 2 -  Assert(?, c)
+0 1 2 -  Assert(c, ?)
+0 1 2 -  TLCGet(?)
+0 1 2 -  TLCSet(?, c)
+0 1 2 -  TLCSet(c, ?)
+0 1 2 -  ? :> c
+0 1 2 -  c :> ?
+0 1 2 -  ? @@ c
+0 1 2 -  c @@ ?
+0 1 2 -  Permutations(?)
+0 1 2 -  SortSeq(?, LAMBDA p, q : c)
+0 1 2 -  SortSeq(c, LAMBDA p, q : ?)
+0 1 2 -  RandomElement(?)
+0 1 2 -  ToString(?)
+0 1 2 -  TLCEval(?)
+2 2 - -  [? EXCEPT ![1] = @']
+2 2 2 -  [c EXCEPT ![1] = @'][?]
+3 3 3 -  \EE x : x' = ?
+2 2 2 -  \A x \in ? : x'
+2 2 2 -  LET f[x \in ?] == f[x]' IN f
+2 2 - -  LET f[x \in c] == f[x - 1] + ? IN f'
+- - - -  (CHOOSE x \in ? : x')'
+2 2 2 -  {x' : x \in ?}
+0 1 2 -  \E x \in ? : x = 1
+2 2 - -  O(LAMBDA y : y', ?)
+0 1 2 3  O(LAMBDA y : y, ?)
+0 1 2 -  O(DOMAIN, ?)
+0 1 2 -  O(-., ?)
+2 2 - -  O(G, ?)
+1 1 1 -  O(H, ?)
+2 2 - -  T(LAMBDA x, y : x = y', 1, ?)
+2 2 2 -  T(LAMBDA x, y : x = y', ?, 1)
+0 1 2 3  T(=>, ?, 1)
+0 1 2 -  T(\in, ?, 1)
+0 1 2 -  T(+, ?, 1)
+3 3 3 3  T(~>, ?, 1)
+0 1 2 3  O(K, ?)
+0 1 2 3  K(?)
+0 0 0 0  U(?)
+0 0 0 0  U(F(?))
+2 2 - -  W(LAMBDA y : y', ?)
+0 1 2 -  Deep(?)
+2 2 - -  LET a == ? IN a'
+0 1 2 -  LET a(y) == y = ? IN a(c)
+2 2 2 -  LET a(y) == y' = ? IN a(v)
+0 1 2 3  LET RECURSIVE r(_) r(n) == IF n = 0 THEN ? ELSE r(n - 1) IN r(3)
+1 1 2 -  Even(?)
+0 1 2 -  Wide(LAMBDA a1, a2, a3, a4, a5, a6, a7, a8, a9 : a1 = a9, ?)
+2 2 - -  Wide(LAMBDA a1, a2, a3, a4, a5, a6, a7, a8, a9 : a1 = a9', ?)
+2 2 2 -  Eight(LAMBDA a1, a2, a3, a4, a5, a6, a7, a8 : a1 = a8', ?)
+0 1 2 -  PassOn(LAMBDA a1, a2, a3, a4, a5, a6, a7, a8, a9 : a1 = a9, ?)
+0 1 2 -  \E x \in c : LET a(y) == <<x, y>> IN LET b(z) == a(z) IN b(?)
+0 1 2 -  [c EXCEPT ![?] = LET a(y) == <<@, y>> IN a(1)]
+1 1 2 -  [c EXCEPT ![?] = O(LAMBDA y : ENABLED <<@, y>>, v)]

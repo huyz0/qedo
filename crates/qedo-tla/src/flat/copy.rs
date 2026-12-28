@@ -7,6 +7,7 @@
 use super::given::{find, params, parts, AllGiven, Found, Instead, Node};
 use super::*;
 use crate::ast::Name;
+use crate::cfg::To;
 use crate::ops::Op;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -199,14 +200,15 @@ struct Copier<'a> {
     place: Place,
 }
 
-/// Makes the [`Spec`], but for what it takes over from `modules`.
+/// Makes the [`Spec`], but for what it takes over from `modules`, what [`cycles`] and [`levels`]
+/// find. Also gives what stands for the constants without parameters that the `.cfg` file replaces.
 pub fn spec(
     root: ModuleId,
     modules: &Modules,
     mut given: AllGiven,
     config: &Config,
     file: &File,
-) -> Result<Spec> {
+) -> Result<(Spec, Vec<Rule>)> {
     let context = Rc::new(Context {
         id: 0,
         parent: None,
@@ -264,12 +266,12 @@ pub fn spec(
             spec.constants.push((*id, given.clone()));
         }
     }
+    let replacements = copier.constants(config)?;
     let defs = copier.defs.into_iter();
     spec.defs = defs.map(|def| def.expect("all copies are done")).collect();
-    cycles::mark(&mut spec.defs);
     spec.locals = copier.locals;
     spec.notes = copier.notes;
-    Ok(spec)
+    Ok((spec, replacements))
 }
 
 impl<'a> Copier<'a> {
@@ -303,6 +305,33 @@ impl<'a> Copier<'a> {
             }
         }
         Ok(())
+    }
+
+    /// The definitions that stand for constants without parameters of the root module, where the
+    /// model uses them.
+    fn constants(&mut self, config: &Config) -> Result<Vec<Rule>> {
+        let root = self.root.clone();
+        let mut rules = Vec::new();
+        for line in &config.constants {
+            let To::Definition(to) = &line.to else {
+                continue;
+            };
+            let Found::Symbol(id) = find(self.modules, root.module, &line.name.text) else {
+                continue;
+            };
+            let is_plain = self.modules.symbols[id.at()].args == 0;
+            if let (true, Some(Instead::Node(_))) = (is_plain, self.given.symbols.get(&id)) {
+                let copy = self.stand(id, &root)?.copy();
+                if let Some(Copy::Used(def)) = copy.map(|copy| &self.copies[copy.0]) {
+                    rules.push(Rule {
+                        name: to.text.clone(),
+                        span: to.span,
+                        def: *def,
+                    });
+                }
+            }
+        }
+        Ok(rules)
     }
 
     fn behavior(&mut self, config: &Config) -> Result<Behavior> {
@@ -794,6 +823,7 @@ impl<'a> Copier<'a> {
             params: Vec::new(),
             body,
             recursive: false,
+            level: Level::default(),
             place: def.place,
         }))
     }
@@ -907,6 +937,7 @@ impl<'a> Copier<'a> {
             params,
             body: FlatBody::Standard(&[]),
             recursive: false,
+            level: Level::default(),
             place: Some(place),
         };
         let job = Job {

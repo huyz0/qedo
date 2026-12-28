@@ -8,6 +8,9 @@
 mod copy;
 mod cycles;
 mod given;
+mod levels;
+
+pub use levels::Levels;
 
 use crate::cfg::{Config, Value};
 use crate::names::*;
@@ -79,7 +82,45 @@ pub struct Flat {
     pub body: FlatBody,
     /// Whether it uses itself, maybe through others.
     pub recursive: bool,
+    /// What it speaks of when its parameters, and those of the definitions around it, are constant.
+    pub level: Level,
     pub place: Option<Place>,
+}
+
+/// What a term speaks of. A higher one includes the lower ones.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Level {
+    #[default]
+    Constant,
+    /// It depends on the variables, as `v = 1`.
+    State,
+    /// It depends on the variables before and after a step, as `v' = v + 1`.
+    Step,
+    /// It is about a whole behaviour, as `[]Inv`.
+    Behavior,
+}
+
+impl Level {
+    fn words(self) -> &'static str {
+        match self {
+            Level::Constant => "a constant",
+            Level::State => "something that depends on variables",
+            Level::Step => "something about a step",
+            Level::Behavior => "a formula about behaviours",
+        }
+    }
+
+    /// How to see that a term has this level.
+    fn signs(self) -> &'static str {
+        match self {
+            Level::Constant => "it uses no variables",
+            Level::State => "it uses variables, maybe through a definition",
+            Level::Step => "it has a `'`, `UNCHANGED` or `[…]_v`, maybe through a definition",
+            Level::Behavior => {
+                "it has `[]`, `<>`, fairness or the like, maybe through a definition"
+            }
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -113,15 +154,20 @@ pub fn flatten(
 ) -> std::result::Result<Spec, Problem> {
     let given = given::read(root, &modules, config, file).map_err(|problem| *problem)?;
     let spec = copy::spec(root, &modules, given, config, file);
-    let mut spec = spec.map_err(|problem| *problem)?;
+    let (mut spec, replacements) = spec.map_err(|problem| *problem)?;
     let mut notes = modules.notes;
     notes.append(&mut spec.notes);
-    Ok(Spec {
+    let mut spec = Spec {
         files: modules.files,
         symbols: modules.symbols,
         notes,
         ..spec
-    })
+    };
+    let order = cycles::mark(&mut spec.defs);
+    levels::find(&mut spec, &order)
+        .and_then(|()| levels::check(&spec, &replacements, file))
+        .map_err(|problem| *problem)?;
+    Ok(spec)
 }
 
 /// A mistake in the `.cfg` file.

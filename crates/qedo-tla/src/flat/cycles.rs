@@ -3,12 +3,19 @@
 use super::*;
 
 /// Marks the definitions that use themselves, maybe through others. Some may do it only in a part
-/// that is never needed, so nothing is refused here.
-pub fn mark(defs: &mut [Flat]) {
+/// that is never needed, so nothing is refused here. Gives all definitions, those that others use
+/// first.
+pub fn mark(defs: &mut [Flat]) -> Vec<usize> {
     let uses: Vec<_> = defs.iter().map(used).collect();
-    for id in rings(&uses).into_iter().flatten() {
-        defs[id].recursive = true;
+    let rings = rings(&uses);
+    for ring in &rings {
+        if ring.len() > 1 || uses[ring[0]].contains(&ring[0]) {
+            for id in ring {
+                defs[*id].recursive = true;
+            }
+        }
     }
+    rings.concat()
 }
 
 /// The definitions that `def` uses.
@@ -27,7 +34,8 @@ fn used(def: &Flat) -> Vec<usize> {
     used
 }
 
-/// The groups of definitions that all use each other, and the definitions that use themselves.
+/// The groups of definitions that all use each other, most of them of one, those that others use
+/// first.
 /// `uses` has for each one the others that it uses. This is Tarjan's method, with a list for the
 /// calls so that a long chain takes no stack.
 fn rings(uses: &[Vec<usize>]) -> Vec<Vec<usize>> {
@@ -68,9 +76,7 @@ fn rings(uses: &[Vec<usize>]) -> Vec<Vec<usize>> {
                 for id in &ring {
                     is_open[*id] = false;
                 }
-                if ring.len() > 1 || uses[at].contains(&at) {
-                    rings.push(ring);
-                }
+                rings.push(ring);
             }
         }
     }
