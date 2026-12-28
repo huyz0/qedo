@@ -1,0 +1,52 @@
+name: Rust with caches
+description: >
+  Installs Rust, restores compiled dependencies (rust-cache), and has rustc
+  run through sccache, which keeps the crates of this repository between runs
+  and shares them between jobs.
+
+inputs:
+  toolchain:
+    description: The version of Rust
+    default: stable
+  components:
+    description: Extra parts of the toolchain, separated by commas
+    default: ""
+  targets:
+    description: Extra targets, separated by commas
+    default: ""
+  key:
+    description: Keeps the dependencies of jobs apart that build differently
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - uses: dtolnay/rust-toolchain@master
+      with:
+        toolchain: ${{ inputs.toolchain }}
+        components: ${{ inputs.components }}
+        targets: ${{ inputs.targets }}
+    - uses: Swatinem/rust-cache@v2
+      with:
+        key: ${{ inputs.key }}
+    # If its download fails, or GitHub's cache is down so that the server does
+    # not start, rustc runs alone: a problem with sccache never fails a build.
+    - uses: mozilla-actions/sccache-action@v0.0.11
+      continue-on-error: true
+      with:
+        version: v0.23.0
+    - shell: bash
+      env:
+        SCCACHE_GHA_ENABLED: "true"
+        # Some steps run for longer than the ten minutes after which it stops.
+        SCCACHE_IDLE_TIMEOUT: "0"
+      run: |
+        if sccache --start-server; then
+          {
+            echo "RUSTC_WRAPPER=sccache"
+            echo "SCCACHE_GHA_ENABLED=true"
+            echo "SCCACHE_IGNORE_SERVER_IO_ERROR=1"
+          } >> "$GITHUB_ENV"
+        else
+          echo "::warning::sccache did not start, so nothing is cached with it"
+        fi

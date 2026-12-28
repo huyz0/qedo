@@ -3,4 +3,5 @@ Checking "Key-value store with snapshots"
   ✓ "a closed transaction leaves nothing" holds
   ✓ no runtime errors
   ✓ no deadlock
-All 4 properties hold in all 28,305 reachable states.
+All 4 properties hold in all 14,225 reachable states.
+Note: symmetry: the names `v1` and `v2` are interchangeable, so states that differ only in which name is which were checked once (`symmetry off` checks every one).

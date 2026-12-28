@@ -201,12 +201,14 @@ fn run_inner(
     let opts = match &opts.disk {
         Some(d) => {
             let mut d = d.clone();
+            // The same classes of states have to be one state in it.
+            let symmetry = match &m.symmetry {
+                Some(sym) => sym.members(),
+                None => "false".into(),
+            };
             let id = format!(
                 "{}\0{:?}\0{}\0{}",
-                d.model,
-                m.settings,
-                m.symmetry.is_some(),
-                opts.all_steps
+                d.model, m.settings, symmetry, opts.all_steps
             );
             d.model = crate::store::hash(id.as_bytes());
             with_settings = explore::Options {

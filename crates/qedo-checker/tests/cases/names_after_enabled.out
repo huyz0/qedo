@@ -1,0 +1,9 @@
+Checking model
+  ✓ "free can be taken" holds
+  ✗ "wrong" fails after 1 step:
+    0. initial state: held = {}, last = none
+    1. Take: held = {ana}, last = ana
+  ✓ no runtime errors
+  ✓ no deadlock
+15 reachable states, 38 steps, longest shortest path 4.
+Note: symmetry: the names `ben` and `cy` are interchangeable, so states that differ only in which name is which were checked once (`symmetry off` checks every one).

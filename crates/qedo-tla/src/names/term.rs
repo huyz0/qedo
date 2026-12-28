@@ -54,8 +54,8 @@ impl Resolver<'_> {
             ExprKind::Paren(inner) | ExprKind::Label { body: inner, .. } => {
                 return self.term(inner);
             }
-            ExprKind::Number(text) => TermKind::Number(text.clone()),
-            ExprKind::String(text) => TermKind::String(text.clone()),
+            ExprKind::Number(text) => TermKind::Number(text.as_str().into()),
+            ExprKind::String(text) => TermKind::String(text.as_str().into()),
             ExprKind::Ref(parts) => return self.parts(parts, 0, span),
             ExprKind::Lambda { .. } => {
                 return error(
@@ -199,22 +199,23 @@ impl Resolver<'_> {
         exprs.iter().map(|expr| self.term(expr)).collect()
     }
 
-    fn fields(&mut self, fields: &[(ast::Name, Expr)]) -> Result<Vec<(String, Term)>> {
-        let read = |(name, value): &(ast::Name, Expr)| Ok((name.text.clone(), self.term(value)?));
+    fn fields(&mut self, fields: &[(ast::Name, Expr)]) -> Result<Vec<(Rc<str>, Term)>> {
+        let read =
+            |(name, value): &(ast::Name, Expr)| Ok((name.text.as_str().into(), self.term(value)?));
         fields.iter().map(read).collect()
     }
 
-    fn change(&mut self, change: &ast::Change) -> Result<Change> {
+    fn change(&mut self, change: &ast::Change) -> Result<Changed> {
         // Here `@` is the one of an `EXCEPT` around this one.
         let mut path = Vec::new();
         for step in &change.path {
             path.push(match step {
                 ast::Step::Index(args) => Step::Index(self.terms(args)?),
-                ast::Step::Field(name) => Step::Field(name.text.clone()),
+                ast::Step::Field(name) => Step::Field(name.text.as_str().into()),
             });
         }
         let old = Local {
-            name: "@".to_string(),
+            name: "@".into(),
             args: 0,
             place: self.place(change.value.span),
         };
@@ -222,7 +223,7 @@ impl Resolver<'_> {
         self.scope.old.push(old);
         let value = self.term(&change.value)?;
         self.scope.old.pop();
-        Ok(Change { path, old, value })
+        Ok(Changed { path, old, value })
     }
 
     // --- bound names ---
@@ -294,7 +295,7 @@ impl Resolver<'_> {
                 }
                 ExprKind::Field(_, name) => {
                     let base = operands(1).remove(0);
-                    TermKind::Field(base, name.text.clone())
+                    TermKind::Field(base, name.text.as_str().into())
                 }
                 _ => {
                     done.push(self.term(expr)?);
@@ -447,7 +448,8 @@ impl Resolver<'_> {
             // The operator itself, as an argument.
             head.params.extend(vec![0; unnamed.len()]);
             if head.params == vec![0; args] {
-                if unnamed.is_empty() {
+                let has_values = parts.iter().any(|part| !part.args.is_empty());
+                if unnamed.is_empty() && !has_values {
                     let kind = head.with(Vec::new());
                     return Ok(Term::new(kind, span));
                 }
@@ -477,7 +479,7 @@ impl Resolver<'_> {
     /// A parameter that the text does not name, added to `params`.
     fn unnamed(&mut self, span: Span, params: &mut Vec<LocalId>) -> Term {
         let local = Local {
-            name: String::new(),
+            name: "".into(),
             args: 0,
             place: self.place(span),
         };
@@ -759,7 +761,8 @@ impl Resolver<'_> {
                 | TermKind::String(_)
                 | TermKind::Word(_)
                 | TermKind::Lambda(..)
-                | TermKind::Unbounded { .. } => None,
+                | TermKind::Unbounded { .. }
+                | TermKind::Free { .. } => None,
             };
             term = next.ok_or(true)?;
         }

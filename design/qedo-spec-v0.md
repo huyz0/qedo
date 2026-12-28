@@ -607,7 +607,9 @@ The explicit engine is the reference: every other engine is tested against it on
 
 Copies of an actor are interchangeable when nothing in the model distinguishes them: no literal index (`Phil[1]`), no arithmetic or ordering on `id`, and no initial value or `assume` that depends on the copy. The checker detects this from the compiled model and applies full symmetry (up to N! fewer states); where copies are distinguished only by ring arithmetic (`id mod N + 1`) it applies rotational symmetry; otherwise none. The result banner reports which was used. For liveness, symmetry is applied only when the property and the fairness assumptions are themselves symmetric (TLC disallows liveness checking with symmetry altogether); otherwise it is switched off for that property.
 
-*Implementation status (checker v0.1):* full symmetry over actor copies is implemented, detected conservatively (copies are also told apart by any ordering on values that may hold copies, `for` loops and list comprehensions over them, and event patterns that bind a copy). Rotational symmetry and symmetry for liveness are not implemented yet: a model with liveness or event-pattern properties is checked without reduction, and a note says so.
+The names of an enum or of a constant set (`const V = {v1, v2}`, TLC's symmetry sets) are interchangeable when swapping any two of them changes no type, constant or initial state. A name that the model writes by itself (`x == v1`), whose order counts, or that is the key of an actor (`actor A in V`) is not. This is detected too, name by name, so `{{a1, a2}, {a1, a3}, {a2, a3}}` keeps the three alike and `{a1, a2}` tells `a3` apart.
+
+*Implementation status (checker v0.1):* full symmetry over actor copies and names is implemented, detected conservatively (copies are also told apart by any ordering on values that may hold copies, `for` loops and list comprehensions over them, and event patterns that bind a copy). Rotational symmetry and symmetry for liveness are not implemented yet: a model with liveness or event-pattern properties is checked without reduction, and a note says so.
 
 ### 8.4 Results
 

@@ -13,3 +13,4 @@ Checking "Espresso machine"
   ✓ no runtime errors
   ✓ no deadlock
 All 4 properties hold in all 43 reachable states.
+Note: symmetry: the names `NoWater` and `HeaterBroken` are interchangeable, so states that differ only in which name is which were checked once (`symmetry off` checks every one).

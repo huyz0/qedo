@@ -1381,7 +1381,8 @@ pub fn eval(env: &Env, e: &E, frame: &mut Vec<Value>) -> R<Value> {
             let d = eval_ref(env, domain, frame)?;
             let mut items = Bindings::new(env, binds, &d, domain.span)?;
             let mut count = 0i64;
-            let mut sum = 0i64;
+            // Wide, so that no order of the items makes it too large.
+            let mut sum = 0i128;
             let mut map = BTreeMap::new();
             // An error counts only if no other item decides, so that the
             // result does not depend on the order of the items.
@@ -1431,11 +1432,7 @@ pub fn eval(env: &Env, e: &E, frame: &mut Vec<Value>) -> R<Value> {
                         }
                     }
                     QuantKind::Sum => {
-                        let i = as_int(env, &v, body.span)?;
-                        sum = match sum.checked_add(i) {
-                            Some(s) => s,
-                            None => return err(span, "the number is too large"),
-                        };
+                        sum += i128::from(as_int(env, &v, body.span)?);
                     }
                     QuantKind::Map => {
                         map.insert(key, v);
@@ -1458,7 +1455,10 @@ pub fn eval(env: &Env, e: &E, frame: &mut Vec<Value>) -> R<Value> {
                 QuantKind::All => Value::Bool(true),
                 QuantKind::Some => Value::Bool(false),
                 QuantKind::Count => Value::Int(count),
-                QuantKind::Sum => Value::Int(sum),
+                QuantKind::Sum => match i64::try_from(sum) {
+                    Ok(sum) => Value::Int(sum),
+                    Err(_) => return err(span, "the number is too large"),
+                },
                 QuantKind::Map => Value::Map(Arc::new(map)),
                 QuantKind::ForEach => unreachable!("for each is expanded when compiling"),
             })

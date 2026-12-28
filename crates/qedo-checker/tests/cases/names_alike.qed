@@ -1,0 +1,36 @@
+# Symmetry reduction for names: states that differ only in which voter or
+# which dish it is are one state. `chef` is told apart by the first action.
+model "Names alike"
+
+const Voters = {ana, ben, cleo, dan, eve}
+const Majorities = {{ana, ben, cleo}, {ana, ben, dan}, {ana, ben, eve}, {ana, cleo, dan}, {ana, cleo, eve}, {ana, dan, eve}, {ben, cleo, dan}, {ben, cleo, eve}, {ben, dan, eve}, {cleo, dan, eve}}
+type Dish = soup | cake
+type Person = chef | guest | waiter
+type Note = Voted(who: Voters, dish: Dish) | nothing
+
+channel notes: Note max 1
+
+var votes: map Voters to (Dish or none) = map v in Voters: none
+var last: Note = nothing
+var here: Person = any
+
+action Greet:
+    when here != chef
+    here = chef
+
+action Vote(v: Voters, d: Dish):
+    when votes[v] == none
+    send Voted(who: v, dish: d) on notes
+
+actor Box:
+    on Voted(who: v, dish: d) from notes:
+        votes[v] = d
+        last = Voted(who: v, dish: d)
+
+expect "one winner": always (count d in Dish: some m in Majorities: all v in m: votes[v] == d) <= 1
+expect "the last one counts": always last == nothing or (some v in Voters: some d in Dish: last == Voted(who: v, dish: d) and votes[v] == d)
+expect "a tie": possible (all d in Dish: (count v in Voters: votes[v] == d) == 2)
+expect "never empty again": always (last == nothing implies (all v in Voters: votes[v] == none))
+expect "nobody votes twice": always (count v in Voters: votes[v] != none) < 3
+
+done when all v in Voters: votes[v] != none

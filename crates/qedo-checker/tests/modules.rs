@@ -99,8 +99,10 @@ fn every_model_works_as_a_module() {
     models(&root.join("crates/qedo-checker/tests/cases"), &mut files);
     models(&root.join("crates/qedo-core/tests/scenarios"), &mut files);
     files.sort();
+    // Without the rules of a module, more names may be alike.
     let limits = Options {
         max_states: Some(3000),
+        symmetry: Some(false),
         ..Options::default()
     };
     let mut checked = 0;
@@ -114,6 +116,7 @@ fn every_model_works_as_a_module() {
         };
         let loaded = Options {
             max_states: Some(3000),
+            symmetry: Some(false),
             ..options(&[("m.qed", &source)])
         };
         for (before, after) in [("const", " = 0"), ("actor", " count 2")] {
@@ -488,10 +491,16 @@ check:
             "use \"m.qed\" as M with Names = {cat, dan, eve}\nvar last: M.Names = cat\n",
         ),
     ];
-    assert_eq!(check("use \"mid.qed\" as Mid\n", files).states, 3);
+    // `dan` and `eve` are alike.
+    assert_eq!(check("use \"mid.qed\" as Mid\n", files).states, 2);
+    let all = "use \"mid.qed\" as Mid\ncheck:\n    symmetry off\n";
+    assert_eq!(check(all, files).states, 3);
 
     let any: Files = &[("m.qed", "const Names = {ana, ben}\nvar who: Names = any\n")];
-    assert_eq!(check(src, any).states, 2 * 2);
+    // `ana` and `ben` are alike, so both have the same name or they do not.
+    assert_eq!(check(src, any).states, 2);
+    let all = format!("{src}    symmetry off\n");
+    assert_eq!(check(&all, any).states, 2 * 2);
     let got = errors(&src.replace("{B.ben}", "{B.bob}"), any);
     assert_eq!(got, [(32, "`B.bob` is not defined".into())]);
 }

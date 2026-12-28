@@ -1251,6 +1251,7 @@ pub fn check_ltl(
             unit,
             events,
             state: g.state(s),
+            at: Some(s),
         }
     };
     for (node, ei) in &prefix {
