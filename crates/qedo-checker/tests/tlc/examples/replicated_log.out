@@ -5,4 +5,4 @@ Checking "Replicated log"
   ✓ no runtime errors
   ✓ no deadlock
 All 4 properties hold in all 1,363 reachable states.
-Note: symmetry: the copies of `Node` are interchangeable, but symmetry reduction was not used because the model has properties about runs (liveness or event patterns). `symmetry off` checks the same and drops this note.
+Note: symmetry: the copies of `Node`, and the names `t1` and `t2` are interchangeable, but symmetry reduction was not used because the model has properties about runs (liveness or event patterns). `symmetry off` checks the same and drops this note.

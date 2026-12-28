@@ -1,8 +1,8 @@
-//! Symmetry reduction: copies of an actor that nothing in the model tells
-//! apart are interchangeable, so states that differ only in which copy is
-//! which behave the same. Each state is replaced by one representative of its
-//! class (its canonical form), which can cut the number of states by up to
-//! N! for N copies.
+//! Symmetry reduction: copies of an actor, and names such as `red` and
+//! `green`, that nothing in the model tells apart are interchangeable, so
+//! states that differ only in which one is which behave the same. Each state
+//! is replaced by one representative of its class (its canonical form), which
+//! can cut the number of states by up to N! for N copies.
 //!
 //! The analysis is conservative. A group of copies is used only when:
 //!
@@ -18,6 +18,11 @@
 //! - the model has no properties about runs (liveness or event patterns),
 //!   whose fairness and event bindings are tied to particular copies.
 //!
+//! Names form a group when swapping any two of them changes no type, constant
+//! or initial state. So a name that the model writes by itself (`light == red`)
+//! is in no group, and neither is one whose order counts or one that is the
+//! key of an actor (`actor A in {ana, ben}`).
+//!
 //! Safety results (invariants, `possible`, `always possible`, `conserved`,
 //! deadlock, runtime errors) are the same with and without reduction, since
 //! they hold of a state exactly when they hold of every state in its class.
@@ -30,7 +35,7 @@ use crate::ignored::same;
 use crate::infer;
 use crate::ir::*;
 use crate::ty::Ty;
-use crate::value::Value;
+use crate::value::{Sym, Value};
 use qedo_core::ast::{BinaryOp, QuantKind};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -40,17 +45,46 @@ use std::sync::Arc;
 /// state stays in its class) but may keep more than one form of a class.
 const MAX_CANDIDATES: usize = 720;
 
-/// One set of interchangeable copies.
+/// What the members of a group are.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Of {
+    /// The copies of this actor.
+    Copies(u32),
+    /// These names, sorted.
+    Names(Vec<Sym>),
+}
+
+impl Of {
+    /// The number of `v` in the group, if it is a member.
+    fn member(&self, v: &Value) -> Option<usize> {
+        match (self, v) {
+            (Of::Copies(a), Value::Actor(b, c)) if a == b => Some(*c as usize),
+            (Of::Names(all), Value::Sym(s)) => all.binary_search(s).ok(),
+            _ => None,
+        }
+    }
+
+    /// Member number `i`.
+    fn value(&self, i: u32) -> Value {
+        match self {
+            Of::Copies(a) => Value::Actor(*a, i),
+            Of::Names(all) => Value::Sym(all[i as usize]),
+        }
+    }
+}
+
+/// One set of interchangeable copies or names.
 #[derive(Clone, Debug)]
 pub struct Group {
-    pub actor: u32,
-    pub copies: u32,
+    pub of: Of,
+    /// How many members it has.
+    pub size: u32,
     /// Runs of slots owned by each copy: copy `c` owns
     /// `base + c * stride .. base + c * stride + len`.
     segs: Vec<(u32, u32, u32)>,
     /// Units that are the same step of different copies.
     orbits: Vec<Vec<u32>>,
-    /// Other slots that may name copies (e.g. a global `holder: A`).
+    /// Other slots that may hold members (e.g. a global `holder: A`).
     refs: Vec<u32>,
 }
 
@@ -70,8 +104,8 @@ pub struct Found {
     pub note: Option<String>,
 }
 
-/// Finds the copies of actors that are interchangeable in `m`, given its
-/// initial states.
+/// Finds the copies of actors and the names that are interchangeable in `m`,
+/// given its initial states.
 pub fn detect(m: &Model, init: &[Vec<Value>]) -> Found {
     let mut cands: Vec<u32> = (0..m.actors.len() as u32)
         .filter(|&a| {
@@ -79,23 +113,23 @@ pub fn detect(m: &Model, init: &[Vec<Value>]) -> Found {
             x.copies >= 2 && x.keys.is_none() && !x.single && !x.pool
         })
         .collect();
-    if cands.is_empty() {
+    // Names that no variable can hold make no states that are alike.
+    let mut held = Held::default();
+    m.slots.iter().for_each(|slot| held.of_type(&slot.ty));
+    if cands.is_empty() && held.names.len() < 2 {
         return Found {
             symmetry: None,
             note: None,
         };
     }
-    let mut broken: HashSet<u32> = HashSet::new();
-    let mut scan = Scan {
-        m,
-        broken: &mut broken,
-        all: false,
-        types: HashMap::new(),
-    };
+    let mut scan = Scan::new(m);
     scan.model();
-    let all = scan.all;
-    cands.retain(|a| !all && !broken.contains(a));
-    let groups: Vec<Group> = cands.into_iter().map(|a| group(m, a)).collect();
+    cands.retain(|a| !scan.all && !scan.broken.contains(a));
+    let copies = cands.into_iter().map(|a| group(m, a));
+    let names = scan.names.classes(held.names).into_iter();
+    let groups: Vec<Group> = copies
+        .chain(names.map(|all| group_of_names(m, all)))
+        .collect();
     let sorted = (0..m.slots.len())
         .map(|s| {
             m.channels.iter().any(|ch| {
@@ -115,7 +149,7 @@ pub fn detect(m: &Model, init: &[Vec<Value>]) -> Found {
     let set: HashSet<&[Value]> = init.iter().map(|s| s.as_slice()).collect();
     let mut gi = 0;
     while gi < sym.groups.len() {
-        let n = sym.groups[gi].copies;
+        let n = sym.groups[gi].size;
         let swap: Vec<u32> = (0..n)
             .map(|c| [1, 0].get(c as usize).copied().unwrap_or(c))
             .collect();
@@ -137,12 +171,7 @@ pub fn detect(m: &Model, init: &[Vec<Value>]) -> Found {
             note: None,
         };
     }
-    let names: Vec<String> = sym
-        .groups
-        .iter()
-        .map(|g| format!("`{}`", m.actors[g.actor as usize].name))
-        .collect();
-    let names = names.join(", ");
+    let names = describe(m, &sym.groups);
     let about_runs = m.properties.iter().any(|p| {
         p.instances
             .iter()
@@ -152,15 +181,88 @@ pub fn detect(m: &Model, init: &[Vec<Value>]) -> Found {
         return Found {
             symmetry: None,
             note: Some(format!(
-                "symmetry: the copies of {names} are interchangeable, but symmetry reduction was not used because the model has properties about runs (liveness or event patterns). `symmetry off` checks the same and drops this note."
+                "symmetry: {names} are interchangeable, but symmetry reduction was not used because the model has properties about runs (liveness or event patterns). `symmetry off` checks the same and drops this note."
             )),
         };
     }
+    let of_names = |g: &Group| matches!(g.of, Of::Names(_));
+    let one = match (
+        sym.groups.iter().any(of_names),
+        sym.groups.iter().all(of_names),
+    ) {
+        (false, _) => "copy",
+        (true, true) => "name",
+        (true, false) => "one",
+    };
+    // With more, `canon` can keep more than one state of a class.
+    let few = |g: &Group| {
+        let members: Vec<_> = (0..g.size).map(|c| vec![c]).collect();
+        orders_of(&members) <= MAX_CANDIDATES
+    };
+    let once = sym.groups.len() == 1 && few(&sym.groups[0]);
+    let checked = if once {
+        "were checked once"
+    } else {
+        "were not all checked"
+    };
     Found {
         note: Some(format!(
-            "symmetry: the copies of {names} are interchangeable, so states that differ only in which copy is which were checked once (`symmetry off` checks every one)."
+            "symmetry: {names} are interchangeable, so states that differ only in which {one} is which {checked} (`symmetry off` checks every one)."
         )),
         symmetry: Some(sym),
+    }
+}
+
+/// At most this many names of a group are written out.
+const SHOWN: usize = 4;
+
+/// The members of the groups, for people: ``the copies of `A`, and the names
+/// `red` and `green` ``.
+fn describe(m: &Model, groups: &[Group]) -> String {
+    let list = |all: Vec<String>| match &all[..] {
+        [one] => one.clone(),
+        [first @ .., last] => format!("{} and {last}", first.join(", ")),
+        [] => String::new(),
+    };
+    let mut actors = vec![];
+    let mut parts = vec![];
+    for g in groups {
+        match &g.of {
+            Of::Copies(a) => actors.push(format!("`{}`", m.actors[*a as usize].name)),
+            Of::Names(all) => {
+                let shown = if all.len() > SHOWN { SHOWN - 1 } else { SHOWN };
+                let names = all.iter().take(shown);
+                let mut names: Vec<_> = names.map(|s| format!("`{}`", m.syms.name(*s))).collect();
+                if all.len() > shown {
+                    names.push(format!("{} more", all.len() - shown));
+                }
+                parts.push(format!("the names {}", list(names)));
+            }
+        }
+    }
+    if !actors.is_empty() {
+        parts.insert(0, format!("the copies of {}", actors.join(", ")));
+    }
+    parts.join(", and ")
+}
+
+/// A group of names, and the slots that may hold them.
+fn group_of_names(m: &Model, names: Vec<Sym>) -> Group {
+    // No local of a process holds one in a state: a `pick` or `let` is gone at
+    // the next `then`, and a `for` through names tells them apart.
+    let refs = (0..m.slots.len() as u32)
+        .filter(|s| {
+            let mut held = Held::default();
+            held.of_type(&m.slots[*s as usize].ty);
+            names.iter().any(|n| held.names.contains(n))
+        })
+        .collect();
+    Group {
+        size: names.len() as u32,
+        of: Of::Names(names),
+        segs: vec![],
+        orbits: vec![],
+        refs,
     }
 }
 
@@ -194,14 +296,14 @@ fn group(m: &Model, a: u32) -> Group {
     let refs = (0..m.slots.len() as u32)
         .filter(|s| !owned.contains(s))
         .filter(|&s| {
-            let mut out = HashSet::new();
-            actors_of(&m.slots[s as usize].ty, &mut out);
-            out.contains(&a)
+            let mut held = Held::default();
+            held.of_type(&m.slots[s as usize].ty);
+            held.actors.contains(&a)
         })
         .collect();
     Group {
-        actor: a,
-        copies: x.copies,
+        of: Of::Copies(a),
+        size: x.copies,
         segs,
         orbits,
         refs,
@@ -215,31 +317,218 @@ fn copy_slots(segs: &[(u32, u32, u32)], c: u32) -> impl Iterator<Item = u32> + '
         .flat_map(move |&(base, stride, len)| (0..len).map(move |k| base + c * stride + k))
 }
 
-/// Walks the model, marking actors whose copies it tells apart.
-struct Scan<'a, 'b> {
+/// How the model uses names.
+#[derive(Default)]
+struct NameUse {
+    /// Those that are told apart from all others.
+    apart: HashSet<Sym>,
+    /// Something may tell any of them apart.
+    all: bool,
+    /// The constants and types that hold names. Swapping two names that are
+    /// alike changes none of them.
+    values: HashSet<Value>,
+}
+
+impl NameUse {
+    /// The groups of two or more of `names` that are alike. If swapping `a`
+    /// and `b` changes nothing, and neither does swapping `b` and `c`, then
+    /// this is true of `a` and `c` too. So comparing with one of each is enough.
+    fn classes(&self, names: HashSet<Sym>) -> Vec<Vec<Sym>> {
+        if self.all {
+            return vec![];
+        }
+        let mut names: Vec<Sym> = names.difference(&self.apart).copied().collect();
+        names.sort_unstable();
+        // Where each name is used.
+        let mut used: HashMap<Sym, Vec<&Value>> = HashMap::new();
+        for v in &self.values {
+            let mut held = Held::default();
+            held.of(v);
+            for name in held.names {
+                used.entry(name).or_default().push(v);
+            }
+        }
+        let alike = |a: Sym, b: Sym| {
+            let of = Of::Names(vec![a, b]);
+            let uses = [a, b].into_iter().filter_map(|s| used.get(&s));
+            let mut uses = uses.flatten();
+            uses.all(|v| rename(v, &of, &[1, 0], false).is_none_or(|w| w == **v))
+        };
+        let mut classes: Vec<Vec<Sym>> = vec![];
+        for name in names {
+            match classes.iter_mut().find(|c| alike(c[0], name)) {
+                Some(class) => class.push(name),
+                None => classes.push(vec![name]),
+            }
+        }
+        classes.retain(|c| c.len() > 1);
+        classes
+    }
+}
+
+/// The actors whose copies something may hold, and the names.
+#[derive(Default)]
+struct Held {
+    actors: HashSet<u32>,
+    names: HashSet<Sym>,
+    /// Nobody knows, so it may be any.
+    any: bool,
+}
+
+/// The type of what a set, list or map of type `t` goes through. A variable
+/// may have one of several constant collections: then what any of them holds.
+/// What an empty one goes through does not exist, so any type is true of it.
+fn members(t: Ty) -> Option<Ty> {
+    let Ty::OneOf(all) = &t else {
+        return infer::element_ty(t);
+    };
+    let mut held: Vec<Value> = vec![];
+    for v in all.iter() {
+        match v {
+            Value::Set(s) => held.extend(s.iter().cloned()),
+            Value::List(l) => held.extend(l.iter().cloned()),
+            Value::Map(m) => held.extend(m.keys().cloned()),
+            _ => return None,
+        }
+    }
+    Some(match held.is_empty() {
+        true => Ty::Int,
+        false => Ty::OneOf(Arc::new(held.into_iter().collect())),
+    })
+}
+
+/// Walks the model, marking actors whose copies it tells apart, and names.
+struct Scan<'a> {
     m: &'a Model,
-    broken: &'b mut HashSet<u32>,
+    broken: HashSet<u32>,
+    names: NameUse,
     /// Something tells copies of every actor apart (e.g. `.id`).
     all: bool,
     /// The types of locals, where they are plain to see.
     types: HashMap<Local, Ty>,
+    /// The calls of each definition, by the types of their arguments. A body is
+    /// looked at once for each.
+    calls: Vec<Vec<Vec<Option<Ty>>>>,
+    /// Those that wait for that.
+    waiting: Vec<(u32, Vec<Option<Ty>>)>,
 }
 
-impl<'a> Scan<'a, '_> {
+/// After this many different calls of one definition, nothing is known of its
+/// arguments. One that calls itself could go on forever.
+const MOST_CALLS: usize = 8;
+
+/// Nor of an argument or a `let` whose type has more parts: `f((x, x))` in
+/// `f(x)` doubles them each time, and so does `let b = (a, a)` after `let a = (x, x)`.
+const MOST_PARTS: usize = 200;
+
+/// Whether `t` has at most `left` parts, which it takes away from there.
+fn few_parts(t: &Ty, left: &mut usize) -> bool {
+    let Some(rest) = left.checked_sub(1) else {
+        return false;
+    };
+    *left = rest;
+    match t {
+        Ty::Bool | Ty::Int | Ty::Range(..) | Ty::Actor { .. } => true,
+        Ty::OneOf(all) => all.iter().all(|v| few_values(v, left)),
+        Ty::Set(t) | Ty::List(t, _) | Ty::Optional(t) => few_parts(t, left),
+        Ty::Map(k, v) => few_parts(k, left) && few_parts(v, left),
+        Ty::Tuple(ts) => ts.iter().all(|t| few_parts(t, left)),
+        Ty::Record(fs) => fs.iter().all(|(_, t)| few_parts(t, left)),
+        Ty::Union(vs) => {
+            let mut fields = vs.iter().flat_map(|(_, fs)| fs.iter());
+            fields.all(|(_, t)| few_parts(t, left))
+        }
+    }
+}
+
+/// The same for the parts of a value.
+fn few_values(v: &Value, left: &mut usize) -> bool {
+    let Some(rest) = left.checked_sub(1) else {
+        return false;
+    };
+    *left = rest;
+    match v {
+        Value::Variant(_, xs) | Value::Tuple(xs) | Value::List(xs) => {
+            xs.iter().all(|x| few_values(x, left))
+        }
+        Value::Record(fs) => fs.iter().all(|(_, x)| few_values(x, left)),
+        Value::Set(s) => s.iter().all(|x| few_values(x, left)),
+        Value::Map(m) => m
+            .iter()
+            .all(|(k, x)| few_values(k, left) && few_values(x, left)),
+        Value::Bool(_) | Value::Int(_) | Value::None | Value::Sym(_) | Value::Actor(..) => true,
+    }
+}
+
+impl<'a> Scan<'a> {
+    fn new(m: &'a Model) -> Scan<'a> {
+        Scan {
+            m,
+            broken: HashSet::new(),
+            names: NameUse::default(),
+            all: false,
+            types: HashMap::new(),
+            calls: vec![vec![]; m.defs.len()],
+            waiting: vec![],
+        }
+    }
+
+    /// Notes a call of definition `id`. Which numbers they are makes no
+    /// difference.
+    fn call(&mut self, id: u32, args: &[E]) {
+        let ty = |e: &E| {
+            let ty = self.small_ty_of(e)?;
+            let number = match &ty {
+                Ty::OneOf(all) => all.iter().all(|v| matches!(v, Value::Int(_))),
+                Ty::Range(..) => true,
+                _ => false,
+            };
+            Some(if number { Ty::Int } else { ty })
+        };
+        let mut types: Vec<_> = args.iter().map(ty).collect();
+        let known = &mut self.calls[id as usize];
+        if known.len() >= MOST_CALLS {
+            types.fill(None);
+        }
+        if !known.contains(&types) {
+            known.push(types.clone());
+            self.waiting.push((id, types));
+        }
+    }
+
+    /// Looks at the bodies of the definitions that something calls.
+    fn bodies(&mut self) {
+        while let Some((id, types)) = self.waiting.pop() {
+            let types = (0..).zip(types);
+            self.types = types.filter_map(|(l, t)| Some((l, t?))).collect();
+            self.expr(&self.m.defs[id as usize].body);
+        }
+    }
+
     fn model(&mut self) {
         let m = self.m;
         // Swapping the copies would need to swap those that they are keys of.
         for key in m.actors.iter().flat_map(|a| &a.keys).flatten() {
-            actors_in(key, self.broken);
+            let mut held = Held::default();
+            held.of(key);
+            self.apart(held);
+        }
+        for unit in &m.units {
+            if let UnitKind::Ignore { names, .. } = &unit.kind {
+                self.names.apart.extend(names);
+            }
         }
         for p in &m.programs {
             self.types.clear();
             for ins in &p.code {
                 match &ins.i {
                     I::ForInit(_, dom) => self.order(dom),
-                    I::Send { chan, .. } | I::Receive { chan, .. } => {
-                        self.queue(chan.chan, chan.index.as_ref())
+                    I::Send { chan, .. } => self.queue(chan.chan, chan.index.as_ref()),
+                    I::Receive { chan, pat } => {
+                        self.queue(chan.chan, chan.index.as_ref());
+                        self.named(pat);
                     }
+                    I::Match { pat, .. } => self.named(pat),
                     _ => {}
                 }
                 // A simulation takes a copy as often as its weight says.
@@ -251,10 +540,6 @@ impl<'a> Scan<'a, '_> {
                 self.binds(&ins.i);
                 crate::visit::instruction(&ins.i, &mut |e, _| self.expr(e));
             }
-        }
-        for d in &m.defs {
-            self.types.clear();
-            self.expr(&d.body);
         }
         // Each expression from here on counts its locals from 0.
         self.types.clear();
@@ -295,6 +580,7 @@ impl<'a> Scan<'a, '_> {
                 }
             }
         }
+        self.bodies();
     }
 
     fn event(&mut self, p: &EventPat) {
@@ -306,16 +592,42 @@ impl<'a> Scan<'a, '_> {
                 self.broken.insert(*a);
             }
         }
+        if let EventPat::Send { pat, .. } | EventPat::Receive { pat, .. } = p {
+            self.named(pat);
+        }
         crate::visit::event_pat(p, &mut |e| self.expr(e));
+    }
+
+    /// The names that a pattern writes by themselves.
+    fn named(&mut self, p: &Pat) {
+        if let Pat::Variant(name, parts) = p {
+            if parts.is_empty() {
+                self.names.apart.insert(*name);
+            }
+            parts.iter().for_each(|(_, p)| self.named(p));
+        }
+    }
+
+    /// Tells all of these apart.
+    fn apart(&mut self, held: Held) {
+        if held.any {
+            self.broken.extend(0..self.m.actors.len() as u32);
+            self.names.all = true;
+        }
+        self.broken.extend(held.actors);
+        self.names.apart.extend(held.names);
     }
 
     /// Types that single out some copies (`one of {A[1], A[2]}`).
     fn ty(&mut self, t: &Ty) {
         match t {
             Ty::OneOf(s) => self.lit(&Value::Set(Arc::new(s.as_ref().clone()))),
-            Ty::Union(vs) => vs
-                .iter()
-                .for_each(|(_, fs)| fs.iter().for_each(|(_, t)| self.ty(t))),
+            Ty::Union(vs) => {
+                let plain = vs.iter().filter(|(_, fs)| fs.is_empty());
+                self.lit(&Value::set(plain.map(|(name, _)| Value::Sym(*name))));
+                vs.iter()
+                    .for_each(|(_, fs)| fs.iter().for_each(|(_, t)| self.ty(t)));
+            }
             Ty::Record(fs) => fs.iter().for_each(|(_, t)| self.ty(t)),
             Ty::Tuple(ts) => ts.iter().for_each(|t| self.ty(t)),
             Ty::Set(t) | Ty::List(t, _) | Ty::Optional(t) => self.ty(t),
@@ -329,9 +641,16 @@ impl<'a> Scan<'a, '_> {
 
     /// A constant that names some copies but not all breaks their group.
     fn lit(&mut self, v: &Value) {
-        let mut actors = HashSet::new();
-        actors_in(v, &mut actors);
-        for a in actors {
+        if let Value::Sym(name) = v {
+            self.names.apart.insert(*name);
+            return;
+        }
+        let mut held = Held::default();
+        held.of(v);
+        if !held.names.is_empty() {
+            self.names.values.insert(v.clone());
+        }
+        for a in held.actors {
             let n = self.m.actors[a as usize].copies;
             if n < 2 {
                 continue;
@@ -340,7 +659,7 @@ impl<'a> Scan<'a, '_> {
                 .map(|c| [1, 0].get(c as usize).copied().unwrap_or(c))
                 .collect();
             let rot: Vec<u32> = (0..n).map(|c| (c + 1) % n).collect();
-            let same = |p: &[u32]| rename(v, a, p, false).is_none_or(|w| w == *v);
+            let same = |p: &[u32]| rename(v, &Of::Copies(a), p, false).is_none_or(|w| w == *v);
             if !(same(&swap) && same(&rot)) {
                 self.broken.insert(a);
             }
@@ -349,8 +668,24 @@ impl<'a> Scan<'a, '_> {
 
     /// Something whose result depends on the order of the values of `e`.
     fn order(&mut self, e: &E) {
-        if let Some(actors) = self.may_hold(e) {
-            self.broken.extend(actors);
+        let held = self.may_hold(e);
+        self.apart(held);
+    }
+
+    /// Something whose result depends on which of two values is larger. A copy
+    /// compared with a number compares by kind of value, the same for every
+    /// copy, and so does a name.
+    fn compared(&mut self, a: &E, b: &E) {
+        let (a, b) = (self.may_hold(a), self.may_hold(b));
+        if a.copies() && b.copies() {
+            self.broken.extend(a.actors.iter().chain(&b.actors));
+            if a.any || b.any {
+                self.broken.extend(0..self.m.actors.len() as u32);
+            }
+        }
+        if a.some_names() && b.some_names() {
+            self.names.all |= a.any || b.any;
+            self.names.apart.extend(a.names.into_iter().chain(b.names));
         }
     }
 
@@ -364,17 +699,20 @@ impl<'a> Scan<'a, '_> {
         e
     }
 
-    /// The actors whose copies the value of `e` may hold (`None`: none).
-    fn may_hold(&self, e: &E) -> Option<Vec<u32>> {
-        let mut out = HashSet::new();
-        match &e.k {
-            K::Lit(v) => actors_in(v, &mut out),
-            _ => match self.ty_of(e) {
-                Some(t) => actors_of(&t, &mut out),
-                None => return Some((0..self.m.actors.len() as u32).collect()),
-            },
+    /// The copies and names that the value of `e` may hold.
+    fn may_hold(&self, e: &E) -> Held {
+        let mut held = Held::default();
+        match self.ty_of(e) {
+            Some(t) => held.of_type(&t),
+            None => held.any = true,
         }
-        (!out.is_empty()).then(|| out.into_iter().collect())
+        held
+    }
+
+    /// The same, unless it has very many parts.
+    fn small_ty_of(&self, e: &E) -> Option<Ty> {
+        let few = |t: &Ty| few_parts(t, &mut MOST_PARTS.clone());
+        self.ty_of(e).filter(few)
     }
 
     /// The type of `e`, where it is plain to see.
@@ -387,8 +725,8 @@ impl<'a> Scan<'a, '_> {
     /// apart, by its order.
     fn binds(&mut self, i: &I) {
         let (local, ty) = match i {
-            I::Let(l, e) => (*l, self.ty_of(e)),
-            I::Pick(l, e, _) => (*l, self.ty_of(e).and_then(infer::element_ty)),
+            I::Let(l, e) => (*l, self.small_ty_of(e)),
+            I::Pick(l, e, _) => (*l, self.ty_of(e).and_then(members)),
             I::LetTuple(vars, e) => {
                 let parts = self.ty_of(e).and_then(infer::part_types);
                 return self
@@ -452,8 +790,7 @@ impl<'a> Scan<'a, '_> {
     /// Notes the types of the names of a quantifier or comprehension; returns
     /// what was known of them before, to go back to when leaving their scope.
     fn go_through(&mut self, binds: &[Local], domain: &E) -> Vec<(Local, Option<Ty>)> {
-        let numbers = self.may_hold(domain).is_none().then_some(Ty::Int);
-        let ty = self.ty_of(domain).and_then(infer::element_ty).or(numbers);
+        let ty = self.ty_of(domain).and_then(members);
         binds
             .iter()
             .map(|l| (*l, self.know(*l, ty.clone())))
@@ -469,6 +806,9 @@ impl<'a> Scan<'a, '_> {
     }
 
     fn expr(&mut self, e: &E) {
+        if let Some(v) = written_out(e) {
+            return self.lit(&v);
+        }
         match &e.k {
             K::Lit(v) => self.lit(v),
             K::ActorIndex(a, _) => {
@@ -476,18 +816,10 @@ impl<'a> Scan<'a, '_> {
             }
             K::Field(_, f) if self.m.syms.name(*f) == "id" => self.all = true,
             K::Binary(BinaryOp::Lt | BinaryOp::Le | BinaryOp::Gt | BinaryOp::Ge, a, b) => {
-                // A copy compared with a number compares by kind of value,
-                // the same for every copy.
-                if self.may_hold(a).is_some() && self.may_hold(b).is_some() {
-                    self.order(a);
-                    self.order(b);
-                }
+                self.compared(a, b)
             }
             K::Builtin(Builtin::Min | Builtin::Max, args) if args.len() == 2 => {
-                if self.may_hold(&args[0]).is_some() && self.may_hold(&args[1]).is_some() {
-                    self.order(&args[0]);
-                    self.order(&args[1]);
-                }
+                self.compared(&args[0], &args[1])
             }
             K::Builtin(
                 Builtin::Min | Builtin::Max | Builtin::First | Builtin::Last | Builtin::Values,
@@ -526,7 +858,15 @@ impl<'a> Scan<'a, '_> {
                 ..
             }
             | K::Fold { domain, .. } => self.order(domain),
+            // The first name is the key, so the last value of the others counts.
+            K::Quant {
+                kind: QuantKind::Map,
+                binds,
+                domain,
+                ..
+            } if binds.len() > 1 => self.order(domain),
             K::LastStep(p) | K::Enabled(p, _) => self.event(p),
+            K::Call(id, args) => self.call(*id, args),
             _ => {}
         }
         let scoped = match &e.k {
@@ -608,58 +948,112 @@ impl<'a> Scan<'a, '_> {
     }
 }
 
+/// The value of a set, list, tuple or map that is written out, such as
+/// `{red, green}`. It can treat all names alike, though each part names one.
+fn written_out(e: &E) -> Option<Value> {
+    let part = |e: &E| match &e.k {
+        K::Lit(v) => Some(v.clone()),
+        _ => written_out(e),
+    };
+    let all = |parts: &[E]| parts.iter().map(part).collect::<Option<Vec<_>>>();
+    match &e.k {
+        K::Set(parts) => all(parts).map(Value::set),
+        K::List(parts) => all(parts).map(Value::list),
+        K::Tuple(parts) => all(parts).map(Value::tuple),
+        K::MapLit(parts) => {
+            let pairs = parts.iter().map(|(k, v)| part(k).zip(part(v)));
+            pairs.collect::<Option<Vec<_>>>().map(Value::map)
+        }
+        _ => None,
+    }
+}
+
 /// The actors some of whose copies appear in `v`.
 pub(crate) fn actors_in(v: &Value, out: &mut HashSet<u32>) {
-    match v {
-        Value::Actor(a, _) => {
+    leaves(v, &mut |x| {
+        if let Value::Actor(a, _) = x {
             out.insert(*a);
         }
-        Value::Variant(_, xs) | Value::Tuple(xs) | Value::List(xs) => {
-            xs.iter().for_each(|x| actors_in(x, out))
-        }
-        Value::Record(fs) => fs.iter().for_each(|(_, x)| actors_in(x, out)),
-        Value::Set(s) => s.iter().for_each(|x| actors_in(x, out)),
-        Value::Map(m) => m.iter().for_each(|(k, x)| {
-            actors_in(k, out);
-            actors_in(x, out);
-        }),
-        Value::Bool(_) | Value::Int(_) | Value::None | Value::Sym(_) => {}
-    }
+    });
 }
 
-/// The actors whose copies a value of type `t` may hold.
-fn actors_of(t: &Ty, out: &mut HashSet<u32>) {
-    match t {
-        Ty::Actor { actor, .. } => {
-            out.insert(*actor);
-        }
-        Ty::OneOf(s) => s.iter().for_each(|x| actors_in(x, out)),
-        Ty::Union(vs) => vs
-            .iter()
-            .for_each(|(_, fs)| fs.iter().for_each(|(_, t)| actors_of(t, out))),
-        Ty::Record(fs) => fs.iter().for_each(|(_, t)| actors_of(t, out)),
-        Ty::Tuple(ts) => ts.iter().for_each(|t| actors_of(t, out)),
-        Ty::Set(t) | Ty::List(t, _) | Ty::Optional(t) => actors_of(t, out),
-        Ty::Map(k, v) => {
-            actors_of(k, out);
-            actors_of(v, out);
-        }
-        Ty::Bool | Ty::Int | Ty::Range(..) => {}
-    }
-}
-
-/// `v` with copy `c` of actor `a` renamed to `p[c]`; `None` when nothing
-/// changes. `sort` re-sorts a list (a channel that reorders).
-fn rename(v: &Value, a: u32, p: &[u32], sort: bool) -> Option<Value> {
+/// Calls `f` with every value in `v` that has no parts.
+fn leaves(v: &Value, f: &mut impl FnMut(&Value)) {
     match v {
-        Value::Actor(b, c) if *b == a => {
-            let n = p[*c as usize];
-            (n != *c).then_some(Value::Actor(a, n))
+        Value::Variant(_, xs) | Value::Tuple(xs) | Value::List(xs) => {
+            xs.iter().for_each(|x| leaves(x, f))
         }
-        Value::Bool(_) | Value::Int(_) | Value::None | Value::Sym(_) | Value::Actor(..) => None,
-        Value::Variant(s, xs) => rename_all(xs, a, p).map(|xs| Value::Variant(*s, Arc::new(xs))),
-        Value::Tuple(xs) => rename_all(xs, a, p).map(|xs| Value::Tuple(Arc::new(xs))),
-        Value::List(xs) => rename_all(xs, a, p).map(|mut xs| {
+        Value::Record(fs) => fs.iter().for_each(|(_, x)| leaves(x, f)),
+        Value::Set(s) => s.iter().for_each(|x| leaves(x, f)),
+        Value::Map(m) => m.iter().for_each(|(k, x)| {
+            leaves(k, f);
+            leaves(x, f);
+        }),
+        Value::Bool(_) | Value::Int(_) | Value::None | Value::Sym(_) | Value::Actor(..) => f(v),
+    }
+}
+
+impl Held {
+    /// Adds what `v` holds.
+    fn of(&mut self, v: &Value) {
+        leaves(v, &mut |x| match x {
+            Value::Actor(a, _) => {
+                self.actors.insert(*a);
+            }
+            Value::Sym(s) => {
+                self.names.insert(*s);
+            }
+            _ => {}
+        });
+    }
+
+    /// Adds what a value of type `t` may hold.
+    fn of_type(&mut self, t: &Ty) {
+        match t {
+            Ty::Actor { actor, .. } => {
+                self.actors.insert(*actor);
+            }
+            Ty::OneOf(s) => s.iter().for_each(|x| self.of(x)),
+            Ty::Union(vs) => {
+                for (name, fields) in vs.iter() {
+                    if fields.is_empty() {
+                        self.names.insert(*name);
+                    }
+                    fields.iter().for_each(|(_, t)| self.of_type(t));
+                }
+            }
+            Ty::Record(fs) => fs.iter().for_each(|(_, t)| self.of_type(t)),
+            Ty::Tuple(ts) => ts.iter().for_each(|t| self.of_type(t)),
+            Ty::Set(t) | Ty::List(t, _) | Ty::Optional(t) => self.of_type(t),
+            Ty::Map(k, v) => {
+                self.of_type(k);
+                self.of_type(v);
+            }
+            Ty::Bool | Ty::Int | Ty::Range(..) => {}
+        }
+    }
+
+    fn copies(&self) -> bool {
+        self.any || !self.actors.is_empty()
+    }
+
+    fn some_names(&self) -> bool {
+        self.any || !self.names.is_empty()
+    }
+}
+
+/// `v` with member `c` of a group renamed to `p[c]`; `None` when nothing
+/// changes. `sort` re-sorts a list (a channel that reorders).
+fn rename(v: &Value, of: &Of, p: &[u32], sort: bool) -> Option<Value> {
+    match v {
+        Value::Sym(_) | Value::Actor(..) => {
+            let c = of.member(v)?;
+            (p[c] as usize != c).then(|| of.value(p[c]))
+        }
+        Value::Bool(_) | Value::Int(_) | Value::None => None,
+        Value::Variant(s, xs) => rename_all(xs, of, p).map(|xs| Value::Variant(*s, Arc::new(xs))),
+        Value::Tuple(xs) => rename_all(xs, of, p).map(|xs| Value::Tuple(Arc::new(xs))),
+        Value::List(xs) => rename_all(xs, of, p).map(|mut xs| {
             if sort {
                 xs.sort();
             }
@@ -668,10 +1062,10 @@ fn rename(v: &Value, a: u32, p: &[u32], sort: bool) -> Option<Value> {
         Value::Record(fs) => {
             let i = fs
                 .iter()
-                .position(|(_, x)| rename(x, a, p, false).is_some())?;
+                .position(|(_, x)| rename(x, of, p, false).is_some())?;
             let mut out = fs.as_ref().clone();
             for (_, x) in &mut out[i..] {
-                if let Some(y) = rename(x, a, p, false) {
+                if let Some(y) = rename(x, of, p, false) {
                     *x = y;
                 }
             }
@@ -681,7 +1075,7 @@ fn rename(v: &Value, a: u32, p: &[u32], sort: bool) -> Option<Value> {
             let mut changed = false;
             let out: Vec<Value> = s
                 .iter()
-                .map(|x| match rename(x, a, p, false) {
+                .map(|x| match rename(x, of, p, false) {
                     Some(y) => {
                         changed = true;
                         y
@@ -696,8 +1090,8 @@ fn rename(v: &Value, a: u32, p: &[u32], sort: bool) -> Option<Value> {
             let mut out: Vec<(Value, Value)> = m
                 .iter()
                 .map(|(k, x)| {
-                    let k2 = rename(k, a, p, false);
-                    let x2 = rename(x, a, p, false);
+                    let k2 = rename(k, of, p, false);
+                    let x2 = rename(x, of, p, false);
                     changed |= k2.is_some() || x2.is_some();
                     (
                         k2.unwrap_or_else(|| k.clone()),
@@ -713,11 +1107,11 @@ fn rename(v: &Value, a: u32, p: &[u32], sort: bool) -> Option<Value> {
     }
 }
 
-fn rename_all(xs: &[Value], a: u32, p: &[u32]) -> Option<Vec<Value>> {
-    let i = xs.iter().position(|x| rename(x, a, p, false).is_some())?;
+fn rename_all(xs: &[Value], of: &Of, p: &[u32]) -> Option<Vec<Value>> {
+    let i = xs.iter().position(|x| rename(x, of, p, false).is_some())?;
     let mut out = xs.to_vec();
     for x in &mut out[i..] {
-        if let Some(y) = rename(x, a, p, false) {
+        if let Some(y) = rename(x, of, p, false) {
             *x = y;
         }
     }
@@ -725,15 +1119,21 @@ fn rename_all(xs: &[Value], a: u32, p: &[u32]) -> Option<Vec<Value>> {
 }
 
 impl Symmetry {
-    /// State `s` with the copies of group `gi` renamed: copy `c` becomes
+    /// Which copies and names are alike.
+    pub(crate) fn members(&self) -> String {
+        let groups = self.groups.iter().map(|g| (&g.of, g.size));
+        format!("{:?}", groups.collect::<Vec<_>>())
+    }
+
+    /// State `s` with the members of group `gi` renamed: copy `c` becomes
     /// copy `p[c]`, taking its slots along.
     pub fn permute(&self, gi: usize, s: &[Value], p: &[u32]) -> Vec<Value> {
         let g = &self.groups[gi];
         let mut out: Vec<Value> = Vec::with_capacity(s.len());
         for (i, v) in s.iter().enumerate() {
-            out.push(rename(v, g.actor, p, self.sorted[i]).unwrap_or_else(|| v.clone()));
+            out.push(rename(v, &g.of, p, self.sorted[i]).unwrap_or_else(|| v.clone()));
         }
-        for c in 0..g.copies {
+        for c in 0..g.size {
             let to = p[c as usize];
             if to == c {
                 continue;
@@ -741,23 +1141,23 @@ impl Symmetry {
             for (from, into) in copy_slots(&g.segs, c).zip(copy_slots(&g.segs, to)) {
                 let v = &s[from as usize];
                 out[into as usize] =
-                    rename(v, g.actor, p, self.sorted[from as usize]).unwrap_or_else(|| v.clone());
+                    rename(v, &g.of, p, self.sorted[from as usize]).unwrap_or_else(|| v.clone());
             }
         }
         out
     }
 
-    /// What copy `c` of group `gi` looks like in `s`, with itself renamed
-    /// to copy 0 and every other copy to copy 1: the same for a copy and
+    /// What member `c` of group `gi` looks like in `s`, with itself renamed
+    /// to member 0 and every other one to member 1: the same for a member and
     /// its image under any renaming.
     fn signature(&self, gi: usize, s: &[Value], c: u32) -> Vec<Value> {
         let g = &self.groups[gi];
-        let p: Vec<u32> = (0..g.copies).map(|x| u32::from(x != c)).collect();
+        let p: Vec<u32> = (0..g.size).map(|x| u32::from(x != c)).collect();
         let mut out = Vec::new();
         let slots = copy_slots(&g.segs, c).chain(g.refs.iter().copied());
         for i in slots.filter(|&i| !self.ignored[i as usize]) {
             let v = &s[i as usize];
-            out.push(rename(v, g.actor, &p, self.sorted[i as usize]).unwrap_or_else(|| v.clone()));
+            out.push(rename(v, &g.of, &p, self.sorted[i as usize]).unwrap_or_else(|| v.clone()));
         }
         out
     }
@@ -790,37 +1190,35 @@ impl Symmetry {
     }
 
     fn same_names(&self) -> Names {
-        self.groups
-            .iter()
-            .map(|g| (0..g.copies).collect())
-            .collect()
+        self.groups.iter().map(|g| (0..g.size).collect()).collect()
     }
 
     /// The representative as far as group `gi` goes, and the names of its
     /// copies there. `None` if that is `s` itself.
     fn canon_group(&self, gi: usize, s: &[Value]) -> Option<(Vec<u32>, Vec<Value>)> {
-        let n = self.groups[gi].copies;
-        let sigs: Vec<Vec<Value>> = (0..n).map(|c| self.signature(gi, s, c)).collect();
-        let mut order: Vec<u32> = (0..n).collect();
-        order.sort_by(|&x, &y| sigs[x as usize].cmp(&sigs[y as usize]));
-        // Runs of copies that look alike: every order of each run is tried.
-        let mut runs: Vec<(usize, usize)> = Vec::new();
+        let n = self.groups[gi].size;
+        let (mut order, unused) = self.used(gi, s);
+        let sigs = order.iter().map(|&c| (c, self.signature(gi, s, c)));
+        let sigs: HashMap<u32, Vec<Value>> = sigs.collect();
+        order.sort_by(|x, y| sigs.get(x).cmp(&sigs.get(y)));
+        // Runs of members that look alike: every order of each run is tried,
+        // but no order twice of those that can change places in `s`.
+        let mut runs: Vec<Vec<Vec<u32>>> = Vec::new();
         let mut count = 1usize;
-        let mut start = 0;
-        for run in order.chunk_by(|&x, &y| sigs[x as usize] == sigs[y as usize]) {
-            runs.push((start, start + run.len()));
-            count = (2..=run.len()).fold(count, usize::saturating_mul);
-            start += run.len();
+        for run in order.chunk_by(|x, y| sigs.get(x) == sigs.get(y)) {
+            let twins = self.twins(gi, s, run);
+            count = count.saturating_mul(orders_of(&twins));
+            runs.push(twins);
         }
         let place = |order: &[u32]| -> Vec<u32> {
-            let mut p = vec![0; order.len()];
-            for (pos, &c) in order.iter().enumerate() {
+            let mut p = vec![0; n as usize];
+            for (pos, &c) in order.iter().chain(&unused).enumerate() {
                 p[c as usize] = pos as u32;
             }
             p
         };
         if count == 1 || count > MAX_CANDIDATES {
-            if order.iter().copied().eq(0..n) {
+            if order.iter().chain(&unused).copied().eq(0..n) {
                 return None;
             }
             let p = place(&order);
@@ -828,18 +1226,58 @@ impl Symmetry {
             return Some((p, t));
         }
         let mut best: Option<(Vec<u32>, Vec<Value>)> = None;
-        let mut cand = order.clone();
-        permutations_of_runs(&mut cand, &runs, 0, &mut |o| {
-            let p = place(o);
-            let t = self.permute(gi, s, &p);
-            if best
-                .as_ref()
-                .is_none_or(|(_, b)| self.seen(&t).lt(self.seen(b)))
-            {
-                best = Some((p, t));
-            }
-        });
+        orders_of_runs(
+            &mut runs,
+            0,
+            &mut Vec::with_capacity(order.len()),
+            &mut |o| {
+                let p = place(o);
+                let t = self.permute(gi, s, &p);
+                if best
+                    .as_ref()
+                    .is_none_or(|(_, b)| self.seen(&t).lt(self.seen(b)))
+                {
+                    best = Some((p, t));
+                }
+            },
+        );
         best
+    }
+
+    /// The members that `s` tells something about, and those that it does not:
+    /// names that no variable holds now. These are all alike.
+    fn used(&self, gi: usize, s: &[Value]) -> (Vec<u32>, Vec<u32>) {
+        let g = &self.groups[gi];
+        if let Of::Copies(_) = g.of {
+            return ((0..g.size).collect(), vec![]);
+        }
+        let mut found = vec![false; g.size as usize];
+        for &slot in g.refs.iter().filter(|&&i| !self.ignored[i as usize]) {
+            leaves(&s[slot as usize], &mut |v| {
+                if let Some(c) = g.of.member(v) {
+                    found[c] = true;
+                }
+            });
+        }
+        (0..g.size).partition(|&c| found[c as usize])
+    }
+
+    /// Splits members into those that can change places without any change to
+    /// the identity of `s`.
+    fn twins(&self, gi: usize, s: &[Value], run: &[u32]) -> Vec<Vec<u32>> {
+        let mut twins: Vec<Vec<u32>> = vec![];
+        for &x in run {
+            let same = |y: u32| {
+                let mut p: Vec<u32> = (0..self.groups[gi].size).collect();
+                p.swap(x as usize, y as usize);
+                self.seen(&self.permute(gi, s, &p)).eq(self.seen(s))
+            };
+            match twins.iter_mut().find(|t| same(t[0])) {
+                Some(all) => all.push(x),
+                None => twins.push(vec![x]),
+            }
+        }
+        twins
     }
 
     /// Fired counts shared out over the copies of each step: a step taken by
@@ -903,6 +1341,7 @@ pub fn real_run(m: &Model, sym: &Symmetry, t: &Trace, rule: Option<&Instance>) -
                             unit: Some(u as u32),
                             events,
                             state: after.into(),
+                            at: step.at,
                         };
                         all.push((step, why));
                     }
@@ -979,32 +1418,45 @@ pub(crate) fn found(
     }
 }
 
-/// Calls `f` with every order of `o` that keeps each copy within its run.
-fn permutations_of_runs(
-    o: &mut Vec<u32>,
-    runs: &[(usize, usize)],
-    r: usize,
-    f: &mut dyn FnMut(&[u32]),
-) {
-    if r == runs.len() {
-        f(o);
-        return;
+/// In how many orders the members of these sets can stand, if those of one set
+/// always stand in the same order.
+fn orders_of(sets: &[Vec<u32>]) -> usize {
+    let mut placed = 0;
+    let mut count = 1usize;
+    for set in sets {
+        for k in 1..=set.len() {
+            placed += 1;
+            // Always a whole number: `placed` over `k`, so far.
+            count = match count.checked_mul(placed) {
+                Some(n) => n / k,
+                None => return usize::MAX,
+            };
+        }
     }
-    let (start, end) = runs[r];
-    permute_range(o, end, start, &mut |o| {
-        permutations_of_runs(o, runs, r + 1, f)
-    });
+    count
 }
 
-fn permute_range(o: &mut Vec<u32>, end: usize, k: usize, f: &mut dyn FnMut(&mut Vec<u32>)) {
-    if k == end {
-        f(o);
-        return;
+/// Calls `f` with every order of all members that keeps each run together, and
+/// each set of a run in its order. `o` holds those that have a place.
+fn orders_of_runs(
+    runs: &mut Vec<Vec<Vec<u32>>>,
+    r: usize,
+    o: &mut Vec<u32>,
+    f: &mut dyn FnMut(&[u32]),
+) {
+    let Some(run) = runs.get(r) else {
+        return f(o);
+    };
+    if run.iter().all(|set| set.is_empty()) {
+        return orders_of_runs(runs, r + 1, o, f);
     }
-    for i in k..end {
-        o.swap(k, i);
-        permute_range(o, end, k + 1, f);
-        o.swap(k, i);
+    for k in 0..run.len() {
+        // The last one of a set first: any order will do.
+        let Some(x) = runs[r][k].pop() else { continue };
+        o.push(x);
+        orders_of_runs(runs, r, o, f);
+        o.pop();
+        runs[r][k].push(x);
     }
 }
 
@@ -1048,7 +1500,7 @@ mod tests {
             Value::Record(Arc::new(vec![(1, a(2))])),
         ];
         for v in &plain {
-            assert_eq!(rename(v, 0, &p, false), None, "{v:?}");
+            assert_eq!(rename(v, &Of::Copies(0), &p, false), None, "{v:?}");
         }
         let cases = [
             (a(0), a(1)),
@@ -1071,7 +1523,11 @@ mod tests {
             ),
         ];
         for (v, want) in cases {
-            assert_eq!(rename(&v, 0, &p, false), Some(want.clone()), "{v:?}");
+            assert_eq!(
+                rename(&v, &Of::Copies(0), &p, false),
+                Some(want.clone()),
+                "{v:?}"
+            );
             let mut seen = HashSet::new();
             actors_in(&v, &mut seen);
             assert_eq!(seen, HashSet::from([0]));
@@ -1079,11 +1535,11 @@ mod tests {
         // A channel that reorders stays sorted.
         let q = Value::list(vec![a(0), a(1), a(2)]);
         assert_eq!(
-            rename(&q, 0, &p, false),
+            rename(&q, &Of::Copies(0), &p, false),
             Some(Value::list(vec![a(1), a(0), a(2)]))
         );
         assert_eq!(
-            rename(&q, 0, &p, true),
+            rename(&q, &Of::Copies(0), &p, true),
             Some(Value::list(vec![a(0), a(1), a(2)]))
         );
     }
@@ -1095,9 +1551,9 @@ mod tests {
             copies: 3,
         };
         let holds = |t: Ty| {
-            let mut out = HashSet::new();
-            actors_of(&t, &mut out);
-            out.contains(&2)
+            let mut held = Held::default();
+            held.of_type(&t);
+            held.actors.contains(&2)
         };
         assert!(holds(actor.clone()));
         assert!(holds(Ty::OneOf(Arc::new([Value::Actor(2, 0)].into()))));
@@ -1137,9 +1593,13 @@ actor Client count 3:
 ";
 
     fn base() -> Model {
-        let parsed = qedo_core::parse(BASE);
+        model(BASE)
+    }
+
+    fn model(src: &str) -> Model {
+        let parsed = qedo_core::parse(src);
         assert!(!parsed.has_errors(), "{:?}", parsed.diagnostics);
-        crate::compile::compile(BASE, &parsed.model)
+        crate::compile::compile(src, &parsed.model)
             .expect("compiles")
             .remove(0)
     }
@@ -1159,13 +1619,8 @@ actor Client count 3:
     #[test]
     fn plain_types_of_expressions() {
         let m = base();
-        let mut broken = HashSet::new();
-        let mut scan = Scan {
-            m: &m,
-            broken: &mut broken,
-            all: false,
-            types: HashMap::from([(7, Ty::Int)]),
-        };
+        let mut scan = Scan::new(&m);
+        scan.types.insert(7, Ty::Int);
         let int = Some(Ty::Int);
         let boolean = Some(Ty::Bool);
         let n = || global(&m, "n");
@@ -1177,6 +1632,7 @@ actor Client count 3:
         });
         let bin = |op, x: K, y: K| K::Binary(op, b(x), b(y));
         let lit = |i| K::Lit(Value::Int(i));
+        let list_of = |n| Value::list(vec![Value::Int(n)]);
         let cases: Vec<(K, Option<Ty>)> = vec![
             (n(), range.clone()),
             (K::Own { actor: 0, var: 0 }, range.clone()),
@@ -1281,35 +1737,121 @@ actor Client count 3:
                 },
                 int.clone(),
             ),
+            // Lists that are written out make a list, not a set.
+            (
+                K::Binary(BinaryOp::Add, b(K::Lit(list_of(1))), b(K::Lit(list_of(2)))),
+                Some(Ty::List(
+                    Box::new(Ty::OneOf(Arc::new([Value::Int(1), Value::Int(2)].into()))),
+                    usize::MAX,
+                )),
+            ),
         ];
         for (k, want) in cases {
             let x = e(k);
             assert_eq!(scan.ty_of(&x), want, "{x:?}");
         }
-        assert_eq!(scan.may_hold(&e(K::Lit(Value::Int(1)))), None);
-        assert_eq!(scan.may_hold(&e(K::Lit(Value::set([Value::Int(1)])))), None);
-        assert_eq!(scan.may_hold(&e(K::Lit(Value::Actor(0, 1)))), Some(vec![0]));
-        assert_eq!(scan.may_hold(&e(K::Local(7))), None);
-        assert_eq!(scan.may_hold(&e(holder())), Some(vec![0]));
-        assert_eq!(scan.may_hold(&e(K::Local(8))).map(|v| v.len()), Some(1));
+        let nothing = |held: Held| !held.copies() && !held.some_names();
+        assert!(nothing(scan.may_hold(&e(K::Lit(Value::Int(1))))));
+        let ones = Value::set([Value::Int(1)]);
+        assert!(nothing(scan.may_hold(&e(K::Lit(ones)))));
+        for one in [Value::Actor(0, 1), Value::Sym(4)] {
+            assert!(!nothing(scan.may_hold(&e(K::Lit(one)))));
+        }
+        let copies = |k| {
+            let held = scan.may_hold(&e(k));
+            assert!(!held.any);
+            held.actors
+        };
+        assert_eq!(copies(K::Lit(Value::Actor(0, 1))), HashSet::from([0]));
+        assert!(nothing(scan.may_hold(&e(K::Local(7)))));
+        assert_eq!(copies(holder()), HashSet::from([0]));
+        assert!(scan.may_hold(&e(K::Local(8))).any);
         // Nothing above names a copy.
         scan.expr(&e(n()));
         assert!(!scan.all && scan.broken.is_empty());
     }
 
+    /// Every part counts, of types and of values.
+    #[test]
+    fn parts_are_counted() {
+        let parts = |t: &Ty| (1..50).find(|n| few_parts(t, &mut { *n }));
+        let int = || Box::new(Ty::Int);
+        let one = |v| Ty::OneOf(Arc::new([v].into()));
+        let number = || Value::Int(1);
+        let actor = Ty::Actor {
+            actor: 0,
+            copies: 2,
+        };
+        for (t, want) in [
+            (Ty::Int, 1),
+            (actor, 1),
+            (Ty::Set(int()), 2),
+            (Ty::List(int(), 3), 2),
+            (Ty::Optional(int()), 2),
+            (Ty::Map(int(), Box::new(Ty::Set(int()))), 4),
+            (Ty::Tuple(vec![Ty::Int, Ty::Bool, Ty::Int]), 4),
+            (
+                Ty::Record(Arc::new(vec![(1, Ty::Int), (2, Ty::Set(int()))])),
+                4,
+            ),
+            (
+                Ty::Union(Arc::new(vec![
+                    (1, vec![(2, Ty::Int)]),
+                    (3, vec![(4, Ty::Set(int()))]),
+                ])),
+                4,
+            ),
+            (one(Value::None), 2),
+            (one(Value::set([number(), Value::Int(2)])), 4),
+            (one(Value::list(vec![number(), number()])), 4),
+            (one(Value::tuple(vec![number(), number()])), 4),
+            (
+                one(Value::Map(Arc::new(
+                    [(number(), number())].into_iter().collect(),
+                ))),
+                4,
+            ),
+            (one(Value::Record(Arc::new(vec![(1, number())]))), 3),
+        ] {
+            assert_eq!(parts(&t), Some(want), "{t:?}");
+        }
+    }
+
+    /// A value of unknown type may be a name or a copy, on either side.
+    #[test]
+    fn comparisons_with_an_unknown_value() {
+        let m =
+            model("actor P count 2:\n    var x: 0..1 = 0\nactor Q count 2:\n    var x: 0..1 = 0\n");
+        let unknown = || e(K::Local(9));
+        let compared = |a: &E, b: &E| {
+            let mut scan = Scan::new(&m);
+            scan.compared(a, b);
+            (scan.names.all, scan.names.apart, scan.broken.len())
+        };
+        let copy = e(K::Lit(Value::Actor(0, 1)));
+        let name = e(K::Lit(Value::Sym(4)));
+        let named = (true, HashSet::from([4]), 0);
+        assert_eq!(compared(&unknown(), &name), named);
+        assert_eq!(compared(&name, &unknown()), named);
+        assert_eq!(compared(&name, &name), (false, HashSet::from([4]), 0));
+        let copied = (false, HashSet::new(), 2);
+        assert_eq!(compared(&unknown(), &copy), copied);
+        assert_eq!(compared(&copy, &unknown()), copied);
+        assert_eq!(compared(&copy, &copy), (false, HashSet::new(), 1));
+        assert_eq!(compared(&copy, &name), (false, HashSet::new(), 0));
+        // What is known stays so when more is compared.
+        let mut scan = Scan::new(&m);
+        scan.compared(&unknown(), &name);
+        scan.compared(&name, &name);
+        assert!(scan.names.all);
+    }
+
     /// Runs the analysis on one expression of the base model.
     fn breaks(k: K) -> (bool, HashSet<u32>) {
         let m = base();
-        let mut broken = HashSet::new();
-        let mut scan = Scan {
-            m: &m,
-            broken: &mut broken,
-            all: false,
-            types: HashMap::new(),
-        };
+        let mut scan = Scan::new(&m);
         scan.expr(&e(k));
-        let all = scan.all;
-        (all, broken)
+        (scan.all, scan.broken)
     }
 
     #[test]
@@ -1414,13 +1956,7 @@ actor Client count 3:
     #[test]
     fn types_and_constants_that_name_some_copies() {
         let m = base();
-        let mut broken = HashSet::new();
-        let mut scan = Scan {
-            m: &m,
-            broken: &mut broken,
-            all: false,
-            types: HashMap::new(),
-        };
+        let mut scan = Scan::new(&m);
         let all3 = Value::set([Value::Actor(0, 0), Value::Actor(0, 1), Value::Actor(0, 2)]);
         scan.lit(&all3);
         scan.ty(&Ty::OneOf(Arc::new(
@@ -1429,7 +1965,7 @@ actor Client count 3:
         assert!(scan.broken.is_empty());
         // Swapping the first two copies keeps {1, 2}, but rotating does not.
         scan.lit(&Value::set([Value::Actor(0, 0), Value::Actor(0, 1)]));
-        assert_eq!(*scan.broken, HashSet::from([0]));
+        assert_eq!(scan.broken, HashSet::from([0]));
         scan.broken.clear();
         // Rotating keeps a ring order, but swapping does not.
         let ring = Value::map([
@@ -1438,7 +1974,7 @@ actor Client count 3:
             (Value::Actor(0, 2), Value::Actor(0, 0)),
         ]);
         scan.lit(&ring);
-        assert_eq!(*scan.broken, HashSet::from([0]));
+        assert_eq!(scan.broken, HashSet::from([0]));
         scan.broken.clear();
         let one = Ty::OneOf(Arc::new([Value::Actor(0, 1)].into()));
         for t in [
@@ -1450,34 +1986,73 @@ actor Client count 3:
             Ty::Map(Box::new(Ty::Int), Box::new(one.clone())),
         ] {
             scan.ty(&t);
-            assert_eq!(*scan.broken, HashSet::from([0]), "{t:?}");
+            assert_eq!(scan.broken, HashSet::from([0]), "{t:?}");
             scan.broken.clear();
         }
         // An actor with one copy has nothing to swap.
         let mut m1 = base();
         m1.actors[0].copies = 1;
-        let mut broken = HashSet::new();
-        let mut scan = Scan {
-            m: &m1,
-            broken: &mut broken,
-            all: false,
-            types: HashMap::new(),
-        };
+        let mut scan = Scan::new(&m1);
         scan.lit(&Value::Actor(0, 0));
         assert!(scan.broken.is_empty());
     }
 
     #[test]
     fn every_order_within_runs_is_tried() {
-        let mut seen = Vec::new();
-        let mut o = vec![0, 1, 2, 3, 4];
-        permutations_of_runs(&mut o, &[(0, 2), (2, 5)], 0, &mut |x| seen.push(x.to_vec()));
+        let tried = |mut runs: Vec<Vec<Vec<u32>>>| {
+            let before = runs.clone();
+            let mut seen = Vec::new();
+            orders_of_runs(&mut runs, 0, &mut vec![], &mut |x| seen.push(x.to_vec()));
+            assert_eq!(runs, before);
+            let count = before.iter().map(|run| orders_of(run)).product::<usize>();
+            assert_eq!(seen.len(), count);
+            let distinct: HashSet<Vec<u32>> = seen.iter().cloned().collect();
+            assert_eq!(distinct.len(), count);
+            seen
+        };
+        let one = |x| vec![x];
+        let seen = tried(vec![vec![one(0), one(1)], vec![one(2), one(3), one(4)]]);
         assert_eq!(seen.len(), 12);
-        let distinct: HashSet<Vec<u32>> = seen.iter().cloned().collect();
-        assert_eq!(distinct.len(), 12);
         assert!(seen
             .iter()
             .all(|x| x[..2].contains(&0) && x[..2].contains(&1)));
-        assert_eq!(o, vec![0, 1, 2, 3, 4]);
+        // Those of one set keep their order.
+        let seen = tried(vec![vec![vec![0, 1, 2], vec![3, 4]]]);
+        assert_eq!(seen.len(), 10);
+        let place = |x: &[u32], c| x.iter().position(|&y| y == c);
+        assert!(seen.iter().all(|x| place(x, 3) > place(x, 4)));
+        assert_eq!(
+            orders_of(&[(0..40).collect(), (40..80).collect()]),
+            usize::MAX
+        );
+    }
+
+    /// A saved search goes on only with the same groups.
+    #[test]
+    fn members_tell_groups_apart() {
+        let of = |groups: Vec<(Of, u32)>| {
+            let groups = groups.into_iter().map(|(of, size)| Group {
+                of,
+                size,
+                segs: vec![],
+                orbits: vec![],
+                refs: vec![],
+            });
+            let sym = Symmetry {
+                groups: groups.collect(),
+                sorted: vec![],
+                ignored: vec![],
+            };
+            sym.members()
+        };
+        let names = |all: &[Sym]| (Of::Names(all.to_vec()), all.len() as u32);
+        let all = [
+            of(vec![names(&[1, 2])]),
+            of(vec![names(&[1, 3])]),
+            of(vec![names(&[1, 2]), names(&[3, 4])]),
+            of(vec![(Of::Copies(1), 2)]),
+            of(vec![(Of::Copies(1), 3)]),
+        ];
+        assert_eq!(HashSet::from(all.clone()).len(), all.len());
     }
 }

@@ -323,6 +323,10 @@ view:
 
 Each group needs a name of its own. Studio begins with the first group. Choose another one, or the single states, under **Group by**. [The Studio guide](generated/studio-guide.md#grouping-by-value) shows how.
 
+## Copies and names that are alike {#alike}
+
+If it makes no difference which kid is which, Qedo [checks such states only once](checking.md#symmetry), and the picture shows one of them for all. Then a group or colour for one kid alone, or for one name of a type, can be missing. The check says so in a note. To see all states, write `symmetry off` in the `check:` block.
+
 ## Saved layouts {#saved-layouts}
 
 If you move the states in Studio and press **Save layout**, Studio writes a line such as `graph as positions {…}` into the model. It holds the places, so that the picture looks the same next time. You never need to write this line yourself. If the places no longer fit after a change to the model, [the Studio guide](generated/studio-guide.md#saving-graph-positions) shows how to begin again.

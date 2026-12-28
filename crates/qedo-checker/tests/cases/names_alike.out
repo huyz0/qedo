@@ -1,0 +1,26 @@
+Checking "Names alike"
+  ✓ "one winner" holds
+  ✓ "the last one counts" holds
+  ✓ "a tie" holds; it is reached in 8 steps:
+    0. initial state: votes = {ana: none, ben: none, cleo: none, dan: none, eve: none}, last = nothing, here = chef, notes = []
+    1. Vote, sent Voted(who: ana, dish: soup): notes = [Voted(who: ana, dish: soup)]
+    2. Box received Voted(who: ana, dish: soup): votes = {ana: soup, ben: none, cleo: none, dan: none, eve: none}, last = Voted(who: ana, dish: soup), notes = []
+    3. Vote, sent Voted(who: ben, dish: soup): notes = [Voted(who: ben, dish: soup)]
+    4. Box received Voted(who: ben, dish: soup): votes = {ana: soup, ben: soup, cleo: none, dan: none, eve: none}, last = Voted(who: ben, dish: soup), notes = []
+    5. Vote, sent Voted(who: cleo, dish: cake): notes = [Voted(who: cleo, dish: cake)]
+    6. Box received Voted(who: cleo, dish: cake): votes = {ana: soup, ben: soup, cleo: cake, dan: none, eve: none}, last = Voted(who: cleo, dish: cake), notes = []
+    7. Vote, sent Voted(who: dan, dish: cake): notes = [Voted(who: dan, dish: cake)]
+    8. Box received Voted(who: dan, dish: cake): votes = {ana: soup, ben: soup, cleo: cake, dan: cake, eve: none}, last = Voted(who: dan, dish: cake), notes = []
+  ✓ "never empty again" holds
+  ✗ "nobody votes twice" fails after 6 steps:
+    0. initial state: votes = {ana: none, ben: none, cleo: none, dan: none, eve: none}, last = nothing, here = chef, notes = []
+    1. Vote, sent Voted(who: ana, dish: soup): notes = [Voted(who: ana, dish: soup)]
+    2. Box received Voted(who: ana, dish: soup): votes = {ana: soup, ben: none, cleo: none, dan: none, eve: none}, last = Voted(who: ana, dish: soup), notes = []
+    3. Vote, sent Voted(who: ben, dish: soup): notes = [Voted(who: ben, dish: soup)]
+    4. Box received Voted(who: ben, dish: soup): votes = {ana: soup, ben: soup, cleo: none, dan: none, eve: none}, last = Voted(who: ben, dish: soup), notes = []
+    5. Vote, sent Voted(who: cleo, dish: soup): notes = [Voted(who: cleo, dish: soup)]
+    6. Box received Voted(who: cleo, dish: soup): votes = {ana: soup, ben: soup, cleo: soup, dan: none, eve: none}, last = Voted(who: cleo, dish: soup), notes = []
+  ✓ no runtime errors
+  ✓ no deadlock
+74 reachable states, 179 steps, longest shortest path 10.
+Note: symmetry: the names `soup` and `cake`, and the names `guest` and `waiter`, and the names `ana`, `ben`, `cleo` and 2 more are interchangeable, so states that differ only in which name is which were not all checked (`symmetry off` checks every one).

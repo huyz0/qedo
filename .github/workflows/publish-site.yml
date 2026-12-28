@@ -22,10 +22,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: ./.github/actions/rust
         with:
           targets: wasm32-unknown-unknown
-      - uses: Swatinem/rust-cache@v2
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -35,7 +34,7 @@ jobs:
             web/docs/package-lock.json
       - name: Generate Studio checker bindings
         run: |
-          cargo install wasm-bindgen-cli --version 0.2.130 --locked
+          cargo install wasm-bindgen-cli --version 0.2.131 --locked
           sh web/studio/checker.sh
       - name: Build and test Studio
         working-directory: web/studio
