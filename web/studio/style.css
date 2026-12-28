@@ -1663,7 +1663,7 @@ dialog:has(#sourceView) {
 #sourceView a {
   color: var(--text);
 }
-#sourceView pre {
+.sourceLines {
   max-height: 62dvh;
   overflow: auto;
   margin: 12px 0 0;
@@ -1671,12 +1671,12 @@ dialog:has(#sourceView) {
     12.5px/1.6 Jet,
     monospace;
 }
-#sourceView pre > span {
+.sourceLines > span {
   display: block;
   width: max-content;
   min-width: 100%;
 }
-#sourceView i {
+.sourceLines i {
   display: inline-block;
   width: 46px;
   padding-right: 14px;
@@ -1684,6 +1684,70 @@ dialog:has(#sourceView) {
   font-style: normal;
   color: var(--faint);
 }
-#sourceView .found {
+.sourceLines .found {
   background: var(--selection);
+}
+
+dialog:has(#tla) {
+  width: min(720px, 94vw);
+}
+#tla .fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+#tla select {
+  min-width: 0;
+}
+#content #tlaAdd {
+  width: auto;
+  padding: 0 14px;
+}
+#tla .bad {
+  color: var(--error);
+}
+#tlaStatus {
+  margin: 14px 0 8px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+#tlaNotes {
+  max-height: 24dvh;
+  overflow: auto;
+}
+#tlaNotes p {
+  margin: 4px 0;
+  overflow-wrap: anywhere;
+}
+#content #tlaNotes button {
+  display: block;
+  height: auto;
+  padding: 8px 10px;
+  text-align: left;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+#content #tlaNotes button:disabled {
+  opacity: 1;
+}
+#tlaNotes b {
+  margin-right: 8px;
+}
+#tlaNotes small {
+  margin: 2px 0 0;
+  color: var(--muted);
+}
+#tlaNotes [aria-pressed="true"] {
+  background: var(--tint);
+}
+#tla .sourceLines {
+  max-height: 34dvh;
+  /* `==` and `=` differ in TLA+ */
+  font-variant-ligatures: none;
+}
+.sourceLines mark {
+  color: inherit;
+  background: none;
+  text-decoration: underline wavy;
 }

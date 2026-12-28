@@ -1,0 +1,284 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import type { Browser } from "playwright-core";
+import type { Answer, Note } from "./tla-files.ts";
+
+declare global {
+  interface Window {
+    /** What the test answers in place of the importer. */
+    importer?: () => Answer | "crash" | "wait";
+    requests: unknown[];
+    /** Workers that import and still run. */
+    importing: number;
+    late?: () => void;
+  }
+}
+
+const bank = "---- MODULE Bank ----\nVARIABLE x\n====\n";
+const config = "INIT Init\nNEXT Next\n";
+const model = 'model "Bank"\nvar x: 0..1 = 0\naction Up:\n    x = 1 - x\n';
+
+export async function testTla(browser: Browser) {
+  const html = await readFile(
+    new URL("./dist/index.html", import.meta.url),
+    "utf8",
+  );
+  const origin = "http://localhost/studio-tla";
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+  });
+  const page = await context.newPage();
+  const failures: Error[] = [];
+  page.on("pageerror", (e) => failures.push(e));
+  page.setDefaultTimeout(10_000);
+  const start = async (on: boolean) => {
+    const body = on ? html.replace("<html ", "<html data-tla ") : html;
+    await page.route(
+      origin,
+      (route) => route.fulfill({ body, contentType: "text/html" }),
+      { times: 1 },
+    );
+    await page.goto(origin);
+    await page.waitForSelector(".node", { state: "attached" });
+  };
+  await page.addInitScript(() => {
+    window.requests = [];
+    window.importing = 0;
+    window.Worker = class extends Worker {
+      #imports = false;
+      override postMessage(message: unknown) {
+        if (typeof message !== "object" || !message || !("tla" in message)) {
+          super.postMessage(message);
+          return;
+        }
+        window.requests.push(message.tla);
+        window.importing++;
+        this.#imports = true;
+        const answer = window.importer?.();
+        const reply = (tla: Answer) =>
+          this.dispatchEvent(
+            new MessageEvent("message", { data: { tla: JSON.stringify(tla) } }),
+          );
+        if (answer === undefined) super.postMessage(message);
+        else if (answer === "crash") this.dispatchEvent(new Event("error"));
+        else if (answer === "wait")
+          window.late = () => reply({ qedo: "late", notes: [] });
+        else setTimeout(() => reply(answer));
+      }
+      override terminate() {
+        if (this.#imports) window.importing--;
+        this.#imports = false;
+        super.terminate();
+      }
+    };
+  });
+  const drop = (files: Record<string, string | number[]>) =>
+    page.evaluate((all) => {
+      const dataTransfer = new DataTransfer();
+      for (const [name, content] of Object.entries(all))
+        dataTransfer.items.add(
+          new File(
+            [typeof content === "string" ? content : new Uint8Array(content)],
+            name,
+          ),
+        );
+      for (const kind of ["dragover", "drop"])
+        document.body.dispatchEvent(
+          new DragEvent(kind, { dataTransfer, bubbles: true }),
+        );
+    }, files);
+  const status = page.locator("#tlaStatus");
+  const says = (text: string) => status.getByText(text).waitFor();
+  const answers = (answer: Answer | "crash" | "wait") =>
+    page.evaluate((a) => {
+      window.importer = () => a;
+    }, answer);
+  const requests = () => page.evaluate(() => window.requests);
+  const closed = () => page.waitForSelector("#tla", { state: "hidden" });
+  const note = (more: Partial<Note>): Note => ({
+    file: "Bank.tla",
+    from: 0,
+    to: 0,
+    line: 1,
+    column: 1,
+    severity: "error",
+    message: "no",
+    help: null,
+    ...more,
+  });
+
+  // Nothing shows while it is off.
+  await start(false);
+  assert.equal(await page.getAttribute("#localInput", "accept"), ".qed");
+  assert.equal(
+    await page.getAttribute("#openFile", "title"),
+    "Open local .qed files (Ctrl O)",
+  );
+  assert.equal(await page.textContent("#dropFiles b"), "Open .qed files");
+  await drop({ "Bank.tla": bank, "Bank.cfg": config });
+  await page.getByText("Skipped 2 file(s). Choose UTF-8 .qed files.").waitFor();
+  assert.equal(await page.locator("#tla").count(), 0);
+
+  await start(true);
+  assert.equal(
+    await page.getAttribute("#localInput", "accept"),
+    ".qed,.tla,.cfg",
+  );
+  // The importer itself finds a mistake, at its place in a text with line ends
+  // of Windows and signs that take two units.
+  const broken =
+    "\uFEFF---- MODULE Bank ----\r\n\\* 😀 text\r\ny == 1\r\nx == (* 😀 *) )\r\n====\r\n";
+  await drop({ "Bank.TLA": broken, "Bank.cfg": config });
+  await says("Studio cannot import this model.");
+  const row = page.locator("#tlaNotes button");
+  assert.match(await row.innerText(), /^Bank\.tla, line 4/);
+  assert.equal(await page.innerText("#tlaSource .found mark"), ")");
+  assert.equal(await page.locator("#tlaOpen").isDisabled(), true);
+  await page.screenshot({ path: "dist/tla-error.png" });
+
+  // A new version of the file replaces the old one. The choice is certain, so
+  // the model opens by itself.
+  await answers({ qedo: model, notes: [] });
+  await drop({ "Bank.tla": bank });
+  await closed();
+  assert.equal(await page.innerText("#filename"), "Bank.qed");
+  assert.match(await page.innerText(".cm-content"), /action Up/);
+  await page.locator("#status").getByText("All passed").waitFor();
+  assert.deepEqual((await requests()).at(-1), {
+    root: "Bank",
+    config: "Bank.cfg",
+    names: ["Bank.cfg", "Bank.tla"],
+    texts: [config, bank],
+  });
+  // The same files show the same draft.
+  await drop({ "Bank.tla": bank, "Bank.cfg": config });
+  await closed();
+  await page.getByText("Imported Bank.tla with Bank.cfg").waitFor();
+  assert.equal(await page.innerText("#filename"), "Bank.qed");
+
+  // One file is not enough. Ctrl+O and the button add the other one, and .qed
+  // files among them open behind the dialog.
+  await page.evaluate(() => {
+    Object.defineProperty(window, "showOpenFilePicker", { value: undefined });
+  });
+  const count = (await requests()).length;
+  await drop({ "Bank.cfg": config });
+  await says("Add the .tla file of the model.");
+  const file = (name: string, text: string) => ({
+    name,
+    mimeType: "text/plain",
+    buffer: Buffer.from(text),
+  });
+  let chooser = page.waitForEvent("filechooser");
+  await page.keyboard.press("Control+o");
+  await (await chooser).setFiles([file("side.qed", model)]);
+  await page.locator("#files").getByText("side.qed").waitFor();
+  await says("Add the .tla file of the model.");
+  await page.keyboard.press("Escape");
+  await closed();
+  await drop({ "Bank.tla": bank });
+  await says("Add the .cfg file.");
+  assert.equal((await requests()).length, count);
+  chooser = page.waitForEvent("filechooser");
+  await page.click("#tlaAdd");
+  await (await chooser).setFiles([file("Bank.cfg", config)]);
+  await closed();
+
+  // Several .cfg files: the reader chooses, and the module follows.
+  await answers({
+    qedo: model,
+    notes: [
+      note({
+        severity: "warning",
+        message: "SYMMETRY is left out",
+        help: "The check takes longer.",
+        file: "MC2.cfg",
+        from: 5,
+        to: 9,
+      }),
+      note({ severity: "warning", message: "about all of it" }),
+    ],
+  });
+  await drop({
+    "Bank.tla": bank,
+    "Bank.cfg": config,
+    "MC.tla": "---- MODULE MC ----\nEXTENDS Bank\n====",
+    "MC2.cfg": config,
+  });
+  await says("The model is ready. Read these notes first.");
+  assert.equal(await page.inputValue("#tlaModule"), "Bank");
+  await page.selectOption("#tlaConfig", "MC2.cfg");
+  assert.equal(await page.inputValue("#tlaModule"), "MC");
+  await page.locator("#tlaOpen:enabled").waitFor();
+  assert.partialDeepStrictEqual((await requests()).at(-1), {
+    root: "MC",
+    config: "MC2.cfg",
+  });
+  assert.equal(await page.innerText("#tlaSource mark"), "Init");
+  assert.equal(await row.nth(1).isDisabled(), true);
+  assert.equal(await row.nth(1).innerText(), "Bank.tla\nabout all of it");
+  await page.screenshot({ path: "dist/tla-notes.png" });
+  await page.selectOption("#tlaModule", "Bank");
+  await page.locator("#tlaOpen:enabled").waitFor();
+  assert.equal(await page.inputValue("#tlaConfig"), "MC2.cfg");
+  await page.keyboard.press("Enter");
+  await closed();
+
+  // What is missing is named, and so is a file that cannot be read.
+  await answers({ error: note({ to: 4 }), missing: ["Other", "More"] });
+  await drop({ "Bank.tla": bank, "Bank.cfg": config, "Old.tla": [0xe9, 65] });
+  await says("Add Other.tla, More.tla.");
+  await page
+    .getByText("Old.tla: this is not a UTF-8 text file", { exact: true })
+    .waitFor();
+  // A model does not open by itself then.
+  await answers({ qedo: model, notes: [] });
+  await drop({ "Other.tla": "", "More.tla": "" });
+  await says("The model is ready.");
+  await answers("crash");
+  await drop({ "Bank.tla": bank });
+  await says("The import stopped unexpectedly.");
+  assert.equal(await page.evaluate(() => window.importing), 0);
+
+  // An answer that comes after the dialog was closed, or replaced by another
+  // one, changes nothing.
+  for (const leave of ["Escape", "link"]) {
+    await answers("wait");
+    await drop({ "Bank.tla": bank, "Bank.cfg": config });
+    await says("Importing…");
+    assert.equal(await page.evaluate(() => window.importing), 1);
+    if (leave === "Escape") await page.keyboard.press("Escape");
+    else
+      await page.evaluate(() => {
+        location.hash = "#repo=bitbucket.org%2Fa%2Fb";
+      });
+    await page.waitForFunction(() => window.importing === 0);
+    await page.evaluate(() => window.late?.());
+    assert.equal(await page.isVisible("#repo"), leave === "link");
+    assert.doesNotMatch(await page.innerText(".cm-content"), /late/);
+    if (leave === "Escape") continue;
+    // Files that arrive while another dialog is open take its place.
+    await page.evaluate(() => {
+      const input = document.querySelector("#localInput");
+      if (!(input instanceof HTMLInputElement)) throw Error("No input");
+      const data = new DataTransfer();
+      data.items.add(new File(["x"], "Late.tla"));
+      input.files = data.files;
+      input.dispatchEvent(new Event("change"));
+    });
+    await says("Add the .cfg file.");
+  }
+  // On a phone nothing is wider than the page.
+  await page.setViewportSize({ width: 360, height: 700 });
+  await page.evaluate(() => {
+    delete window.importer;
+  });
+  await drop({ "Bank.tla": broken, "Bank.cfg": config });
+  await page.waitForSelector("#tlaSource mark");
+  assert.ok(
+    await page.locator("dialog").evaluate((d) => d.scrollWidth <= innerWidth),
+  );
+  await page.screenshot({ path: "dist/tla-phone.png" });
+  assert.deepEqual(failures, []);
+  await context.close();
+}

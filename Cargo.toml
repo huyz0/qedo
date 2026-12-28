@@ -11,6 +11,7 @@ repository = "https://github.com/huyz0/qedo"
 
 [workspace.dependencies]
 qedo-core = { path = "crates/qedo-core", version = "0.0.1" }
+qedo-tla = { path = "crates/qedo-tla", version = "0.0.1" }
 qedo-checker = { path = "crates/qedo-checker", version = "0.0.1" }
 qedo-flow = { path = "crates/qedo-flow", version = "0.0.1" }
 qedo-induct = { path = "crates/qedo-induct", version = "0.0.1" }
