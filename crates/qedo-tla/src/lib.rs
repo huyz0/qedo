@@ -8,6 +8,7 @@ pub mod ast;
 pub mod cfg;
 mod expr;
 mod lexer;
+pub mod names;
 pub mod ops;
 mod parser;
 mod proof;

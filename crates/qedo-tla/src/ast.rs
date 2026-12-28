@@ -23,6 +23,9 @@ pub struct Unit {
     pub kind: UnitKind,
     /// Written with `LOCAL`.
     pub local: bool,
+    /// The modules that this makes instances of, also inside its expressions. Empty for a module
+    /// inside this one, whose own units have theirs, and for the units of a `LET`.
+    pub uses: Vec<Name>,
     pub span: Span,
 }
 

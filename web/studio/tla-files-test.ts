@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { modelFolders, Unreadable, type Repo } from "./github.ts";
+import { hasModules, partsOf, readModel, tlaModels } from "./tla-repo.ts";
 import { choose, configFor, moduleFor, readAnswer } from "./tla-files.ts";
 
 const modules = ["Bank", "MC", "MCBank"];
@@ -105,6 +107,155 @@ assert.deepEqual(
   chosen(files("A.tla", "MC.tla|EXTENDS A", "x.cfg"), {}, { module: "A" }),
   ["MC", "x.cfg", false],
 );
+
+const repo: Repo = {
+  host: "github",
+  owner: "a",
+  name: "b",
+  ref: "main",
+  commit: "",
+  files: new Map(
+    [
+      "Top.tla",
+      "app.cfg",
+      "specs/Bank.tla",
+      "specs/MC.tla",
+      "specs/MC.cfg",
+      "specs/MC2.cfg",
+      "specs/x.cfg",
+      "specs/sub/MC3.cfg",
+      "tool/setup.cfg",
+      "specs/a.qed",
+      "target/A.tla",
+      "target/A.cfg",
+    ].map((path) => [path, 1]),
+  ),
+  links: new Set(),
+  partial: false,
+  texts: new Map(),
+};
+assert.deepEqual(modelFolders(repo, tlaModels(repo)), [
+  ["", ["app.cfg"]],
+  ["specs", ["specs/a.qed", "specs/MC.cfg", "specs/MC2.cfg", "specs/x.cfg"]],
+]);
+for (const [path, ...others] of [
+  ["specs/MC2.cfg", "specs/MC.tla"],
+  ["specs/x.cfg", "specs/Bank.tla", "specs/MC.tla"],
+  ["app.cfg", "Top.tla"],
+  ["specs/MC.tla", "specs/MC.cfg", "specs/MC2.cfg"],
+])
+  assert.deepEqual(partsOf(repo, path ?? ""), [path, ...others]);
+for (const path of ["specs/Bank.tla", "tool/setup.cfg", "specs/a.qed", ""])
+  assert.deepEqual(partsOf(repo, path), []);
+assert.equal(hasModules(repo, "specs/MC.cfg", ["Nope", "Bank"]), true);
+assert.equal(hasModules(repo, "specs/MC.cfg", ["Top"]), false);
+// A link cannot be read, but it is there. A shortened list proves nothing.
+const linked = { ...repo, links: new Set(["specs/L.tla"]) };
+assert.equal(hasModules(linked, "specs/MC.cfg", ["L"]), true);
+const partial = { ...repo, partial: true };
+assert.equal(hasModules(partial, "specs/MC.cfg", ["Top"]), true);
+assert.equal(hasModules(partial, "specs/MC.cfg", []), false);
+// Files that the list lacks are answered by GitHub, here from `texts`.
+const cut = (texts: string[], failing: string[] = []): Repo => {
+  const answers = new Map(
+    [...partial.files.keys(), ...texts].map((path) => [
+      path,
+      Promise.resolve(path),
+    ]),
+  );
+  for (const path of ["specs/MC2.tla", "specs/x.tla", "far/A.tla", "far/A.cfg"])
+    if (!answers.has(path)) {
+      const answer = Promise.reject<string>(new Unreadable("not there"));
+      answer.catch(() => undefined);
+      answers.set(path, answer);
+    }
+  for (const path of failing) {
+    const answer = Promise.reject<string>(Error("no connection"));
+    answer.catch(() => undefined);
+    answers.set(path, answer);
+  }
+  return { ...partial, texts: answers };
+};
+const found = async (at: Repo, path: string) => {
+  const { files: read, sure } = await readModel(at, path);
+  return [...read.map((f) => f.file + ("error" in f ? "!" : "")), sure];
+};
+const whole = { ...cut([]), partial: false };
+assert.deepEqual(await found(whole, "specs/MC2.cfg"), [
+  "MC2.cfg",
+  "MC.tla",
+  true,
+]);
+assert.deepEqual(await found(cut([]), "specs/MC.cfg"), [
+  "MC.cfg",
+  "MC.tla",
+  true,
+]);
+assert.deepEqual(await found(cut(["specs/x.tla"]), "specs/x.cfg"), [
+  "x.cfg",
+  "x.tla",
+  true,
+]);
+assert.deepEqual(await found(cut([], ["specs/x.tla"]), "specs/x.cfg"), [
+  "x.cfg",
+  "x.tla!",
+  true,
+]);
+assert.deepEqual(await found(cut([]), "specs/MC2.cfg"), [
+  "MC2.cfg",
+  "MC.tla",
+  false,
+]);
+assert.deepEqual(await found(cut(["far/A.tla", "far/A.cfg"]), "far/A.cfg"), [
+  "A.cfg",
+  "A.tla",
+  true,
+]);
+assert.deepEqual(await found(cut(["far/A.tla", "far/A.cfg"]), "far/A.tla"), [
+  "A.tla",
+  "A.cfg",
+  true,
+]);
+assert.deepEqual(await found(cut(["far/A.tla"]), "far/A.tla"), [false]);
+// Another .cfg that fits does not hide the one with the name of the module.
+const without = (texts: string[]) => {
+  const at = cut(texts);
+  return {
+    ...at,
+    files: new Map([...at.files].filter(([path]) => path !== "specs/MC.cfg")),
+  };
+};
+assert.deepEqual(await found(without([]), "specs/MC.tla"), [
+  "MC.tla",
+  "MC.cfg",
+  "MC2.cfg",
+  true,
+]);
+const gone = without([]);
+const no = Promise.reject<string>(new Unreadable("not there"));
+no.catch(() => undefined);
+gone.texts.set("specs/MC.cfg", no);
+assert.deepEqual(await found(gone, "specs/MC.tla"), [
+  "MC.tla",
+  "MC2.cfg",
+  false,
+]);
+// Too many files are not read.
+const crowd = {
+  ...repo,
+  files: new Map(
+    Array.from({ length: 40 }, (_, i) => "m/B" + i)
+      .flatMap((name) => [name + ".tla", name + ".cfg"])
+      .concat("m/any.cfg", "m/B.tla")
+      .map((path) => [path, 1]),
+  ),
+};
+await assert.rejects(readModel(crowd, "m/any.cfg"), /none of the 41 modules/);
+const many = {
+  ...crowd,
+  files: new Map([...crowd.files].filter(([path]) => !/B\d+\.tla/.test(path))),
+};
+assert.deepEqual(await found(many, "m/B.tla"), [false]);
 
 const note = {
   file: "A.tla",

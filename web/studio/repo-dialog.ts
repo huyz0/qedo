@@ -13,7 +13,9 @@ import {
 } from "./github.ts";
 import type * as T from "./types.ts";
 import { elementOf } from "./guards.ts";
-import { local, privateAdvice } from "./site.ts";
+import { local, privateAdvice, tla } from "./site.ts";
+import { isTla, type TlaFile } from "./tla-files.ts";
+import { readModel, tlaModels } from "./tla-repo.ts";
 
 const shown = 200;
 /** The command lines whose sign-in a local Studio uses. */
@@ -30,8 +32,10 @@ export function installRepos({
   dialog,
   toast,
   load,
+  importTla,
 }: Pick<T.UI, "$" | "icon" | "modal" | "dialog" | "toast"> & {
   load: (origin: Origin, source: string) => void;
+  importTla: (origin: Origin, files: TlaFile[], sure: boolean) => void;
 }) {
   let last: Repo | undefined;
   /** The site that a short address means. */
@@ -160,7 +164,8 @@ export function installRepos({
         if (active.signal.aborted) return;
         last = repo;
         const wanted = model ?? path;
-        if (/\.qed$/i.test(wanted)) await choose(repo, wanted, active.signal);
+        if (/\.qed$/i.test(wanted) || (tla && isTla(wanted)))
+          await choose(repo, wanted, active.signal);
         else list(repo, wanted);
       } catch (error) {
         if (!active.signal.aborted) report(message(error), true);
@@ -176,9 +181,16 @@ export function installRepos({
       report("Reading " + path + "…");
       try {
         const source = await readText(repo, path);
+        const model = isTla(path) ? await readModel(repo, path) : undefined;
         if (signal.aborted) return;
+        // The file is no model by itself, but its folder may have some.
+        if (model && !model.files.length) {
+          list(repo, path.slice(0, path.lastIndexOf("/") + 1));
+          return;
+        }
         dialog.close();
-        load({ repo, path }, source);
+        if (model) importTla({ repo, path }, model.files, model.sure);
+        else load({ repo, path }, source);
       } catch (error) {
         if (signal.aborted) return;
         list(repo, "");
@@ -192,11 +204,13 @@ export function installRepos({
 
     /** What GitHub just showed or refused may be due to a change of sign-in. */
     function checkAccount() {
-      if (local && dialog.open) void showAccount($("account"));
+      // An import may have taken over the dialog.
+      if (local && dialog.open && status.isConnected)
+        void showAccount($("account"));
     }
 
     function list(repo: Repo, folder: string) {
-      const folders = modelFolders(repo);
+      const folders = modelFolders(repo, tla ? tlaModels(repo) : []);
       const total = folders.reduce((n, [, paths]) => n + paths.length, 0);
       const name = repo.owner + "/" + repo.name;
       const version =
@@ -209,7 +223,16 @@ export function installRepos({
           " left out part of the list."
         : "";
       if (!total) {
-        report("No .qed files in " + name + " (" + version + ")." + partial);
+        report(
+          "No " +
+            (tla ? "Qedo or TLA+ models" : ".qed files") +
+            " in " +
+            name +
+            " (" +
+            version +
+            ")." +
+            partial,
+        );
         return;
       }
       report(
