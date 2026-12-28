@@ -11,7 +11,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all --check
 ```
 
-[sccache](https://github.com/mozilla/sccache) is optional. It keeps compiled crates, so a new checkout, worktree or branch does not compile the dependencies again. Turn it on once for every Rust project on your computer:
+[sccache](https://github.com/mozilla/sccache) is optional. It keeps compiled crates, so a new checkout or worktree reuses most of the dependencies instead of compiling them again. Turn it on once for every Rust project on your computer:
 
 ```sh
 cargo install sccache --locked
