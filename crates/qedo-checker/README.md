@@ -98,7 +98,8 @@ report), 1 when one fails or could not be checked, 2 for a model error.
      a rule follows steps or a monitor watches them (the report says why).
    - **Symmetry** (`symmetry.rs`): copies of an actor that nothing tells apart
      (no `A[i]`, `.id`, ordering on copies, asymmetric initial state) are
-     interchangeable; each state is stored in a canonical arrangement. Not used
+     interchangeable, and so are names that no type, constant or expression
+     tells apart; each state is stored in a canonical arrangement. Not used
      with liveness or event-pattern properties. Traces are replayed into real
      runs.
    - **Simulation** (`engine simulate`): random runs, computed in parallel and
@@ -115,8 +116,7 @@ report), 1 when one fails or could not be checked, 2 for a model error.
 
 ## Not implemented yet
 
-`sync` channels, `defer`, symmetry for liveness and for sets of
-named values, rotational symmetry, skipping orders of steps for rules that
+`sync` channels, `defer`, symmetry for liveness, rotational symmetry, skipping orders of steps for rules that
 follow steps, simulation strategies other than `random`, and approximate
 memory. The checker says so when a model asks for them instead of ignoring the
 request.

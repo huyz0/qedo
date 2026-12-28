@@ -111,7 +111,7 @@ check:
 | `max states 100000` | stop after this many states (incomplete) | 5,000,000 |
 | `explore only where P` | keep states where P is false but do not expand them (TLC `CONSTRAINT`) | off |
 | `deadlock off` / `deadlock on` | the automatic deadlock check | on |
-| `symmetry auto` / `symmetry off` | check states that differ only in which copy is which once; not used with liveness or event-pattern properties | `auto` |
+| `symmetry auto` / `symmetry off` | check states that differ only in which copy of an actor, or which name of a type or constant set, is which once. Found automatically: a copy or name that is written by itself (`A[1]`, `light == red`), whose order counts, or that is the key of an actor (`actor A in {ana, ben}`) is told apart; not used with liveness or event-pattern properties | `auto` |
 | `skip orders on` / `skip orders off` | when steps have nothing to do with each other, follow them in one order only (partial-order reduction). Verdicts stay the same, but fewer states are counted and a counterexample may not be the shortest. Helps when copies take several steps on their own variables or pass messages down a line; saves little when every step touches shared state. A note says when it cannot be used: with temporal rules, patterns, `always possible`, rules with `was`, `last step is` or `enabled`, monitors, `ignore`, `max depth`, random runs, or in Studio, which shows the whole graph | `off` |
 | `engine explore` / `engine simulate` | visit every state, or follow `runs N` random runs from `seed N`; `pick … weighted` makes some choices more frequent there | `explore` |
 | `ignore x` | leave a variable out of what tells states apart (one that only records); `engine simulate` still tells them apart by it | none |

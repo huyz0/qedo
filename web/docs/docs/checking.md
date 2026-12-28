@@ -403,7 +403,7 @@ check:
 
 Qedo no longer reports [a moment when nobody can do anything](properties.md#deadlock-and-termination). It is better to say with `done when` where it is fine to stop.
 
-### Copies that are alike: `symmetry` {#symmetry}
+### Copies and names that are alike: `symmetry` {#symmetry}
 
 If both kids are alike, “Ana has the spoon” and “Ben has the spoon” are the same story with other names. Qedo looks at only one of them. This is called **symmetry**, and it saves a lot of work:
 
@@ -434,6 +434,54 @@ Note: symmetry: the copies of `Kid` are interchangeable, so states that differ o
 With `symmetry off`, the same model has 35 states. The answers are the same. Switch it off if you want to count all states.
 
 Qedo finds out by itself when it can do this. It can’t, for example, if a rule is about [what must happen in the end](properties.md#temporal-liveness-over-fair-runs) or about [events](events.md).
+
+#### Names that are alike {#symmetry-names}
+
+The same works for [names](language/types.md). Here nothing says what is special about one topping:
+
+```qedo
+type Topping = olives | corn | ham
+
+var pizza: set of Topping = {}
+
+action Add(t: Topping):
+    when t not in pizza
+    pizza = pizza | {t}
+
+expect "can be full": possible pizza == Topping
+
+done when pizza == Topping
+```
+
+```text
+All 3 properties hold in all 4 reachable states.
+Note: symmetry: the names `olives`, `corn` and `ham` are interchangeable, so states that differ only in which name is which were checked once (`symmetry off` checks every one).
+```
+
+A pizza has no, one, two or three toppings. Which ones makes no difference, so these are 4 states and not 8.
+
+As soon as a line says something about one name, that one is special:
+
+```qedo
+type Topping = olives | corn | ham
+
+var pizza: set of Topping = {}
+
+action Add(t: Topping):
+    when t not in pizza
+    pizza = pizza | {t}
+
+expect "can have ham": possible ham in pizza
+
+done when pizza == Topping
+```
+
+```text
+All 3 properties hold in all 6 reachable states.
+Note: symmetry: the names `olives` and `corn` are interchangeable, so states that differ only in which name is which were checked once (`symmetry off` checks every one).
+```
+
+Names are also special if their order counts, as in `for t in Topping:`, `min` or `first`, or if they name the copies of an actor, as in `actor Kid in {ana, ben}`.
 
 ### Orders that don’t matter: `skip orders on` {#skip-orders}
 
