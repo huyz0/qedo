@@ -1316,6 +1316,43 @@ action Set(v: V):
     }
 }
 
+/// What a variable goes through when it holds one of several constant sets or
+/// lists: `V - z` is a set, and its first member tells names and copies apart.
+#[test]
+fn members_of_constant_collections() {
+    // Whether the rule fails, and whether fewer states were checked, which
+    // must not change the answer.
+    let results = |src: &str| {
+        let off = Options {
+            symmetry: Some(false),
+            ..Options::default()
+        };
+        let with = &qedo_checker::check(src).unwrap()[0];
+        let without = &qedo_checker::check_with(src, &off).unwrap()[0];
+        let fails = |r: &qedo_checker::Report| matches!(r.results[0].verdict, Verdict::Fails(_));
+        assert_eq!(fails(with), fails(without), "{src}");
+        (fails(with), with.states < without.states)
+    };
+    for of in [
+        "{{{}}, {{}, {1}}}",
+        "{[{}], [{1}, {}]}",
+        "{{{}: 1}, {{}: 2}}",
+    ] {
+        for (v, head) in [
+            ("V", "type V = a | b\n"),
+            ("P", "actor P count 2:\n    var j: 0..1 = 0\n"),
+        ] {
+            let src = format!(
+                "{head}var x: {v} = any\nconst K = {of}\nvar k: K = any of K\nexpect \"r\": always (some z in k: first({v} - z) == x)\ndone when true\n"
+            );
+            assert_eq!(results(&src), (true, false), "{src}");
+        }
+    }
+    // Numbers in such a set can be compared, and tell nothing apart.
+    let src = "type V = a | b\nvar x: V = any\nconst K = {{}, {1}, {1, 2}}\nvar k: K = any of K\nexpect \"r\": always (all z in k: z < 3)\ndone when true\n";
+    assert_eq!(results(src), (false, true));
+}
+
 /// In a random run, names that are taken more often are special.
 #[test]
 fn weighted_names_are_told_apart() {

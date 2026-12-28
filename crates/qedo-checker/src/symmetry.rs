@@ -375,6 +375,28 @@ struct Held {
     any: bool,
 }
 
+/// The type of what a set, list or map of type `t` goes through. A variable
+/// may have one of several constant collections: then what any of them holds.
+/// What an empty one goes through does not exist, so any type is true of it.
+fn members(t: Ty) -> Option<Ty> {
+    let Ty::OneOf(all) = &t else {
+        return infer::element_ty(t);
+    };
+    let mut held: Vec<Value> = vec![];
+    for v in all.iter() {
+        match v {
+            Value::Set(s) => held.extend(s.iter().cloned()),
+            Value::List(l) => held.extend(l.iter().cloned()),
+            Value::Map(m) => held.extend(m.keys().cloned()),
+            _ => return None,
+        }
+    }
+    Some(match held.is_empty() {
+        true => Ty::Int,
+        false => Ty::OneOf(Arc::new(held.into_iter().collect())),
+    })
+}
+
 /// Walks the model, marking actors whose copies it tells apart, and names.
 struct Scan<'a> {
     m: &'a Model,
@@ -615,7 +637,7 @@ impl<'a> Scan<'a> {
     fn binds(&mut self, i: &I) {
         let (local, ty) = match i {
             I::Let(l, e) => (*l, self.ty_of(e)),
-            I::Pick(l, e, _) => (*l, self.ty_of(e).and_then(infer::element_ty)),
+            I::Pick(l, e, _) => (*l, self.ty_of(e).and_then(members)),
             I::LetTuple(vars, e) => {
                 let parts = self.ty_of(e).and_then(infer::part_types);
                 return self
@@ -679,8 +701,7 @@ impl<'a> Scan<'a> {
     /// Notes the types of the names of a quantifier or comprehension; returns
     /// what was known of them before, to go back to when leaving their scope.
     fn go_through(&mut self, binds: &[Local], domain: &E) -> Vec<(Local, Option<Ty>)> {
-        let numbers = self.may_hold(domain).nothing().then_some(Ty::Int);
-        let ty = self.ty_of(domain).and_then(infer::element_ty).or(numbers);
+        let ty = self.ty_of(domain).and_then(members);
         binds
             .iter()
             .map(|l| (*l, self.know(*l, ty.clone())))
@@ -927,10 +948,6 @@ impl Held {
 
     fn some_names(&self) -> bool {
         self.any || !self.names.is_empty()
-    }
-
-    fn nothing(&self) -> bool {
-        !self.copies() && !self.some_names()
     }
 }
 
@@ -1629,11 +1646,12 @@ actor Client count 3:
             let x = e(k);
             assert_eq!(scan.ty_of(&x), want, "{x:?}");
         }
-        assert!(scan.may_hold(&e(K::Lit(Value::Int(1)))).nothing());
+        let nothing = |held: Held| !held.copies() && !held.some_names();
+        assert!(nothing(scan.may_hold(&e(K::Lit(Value::Int(1))))));
         let ones = Value::set([Value::Int(1)]);
-        assert!(scan.may_hold(&e(K::Lit(ones))).nothing());
+        assert!(nothing(scan.may_hold(&e(K::Lit(ones)))));
         for one in [Value::Actor(0, 1), Value::Sym(4)] {
-            assert!(!scan.may_hold(&e(K::Lit(one))).nothing());
+            assert!(!nothing(scan.may_hold(&e(K::Lit(one)))));
         }
         let copies = |k| {
             let held = scan.may_hold(&e(k));
@@ -1641,7 +1659,7 @@ actor Client count 3:
             held.actors
         };
         assert_eq!(copies(K::Lit(Value::Actor(0, 1))), HashSet::from([0]));
-        assert!(scan.may_hold(&e(K::Local(7))).nothing());
+        assert!(nothing(scan.may_hold(&e(K::Local(7)))));
         assert_eq!(copies(holder()), HashSet::from([0]));
         assert!(scan.may_hold(&e(K::Local(8))).any);
         // Nothing above names a copy.
