@@ -189,6 +189,21 @@ export async function testTla(browser: Browser) {
   await (await chooser).setFiles([file("Bank.cfg", config)]);
   await closed();
 
+  // The dialog stays while the reader chooses more files.
+  await answers("wait");
+  for (const more of ["key", "button"]) {
+    await drop({ "Bank.tla": bank, "Bank.cfg": config });
+    await says("Importing…");
+    chooser = page.waitForEvent("filechooser");
+    if (more === "key") await page.keyboard.press("Control+o");
+    else await page.click("#tlaAdd");
+    await chooser;
+    await page.evaluate(() => window.late?.());
+    await says("The model is ready.");
+    await page.keyboard.press("Escape");
+    await closed();
+  }
+
   // Several .cfg files: the reader chooses, and the module follows.
   await answers({
     qedo: model,

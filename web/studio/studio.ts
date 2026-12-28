@@ -1073,7 +1073,7 @@ document.addEventListener(
         e.key.toLowerCase() === "o"
       ) {
         e.preventDefault();
-        $("openFile").click();
+        tlaImport.add();
       }
       return;
     }

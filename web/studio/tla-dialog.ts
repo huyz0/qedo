@@ -37,6 +37,8 @@ export function installTla({
   let picked: Choice = {};
   /** What else there is to say about the files that came last. */
   let remark = "";
+  /** Whether the reader went to choose more files, so the dialog must stay. */
+  let adding = false;
   let ready: (() => void) | undefined;
   let worker: Worker | undefined;
   let timeout: number | undefined;
@@ -74,6 +76,7 @@ export function installTla({
       if ("error" in file) unreadable.set(file.file, file.error);
     }
     remark = about;
+    adding = false;
     update();
   }
 
@@ -93,7 +96,7 @@ export function installTla({
       () => ready?.(),
     );
     content = $("tla");
-    $("tlaAdd").onclick = addFiles;
+    $("tlaAdd").onclick = add;
     // Else the focus is on the button that closes the dialog.
     $("tlaAdd").focus();
     const module = elementOf($("tlaModule"), HTMLSelectElement),
@@ -112,6 +115,11 @@ export function installTla({
         delete picked.module;
       update();
     };
+  }
+
+  function add() {
+    adding = true;
+    addFiles();
   }
 
   function update() {
@@ -148,7 +156,7 @@ export function installTla({
           toast(more + "Imported " + module + ".tla with " + config + ".");
         };
         ready = finish;
-        if (certain && !answer.notes.length && !unreadable.size)
+        if (certain && !adding && !answer.notes.length && !unreadable.size)
           finish(remark && remark + " ");
         else offer(answer.notes);
       }
@@ -254,7 +262,7 @@ export function installTla({
     return row;
   }
 
-  return { open, isOpen };
+  return { open, isOpen, add };
 }
 
 function fill(
