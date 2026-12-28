@@ -8,6 +8,7 @@ on:
     branches: [main]
   pull_request:
     paths:
+      - .github/actions/rust/**
       - .github/workflows/vscode.yml
       - Cargo.lock
       - Cargo.toml
@@ -58,11 +59,9 @@ jobs:
         working-directory: web/vscode
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: ./.github/actions/rust
         with:
           targets: ${{ matrix.rust }}
-      - uses: Swatinem/rust-cache@v2
-        with:
           key: ${{ matrix.rust }}
       - uses: actions/setup-node@v4
         with:

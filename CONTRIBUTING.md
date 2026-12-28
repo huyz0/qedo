@@ -11,6 +11,20 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all --check
 ```
 
+[sccache](https://github.com/mozilla/sccache) is optional. It keeps compiled crates, so a new checkout, worktree or branch does not compile the dependencies again. Turn it on once for every Rust project on your computer:
+
+```sh
+cargo install sccache --locked
+```
+
+```toml
+# ~/.cargo/config.toml (on Windows, %USERPROFILE%\.cargo\config.toml)
+[build]
+rustc-wrapper = "sccache"
+```
+
+`sccache --show-stats` tells what it reused. It is not in the repository's own settings, because then nobody could build Qedo without it. CI uses it through [`.github/actions/rust`](.github/actions/rust/action.yml).
+
 The other parts have their own instructions: [`web/`](web/README.md), [`web/studio/`](web/studio/README.md), [`libs/go/`](libs/go/README.md) and [`libs/jvm/`](libs/jvm/README.md).
 
 ## What a change needs
