@@ -613,7 +613,7 @@ This is only about variables with `var`, also those of actors. All else always c
 
 - To keep a variable of every copy, write `map k in Kid: k.eaten`. For two of them: `map k in Kid: (k.eaten, k.mood)`.
 - The value is about one state. So it can’t use `was`, `last step is` or `enabled`.
-- If it has no value, for example because of `1 / x` with `x == 0`, the step to that state is an error. `qedo tests` can’t use such a step. `qedo verify` doesn’t look at this line.
+- If it has no value, for example because of `1 / x` with `x == 0`, the step to that state is an error. `qedo tests` can’t use such a step. `qedo verify` and `qedo induct` don’t look at this line.
 - For a [`fair` line](properties.md#fair-lines), a step that only changes what you don’t keep changes nothing.
 - There is one `ignore all but`, and no `ignore x` beside it.
 
