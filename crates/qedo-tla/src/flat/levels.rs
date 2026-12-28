@@ -156,7 +156,7 @@ struct Lambda<'a> {
 
 /// When a case is looked at: those with a lower one come first. It is the rank of the definition,
 /// then the last `LAMBDA` first, as it can be inside of others, and then the number of the case.
-type Turn = (usize, Reverse<usize>, usize);
+type Turn = (usize, Reverse<Option<usize>>, usize);
 
 /// Finds the level of any term with the names of a flat model.
 pub struct Levels<'a> {
@@ -178,8 +178,8 @@ pub struct Levels<'a> {
     rank: usize,
     /// The names that are not constant, in order.
     names: Vec<Named>,
-    /// Whether something that was used has a case that comes before and is not finished.
-    is_early: bool,
+    /// How often it used a case that comes before and is not finished.
+    unfinished: usize,
     /// Whether calls were left out because of that.
     is_partial: bool,
 }
@@ -355,7 +355,7 @@ impl<'a> Levels<'a> {
             file: FileId::default(),
             rank: 0,
             names: Vec::new(),
-            is_early: false,
+            unfinished: 0,
             is_partial: false,
         }
     }
@@ -411,8 +411,8 @@ impl<'a> Levels<'a> {
 
     fn turn(&self, id: usize) -> Turn {
         match self.keys[id].what {
-            What::Def(def) => (self.ranks[def.at()], Reverse(0), id),
-            What::Lambda(at) => (self.lambdas[at].rank, Reverse(at + 1), id),
+            What::Def(def) => (self.ranks[def.at()], Reverse(None), id),
+            What::Lambda(at) => (self.lambdas[at].rank, Reverse(Some(at)), id),
         }
     }
 
@@ -445,7 +445,7 @@ impl<'a> Levels<'a> {
                 }
             }
             self.names.sort_unstable_by_key(|(name, _)| *name);
-            (self.is_early, self.is_partial) = (false, false);
+            (self.unfinished, self.is_partial) = (0, false);
             let found = self.level_of(body);
             if self.left == 0 {
                 let message = "this model is too large for Qedo".to_string();
@@ -455,7 +455,7 @@ impl<'a> Levels<'a> {
             }
             // What is wrong can still depend on cases that come before.
             let next = self.waiting.peek();
-            let is_early = next.is_some_and(|Reverse(next)| *next < self.turn(id));
+            let is_early = next.is_some_and(|Reverse(next)| next.cmp(&self.turn(id)).is_lt());
             if self.is_partial || found.is_err() && is_early {
                 self.wait(id);
                 continue;
@@ -545,8 +545,6 @@ impl<'a> Levels<'a> {
         }
         operators.sort_unstable_by_key(|(_, (name, _))| *name);
         let named: Rc<[Named]> = operators.iter().map(|(_, named)| named.clone()).collect();
-        let cost = (values.len() + 1) * (named.len() + 1);
-        self.left = self.left.saturating_sub(cost);
         let mut level = match self.one(what, &named, Values::Constant) {
             Ok(level) => level,
             Err(wrong) => return Err(self.blame(what, &operators, wrong)),
@@ -566,8 +564,9 @@ impl<'a> Levels<'a> {
             operators: operators.clone(),
             values,
         });
-        if self.cases[id].is_waiting && self.turn(id) < self.turn(self.case) {
-            self.is_early = true;
+        self.left = self.left.saturating_sub(operators.len().max(1));
+        if self.cases[id].is_waiting && self.turn(id).cmp(&self.turn(self.case)).is_lt() {
+            self.unfinished += 1;
         }
         let case = &mut self.cases[id];
         case.used_by.insert(self.case);
@@ -577,7 +576,6 @@ impl<'a> Levels<'a> {
     /// Which of the operators is the reason for `wrong`: one that is wrong alone, else most likely
     /// one with the highest level.
     fn blame(&mut self, what: What, operators: &[(Option<usize>, Named)], wrong: Wrong) -> Blame {
-        self.left = self.left.saturating_sub(operators.len());
         for (at, named) in operators {
             if let Err(wrong) = self.one(what, &[named.clone()].into(), Values::Constant) {
                 return (*at, wrong);
@@ -785,16 +783,15 @@ impl<'a> Levels<'a> {
                 return Ok(level);
             }
             FlatBody::Term(_) => {
-                let before = std::mem::take(&mut self.is_early);
+                let before = self.unfinished;
                 for (at, (arg, name)) in args.iter().zip(&flat.params).enumerate() {
                     shapes.push((at, self.shape(arg, self.takes(*name))?));
                 }
-                // Operators that are not finished would only make cases that nothing needs later.
-                if self.is_early && shapes.iter().any(|(_, shape)| !shape.args.is_empty()) {
+                // What is not finished would only make cases that nothing needs later.
+                if self.unfinished > before {
                     self.is_partial = true;
                     return Ok(Level::Constant);
                 }
-                self.is_early |= before;
             }
         }
         let result = self.result(What::Def(def), &shapes, Level::Constant);

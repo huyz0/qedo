@@ -750,8 +750,7 @@ fn time_of_levels() {
         format!("VARIABLE v\nF({params}) == LET {lets} IN <<{used}>>\nInit == v = F({args})\n")
     };
     good(&(many(300, 1000) + config));
-    {
-        let text = many(9000, 6000);
+    for text in [many(9000, 6000), pairs("LAMBDA y : <<y, v>>", 500, 500)] {
         let start = Instant::now();
         let message = message(&(text + config));
         assert!(message.contains("too large for Qedo"), "{message}");
