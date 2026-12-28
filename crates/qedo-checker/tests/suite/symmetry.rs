@@ -376,6 +376,7 @@ actor Client count 3:
         "expect \"x\": always {0: c for c in Client}[0].v <= 3\n",
         "expect \"x\": always {c.v: c for c in Client}[0].v <= 3\n",
         "expect \"x\": always ((holder if n > 1 else none) < holder or true)\n",
+        "expect \"x\": always (map c, d in Client: d) != {}\n",
         "actor Q count 2:\n    var w: 0..1 = 0\ndef low(q: Q or none) = q < holder\nexpect \"x\": always low(none) or true\n",
     ];
     for extra in cases {
@@ -1295,6 +1296,10 @@ action Set(v: V):
         ("expect \"x\": always len([v for v in V]) == 3", of_u()),
         ("expect \"x\": always (choose v in V: true) in V", of_u()),
         ("expect \"x\": always {0: v for v in V}[0] in V", of_u()),
+        ("expect \"x\": always (map v, w in V: w) != {}", of_u()),
+        ("expect \"x\": always (map v in V: v) != {}", all()),
+        ("def two(d: set of V) = some v, w in d: v < w\nexpect \"x\": always two(s) or true", vec![]),
+        ("expect \"x\": always (all v, w in {1, a, b, c}: v < w) or true", of_u()),
         ("expect \"x\": always {v: 0 for v in V} == m or true", all()),
         ("expect \"x\": always (fold t from none for v in V: v) != none", of_u()),
         ("action T:\n    for v in V:\n        x = v", of_u()),
@@ -1341,6 +1346,46 @@ fn many_names_of_which_a_state_has_few() {
     // Empty, or of 1 to 9 names with the last one among them.
     assert_eq!(r.states, 10);
     assert!(render(r).contains("the names `v0`, `v1`, `v2` and 37 more are"));
+}
+
+/// Names that all differ in a state are sorted by what they stand for.
+#[test]
+fn names_that_all_differ_are_sorted() {
+    let src = "type V = a | b | c | d | e | f | g | h
+var m: map V to 0..8 = map v in V: 0
+action T(v: V, k: 1..8):
+    when m[v] == 0 and (all w in V: m[w] != k)
+    m[v] = k
+";
+    let r = &qedo_checker::check(src).unwrap()[0];
+    // Which numbers are taken.
+    assert_eq!(r.states, 256);
+}
+
+/// A sum depends on no order, also where a part of it is too large.
+#[test]
+fn sums_over_names() {
+    let big = "m[v] * 4611686018427387904";
+    let src = |rule: &str| {
+        format!(
+            "type V = a | b | c\nvar m: map V to -2..1 = any\n\
+             def ones() = (count v in V: m[v] == 1) == 2 and (count v in V: m[v] == -2) == 1\n\
+             expect \"x\": {rule}\n"
+        )
+    };
+    let holds = |rule: &str| {
+        let r = &qedo_checker::check(&src(rule)).unwrap()[0];
+        matches!(r.results[0].verdict, Verdict::Holds)
+    };
+    assert!(holds(&format!(
+        "always ones() implies (sum v in V: {big}) == 0"
+    )));
+    assert!(!holds(&format!(
+        "always (all v in V: m[v] == 1) implies (sum v in V: {big}) > 0"
+    )));
+    assert!(!holds(&format!(
+        "always (all v in V: m[v] == -2) implies (sum v in V: {big}) < 0"
+    )));
 }
 
 #[test]

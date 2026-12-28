@@ -460,7 +460,7 @@ Note: symmetry: the names `olives`, `corn` and `ham` are interchangeable, so sta
 
 A pizza has no, one, two or three toppings. Which ones makes no difference, so these are 4 states and not 8.
 
-As soon as a line says something about one name, that one is special:
+As soon as a step, rule or type says something about one name, that one is special:
 
 ```qedo
 type Topping = olives | corn | ham
@@ -481,7 +481,7 @@ All 3 properties hold in all 6 reachable states.
 Note: symmetry: the names `olives` and `corn` are interchangeable, so states that differ only in which name is which were checked once (`symmetry off` checks every one).
 ```
 
-Names are also special if their order counts, as in `for t in Topping:`, `min` or `first`, or if they name the copies of an actor, as in `actor Kid in {ana, ben}`.
+Names are also special if their order counts, as in `for t in Topping:` or `first(Topping)`, or if they name the copies of an actor, as in `actor Kid in {ana, ben}`. A rule with `for each t in Topping:` checks each one by itself, so it makes all of them special; `all t in Topping:` does not. In the [view](views.md), only `state when` makes a name special.
 
 ### Orders that don’t matter: `skip orders on` {#skip-orders}
 

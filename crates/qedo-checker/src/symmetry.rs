@@ -742,6 +742,13 @@ impl<'a> Scan<'a> {
                 ..
             }
             | K::Fold { domain, .. } => self.order(domain),
+            // The first name is the key, so the last value of the others counts.
+            K::Quant {
+                kind: QuantKind::Map,
+                binds,
+                domain,
+                ..
+            } if binds.len() > 1 => self.order(domain),
             K::LastStep(p) | K::Enabled(p) => self.event(p),
             _ => {}
         }
@@ -1077,14 +1084,8 @@ impl Symmetry {
     fn canon_group(&self, gi: usize, s: &[Value]) -> Option<(Vec<u32>, Vec<Value>)> {
         let n = self.groups[gi].size;
         let (mut order, unused) = self.used(gi, s);
-        let sigs: HashMap<u32, Vec<Value>> = match order[..] {
-            // Nothing to compare with.
-            [] | [_] => HashMap::new(),
-            _ => order
-                .iter()
-                .map(|&c| (c, self.signature(gi, s, c)))
-                .collect(),
-        };
+        let sigs = order.iter().map(|&c| (c, self.signature(gi, s, c)));
+        let sigs: HashMap<u32, Vec<Value>> = sigs.collect();
         order.sort_by(|x, y| sigs.get(x).cmp(&sigs.get(y)));
         // Runs of members that look alike: every order of each run is tried,
         // but no order twice of those that can change places in `s`.
@@ -1809,5 +1810,34 @@ actor Client count 3:
             orders_of(&[(0..40).collect(), (40..80).collect()]),
             usize::MAX
         );
+    }
+
+    /// A saved search goes on only with the same groups.
+    #[test]
+    fn members_tell_groups_apart() {
+        let of = |groups: Vec<(Of, u32)>| {
+            let groups = groups.into_iter().map(|(of, size)| Group {
+                of,
+                size,
+                segs: vec![],
+                orbits: vec![],
+                refs: vec![],
+            });
+            let sym = Symmetry {
+                groups: groups.collect(),
+                sorted: vec![],
+                ignored: vec![],
+            };
+            sym.members()
+        };
+        let names = |all: &[Sym]| (Of::Names(all.to_vec()), all.len() as u32);
+        let all = [
+            of(vec![names(&[1, 2])]),
+            of(vec![names(&[1, 3])]),
+            of(vec![names(&[1, 2]), names(&[3, 4])]),
+            of(vec![(Of::Copies(1), 2)]),
+            of(vec![(Of::Copies(1), 3)]),
+        ];
+        assert_eq!(HashSet::from(all.clone()).len(), all.len());
     }
 }
