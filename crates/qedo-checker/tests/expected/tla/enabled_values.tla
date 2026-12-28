@@ -11,8 +11,8 @@ CONSTANT none
 Elems(seq) == UNION {{s[i]: i \in DOMAIN s}: s \in {seq}}
 Kid == {"ana", "ben"}
 
-VARIABLES held, next, eaten, last, was_next, was_eaten
-vars == <<held, next, eaten, last, was_next, was_eaten>>
+VARIABLES held, next, guest, eaten, last, was_next, was_eaten
+vars == <<held, next, guest, eaten, last, was_next, was_eaten>>
 
 Can_Take(n, much) ==
     /\ \E n_1 \in {"ana", "ben"}:
@@ -91,11 +91,13 @@ Was_Can_Next(who_1) ==
 TypeOK ==
     /\ held \in [{"ana", "ben"} -> 0..2]
     /\ next \in {"ana", "ben"} \cup {none}
+    /\ guest \in Kid \cup {none}
     /\ eaten \in [Kid -> 0..2]
 
 Init ==
     /\ held = [x \in {"ana", "ben"} |-> 0]
     /\ next = none
+    /\ guest = none
     /\ eaten = [self \in Kid |-> 0]
     /\ last = [events |-> <<>>, ended |-> FALSE]
     /\ was_next = next
@@ -114,7 +116,7 @@ Take ==
               /\ held[n] = 0
               /\ (Assert(much < 2 \/ n = "ben", "too much")) = TRUE
               /\ held' = [held EXCEPT ![n] = much]
-              /\ UNCHANGED <<next, eaten>>
+              /\ UNCHANGED <<next, guest, eaten>>
               /\ Record(<<[kind |-> "step", actor |-> none, id |-> none, name |-> "Take"]>>, FALSE)
 
 Give ==
@@ -124,7 +126,7 @@ Give ==
               /\ held[k] > 0
               /\ Assert(k \in DOMAIN held, "held has no such place")
               /\ held' = [held EXCEPT ![k] = IF all_ THEN 0 ELSE held[k] - 1]
-              /\ UNCHANGED <<next, eaten>>
+              /\ UNCHANGED <<next, guest, eaten>>
               /\ Record(<<[kind |-> "step", actor |-> none, id |-> none, name |-> "Give"]>>, FALSE)
 
 Next_2 ==
@@ -132,14 +134,20 @@ Next_2 ==
          /\ \E n \in who:
               /\ n # next
               /\ next' = n
-              /\ UNCHANGED <<held, eaten>>
+              /\ UNCHANGED <<held, guest, eaten>>
               /\ Record(<<[kind |-> "step", actor |-> none, id |-> none, name |-> "Next"]>>, FALSE)
+
+Invite ==
+    /\ \E k \in {none, "ana", "ben"}:
+         /\ guest' = k
+         /\ UNCHANGED <<held, next, eaten>>
+         /\ Record(<<[kind |-> "step", actor |-> none, id |-> none, name |-> "Invite"]>>, FALSE)
 
 Say ==
     /\ \E ask \in {[type |-> "Stop"], [type |-> "Of", who |-> "ana"], [type |-> "Of", who |-> "ben"]}:
          /\ (ask = [type |-> "Stop"] \/ ask = [type |-> "Of", who |-> "ana"]) = TRUE
          /\ next' = none
-         /\ UNCHANGED <<held, eaten>>
+         /\ UNCHANGED <<held, guest, eaten>>
          /\ Record(<<[kind |-> "step", actor |-> none, id |-> none, name |-> "Say"]>>, FALSE)
 
 Eat(self) ==
@@ -148,13 +156,14 @@ Eat(self) ==
               /\ eaten[self] + n <= 2
               /\ (fast => n = 1)
               /\ eaten' = [eaten EXCEPT ![self] = eaten[self] + n]
-              /\ UNCHANGED <<held, next>>
+              /\ UNCHANGED <<held, next, guest>>
               /\ Record(<<[kind |-> "step", actor |-> "Kid", id |-> self, name |-> "Eat"]>>, FALSE)
 
 Next ==
     \/ Take
     \/ Give
     \/ Next_2
+    \/ Invite
     \/ Say
     \/ \E self \in Kid: Eat(self)
 
@@ -165,13 +174,14 @@ Finish ==
     /\ last' = [events |-> <<>>, ended |-> TRUE]
     /\ was_next' = next
     /\ was_eaten' = eaten
-    /\ UNCHANGED <<held, next, eaten>>
+    /\ UNCHANGED <<held, next, guest, eaten>>
 
 \* A step that would change nothing counts as taken.
 Fairness ==
     /\ WF_vars(Take /\ ~ENABLED (Take /\ UNCHANGED vars))
     /\ WF_vars(Give /\ ~ENABLED (Give /\ UNCHANGED vars))
     /\ WF_vars(Next_2 /\ ~ENABLED (Next_2 /\ UNCHANGED vars))
+    /\ WF_vars(Invite /\ ~ENABLED (Invite /\ UNCHANGED vars))
     /\ WF_vars(Say /\ ~ENABLED (Say /\ UNCHANGED vars))
     /\ \A self \in Kid: WF_vars(Eat(self) /\ ~ENABLED (Eat(self) /\ UNCHANGED vars))
     /\ WF_vars(Finish)
@@ -210,6 +220,12 @@ none_2 == ~Can_Give_2(none, TRUE)
 
 \* maybe none
 maybe_none == next = none \/ Can_Give(next) = (held[next] > 0)
+
+\* a copy, or none
+a_copy_or_none == guest = none \/ (\E c \in Kid: Can_Kid_Eat_2(c, 2, FALSE) /\ c = guest) = (eaten[guest] = 0)
+
+\* a copy, but none
+a_copy_but_none == (\E c \in Kid: Can_Kid_Eat(c, 1) /\ c = guest) = (eaten[guest] < 2)
 
 \* a set
 a_set == Can_Next({"ana"}) = (next # "ana") /\ ~Can_Next({})
@@ -251,6 +267,8 @@ INVARIANT a_copy_is_its_name
 INVARIANT a_name_is_its_copy
 INVARIANT none_2
 INVARIANT maybe_none
+INVARIANT a_copy_or_none
+INVARIANT a_copy_but_none
 INVARIANT a_set
 INVARIANT a_variant
 INVARIANT before_the_step

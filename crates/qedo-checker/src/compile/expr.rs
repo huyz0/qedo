@@ -817,6 +817,12 @@ impl Compiler<'_> {
         copies_of(self.ty_of(cx, e).or_else(|| self.sure_ty_of(cx, e))?)
     }
 
+    /// The actor that `e` is a copy of, if it is not `none`.
+    fn some_actor_of(&self, cx: &Cx, e: &E) -> Option<u32> {
+        let ty = self.ty_of(cx, e).or_else(|| self.sure_ty_of(cx, e))?;
+        copies_of(infer::present(ty))
+    }
+
     /// Reports a message, or its `field`, that is compared with the value `v` of
     /// the local `name` when one is a copy of an actor and the other a number.
     fn copy_or_number(&mut self, cx: &Cx, name: &ast::Ident, v: &E, field: &str, types: &[Ty]) {
@@ -1299,7 +1305,8 @@ impl Compiler<'_> {
         let actor = match who {
             Who::Top => None,
             Who::AnyCopy(a) | Who::Bind(a, _) => Some(*a),
-            Who::Expr(e) => match self.actor_of(cx, e) {
+            // `none` takes no step, so it is an error only if it gets there.
+            Who::Expr(e) => match self.some_actor_of(cx, e) {
                 Some(a) => Some(a),
                 None => {
                     let what = "it is not clear which actor this is, so its values are not known";

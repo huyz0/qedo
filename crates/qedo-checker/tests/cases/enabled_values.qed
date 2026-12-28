@@ -13,6 +13,7 @@ actor Kid in Names:
 
 var held: map Names to 0..2 = map n in Names: 0
 var next: Names or none = none
+var guest: Kid or none = none
 
 action Take(n: Names, much: 1..2):
     when held[n] == 0
@@ -26,6 +27,8 @@ action Next(who: set of Names):
     pick n from who
     when n != next
     next = n
+action Invite(k: Kid or none):
+    guest = k
 action Say(ask: Ask):
     when ask == Stop or ask == Of(ana)
     next = none
@@ -43,6 +46,8 @@ expect "a copy is its name": always all k in Kid: enabled Take(k, 1) == enabled 
 expect "a name is its copy": always all n in Names: enabled Give(n, _) == (held[n] > 0)
 expect "none": always not enabled Give(none, true)
 expect "maybe none": always (next == none or enabled Give(next, _) == (held[next] > 0))
+expect "a copy, or none": always (guest == none or enabled guest.Eat(2, false) == (guest.eaten == 0))
+expect "a copy, but none": always enabled guest.Eat(1, _) == (guest.eaten < 2)
 expect "a set": always enabled Next({ana}) == (next != ana) and not enabled Next({})
 expect "a variant": always (enabled Say(Of(ana)) and not enabled Say(Of(ben)) and enabled Say(Stop))
 expect "before the step": always (last step is Kid[ana].Eat implies was enabled Kid[ana].Eat(_, _))
