@@ -274,8 +274,7 @@ fn type_so_far(line: &[T]) -> Option<&[T]> {
     }
 }
 
-/// The same as [`context`] in a type. `word` is the one
-/// before the cursor.
+/// The same as [`context`] in a type. `word` is the one before the cursor.
 fn type_context(line: &[T], word: &str) -> Option<(&'static str, &'static [&'static str])> {
     let part = type_so_far(line)?;
     Some(match (part.last().or(line.last())?, word) {
