@@ -24,8 +24,7 @@ jobs:
         part: [0, 1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: ./.github/actions/rust
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
