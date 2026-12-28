@@ -41,7 +41,7 @@ Op <- OpDef
 Phil = {name p1, name p2, name p1}
 Text = string a b
 Word = name NEW
-Words = {name STATE, name INIT, name INVARIANTS}
+Words = {name STATE, name INIT, name INVARIANTS, name UNION, name DOMAIN}
 Yes = bool true
 \geq <- \o
 \leq = number 1

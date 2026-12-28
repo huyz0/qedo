@@ -194,3 +194,36 @@ CONSTANTS N = ℕ
 CONSTANTS ℕ <- D
 =====
 CONSTANTS F(1 .. 2) = 3
+=====
+Constants N = 3
+=====
+SPECIFICATION Spec
+Invariant Inv
+=====
+SPECIFICATION Spec
+N = 3
+=====
+SPECIFICATION Spec
+---------------------
+=====
+CHECK_DEADLOCK FALSE
+/* the rest */
+=====
+INVARIANT Inv
+====
+=====
+CONSTANTS N = "a\x"
+=====
+CONSTANTS
+# (the constants)
+=====
+CONSTANTS
+// (the constants)
+=====
+CONSTANTS N <- # why
+=====
+CONSTANTS N = INIT
+=====
+CONSTANTS N = UNION {a}
+=====
+﻿INIT Init

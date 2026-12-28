@@ -155,6 +155,7 @@ pub(crate) fn lex(src: &str) -> Option<Vec<Token>> {
         at: 0,
         column: 1,
         split: 0,
+        config: false,
     };
     while begin(lexer.rest()).is_none() {
         // A module can only start at the first of several dashes.
@@ -175,6 +176,7 @@ pub(crate) fn lex_config(src: &str) -> Vec<Token> {
         at: 0,
         column: 1,
         split: 0,
+        config: true,
     };
     lexer.tokens()
 }
@@ -202,6 +204,8 @@ struct Lexer<'a> {
     column: u32,
     /// Up to here stands text such as `1_2_3`, which is no name and splits into numbers and `_`.
     split: usize,
+    /// This is a `.cfg` file, where strings have no `\n` and the like.
+    config: bool,
 }
 
 impl<'a> Lexer<'a> {
@@ -370,6 +374,11 @@ impl<'a> Lexer<'a> {
             match c {
                 '"' => return (Tok::Text(text), at + 1),
                 '\n' | '\r' => break,
+                '\\' if self.config => {
+                    let start = self.at + at;
+                    let message = "a string in this file cannot have a `\\`";
+                    return bad(Span::new(start, start + 1), message);
+                }
                 '\\' => match chars.next() {
                     Some((_, 'n')) => text.push('\n'),
                     Some((_, 't')) => text.push('\t'),
@@ -396,7 +405,7 @@ impl<'a> Lexer<'a> {
 
 /// How a character that is not allowed appears in a message.
 fn shown(c: char) -> String {
-    if c.is_control() || c.is_whitespace() {
+    if c.is_control() || c.is_whitespace() || c == '\u{feff}' {
         format!("U+{:04X}", u32::from(c))
     } else {
         c.to_string()

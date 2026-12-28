@@ -16,7 +16,7 @@ error: expected a keyword such as `CONSTANTS` or `INVARIANTS`, found `---- MODUL
   |
 1 | ---- MODULE M ----
   | ^^^^^^^^^^^
-  = help: this file says what to check: `SPECIFICATION`, or `INIT` and `NEXT`, then `CONSTANTS`, `INVARIANTS` and `PROPERTIES`
+  = help: a comment starts with `\*`
 
 error: TLA+ has no sign `;`
  --> 1:16
@@ -35,13 +35,14 @@ error: expected a keyword such as `CONSTANTS` or `INVARIANTS`, found `Inv`
   |
 1 | SPECIFICATION Spec Inv
   |                    ^^^
-  = help: only names can stand here; write a definition in the module, and its name in this file
+  = help: the part before this takes one name only, so here the next one has to start
 
 error: expected a name after `INIT`, found `NEXT`
  --> 1:6
   |
 1 | INIT NEXT Next
   |      ^^^^
+  = help: `NEXT` is a keyword of this file
 
 error: `INIT` may stand only once in a file
  --> 1:11
@@ -139,27 +140,25 @@ error: expected the name of a constant, found `3`
   |
 1 | CONSTANTS 3 = N
   |           ^
-  = help: a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name
 
 error: expected the name of a constant, found `TRUE`
  --> 1:11
   |
 1 | CONSTANTS TRUE = 1
   |           ^^^^
-  = help: a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name
 
 error: expected a name after `!`, found `=`
  --> 1:14
   |
 1 | CONSTANTS I! = 3
   |              ^
-  = help: a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name
 
 error: expected a value, found `INVARIANT`
  --> 2:1
   |
 2 | INVARIANT Inv
   | ^^^^^^^^^
+  = help: `INVARIANT` is a keyword of this file
 
 error: expected a value, but the file ends here
  --> 2:1
@@ -229,10 +228,10 @@ error: expected the name of a constant, found `.`
   = help: a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name
 
 error: a string in this file cannot have a `\`
- --> 1:15
+ --> 1:17
   |
 1 | CONSTANTS N = "a\n"
-  |               ^^^^^
+  |                 ^
 
 error: this string does not end on its line
  --> 1:15
@@ -309,13 +308,13 @@ error: expected the name of a definition, found `SPECIFICATION`
   |
 2 | SPECIFICATION Spec
   | ^^^^^^^^^^^^^
+  = help: `SPECIFICATION` is a keyword of this file
 
 error: expected the name of a module, found `1`
  --> 1:17
   |
 1 | CONSTANTS N <- [1] D
   |                 ^
-  = help: a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name
 
 error: this file says already what `N` is
  --> 1:17
@@ -613,7 +612,6 @@ error: expected the name of a constant, found `ℕ`
   |
 1 | CONSTANTS ℕ <- D
   |           ^
-  = help: a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name
 
 error: expected `,` or `)` after an argument, found `..`
  --> 1:15
@@ -621,4 +619,93 @@ error: expected `,` or `)` after an argument, found `..`
 1 | CONSTANTS F(1 .. 2) = 3
   |               ^^
   = help: a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name
+
+error: expected a keyword such as `CONSTANTS` or `INVARIANTS`, found `Constants`
+ --> 1:1
+  |
+1 | Constants N = 3
+  | ^^^^^^^^^
+  = help: keywords have only capitals: `CONSTANTS`
+
+error: expected a keyword such as `CONSTANTS` or `INVARIANTS`, found `Invariant`
+ --> 2:1
+  |
+2 | Invariant Inv
+  | ^^^^^^^^^
+  = help: keywords have only capitals: `INVARIANT`
+
+error: expected a keyword such as `CONSTANTS` or `INVARIANTS`, found `N`
+ --> 2:1
+  |
+2 | N = 3
+  | ^
+  = help: the part before this takes one name only, so here the next one has to start
+
+error: expected a keyword such as `CONSTANTS` or `INVARIANTS`, found `---------------------`
+ --> 2:1
+  |
+2 | ---------------------
+  | ^^^^^^^^^^^^^^^^^^^^^
+  = help: a comment starts with `\*`
+
+error: expected a keyword such as `CONSTANTS` or `INVARIANTS`, found `/`
+ --> 2:1
+  |
+2 | /* the rest */
+  | ^
+  = help: a comment starts with `\*`
+
+error: expected a name after `INVARIANT`, found `====`
+ --> 2:1
+  |
+2 | ====
+  | ^^^^
+  = help: a comment starts with `\*`
+
+error: a string in this file cannot have a `\`
+ --> 1:17
+  |
+1 | CONSTANTS N = "a\x"
+  |                 ^
+
+error: `#` belongs to TLA+ itself and is no definition
+ --> 2:1
+  |
+2 | # (the constants)
+  | ^
+  = help: a comment starts with `\*`
+
+error: expected `,` or `)` after an argument, found `constants`
+ --> 2:9
+  |
+2 | // (the constants)
+  |         ^^^^^^^^^
+  = help: a comment starts with `\*`
+
+error: `#` belongs to TLA+ itself and is no definition
+ --> 1:16
+  |
+1 | CONSTANTS N <- # why
+  |                ^
+  = help: a comment starts with `\*`
+
+error: expected a value, found `INIT`
+ --> 1:15
+  |
+1 | CONSTANTS N = INIT
+  |               ^^^^
+  = help: `INIT` is a keyword of this file
+
+error: expected the name of a constant, found `{`
+ --> 1:21
+  |
+1 | CONSTANTS N = UNION {a}
+  |                     ^
+  = help: a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name
+
+error: TLA+ has no sign `U+FEFF`
+ --> 1:1
+  |
+1 | ﻿INIT Init
+  | ^
 

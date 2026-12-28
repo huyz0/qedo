@@ -169,23 +169,33 @@ impl Parser<'_> {
             Tok::End => format!("expected {what}, but the file ends here"),
             _ => format!("expected {what}, found `{}`", self.text()),
         };
-        let error = Diagnostic::error(self.span(), message);
-        if matches!(self.text(), "#" | "//" | "--" | "%%") {
-            error.with_help("a comment starts with `\\*`")
-        } else {
-            error
+        let mut error = Diagnostic::error(self.span(), message);
+        if self.is_comment(self.span()) {
+            error.help = Some(COMMENT.to_string());
+        } else if self.keyword(0).is_some() {
+            error.help = Some(format!("`{}` is a keyword of this file", self.text()));
         }
+        error
+    }
+
+    /// Whether the sign at `span` starts a comment or a line between two parts elsewhere.
+    fn is_comment(&self, span: Span) -> bool {
+        let text = &self.src[span.range()];
+        matches!(text, "#" | "//" | "--" | "%" | "%%")
+            || text.starts_with("----")
+            || text.starts_with("====")
+            || self.src[span.range().start..].starts_with("/*")
     }
 
     /// The error where a name or a keyword has to stand, with `help` if the sign here gives no
     /// better idea of the mistake.
-    fn expected_name(&self, what: &str, help: &str) -> Diagnostic {
+    fn expected_name(&self, what: &str, help: Option<&str>) -> Diagnostic {
         let mut error = self.expected(what);
         if error.help.is_none() {
             error.help = match self.tok() {
                 Tok::Bad(_) | Tok::End => None,
                 Tok::Word(",") => Some("this file has no commas between its entries".to_string()),
-                _ => Some(help.to_string()),
+                _ => help.map(str::to_string),
             };
         }
         error
@@ -248,11 +258,20 @@ impl Parser<'_> {
     /// The error where a part of the file has to start.
     fn no_keyword(&self) -> Diagnostic {
         let what = "a keyword such as `CONSTANTS` or `INVARIANTS`";
-        if self.at == 0 {
-            self.expected_name(what, "this file says what to check: `SPECIFICATION`, or `INIT` and `NEXT`, then `CONSTANTS`, `INVARIANTS` and `PROPERTIES`")
-        } else {
-            self.expected_name(what, FORMULA)
+        if *self.tok() != Tok::Name {
+            return self.expected_name(what, Some(FORMULA));
         }
+        let capitals = self.text().to_ascii_uppercase();
+        if KEYWORDS.iter().any(|(word, _)| *word == capitals) {
+            let help = format!("keywords have only capitals: `{capitals}`");
+            return self.expected_name(what, Some(&help));
+        }
+        let help = if self.at == 0 {
+            "this file says what to check: `SPECIFICATION`, or `INIT` and `NEXT`, then `CONSTANTS`, `INVARIANTS` and `PROPERTIES`"
+        } else {
+            "the part before this takes one name only, so here the next one has to start"
+        };
+        self.expected_name(what, Some(help))
     }
 
     fn is(&self, word: &str) -> bool {
@@ -276,9 +295,9 @@ impl Parser<'_> {
     /// later that nothing has such a name.
     fn definition(&mut self, what: &str) -> Result<Name> {
         if matches!(self.tok(), Tok::Op(_)) {
-            return Err(self.expected_name(what, FORMULA));
+            return Err(self.expected_name(what, Some(FORMULA)));
         }
-        let name = self.name(what, FORMULA)?;
+        let name = self.name(what, Some(FORMULA))?;
         self.no_bang(&name)?;
         Ok(name)
     }
@@ -308,14 +327,16 @@ impl Parser<'_> {
 
     /// TLC takes any sign as a name. Here it has to be a name or an operator that a module can
     /// define, and that TLC finds: it knows each operator by one spelling only.
-    fn name(&mut self, what: &str, help: &str) -> Result<Name> {
+    fn name(&mut self, what: &str, help: Option<&str>) -> Result<Name> {
         let text = self.text();
         match self.tok() {
             Tok::Name if text.is_ascii() && !matches!(text, "@" | "TRUE" | "FALSE") => {}
             Tok::Op(op) if op.name == "=" => return Err(self.expected_name(what, help)),
             Tok::Op(op) if ops::of_language(op) => {
                 let message = format!("`{text}` belongs to TLA+ itself and is no definition");
-                return Err(Diagnostic::error(self.span(), message));
+                let mut error = Diagnostic::error(self.span(), message);
+                error.help = self.is_comment(self.span()).then(|| COMMENT.to_string());
+                return Err(error);
             }
             Tok::Op(op) => {
                 let known = match op.name {
@@ -345,7 +366,7 @@ impl Parser<'_> {
     fn assign(&mut self, previous: Option<&Assign>) -> Result<Assign> {
         let mut name = self.assigned_name(previous)?;
         while self.eat("!") {
-            let part = self.name("a name after `!`", NO_FORMULA)?;
+            let part = self.name("a name after `!`", None)?;
             name.text += "!";
             name.text += &part.text;
             name.span = name.span.to(part.span);
@@ -359,10 +380,15 @@ impl Parser<'_> {
                 }
             }
             if !self.eat(")") {
-                return Err(self.unfinished("`,` or `)` after an argument"));
+                let mut error = self.unfinished("`,` or `)` after an argument");
+                if self.is_comment(name.span) {
+                    // `// (the constants)`
+                    error.help = Some(COMMENT.to_string());
+                }
+                return Err(error);
             }
         }
-        // Both signs have another spelling, which TLC does not take here.
+        // Not `←`, which TLC does not take here.
         let (module, to) = if self.text() == "<-" && args.is_empty() {
             self.at += 1;
             (self.module()?, To::Definition(self.replacement(&name)?))
@@ -409,12 +435,13 @@ impl Parser<'_> {
                 return Err(Diagnostic::error(self.span(), message).with_help(help));
             }
         }
+        // `N = 1 .. 3`
+        let help = previous.map(|_| NO_FORMULA);
         let next = self.tokens.get(self.at + 1);
         if matches!(self.tok(), Tok::Op(_)) && !next.is_some_and(|next| starts(&next.tok)) {
-            // `N = 1 .. 3`
-            return Err(self.expected_name(what, NO_FORMULA));
+            return Err(self.expected_name(what, help));
         }
-        self.name(what, NO_FORMULA)
+        self.name(what, help)
     }
 
     /// The definition after `name <-`.
@@ -439,10 +466,10 @@ impl Parser<'_> {
         if let Some(Tok::Number | Tok::Word(_)) = self.tokens.get(start + 1).map(|next| &next.tok) {
             if is_sign && self.keyword(1).is_none() {
                 // `N <- -1`
-                return Err(self.expected_name(what, NO_FORMULA));
+                return Err(self.expected_name(what, Some(NO_FORMULA)));
             }
         }
-        let to = self.name(what, NO_FORMULA)?;
+        let to = self.name(what, Some(NO_FORMULA))?;
         self.no_bang(&to)?;
         Ok(to)
     }
@@ -461,7 +488,7 @@ impl Parser<'_> {
             return Err(self.unfinished("a value"));
         }
         self.at += 1;
-        let name = self.name("the name of a module", NO_FORMULA)?;
+        let name = self.name("the name of a module", None)?;
         self.at += 1;
         Ok(Some(name))
     }
@@ -473,13 +500,7 @@ impl Parser<'_> {
             // Inside brackets a keyword can only be a value.
             _ if depth == 0 && self.keyword(0).is_some() => return Err(self.expected("a value")),
             Tok::Number => Value::Int(self.number()?),
-            Tok::Text(string) => {
-                if text.contains('\\') {
-                    let message = "a string in this file cannot have a `\\`";
-                    return Err(Diagnostic::error(self.span(), message));
-                }
-                Value::String(string.clone())
-            }
+            Tok::Text(string) => Value::String(string.clone()),
             Tok::Word("{") => return self.set(depth),
             Tok::Name if text == "TRUE" => Value::Bool(true),
             Tok::Name if text == "FALSE" => Value::Bool(false),
@@ -488,10 +509,7 @@ impl Parser<'_> {
             Tok::Word("IF" | "CASE" | "LET" | "CHOOSE" | "LAMBDA" | "WF_" | "SF_") => {
                 return Err(self.unfinished("a value"))
             }
-            Tok::Word(word)
-                if word.contains(|c: char| c.is_ascii_alphabetic())
-                    && !word.starts_with(['[', '\\']) =>
-            {
+            Tok::Word(_) | Tok::Op(_) if text.starts_with(|c: char| c.is_ascii_alphabetic()) => {
                 Value::Model(text.to_string())
             }
             _ => return Err(self.unfinished("a value")),
@@ -587,6 +605,8 @@ impl Parser<'_> {
 
 const NO_FORMULA: &str =
     "a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name";
+
+const COMMENT: &str = "a comment starts with `\\*`";
 
 const FORMULA: &str =
     "only names can stand here; write a definition in the module, and its name in this file";
