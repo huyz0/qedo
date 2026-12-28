@@ -275,6 +275,16 @@ fn operations_on_an_empty_map() {
     );
 }
 
+/// A set with members is no map without keys.
+#[test]
+fn a_set_cannot_be_indexed() {
+    let src = "var x: (map 0..1 to 0..1) or (set of 0..1) = {1}\naction A:\n    x = {0}\n\
+               expect \"at\": always x[0] == 0\n";
+    let text = render(&check_with(src, &Options::default()).unwrap()[0]);
+    assert!(text.contains("{1} cannot be indexed"), "{text}");
+    assert!(!text.contains("is not a key"), "{text}");
+}
+
 /// Without weights, each value has the same.
 #[test]
 fn an_empty_map_of_weights() {
