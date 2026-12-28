@@ -1,0 +1,193 @@
+module 2:1
+ units 2:37
+ Naturals 3:9
+ Sequences 3:19
+ TLC 3:30
+ LET 3:35
+ constants 5:1
+  N/0 5:10
+  F/2 5:13
+  +/2 5:23
+  ^#/1 5:28
+  -./1 5:32
+  ~/1 5:38
+ constants 6:1
+  M/0 6:11
+ variables 7:1
+  x 7:10
+ variables 8:1
+  y 8:11
+  z 8:14
+ recursive 9:1
+  Sum/1 9:11
+  \oplus/2 9:21
+ operator 10:1
+  Plain 10:1
+  number 1 10:10
+ local operator 11:1
+  Hidden 11:7
+  number 2 11:17
+ operator 12:1
+  Args 12:1
+  a/0 12:6
+  G/2 12:9
+  -/2 12:20
+  ENABLED/1 12:25
+  ^+/1 12:37
+  ref 12:44
+   G
+    ref a 12:46
+    ref a 12:49
+ operator 13:1
+  \cup 13:3
+  a/0 13:1
+  b/0 13:8
+  ref a 13:13
+ operator 14:1
+  ~ 14:1
+  a/0 14:3
+  ref a 14:8
+ operator 15:1
+  -. 15:1
+  a/0 15:4
+  ref a 15:9
+ operator 16:1
+  ^+ 16:3
+  a/0 16:1
+  ref a 16:9
+ function 17:1
+  f 17:1
+  bound
+  i 17:3
+  ref N 17:9
+  bound
+  tuple of names
+  j 17:14
+  k 17:17
+  ref M 17:25
+  bound
+  l 17:28
+  m 17:31
+  ref N 17:37
+  ref i 17:43
+ local function 18:1
+  g 18:7
+  bound
+  i 18:9
+  ref N 18:15
+  ref i 18:21
+ instance 19:1
+  Other 19:10
+  with + 19:21
+   ref - 19:26
+ function 20:1
+  h 20:1
+  bound
+  tuple of names
+  j 20:5
+  k 20:8
+  ref M 20:16
+  ref j 20:22
+ instance 21:1
+  Other 21:10
+ local instance 22:1
+  Other 22:16
+  with N 22:27
+   number 1 22:32
+ named instance 23:1
+  Copy 23:1
+  Other 23:18
+  with N 23:29
+   infix + 23:34
+    ref N 23:34
+    number 1 23:38
+  with + 23:41
+   ref - 23:46
+  with F 23:49
+   lambda 23:54
+    p 23:61
+    q 23:64
+    ref p 23:68
+  with \cup 23:71
+   ref ~ 23:79
+ local named instance 24:1
+  Many 24:7
+  a/0 24:12
+  H/1 24:15
+  Other 24:33
+  with ~ 24:44
+   ref H 24:49
+ named instance 25:1
+  Some 25:1
+  Other 25:18
+  with + 25:29
+   ref - 25:34
+ operator 26:1
+  Next1 26:1
+  number 3 26:10
+ named instance 27:1
+  More 27:1
+  Other 27:18
+  with + 27:29
+   ref - 27:34
+ variables 28:1
+  w 28:10
+ assume 29:1
+  infix > 29:8
+   ref N 29:8
+   number 0 29:12
+ assume 30:1
+  infix > 30:12
+   ref N 30:12
+   number 1 30:16
+ assume 31:1
+  Named 31:7
+  infix > 31:16
+   ref N 31:16
+   number 2 31:20
+ assume 32:1
+  AlsoNamed 32:8
+  infix > 32:21
+   ref N 32:21
+   number 3 32:25
+ theorem 35:1
+  infix > 35:9
+   ref N 35:9
+   number 0 35:13
+ theorem 36:1
+  Small 36:7
+  infix > 36:16
+   ref N 36:16
+   number 0 36:20
+ local instance 38:1
+  Other 38:16
+  with - 38:27
+   ref + 38:32
+ module 39:1
+  Inner 39:13
+  constants 40:1
+   N/0 40:10
+  instance 41:1
+   Other 41:10
+   with + 41:21
+    ref ~ 41:26
+  local operator 42:1
+   Deep 42:7
+   ref N 42:15
+  instance 43:1
+   Other 43:10
+   with + 43:21
+    ref - 43:26
+  module 44:1
+   Innermost 44:13
+   named instance 45:1
+    Copied 45:1
+    Other 45:20
+    with + 45:31
+     ref ~ 45:36
+   operator 45:38
+    x 45:38
+    number 1 45:43
+ operator 48:1
+  After 48:1
+  ref Plain 48:10

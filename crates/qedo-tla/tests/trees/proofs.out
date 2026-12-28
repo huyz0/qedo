@@ -1,0 +1,29 @@
+module 1:1
+ proofs 1:13
+ theorem 2:1
+  ref a 2:9
+ theorem 3:1
+  ref a 3:9
+ theorem 4:1
+  ref a 4:9
+ theorem 5:1
+  ref a 5:9
+ theorem 6:1
+  ref a 6:9
+ theorem 7:1
+  ref a 7:9
+ theorem 8:1
+  ref a 8:9
+ theorem 10:1
+ theorem 13:1
+ theorem 14:1
+  Boxed 14:9
+ theorem 15:1
+  Steps 15:9
+  ref a 15:18
+ theorem 56:1
+  Same 56:9
+  ref a 56:17
+ operator 60:1
+  After 60:1
+  number 1 60:10

@@ -1,0 +1,242 @@
+module 1:1
+ operators 1:13
+ operator 2:1
+  Left 2:1
+  infix + 2:9
+   infix + 2:9
+    ref a 2:9
+    ref b 2:13
+   ref c 2:17
+ operator 3:1
+  Mixed 3:1
+  infix + 3:10
+   ref a 3:10
+   infix - 3:14
+    infix * 3:14
+     ref b 3:14
+     ref c 3:18
+    ref d 3:22
+ operator 4:1
+  Less 4:1
+  infix /\ 4:9
+   infix /\ 4:9
+    infix \in 4:9
+     ref a 4:9
+     ref b 4:15
+    infix = 4:20
+     ref c 4:20
+     ref d 4:24
+   paren 4:29
+    infix # 4:30
+     ref e 4:30
+     ref f 4:34
+ operator 5:1
+  Row 5:1
+  infix /\ 5:8
+   infix /\ 5:8
+    infix /\ 5:8
+     ref a 5:8
+     ref b 5:13
+    prefix ~ 5:18
+     ref c 5:20
+   ref d 5:25
+ operator 6:1
+  Implies 6:1
+  infix => 6:12
+   infix /\ 6:12
+    ref a 6:12
+    ref b 6:17
+   infix \/ 6:22
+    ref c 6:22
+    ref d 6:27
+ operator 7:1
+  Same 7:1
+  infix /\ 7:9
+   ref a 7:9
+   paren 7:17
+    infix \/ 7:18
+     ref b 7:18
+     ref c 7:25
+ operator 8:1
+  Spelled 8:1
+  infix <=> 8:12
+   ref a 8:12
+   ref b 8:18
+ operator 9:1
+  Equiv 9:1
+  infix <=> 9:10
+   ref a 9:10
+   ref b 9:19
+ operator 10:1
+  Compare 10:1
+  tuple 10:12
+   infix <= 10:14
+    ref a 10:14
+    ref b 10:19
+   infix <= 10:22
+    ref a 10:22
+    ref b 10:27
+   infix <= 10:30
+    ref a 10:30
+    ref b 10:37
+   infix >= 10:40
+    ref a 10:40
+    ref b 10:45
+   infix >= 10:48
+    ref a 10:48
+    ref b 10:55
+   infix # 10:58
+    ref a 10:58
+    ref b 10:63
+   infix # 10:66
+    ref a 10:66
+    ref b 10:70
+ operator 11:1
+  Sets 11:1
+  tuple 11:9
+   infix \cup 11:11
+    ref a 11:11
+    ref b 11:18
+   infix \cup 11:21
+    ref a 11:21
+    ref b 11:30
+   infix \cap 11:33
+    ref a 11:33
+    ref b 11:40
+   infix \cap 11:43
+    ref a 11:43
+    ref b 11:56
+   infix \ 11:59
+    ref a 11:59
+    ref b 11:63
+ operator 12:1
+  Circles 12:1
+  tuple 12:12
+   infix \oplus 12:14
+    ref a 12:14
+    ref b 12:20
+   infix \oplus 12:23
+    ref a 12:23
+    ref b 12:32
+   infix \ominus 12:35
+    ref a 12:35
+    ref b 12:41
+   infix \odot 12:44
+    ref a 12:44
+    ref b 12:50
+   infix \oslash 12:53
+    ref a 12:53
+    ref b 12:59
+   infix \otimes 12:62
+    ref a 12:62
+    ref b 12:69
+   infix \o 12:72
+    ref a 12:72
+    ref b 12:80
+   infix \o 12:83
+    ref a 12:83
+    ref b 12:88
+ operator 13:1
+  Product 13:1
+  product 13:12
+   ref A 13:12
+   ref B 13:17
+   ref C 13:22
+ operator 14:1
+  Nested 14:1
+  product 14:11
+   paren 14:11
+    product 14:12
+     ref A 14:12
+     ref B 14:17
+   ref C 14:27
+ operator 15:1
+  Minus 15:1
+  infix + 15:10
+   prefix -. 15:10
+    ref a 15:12
+   infix - 15:16
+    ref b 15:16
+    prefix -. 15:20
+     ref c 15:22
+ operator 16:1
+  Tight 16:1
+  infix + 16:10
+   ref a 16:10
+   prefix -. 16:14
+    ref b 16:16
+ operator 17:1
+  Prime 17:1
+  infix /\ 17:10
+   infix = 17:10
+    postfix ' 17:10
+     ref x 17:10
+    infix + 17:15
+     ref x 17:15
+     number 1 17:19
+   infix = 17:24
+    postfix ' 17:24
+     index 17:24
+      ref f 17:24
+      number 1 17:26
+    postfix ' 17:32
+     field 17:32
+      ref r 17:32
+      a 17:34
+ operator 18:1
+  Chain 18:1
+  postfix ^* 18:10
+   postfix ^+ 18:10
+    index 18:10
+     field 18:10
+      index 18:10
+       ref f 18:10
+       number 1 18:12
+       number 2 18:15
+      a 18:18
+     ref b 18:20
+ operator 19:1
+  Boxes 19:1
+  prefix [] 19:10
+   prefix <> 19:13
+    prefix ~ 19:16
+     ref x 19:18
+ operator 20:1
+  Enabled 20:1
+  infix /\ 20:12
+   prefix ENABLED 20:12
+    ref x 20:20
+   prefix UNCHANGED 20:25
+    ref y 20:35
+ operator 21:1
+  Subsets 21:1
+  infix \cup 21:12
+   prefix SUBSET 21:12
+    ref S 21:19
+   ref T 21:26
+ operator 22:1
+  Domain 22:1
+  infix \cup 22:11
+   prefix DOMAIN 22:11
+    ref f 22:18
+   set 22:25
+    number 1 22:26
+ operator 23:1
+  Range 23:1
+  infix .. 23:10
+   number 1 23:10
+   infix - 23:15
+    ref N 23:15
+    number 1 23:19
+ operator 24:1
+  Leads 24:1
+  infix ~> 24:10
+   ref a 24:10
+   ref b 24:15
+ operator 25:1
+  Prefixes 25:1
+  prefix ~ 25:13
+   prefix ~ 25:15
+    infix = 25:17
+     ref a 25:17
+     ref b 25:21

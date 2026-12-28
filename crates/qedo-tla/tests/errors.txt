@@ -1,0 +1,273 @@
+MODULE without its line of dashes
+=====
+--- MODULE Three ----
+====
+=====
+---- MODULE Open ----
+x == 1
+=====
+---- MODULE ----
+====
+=====
+---- MODULE x == 1
+=====
+---- MODULE == 1
+=====
+---- MODULE M ----
+x +
+=====
+---- MODULE M
+x == 1
+====
+=====
+x = 1
+=====
+x == 1 +
+=====
+x == (1 + 2
+=====
+x == 1 2
+y == 1
+=====
+x == a \/ b /\ c
+=====
+x == a = b = c
+=====
+x == a * -b
+=====
+x == []a'
+=====
+x == SUBSET 1 .. 3
+=====
+x == {a \in S /\ b}
+=====
+x == {a \in S : b \in T : c}
+=====
+x == {(a) \in S : b \in T}
+=====
+x == {a, b \in S : a}
+=====
+x == [a \in S]
+=====
+x == f[a \in S]
+=====
+x == [f]
+=====
+x == [f EXCEPT ![1] == 2]
+=====
+x == [f EXCEPT ! = 2]
+=====
+x == [f EXCEPT [1] = 2]
+=====
+x == [A]_f(1)
+=====
+x == [A]_1
+=====
+x == [A]_I!1
+=====
+x == WF_x
+=====
+x == WF_(x)
+=====
+x == WF_x(A, B)
+=====
+x == LAMBDA a : a
+=====
+x == F(\X)
+=====
+x == F()
+=====
+---- MODULE M ----
+x ==
+---- MODULE N ----
+====
+=====
+x == 1 "a"
+=====
+x ==
+  /\ LET a
++ b == 1 IN 2
+=====
+x == F!THEN
+=====
+x == a /\ l :: b \/ c
+=====
+x == 1 :: b
+=====
+x == F(1) :: b
+=====
+x == F!G :: b
+=====
+x == l(F(a)) :: b
+=====
+x == {<<a, 
+=====
+x == \A a \in S b
+=====
+x == \E a = 1 : b
+=====
+x == IF a THEN b
+=====
+x == CASE a -> 1 [] OTHER -> 2 [] b -> 3
+=====
+x ==
+  /\ a
+  /\ (b
+  /\ c)
+=====
+x ==
+  /\ a =
+ b
+=====
+x == /\ f(
+  1)
+=====
+LET == 1
+=====
+@ == 1
+=====
+x == r.@
+=====
+x == a ; b
+=====
+x == a � b
+=====
+x == "abc
+=====
+x == "a\qb"
+=====
+x == (* open
+=====
+x == <1>2
+=====
+x == a._b._ + a.1
+=====
+CONSTANT 1
+=====
+CONSTANT _ ~
+=====
+CONSTANT F(x)
+=====
+VARIABLE x,
+=====
+ASSUME ASSUME a PROVE b
+=====
+USE ONLY a
+=====
+INSTANCE M WITH a = 1
+=====
+x == LET INSTANCE M IN 1
+=====
+x == LET a == 1
+=====
+a + 1 == 2
+=====
+THEOREM a
+<1>1. b BY <1>1.
+<1> QED
+=====
+THEOREM a
+<1>1. b
+=====
+THEOREM a
+<1>1. b
+<2>2. QED
+=====
+THEOREM a
+<1>1. b OBVIOUS
+<+>2. QED
+=====
+THEOREM a
+<1> HAVE b
+  BY c
+<1> QED
+=====
+THEOREM a
+<1> CASE
+<1> QED
+=====
+THEOREM l :: ASSUME a PROVE b
+=====
+THEOREM ASSUME a
+=====
+)
+=====
+x == {<<<<a>>, b>> \in S}
+=====
+THEOREM ASSUME NEW F(_) \in S PROVE a
+=====
+x == {a \in S => b}
+=====
+x == IF a == 1 THEN 2 ELSE 3
+=====
+x == (a == b)
+=====
+x == a /\
+y == 2
+=====
+x == /\ a
+     /\ b =
+y == 2
+=====
+x == (1 + 2
+F(a, b) == 2
+=====
+x == /\ a = (1 + 2
+     /\ b
+=====
+x == /\ a = (1 +
+     2)
+=====
+x == /\ IF a
+     THEN b
+     ELSE c
+=====
+x == /\ IF a THEN b
+=====
+x == a != b
+=====
+x == a !=
+     {b}
+=====
+x == not a
+=====
+VARIABLES a b
+=====
+a -|- b == 1
+=====
+x == a -|- b
+=====
+) == 1
+=====
+x == [a]_[b]_c d
+=====
+x == a!b c
+=====
+x == /\ \A
+  y \in S : y
+=====
+x == /\ a + 
+  y
+=====
+x == b
+(a) == 1
+=====
+x == b +
+(a) == 1
+=====
+x == IF a + 1 == b THEN b ELSE c
+=====
+x == {"a" == b}
+=====
+x == f(a)' == 1
+=====
+x == 1
+===
+=====
+x == a
+===
+=====
+x == /\ 1.
+5
+=====
+x == 1_2_a == 1_2_3

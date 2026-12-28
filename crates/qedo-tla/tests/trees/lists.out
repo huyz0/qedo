@@ -1,0 +1,109 @@
+module 1:1
+ lists 1:13
+ operator 2:1
+  Two 2:1
+  list /\ 2:8
+   ref a 2:11
+   ref b 3:11
+ operator 4:1
+  Nested 4:1
+  list /\ 5:3
+   ref a 5:6
+   list \/ 6:6
+    ref b 6:9
+    ref c 7:9
+    list /\ 8:9
+     ref d 8:12
+     ref e 9:12
+   ref f 10:6
+ operator 11:1
+  Inline 11:1
+  list /\ 11:11
+   infix /\ 11:14
+    ref a 11:14
+    ref b 11:19
+   infix \/ 12:14
+    ref c 12:14
+    ref d 12:19
+ operator 13:1
+  Ends 13:1
+  infix => 14:6
+   list /\ 14:6
+    ref a 14:9
+    ref b 15:9
+   ref c 16:6
+ operator 17:1
+  Longer 17:1
+  infix /\ 18:3
+   list \/ 18:3
+    ref a 18:6
+   ref b 19:6
+ operator 20:1
+  Mixed 20:1
+  list \/ 20:10
+   list /\ 20:13
+    ref a 20:16
+    ref b 21:16
+   ref c 22:13
+ operator 23:1
+  Inside 23:1
+  paren 23:11
+   list /\ 23:12
+    ref a 23:15
+    ref b 24:15
+ operator 25:1
+  Words 25:1
+  list /\ 26:3
+   if 26:6
+    ref a 26:9
+    ref b 27:13
+    ref c 28:13
+   let 29:6
+    operator 29:10
+     d 29:10
+     number 1 29:15
+    operator 30:10
+     e 30:10
+     number 2 30:15
+    ref d 31:9
+   \A 32:6
+    bound
+    g 32:9
+    ref S 32:15
+    list /\ 33:8
+     ref g 33:11
+     ref h 34:11
+   case 35:6
+    ref a 35:11
+    ref b 35:16
+    ref c 36:11
+    ref d 36:16
+ operator 37:1
+  Tabs 37:1
+  list /\ 38:9
+   ref a 38:12
+   ref b 39:12
+   ref c 40:12
+ operator 41:1
+  DeepTabs 41:1
+  list /\ 42:17
+   ref a 42:20
+   ref b 43:20
+   ref c 44:20
+ operator 45:1
+  Not 45:1
+  infix /\ 45:8
+   ref a 45:8
+   ref b 46:10
+ operator 47:1
+  Applied 47:1
+  postfix ' 47:12
+   list /\ 47:12
+    ref a 47:15
+    ref b 48:15
+ operator 50:1
+  EdgeTabs 50:1
+  list /\ 51:9
+   ref a 51:12
+   ref b 52:12
+   ref c 53:12

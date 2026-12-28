@@ -1,0 +1,127 @@
+module 1:1
+ unicode 1:13
+ operator 2:1
+  Sets 2:1
+  \A 2:8
+   bound
+   x 2:10
+   ref ℕ 2:14
+   \E 2:18
+    bound
+    y 2:20
+    ref ℤ 2:24
+    infix \/ 2:28
+     paren 2:28
+      infix /\ 2:29
+       infix <= 2:29
+        ref x 2:29
+        ref y 2:33
+       infix >= 2:37
+        ref y 2:37
+        ref x 2:41
+     prefix ~ 2:46
+      paren 2:48
+       infix # 2:49
+        ref x 2:49
+        ref y 2:53
+ operator 3:1
+  Lists 3:1
+  list /\ 4:3
+   infix \subseteq 4:5
+    infix \cup 4:5
+     ref a 4:5
+     ref b 4:9
+    ref c 4:13
+   infix \cap 5:6
+    ref d 5:6
+    ref e 5:10
+   product 6:5
+    ref A 6:5
+    ref B 6:9
+ operator 7:1
+  Arrows 7:1
+  tuple 7:10
+   functions 7:11
+    ref S 7:12
+    ref T 7:16
+   fun 7:20
+    bound
+    x 7:21
+    ref S 7:25
+    number 1 7:29
+   infix => 7:33
+    ref a 7:33
+    ref b 7:37
+   infix <=> 7:40
+    ref a 7:40
+    ref b 7:44
+   infix ~> 7:47
+    ref a 7:47
+    ref b 7:51
+ operator 8:1
+  Actions 8:1
+  infix /\ 8:11
+   prefix [] 8:11
+    []_ 8:12
+     ref A 8:13
+     ref x 8:16
+   prefix <> 8:20
+    <<>>_ 8:21
+     ref A 8:22
+     ref x 8:25
+ operator 9:1
+  Labels 9:1
+  label 9:10
+   l 9:10
+   ref a 9:14
+ named instance 10:1
+  Copy 10:1
+  M 10:17
+  with a 10:24
+   ref b 10:28
+ operator 11:1
+  Olds 11:1
+  except 11:8
+   ref f 11:9
+   change
+   index
+   number 1 11:20
+   to
+   set 11:25
+    infix \in 11:26
+     tuple 11:26
+      ref a 11:28
+      tuple 11:31
+       ref @ 11:33
+      ref b 11:38
+     ref S 11:46
+    tuple 11:49
+     ref @ 11:51
+   change
+   index
+   number 2 11:59
+   to
+   set 11:64
+    infix \in 11:65
+     tuple 11:65
+      ref a 11:67
+     ref S 11:75
+    ref @ 11:78
+   change
+   index
+   number 3 11:84
+   to
+   set 11:89
+    infix \in 11:90
+     ref @ 11:90
+     ref S 11:96
+   change
+   index
+   number 4 11:102
+   to
+   index 11:107
+    ref f 11:107
+    ref a 11:109
+    infix \in 11:112
+     ref @ 11:112
+     ref S 11:118

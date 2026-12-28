@@ -1,0 +1,523 @@
+module 1:1
+ expressions 1:13
+ operator 2:1
+  Numbers 2:1
+  tuple 2:12
+   number 0 2:14
+   number 007 2:17
+   number 1.5 2:22
+   number \b101 2:27
+   number \O17 2:34
+   number \hFf 2:40
+ operator 3:1
+  Strings 3:1
+  tuple 3:12
+   string "" 3:14
+   string "a b" 3:18
+   string ""\\\n	\r" 3:25
+   string "(* no comment *)" 3:41
+ operator 4:1
+  Names 4:1
+  tuple 4:10
+   ref x 4:12
+   ref _a 4:15
+   ref __a_ 4:19
+   ref 1_2_a 4:25
+   ref 1a 4:32
+   ref 1_a 4:36
+   ref a_ 4:41
+   ref WFx 4:45
+   ref S_ 4:50
+   ref x1 4:54
+   ref TRUE 4:58
+ operator 5:1
+  Calls 5:1
+  ref 5:10
+   F
+    number 1 5:12
+    ref 5:15
+     G
+      ref x 5:17
+    ref + 5:21
+    ref ~ 5:24
+    ref - 5:27
+    ref -. 5:30
+    lambda 5:34
+     a 5:41
+     b 5:44
+     ref a 5:48
+    ref ^# 5:51
+ operator 6:1
+  Symbols 6:1
+  infix + 6:12
+   ref 6:12
+    +
+     number 1 6:14
+     number 2 6:17
+   ref 6:22
+    F
+     prefix -. 6:24
+      number 1 6:25
+     prefix ~ 6:28
+      ref a 6:29
+     prefix -. 6:32
+      ref b 6:33
+ operator 7:1
+  Selected 7:1
+  ref 7:13
+   A
+   B
+    number 1 7:17
+   C
+   !2
+   !<<
+   !>>
+   !:
+   !@
+   ~
+   !()
+    number 3 7:37
+    number 4 7:40
+   +
+    number 5 7:45
+    number 6 7:48
+ operator 8:1
+  Unequal 8:1
+  infix \/ 8:12
+   ref 8:12
+    F
+     ref 8:14
+      A
+      =
+     ref 8:19
+      A
+      =
+       number 1 8:23
+       number 2 8:26
+   ref 8:33
+    F
+     ref 8:35
+      A
+      =
+ operator 9:1
+  Choice 9:1
+  if 9:11
+   ref a 9:14
+   ref b 9:21
+   if 9:28
+    ref c 9:31
+    ref d 9:38
+    infix + 9:45
+     ref e 9:45
+     number 1 9:49
+ operator 10:1
+  Cases 10:1
+  case 10:10
+   ref a 10:15
+   number 1 10:20
+   ref b 10:25
+   number 2 10:30
+   other
+   number 3 10:44
+ operator 11:1
+  [] 11:1
+  b/0 11:4
+  number 1 11:9
+ operator 12:1
+  CaseInCase 12:1
+  case 12:15
+   ref a 12:20
+   case 12:25
+    ref b 12:30
+    number 1 12:35
+    ref c 12:40
+    number 2 12:45
+ operator 13:1
+  Locals 13:1
+  let 13:11
+   operator 13:15
+    a 13:15
+    number 1 13:20
+   operator 13:23
+    F 13:23
+    b/0 13:25
+    ref b 13:31
+   recursive 13:34
+    G/1 13:44
+   operator 13:50
+    G 13:50
+    c/0 13:52
+    ref 13:58
+     G
+      ref c 13:60
+   named instance 13:64
+    I 13:64
+    M 13:78
+   ref a 13:83
+ operator 14:1
+  Quantifiers 14:1
+  \A 14:16
+   bound
+   a 14:19
+   b 14:22
+   ref S 14:28
+   bound
+   tuple of names
+   c 14:33
+   d 14:36
+   ref T 14:44
+   \E 14:48
+    e 14:51
+    \AA 14:55
+     f 14:59
+     \EE 14:63
+      g 14:67
+      h 14:70
+      \A 14:74
+       i 14:77
+       j 14:80
+       k 14:83
+       ref a 14:87
+ operator 15:1
+  Spelled 15:1
+  \A 15:12
+   bound
+   a 15:20
+   ref S 15:26
+   \E 15:30
+    b 15:38
+    ref a 15:42
+ operator 16:1
+  Choose 16:1
+  choose 16:11
+   a 16:18
+   ref S 16:24
+   choose 16:28
+    tuple of names
+    b 16:37
+    c 16:40
+    ref T 16:48
+    choose 16:52
+     d 16:59
+     ref a 16:63
+ operator 17:1
+  Sets 17:1
+  tuple 17:9
+   set 17:11
+   set 17:15
+    number 1 17:16
+   set 17:20
+    number 1 17:21
+    number 2 17:24
+   set 17:28
+    infix \in 17:29
+     ref x 17:29
+     ref S 17:35
+   set 17:39
+    infix \in 17:40
+     ref x 17:40
+     ref S 17:46
+    number 2 17:49
+   set 17:53
+    infix \in 17:54
+     tuple 17:54
+      ref a 17:56
+      ref b 17:59
+     ref S 17:67
+   set 17:71
+    ref x 17:72
+   set 17:76
+    ref x 17:77
+    ref y 17:80
+   set 18:11
+    infix \in 18:12
+     number 1 18:12
+     ref S 18:18
+   set 18:22
+    ref x 18:23
+    infix \in 18:26
+     number 1 18:26
+     ref S 18:32
+   set 18:36
+    tuple 18:37
+     infix \in 18:40
+      tuple 18:40
+       number 1 18:42
+      ref S 18:50
+   except 18:57
+    ref f 18:58
+    change
+    index
+    number 1 18:69
+    to
+    set 18:74
+     infix \in 18:75
+      tuple 18:75
+       ref @ 18:77
+       ref a 18:80
+      ref S 18:88
+     infix \in 18:91
+      ref @ 18:91
+      ref S 18:97
+ operator 19:1
+  Angles 19:1
+  tuple 19:11
+   set 19:13
+    infix \in 19:14
+     tuple 19:14
+      ref b 19:16
+      <<>>_ 19:19
+       ref A 19:21
+       ref v 19:25
+     ref S 19:33
+   set 19:37
+    infix \in 19:38
+     tuple 19:38
+      <<>>_ 19:40
+       ref A 19:42
+       ref v 19:46
+      number 1 19:49
+     ref S 19:57
+   functions 19:61
+    infix \in 19:62
+     tuple 19:62
+      ref b 19:64
+      <<>>_ 19:67
+       ref A 19:69
+       ref v 19:73
+     ref S 19:81
+    ref T 19:86
+   index 20:13
+    ref f 20:13
+    infix \in 20:15
+     tuple 20:15
+      ref b 20:17
+      <<>>_ 20:20
+       ref A 20:22
+       ref v 20:26
+     ref S 20:34
+   set 20:38
+    infix \in 20:39
+     tuple 20:39
+      ref 20:41
+       a
+       !<<
+      ref b 20:47
+     ref S 20:55
+   set 20:59
+    <<>>_ 20:60
+     ref A 20:62
+     ref v 20:66
+ operator 21:1
+  Filters 21:1
+  tuple 21:12
+   filter 21:14
+    x 21:15
+    ref S 21:21
+    infix > 21:25
+     ref x 21:25
+     number 1 21:29
+   filter 21:33
+    tuple of names
+    x 21:36
+    y 21:39
+    ref S 21:47
+    infix > 21:51
+     ref x 21:51
+     ref y 21:55
+ operator 22:1
+  Each 22:1
+  tuple 22:9
+   each 22:11
+    infix + 22:12
+     ref x 22:12
+     number 1 22:16
+    bound
+    x 22:20
+    ref S 22:26
+   each 22:30
+    tuple 22:31
+     ref x 22:33
+     ref y 22:36
+    bound
+    x 22:42
+    ref S 22:48
+    bound
+    y 22:51
+    ref T 22:57
+   each 22:61
+    paren 22:62
+     infix \in 22:63
+      ref x 22:63
+      ref S 22:69
+    bound
+    x 22:74
+    ref T 22:80
+ operator 23:1
+  Tuples 23:1
+  tuple 23:11
+   tuple 23:14
+   tuple 23:20
+    number 1 23:22
+   tuple 23:27
+    number 1 23:29
+    tuple 23:32
+     number 2 23:34
+ operator 24:1
+  Functions 24:1
+  tuple 24:14
+   fun 24:16
+    bound
+    x 24:17
+    ref S 24:23
+    ref x 24:29
+   fun 24:33
+    bound
+    x 24:34
+    y 24:37
+    ref S 24:43
+    bound
+    tuple of names
+    a 24:48
+    b 24:51
+    ref T 24:59
+    ref x 24:65
+   functions 24:69
+    ref S 24:70
+    ref T 24:75
+ operator 25:1
+  Records 25:1
+  tuple 25:12
+   record 25:14
+    a 25:15
+    number 1 25:21
+    b 25:24
+    number 2 25:30
+   records 25:34
+    a 25:35
+    ref S 25:39
+    b 25:42
+    ref T 25:46
+   record 25:50
+    IF 25:51
+    number 1 25:58
+   field 25:62
+    field 25:62
+     ref r 25:62
+     a 25:64
+    IF 25:66
+ operator 26:1
+  Excepts 26:1
+  except 26:12
+   ref f 26:13
+   change
+   index
+   number 1 26:24
+   to
+   infix + 26:29
+    ref @ 26:29
+    number 1 26:33
+   change
+   index
+   number 2 26:38
+   number 3 26:41
+   a 26:44
+   index
+   string "b" 26:46
+   to
+   number 4 26:53
+   change
+   c 26:58
+   LET 26:60
+   to
+   number 5 26:66
+ operator 27:1
+  Actions 27:1
+  tuple 27:12
+   []_ 27:14
+    ref A 27:15
+    ref x 27:18
+   []_ 27:21
+    ref A 27:22
+    tuple 27:25
+     ref x 27:27
+     ref y 27:30
+   <<>>_ 27:35
+    ref A 27:37
+    paren 27:41
+     infix + 27:42
+      ref x 27:42
+      ref y 27:46
+   []_ 27:50
+    ref A 27:51
+    ref 27:54
+     I
+     x
+   []_ 27:59
+    ref A 27:60
+    ref 27:63
+     I
+      number 1 27:65
+     x
+   []_ 27:71
+    ref A 27:72
+    record 27:75
+     a 27:76
+     ref x 27:82
+   <<>>_ 27:86
+    ref A 27:88
+    set 27:92
+     ref x 27:93
+ operator 28:1
+  Fair 28:1
+  infix /\ 28:9
+   infix /\ 28:9
+    infix /\ 28:9
+     infix /\ 28:9
+      WF_ 28:9
+       ref x 28:12
+       ref A 28:14
+      SF_ 28:20
+       tuple 28:23
+        ref x 28:25
+        ref y 28:28
+       ref A 28:32
+     WF_ 28:38
+      paren 28:41
+       ref x 28:42
+      ref A 28:45
+    WF_ 28:51
+     ref 28:54
+      f
+       number 1 28:56
+     ref A 28:59
+   WF_ 28:65
+    ref 28:68
+     I
+     x
+    ref A 28:72
+ operator 29:1
+  Labels 29:1
+  infix /\ 29:11
+   infix /\ 29:11
+    paren 29:11
+     label 29:12
+      _l 29:12
+      ref a 29:18
+    ref a 30:6
+   label 30:11
+    l 30:11
+    infix = 30:16
+     ref b 30:16
+     label 30:20
+      m 30:20
+      x 30:22
+      y 30:25
+      infix + 30:31
+       ref c 30:31
+       ref d 30:35
+ operator 31:1
+  Brackets 31:1
+  paren 31:13
+   paren 31:14
+    ref a 31:15

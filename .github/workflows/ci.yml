@@ -70,6 +70,8 @@ jobs:
         run: cargo llvm-cov -p qedo-flow --fail-under-lines 95 --summary-only
       - name: Coverage of proofs by induction (at least 95% of lines)
         run: cargo llvm-cov -p qedo-induct --fail-under-lines 95 --summary-only
+      - name: Coverage of the TLA+ parser (at least 95% of lines)
+        run: cargo llvm-cov -p qedo-tla --fail-under-lines 95 --summary-only
       - name: Coverage of the Rust trace library (at least 95% of lines)
         run: |
           cargo build -p qedo-checker
@@ -320,6 +322,11 @@ jobs:
             examples/*.qed examples/{modules,patterns}/*.qed skills/qedo/examples/*.qed
       - name: Compare random models with TLC
         run: python3 crates/qedo-checker/tests/tlc/export_check.py tla2tools.jar target/release/qedo --random 1 400
+      - name: Compare the TLA+ parser with SANY
+        run: |
+          cargo build --release -p qedo-tla --example tree
+          python3 crates/qedo-tla/tests/sany/compare.py tla2tools.jar target/release/examples/tree \
+            crates/qedo-tla/tests/trees tla-examples/specifications
 
   # Mutation testing on the lines a pull request changes: every mutant that
   # still compiles must make some test fail. Run a whole crate locally with
@@ -362,7 +369,7 @@ jobs:
           # tests hang until the timeout, which also counts as caught. So the
           # limit is well above the time the tests need (up to 3 minutes).
           status=0
-          cargo mutants -p qedo-core -p qedo-checker -p qedo-flow -p qedo-induct -p qedo-trace --profile mutants --in-diff pr.diff --shard ${{ matrix.shard }}/8 --timeout 360 -j 2 || status=$?
+          cargo mutants -p qedo-core -p qedo-checker -p qedo-flow -p qedo-induct -p qedo-trace -p qedo-tla --profile mutants --in-diff pr.diff --shard ${{ matrix.shard }}/8 --timeout 360 -j 2 || status=$?
           if [ "$status" -ne 0 ] && [ "$status" -ne 3 ]; then exit "$status"; fi
           # With timeouts the exit code is 3 even if some mutants survived.
           if [ -s mutants.out/missed.txt ]; then
