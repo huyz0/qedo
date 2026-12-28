@@ -99,6 +99,16 @@ pub struct Module {
     pub assumes: Vec<DefId>,
 }
 
+impl Module {
+    /// The constants and variables with all their declarations, in a fixed order. A text of an
+    /// extended module names the declaration that it sees.
+    pub fn declared(&self) -> Vec<SymbolId> {
+        let mut same: Vec<_> = self.same.keys().copied().collect();
+        same.sort();
+        [self.symbols.clone(), same].concat()
+    }
+}
+
 /// What a name means, where it is visible.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Entry {

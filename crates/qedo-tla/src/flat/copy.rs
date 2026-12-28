@@ -635,14 +635,12 @@ impl<'a> Copier<'a> {
             return Ok(*known);
         }
         let modules = self.modules;
-        let root = &modules.modules[self.root.module.at()];
-        let mut ids: Vec<_> = root.symbols.iter().chain(root.same.keys()).collect();
+        let ids = modules.modules[self.root.module.at()].declared();
         self.spend(ids.len())?;
-        ids.sort();
         let mut is_like = true;
         for id in ids {
-            let here = self.stand(*id, context)?;
-            if !here.is_same(&self.stand(*id, &self.root.clone())?) {
+            let here = self.stand(id, context)?;
+            if !here.is_same(&self.stand(id, &self.root.clone())?) {
                 is_like = false;
                 break;
             }
@@ -956,10 +954,13 @@ impl<'a> Copier<'a> {
         let mut at = context;
         while let Some((parent, _)) = &at.parent {
             let module = &modules.modules[at.module.at()];
-            self.spend(module.symbols.len())?;
-            for id in &module.symbols {
+            // In a replacement, two declarations of the main module for the same variable can stand
+            // for different things.
+            let ids = module.declared();
+            self.spend(ids.len())?;
+            for id in ids {
                 if modules.symbols[id.at()].variable {
-                    if let Stand::Def { def, .. } = self.stand(*id, at)? {
+                    if let Stand::Def { def, .. } = self.stand(id, at)? {
                         // `x` and `y` are the same where `x <- y`.
                         if known.insert(def) {
                             free.push(self.used(def));

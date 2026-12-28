@@ -313,6 +313,45 @@ CONSTANTS c = 1 K <- [A]D"
     assert_eq!(has_free("5", "v + 2"), "I!y");
 }
 
+/// Two modules that the main module extends declare `x`, and the instance knows only the second.
+#[test]
+fn enabled_in_a_replacement_from_a_second_declaration() {
+    for order in ["P, Q", "Q, P"] {
+        let spec = good(&format!(
+            "EXTENDS Naturals, {order}
+I == INSTANCE A WITH x <- v + 1
+D(a) == E(a)
+Init == v = 0 /\\ x = 0 /\\ I!J
+\\* P
+VARIABLE x
+\\* Q
+EXTENDS Naturals, V
+VARIABLE x
+E(a) == ENABLED (x' = 0 /\\ a)
+\\* V
+VARIABLE v
+\\* A
+EXTENDS Naturals, Q
+K(a) == a
+J == K(TRUE)
+\\* cfg
+INIT Init
+NEXT Init
+CONSTANT K <- [A] D"
+        ));
+        let is_free = |def: &Flat| match &def.body {
+            FlatBody::Term(term) => matches!(&*term.kind, TermKind::Free { defs, .. }
+                if defs.iter().map(|def| &*spec.defs[def.at()].name).eq(["I!x"])),
+            _ => false,
+        };
+        assert_eq!(
+            spec.defs.iter().filter(|def| is_free(def)).count(),
+            1,
+            "{order}"
+        );
+    }
+}
+
 /// Definitions that use themselves, also those that only a replacement leads back to.
 #[test]
 fn recursive() {
