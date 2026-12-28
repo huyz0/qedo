@@ -130,8 +130,8 @@ pub enum K {
 /// The values in `enabled P.Take(1, _)`.
 #[derive(Clone, Debug)]
 pub struct Given {
-    /// The actor whose action it is, if any. The copy in the pattern can be one
-    /// of another actor, which then has no such action.
+    /// The actor whose action it is, where that is known. The copy in the
+    /// pattern can be one of another actor, which then has no such action.
     pub actor: Option<u32>,
     /// One for each parameter; `None` is any.
     pub values: Vec<Option<E>>,
@@ -802,6 +802,14 @@ pub struct Model {
 }
 
 impl Model {
+    /// Whether `unit` is an action with so many parameters, or a handler.
+    pub fn takes(&self, unit: &Unit, values: usize) -> bool {
+        let UnitKind::Program { prog, .. } = &unit.kind else {
+            return false;
+        };
+        self.programs[*prog as usize].params == values
+    }
+
     /// The parts of the state whose initial values depend on others, in the
     /// order in which they get them: a variable of an actor gets its value in
     /// all copies before the next variable, as in TLA+ and in the prover.

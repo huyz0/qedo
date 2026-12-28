@@ -521,8 +521,8 @@ fn one_change(slot: usize, v: Value) -> Step {
 }
 
 /// Whether some step from the state of `env` fits `pat`, whose expressions
-/// speak of that state. With `given`, it is an action of this actor with these
-/// values of its parameters.
+/// speak of that state. With `given`, it is an action with these values of its
+/// parameters, and of this actor if there is one.
 pub(crate) fn can_step(
     env: &Env,
     pat: &EventPat,
@@ -548,9 +548,11 @@ pub(crate) fn can_step(
         reads: None,
     };
     for (u, unit) in env.m.units.iter().enumerate() {
-        let action = matches!(unit.kind, UnitKind::Program { .. });
-        if given.is_some_and(|(actor, _)| !action || unit.owner.map(|o| o.0) != actor) {
-            continue;
+        if let Some((actor, values)) = given {
+            let owner = unit.owner.map(|o| o.0);
+            if !env.m.takes(unit, values.len()) || actor.is_some() && owner != actor {
+                continue;
+            }
         }
         // Most units have one action, which says enough to pass them over.
         if let (EventPat::Step { name, .. }, UnitKind::Program { event, .. }) = (pat, &unit.kind) {

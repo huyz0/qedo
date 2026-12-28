@@ -817,24 +817,6 @@ impl Compiler<'_> {
         copies_of(self.ty_of(cx, e).or_else(|| self.sure_ty_of(cx, e))?)
     }
 
-    /// The actor of `who` in `event`, such as `who.Take`, if it is not `none`.
-    fn some_actor_of(&self, cx: &Cx, event: &ast::Expr, who: &E) -> Option<u32> {
-        let named = match &event.kind {
-            ExprKind::Field { base, .. } => self.static_actor(cx, base),
-            _ => None,
-        };
-        let copies = |e: &E| copies_of(infer::present(self.loose_ty_of(cx, e)?));
-        named.or_else(|| copies(who)).or_else(|| {
-            // `p.left`, where `p` is one of some copies.
-            let K::Field(of, field) = &who.k else {
-                return None;
-            };
-            let actor = self.some_actor_of(cx, event, of)?;
-            let var = self.m.actors[actor as usize].var_index.get(field)?;
-            copies_of(infer::present(infer::var_ty(&self.m, actor, *var)))
-        })
-    }
-
     /// Reports a message, or its `field`, that is compared with the value `v` of
     /// the local `name` when one is a copy of an actor and the other a number.
     fn copy_or_number(&mut self, cx: &Cx, name: &ast::Ident, v: &E, field: &str, types: &[Ty]) {
@@ -1306,6 +1288,14 @@ impl Compiler<'_> {
         }
     }
 
+    /// `P.Take`, or `Take` outside of all actors.
+    fn shown_step(&self, actor: Option<u32>, name: &str) -> String {
+        match actor {
+            Some(a) => format!("{}.{name}", self.m.actors[a as usize].name),
+            None => name.to_string(),
+        }
+    }
+
     /// The values in `enabled Take(1, _)`, where `event` is `Take`.
     fn asked_values(
         &mut self,
@@ -1317,47 +1307,59 @@ impl Compiler<'_> {
         let EventPat::Step { who, name } = step else {
             unreachable!("a name is an action or a step")
         };
-        let actor = match who {
-            Who::Top => None,
-            Who::AnyCopy(a) | Who::Bind(a, _) => Some(*a),
-            // `none` takes no step, so it is an error only if it gets there.
-            Who::Expr(e) => match self.some_actor_of(cx, event, e) {
-                Some(a) => Some(a),
-                None => {
-                    let what = "it is not clear which actor this is, so the types of its values are not known";
-                    let help =
-                        "name it, as in `Phil[1].Take(1)` or `all p in Phil: enabled p.Take(1)`";
-                    self.error_help(event.span, what, help);
-                    return None;
-                }
-            },
+        let name = self.syms.name(*name).to_string();
+        let copy = |e: &E| copies_of(infer::present(self.loose_ty_of(cx, e)?));
+        let actor = match (who, &event.kind) {
+            (Who::AnyCopy(a) | Who::Bind(a, _), _) => Some(*a),
+            (Who::Expr(e), ExprKind::Field { base, .. }) => {
+                self.static_actor(cx, base).or_else(|| copy(e))
+            }
+            _ => None,
         };
-        if let (Some(a), ExprKind::Field { field, .. }) = (actor, &event.kind) {
-            let errors = self.diags.len();
-            self.has_step(a, field, true);
-            if self.diags.len() > errors {
+        // Without a type it can be a copy of any actor.
+        let whose: Vec<Option<u32>> = match (who, actor) {
+            (Who::Top, _) => vec![None],
+            (_, Some(a)) => vec![Some(a)],
+            _ => (0..self.m.actors.len() as u32).map(Some).collect(),
+        };
+        let mut actions = whose
+            .iter()
+            .filter_map(|a| Some((self.shown_step(*a, &name), self.action_named(*a, &name)?)))
+            .collect::<Vec<_>>();
+        let first = match actions[..] {
+            [] => {
+                if let (Some(a), ExprKind::Field { field, .. }) = (actor, &event.kind) {
+                    if !self.actor_scopes[a as usize].labels.contains(&field.name) {
+                        self.has_step(a, field, true);
+                        return None;
+                    }
+                }
+                let shown = self.shown_step(actor, &name);
+                let what = format!("`{shown}` is a step of a process, which takes no values");
+                self.error_help(event.span, what, "leave the brackets out");
                 return None;
             }
-        }
-        let mut shown = self.syms.name(*name).to_string();
-        let action = self.action_named(actor, &shown);
-        if let Some(a) = actor {
-            shown = format!("{}.{shown}", self.m.actors[a as usize].name);
-        }
-        let Some(action) = action else {
-            let what = format!("`{shown}` is a step of a process, which takes no values");
-            self.error_help(event.span, what, "leave the brackets out");
-            return None;
+            [(ref shown, _)] => shown.clone(),
+            _ => name.clone(),
         };
-        let (takes, not) = (action.params.len(), args.len());
-        if takes != not {
-            let what = format!("`{shown}` takes {takes} value(s), not {not}");
-            let help = match takes {
-                0 => "leave the brackets out",
-                _ => "write `_` where any value will do, or leave the brackets out",
+        let not = args.len();
+        let counts: std::collections::BTreeSet<usize> =
+            actions.iter().map(|(_, a)| a.params.len()).collect();
+        if !counts.contains(&not) {
+            let takes: Vec<String> = counts.iter().map(usize::to_string).collect();
+            let what = format!("`{first}` takes {} value(s), not {not}", takes.join(" or "));
+            let help = match counts.iter().all(|n| *n == 0) {
+                true => "leave the brackets out",
+                false => "write `_` where any value will do, or leave the brackets out",
             };
             self.error_help(event.span, what, help);
         }
+        actions.retain(|(_, a)| a.params.len() == not);
+        // Of several actions, a value has to fit only one.
+        let action = match actions[..] {
+            [(ref shown, action)] => Some((shown, action)),
+            _ => None,
+        };
         let mut values = vec![];
         for (i, arg) in args.iter().enumerate() {
             if let Some(name) = &arg.name {
@@ -1370,8 +1372,8 @@ impl Compiler<'_> {
             }
             let errors = self.diags.len();
             let value = self.expr(cx, &arg.value);
-            if let (Some(param), true) = (action.params.get(i), self.diags.len() == errors) {
-                self.may_take(cx, &shown, param, &arg.value, &value);
+            if let (Some((shown, action)), true) = (&action, self.diags.len() == errors) {
+                self.may_take(cx, shown, &action.params[i], &arg.value, &value);
             }
             values.push(Some(value));
         }

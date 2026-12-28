@@ -255,10 +255,13 @@ impl Writer<'_> {
         let mut test = None;
         let mut any = vec![];
         for part in self.parts(pat, actor) {
-            // Only an action of this actor has these values.
-            let owner = self.m.units[part.unit].owner.map(|o| o.0);
-            if values.is_some_and(|g| part.at.is_some() || g.actor != owner) {
-                continue;
+            if let Some(given) = values {
+                let unit = &self.m.units[part.unit];
+                let owner = unit.owner.map(|o| o.0);
+                let other = given.actor.is_some() && owner != given.actor;
+                if other || !self.m.takes(unit, given.values.len()) {
+                    continue;
+                }
             }
             let Some(name) = self.asked(part, kind, src, &types)? else {
                 continue;

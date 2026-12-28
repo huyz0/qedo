@@ -64,40 +64,45 @@ error: expected an event: an action like `Go`, a step like `A[1].Send`, or a mes
    |
 41 | expect "values of a message": always enabled (P[1] sends _)(1)
    |                                              ^^^^^^^^^^^^^^^^^
-error: it is not clear which actor this is, so the types of its values are not known
+error: `Take` takes 1 or 2 value(s), not 3
   --> 42:67
    |
-42 | expect "one of two actors": always all c in {P[1], P[2]}: enabled c.Take(1, _)
+42 | expect "one of two actors": always all c in {P[1], P[2]}: enabled c.Take(1, _, _)
    |                                                                   ^^^^^^
-   = help: name it, as in `Phil[1].Take(1)` or `all p in Phil: enabled p.Take(1)`
-error: `P.Take` takes 2 value(s), not 1
-  --> 43:52
-   |
-43 | expect "another actor": always all r in R: enabled r.mine.Take(1)
-   |                                                    ^^^^^^^^^^^
    = help: write `_` where any value will do, or leave the brackets out
+error: `n` of `Q.Put` is 0..2, and this is red
+  --> 43:71
+   |
+43 | expect "only one has it": always all c in {Q[1], Q[2]}: enabled c.Put(red)
+   |                                                                       ^^^
+error: `wait` is a step of a process, which takes no values
+  --> 44:70
+   |
+44 | expect "a step of some actor": always all c in {P[1], P[2]}: enabled c.wait(1)
+   |                                                                      ^^^^^^
+   = help: leave the brackets out
 error: `P` has no action or step named `Put`
-  --> 44:60
+  --> 45:51
    |
-44 | expect "no such action": always all r in R: enabled r.mine.Put(1)
-   |                                                            ^^^
+45 | expect "no such action": always enabled R[1].mine.Put(1)
+   |                                                   ^^^
 error: `f` is not an event; expected an action like `Go`, a step like `A[1].Send`, or a message like `(A sends M)`
-  --> 45:39
+  --> 46:39
    |
-45 | expect "a definition": always enabled f(1)
+46 | expect "a definition": always enabled f(1)
    |                                       ^
 error: `Stop` is not an event; expected an action like `Go`, a step like `A[1].Send`, or a message like `(A sends M)`
-  --> 46:36
+  --> 47:36
    |
-46 | expect "no action": always enabled Stop(1)
+47 | expect "no action": always enabled Stop(1)
    |                                    ^^^^
 error: expected an event: an action like `Go`, a step like `A[1].Send`, a message like `A sends M`, or `[condition]`
-  --> 47:56
+  --> 48:56
    |
-47 | expect "steps remember no values": always last step is Take(1)
+48 | expect "steps remember no values": always last step is Take(1)
    |                                                        ^^^^^^^
 error: expected an event: an action like `Go`, a step like `A[1].Send`, a message like `A sends M`, or `[condition]`
-  --> 48:31
+  --> 49:31
    |
-48 | expect "in a pattern": never (Take(1) then Go)
+49 | expect "in a pattern": never (Take(1) then Go)
    |                               ^^^^^^^
