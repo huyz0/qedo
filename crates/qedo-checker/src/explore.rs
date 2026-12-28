@@ -661,6 +661,7 @@ pub fn holds<'a>(
         start: false,
         depth: Cell::new(0),
         reads: None,
+        patience: None,
     };
     let mut f = vec![Value::None; frame];
     let v = eval(&env, e, &mut f)?;
@@ -2766,6 +2767,7 @@ fn step_matches(
         start: false,
         depth: Cell::new(0),
         reads: None,
+        patience: None,
     };
     match pat {
         EventPat::State(c) => {
@@ -3897,6 +3899,16 @@ mod patience_tests {
 
     #[test]
     fn long_steps_ask_whether_to_stop() {
+        // Each of 13 actions asks twice about the one before, so action `i` leads
+        // to 2 + 4 + … + 2^i questions.
+        let ask = |i: usize| {
+            format!(
+                "action s{}:\n    when enabled s{i} or enabled s{i}\n",
+                i + 1
+            )
+        };
+        let questions: Vec<String> = (0..12).map(ask).collect();
+        let questions = format!("action s0:\n    when x > 0\n{}", questions.concat());
         // One question before each state, and one for each 65
         // actions and choices in it.
         for (model, states, asks) in [
@@ -3940,6 +3952,7 @@ mod patience_tests {
                 200,
                 200 + 100 * 3 + 1,
             ),
+            (&questions, 1, 1 + (2 * 8191 - 13) / 65),
         ] {
             let model = format!("var x: 0..9 = 0\n{model}");
             let (asked, ex) = search(&model, usize::MAX);

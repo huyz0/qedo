@@ -621,6 +621,17 @@ class Model:
     def guard(self, i, scope):
         if self.often(45):
             self.line(i, f"when {self.bool(scope, 1)}")
+        if self.events and self.often(15):
+            # Only about steps that are written before it, so not in a circle.
+            can = self.can_happen(scope, steps=True)
+            how = self.one([can, f"not {can}", f"not {can}", f"{can} or {self.bool(scope, 1)}"])
+            self.line(i, f"when {how}")
+
+    def looks_back(self, i, scope):
+        """A change that depends on what was possible before the step."""
+        if self.events and self.often(8):
+            self.line(i, f"if was {self.can_happen(scope, steps=True)}:")
+            self.assign(i + 1, scope)
 
     def block(self, i, scope, n, sends=True):
         """Some statements; gives back whether there are any."""
@@ -775,9 +786,9 @@ class Model:
         c = self.one(self.channels)
         return c["name"] + (f"[{self.expr(c['per'], scope, d)}]" if c["per"] else "")
 
-    def can_happen(self, scope):
-        """Whether a step of the model is possible."""
-        if self.events and (self.often(60) or not self.actors):
+    def can_happen(self, scope, steps=False):
+        """Whether a step of the model is possible, or one of an action or process if `steps`."""
+        if self.events and (steps or self.often(60) or not self.actors):
             event = self.one(self.events)
             if self.often(50):
                 event = self.one([e for e in self.events if self.takes.get(e)] or [event])
@@ -856,6 +867,7 @@ class Model:
         start = len(self.out)
         self.guard(i + 1, scope)
         self.block(i + 1, scope, self.one([1, 2, 2, 3]))
+        self.looks_back(i + 1, scope)
         self.events.append(prefix + name)
         self.takes[prefix + name] = ty
         self.actions.append((self.current, name, ty))
@@ -910,6 +922,7 @@ class Model:
                 self.block(i + 1, scope.plus(x, t), 1)
                 continue
             self.block(i, inside if self.often(50) else scope, self.one([1, 1, 2]))
+            self.looks_back(i, inside)
         if self.ends and self.often(75 if looping else 25):
             self.ending(i, a, scope, 2)
             return
@@ -989,6 +1002,7 @@ class Model:
         if self.often(20):
             self.line(i + 1, f"when {self.bool(inside, 1)}")
         self.block(i + 1, inside, self.one([1, 2]))
+        self.looks_back(i + 1, inside)
 
     def initial(self, t):
         if t.kind not in ("list", "int") and self.often(10):

@@ -180,6 +180,36 @@ All `when` lines come before the first change. If you write one below, Qedo says
 
 **Watch out:** `when` and `if` are different. With `when jar > 0`, the action **can’t happen** if the jar is empty. With `if jar > 0:`, it **does happen**, but skips the lines below the `if`.
 
+### Only if another action can’t: `not enabled` {#when-enabled}
+
+A step can ask whether another action [can happen now](../properties.md#enabled). Here, you climb the stairs only if you can’t take the lift:
+
+```qedo
+var floor: 0..1 = 0
+var broken: bool = false
+
+action TakeLift:
+    when floor == 0 and not broken
+    floor = 1
+
+action Climb:
+    when floor == 0
+    when not enabled TakeLift
+    floor = 1
+
+action Break:
+    when not broken
+    broken = true
+
+done when floor == 1
+
+expect "stairs only if the lift is broken": always (last step is Climb implies broken)
+```
+
+The question is about the moment when the step starts. So ask it before the first change, or write `was enabled TakeLift` below. A handler such as `on Hello from net` has already taken its message, so there it is always `was enabled`.
+
+Two actions can’t wait for each other’s answer: if `Climb` asks about `TakeLift`, then `TakeLift` can’t ask about `Climb`.
+
 ## Try every choice: `pick` {#pick}
 
 `pick f from Flavour` takes one value and calls it `f`. Which one? Every one: Qedo goes on once with each of them. Use it for what somebody decides, or for what you can’t know.

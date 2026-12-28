@@ -154,8 +154,8 @@ impl Compiler<'_> {
                     K::Was(b(self.expr(cx, operand)))
                 }
                 UnaryOp::Enabled => {
-                    if !cx.property || !cx.state {
-                        return self.bad(e, "`enabled` is only allowed in properties and definitions");
+                    if !(cx.property || cx.step) || !cx.state {
+                        return self.bad(e, "`enabled` is only allowed in properties, definitions and steps");
                     }
                     let pattern = std::mem::replace(&mut cx.pattern, false);
                     let asks = std::mem::replace(&mut cx.asks, true);
@@ -814,7 +814,7 @@ impl Compiler<'_> {
 
     /// The actor whose copy `e` is, where it is plain to see.
     fn actor_of(&self, cx: &Cx, e: &E) -> Option<u32> {
-        copies_of(self.ty_of(cx, e).or_else(|| self.sure_ty_of(cx, e))?)
+        infer::copies_of(self.ty_of(cx, e).or_else(|| self.sure_ty_of(cx, e))?)
     }
 
     /// Reports a message, or its `field`, that is compared with the value `v` of
@@ -844,7 +844,7 @@ impl Compiler<'_> {
         let mut types = types.iter().filter(|t| !(loose && may_vary(t)));
         let what = types.find_map(|t| {
             let t = infer::present(t.clone());
-            match (copies_of(t.clone()), copies_of(value.clone())) {
+            match (infer::copies_of(t.clone()), infer::copies_of(value.clone())) {
                 (Some(a), None) if is_number(&value) => Some(format!(
                     "{field} is a copy of `{}`, and `{n}` is a number; did you mean `{}`?",
                     copy(a),
@@ -887,7 +887,7 @@ impl Compiler<'_> {
         // compared with a copy by mistake for sure.
         let mixed = |a: &Ty, b: &Ty| {
             let (l, r) = (infer::present(a.clone()), infer::present(b.clone()));
-            let one = |a: &Ty, b: &Ty| copies_of(a.clone()).is_some() && is_number(b);
+            let one = |a: &Ty, b: &Ty| infer::copies_of(a.clone()).is_some() && is_number(b);
             differ(a, b) && (one(&l, &r) || one(&r, &l))
         };
         let known = |e: &E, item: bool| {
@@ -1183,7 +1183,7 @@ impl Compiler<'_> {
                     // A place that holds a copy: this is the copy's variable.
                     let held = read_back(&lv);
                     let ty = self.ty_of(cx, &held).map(infer::present);
-                    if ty.clone().and_then(copies_of).is_some() {
+                    if ty.clone().and_then(infer::copies_of).is_some() {
                         return Some(LVal {
                             root: Root::ActorVar(held, sym),
                             path: vec![],
@@ -1308,7 +1308,7 @@ impl Compiler<'_> {
             unreachable!("a name is an action or a step")
         };
         let name = self.syms.name(*name).to_string();
-        let copy = |e: &E| copies_of(infer::present(self.loose_ty_of(cx, e)?));
+        let copy = |e: &E| infer::copies_of(infer::present(self.loose_ty_of(cx, e)?));
         let actor = match (who, &event.kind) {
             (Who::AnyCopy(a) | Who::Bind(a, _), _) => Some(*a),
             (Who::Expr(e), ExprKind::Field { base, .. }) => {
@@ -1651,22 +1651,6 @@ fn is_number(t: &Ty) -> bool {
 fn may_vary(t: &Ty) -> bool {
     let mixes = |v: &Value| matches!(v, Value::Int(_) | Value::Actor(..));
     matches!(infer::present(t.clone()), Ty::OneOf(s) if s.iter().any(mixes))
-}
-
-/// The actor of which all values of a type are copies.
-fn copies_of(t: Ty) -> Option<u32> {
-    match t {
-        Ty::Actor { actor, .. } => Some(actor),
-        Ty::OneOf(s) => {
-            let mut copies = s.iter().map(|v| match v {
-                Value::Actor(a, _) => Some(*a),
-                _ => None,
-            });
-            let first = copies.next()??;
-            copies.all(|a| a == Some(first)).then_some(first)
-        }
-        _ => None,
-    }
 }
 
 #[test]

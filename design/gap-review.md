@@ -29,7 +29,7 @@
 | Set algebra: union, intersection, difference, powerset | TLA+, Quint, Alloy | ◐ (`with`/`without` only) | **Added**: `\|`, `&`, `-`, `powerset(S)`, `subset of`. |
 | map / filter over collections | Quint (`map`, `filter`, `fold`), TLA+ | ❌ | **Added** as Python-style comprehensions: `{f(x) for x in S if P}`, `[… for …]`. `fold` was added later: `fold t from 0 for x in S: t + x`. |
 | Transitive closure / graph reachability | Alloy `^`, TLA+ by recursion | ❌ | **Added**: `closure(R)`, `reachable(R, a, b)` for relations `set of (T, T)`. |
-| `ENABLED` / `enabled` | TLA+, Quint | ❌ | **Added**: `enabled A` predicate, usable in properties. |
+| `ENABLED` / `enabled` | TLA+, Quint | ❌ | **Added**: `enabled A` predicate, usable in properties and steps. |
 | Strings | Quint (`str`), TLA+ | ❌ | **Rejected**: names are enums or `const Names = {…}`. Strings add little to finite models and bloat state. |
 | Recursive data types | TLA+ (sets of sequences), Alloy | ❌ | **Rejected** for the explicit engine; bounded lists, sets and maps cover models up to v1.0. |
 

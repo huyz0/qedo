@@ -1,0 +1,22 @@
+# What a step asks decides when it has to happen.
+model "Polite"
+var here: 0..2 = 0
+var served: bool = false
+actor Kid count 2:
+    var fed: bool = false
+    action Eat (strongly fair):
+        when not fed
+        fed = true
+action Tidy:
+    when not enabled Kid.Eat
+    served = true
+action Rush (unfair):
+    when enabled Kid[1].Eat and enabled Kid[2].Eat
+    here = 2 - here
+action Wait:
+    when enabled Tidy or here == 2
+    here = 2 - here
+
+expect "tidy in the end": eventually always served
+expect "no rush for ever": eventually always here == 0
+expect "tidy only once": always (served implies always not enabled Rush)

@@ -495,6 +495,8 @@ struct Reads {
     me: bool,
     /// `all` or `some`.
     each: bool,
+    /// The programs of the steps that it asks about.
+    asked: HashSet<u32>,
 }
 
 /// A definition written as an operator, for arguments of these types.
@@ -583,8 +585,11 @@ struct Writer<'m> {
     asked: Vec<enabled::Asked>,
     /// The places that processes get to.
     places: HashSet<(u32, usize)>,
-    /// The steps are written, so the types of what processes keep are known.
+    /// The steps have been written before, so the types of what processes keep
+    /// are known, and the places that they get to.
     settled: bool,
+    /// In the event of a monitor.
+    watching: bool,
 }
 
 impl<'m> Writer<'m> {
@@ -629,6 +634,7 @@ impl<'m> Writer<'m> {
             asked: vec![],
             places: HashSet::new(),
             settled: false,
+            watching: false,
         };
         for h in Helper::ALL {
             w.taken.insert(h.name().into());
@@ -1338,7 +1344,7 @@ impl<'m> Writer<'m> {
     /// a variable, also as a part of a conjunction, which it takes apart.
     fn start_formula(&mut self, f: &Formula, cx: &mut Cx) -> R<X> {
         Ok(match f {
-            Formula::Atom(e) if !self.multiplies(e, &mut HashSet::new()) => {
+            Formula::Atom(e) if !self.multiplies(e, &mut HashSet::new(), &mut HashSet::new()) => {
                 self.condition(e, cx)?.compared()
             }
             Formula::And(a, b) => {
@@ -1354,7 +1360,7 @@ impl<'m> Writer<'m> {
     fn formula(&mut self, f: &Formula, cx: &mut Cx) -> R<X> {
         let x = |s: String, level| X::new(s, level, Ty::Bool);
         Ok(match f {
-            Formula::Atom(e) if self.multiplies(e, &mut HashSet::new()) => {
+            Formula::Atom(e) if self.multiplies(e, &mut HashSet::new(), &mut HashSet::new()) => {
                 // TLC 1.7.4 takes a product for a constant here, and asks for
                 // it before there is a state, unless a variable comes first.
                 let now = self.binder(cx, "now");
@@ -1395,7 +1401,7 @@ impl<'m> Writer<'m> {
     }
 
     /// Whether `e` contains a product, also in the definitions it uses.
-    fn multiplies(&self, e: &E, seen: &mut HashSet<u32>) -> bool {
+    fn multiplies(&self, e: &E, seen: &mut HashSet<u32>, asked: &mut HashSet<u32>) -> bool {
         let mut found = false;
         let mut inner = vec![];
         crate::visit::walk(e, &mut |x| match &x.k {
@@ -1403,10 +1409,10 @@ impl<'m> Writer<'m> {
             K::Call(id, _) if seen.insert(*id) => {
                 inner.push(self.m.defs[*id as usize].body.clone())
             }
-            K::Enabled(p, _) => self.asked_about(p, &mut |e| inner.push(e.clone())),
+            K::Enabled(p, _) => self.asked_about(p, asked, &mut |e| inner.push(e.clone())),
             _ => {}
         });
-        found || inner.iter().any(|e| self.multiplies(e, seen))
+        found || inner.iter().any(|e| self.multiplies(e, seen, asked))
     }
 
     /// How far a pattern has matched after a step (or at the start): the set
@@ -1547,6 +1553,25 @@ pub fn export(m: &Model, name: &str) -> R<Export> {
         }
     }
     let watched = !m.monitors.is_empty();
+    let program = |prog: u32| &m.programs[prog as usize].code;
+    let mut asks = false;
+    for ins in m
+        .units
+        .iter()
+        .filter_map(|u| m.program(u))
+        .flat_map(program)
+    {
+        crate::visit::instruction(&ins.i, &mut |e, _| {
+            asks |= crate::explore::asks_enabled(&m.defs, e);
+        });
+    }
+    if asks {
+        // The condition for a step of a process needs to know what the process
+        // keeps, which is clear only once all its steps are written.
+        let mut draft = w.clone();
+        draft.units()?;
+        (w.kept, w.places, w.settled) = (draft.kept, draft.places, true);
+    }
     let blank = w.clone();
     w.record = !patterns.is_empty() || !memory.is_empty();
     w.events = w.record || watched;

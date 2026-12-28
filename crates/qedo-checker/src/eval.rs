@@ -1,5 +1,6 @@
 //! Evaluating expressions in a state.
 
+use crate::exec::Patience;
 use crate::ir::*;
 use crate::reads::{self, Reads};
 use crate::sorted::{SortedMap as BTreeMap, SortedSet as BTreeSet};
@@ -20,6 +21,9 @@ pub struct EvalError {
     /// The error is only that a value is beyond those that are explored: the
     /// step is skipped and the result marked incomplete, instead of a violation.
     pub beyond: Option<Beyond>,
+    /// Definitions and questions about steps are nested too deeply. Who asks
+    /// whether a step is possible gets no answer then.
+    pub deep: bool,
 }
 
 impl EvalError {
@@ -28,6 +32,7 @@ impl EvalError {
             message: message.into(),
             span,
             beyond: None,
+            deep: false,
         }
     }
 
@@ -41,6 +46,7 @@ impl EvalError {
             },
             span,
             beyond: misfit.beyond(),
+            deep: false,
         }
     }
 }
@@ -122,6 +128,8 @@ pub struct Env<'a> {
     pub depth: Cell<u32>,
     /// Takes notes of what is read, if somebody asks for them.
     pub(crate) reads: Option<&'a Reads>,
+    /// Whether to give up looking for the steps of a state.
+    pub(crate) patience: Option<&'a Patience<'a>>,
 }
 
 impl<'a> Env<'a> {
@@ -136,6 +144,7 @@ impl<'a> Env<'a> {
             start: false,
             depth: Cell::new(0),
             reads: None,
+            patience: None,
         }
     }
 
@@ -505,8 +514,12 @@ fn before<'x>(env: &Env<'x>) -> Env<'x> {
         start: false,
         depth: Cell::new(env.depth.get()),
         reads: None,
+        patience: env.patience,
     }
 }
+
+/// How many definitions, and questions about steps, may be inside each other.
+pub(crate) const DEEPEST: u32 = 200;
 
 /// Evaluates the body of a definition with `with`.
 #[inline(always)]
@@ -530,9 +543,12 @@ fn call<'x, T>(
         }
     }
     let d = env.depth.get();
-    if d > 200 {
+    if d > DEEPEST {
         give_frame(f);
-        return err(span, format!("`{}` calls itself too deeply", def.name));
+        return Err(EvalError {
+            deep: true,
+            ..EvalError::new(span, format!("`{}` calls itself too deeply", def.name))
+        });
     }
     env.depth.set(d + 1);
     let r = with(env, &def.body, &mut f);
@@ -1107,7 +1123,7 @@ pub fn eval_ref<'x>(env: &Env<'x>, e: &'x E, frame: &mut Vec<Value>) -> R<Cow<'x
         },
         // Constant definitions are folded to literals. Borrow their shared
         // collections without taking a call frame or changing the Arc count.
-        K::Call(id, args) if args.is_empty() && env.depth.get() <= 200 => {
+        K::Call(id, args) if args.is_empty() && env.depth.get() <= DEEPEST => {
             let def = &env.m.defs[*id as usize];
             match (&def.body.k, all_maps(env.m, def)) {
                 (K::Lit(v), _) | (_, Some(v)) => Ok(Cow::Borrowed(v)),
@@ -1245,6 +1261,7 @@ pub fn eval(env: &Env, e: &E, frame: &mut Vec<Value>) -> R<Value> {
                         ),
                         span: x.span,
                         beyond: None,
+                        deep: false,
                     });
                 }
                 vals.push(v);
@@ -1270,6 +1287,7 @@ pub fn eval(env: &Env, e: &E, frame: &mut Vec<Value>) -> R<Value> {
                         ),
                         span: x.span,
                         beyond: None,
+                        deep: false,
                     });
                 }
                 vals.push((*f, v));
@@ -1497,6 +1515,15 @@ pub fn eval(env: &Env, e: &E, frame: &mut Vec<Value>) -> R<Value> {
         K::Enabled(pat, values) => {
             if env.state.base.len() < env.m.slots.len() {
                 return err(span, "`enabled` needs a state, so it cannot be used here");
+            }
+            if env.depth.get() > DEEPEST {
+                return Err(EvalError {
+                    deep: true,
+                    ..EvalError::new(
+                        span,
+                        "too many questions about `enabled` are inside each other",
+                    )
+                });
             }
             let mut given = Vec::with_capacity(values.len());
             for value in values {
@@ -2023,6 +2050,15 @@ pub fn match_pat(env: &Env, p: &Pat, v: &Value, frame: &mut Vec<Value>) -> R<boo
     }
 }
 
+/// Whether `v` stands for this copy. A copy may have the id of another one, but
+/// only its own steps count.
+pub(crate) fn is_copy(env: &Env, v: &Value, (a, c): (u32, u32)) -> bool {
+    match v {
+        Value::Actor(b, d) => (a, c) == (*b, *d),
+        v => values_eq(env, v, &Value::Actor(a, c)),
+    }
+}
+
 fn match_who(env: &Env, who: &Who, actual: Option<(u32, u32)>, frame: &mut Vec<Value>) -> R<bool> {
     match (who, actual) {
         (Who::Top, None) => Ok(true),
@@ -2037,13 +2073,7 @@ fn match_who(env: &Env, who: &Who, actual: Option<(u32, u32)>, frame: &mut Vec<V
             set_local(frame, *l, id);
             Ok(true)
         }
-        (Who::Expr(e), Some((b, c))) => {
-            // A copy may have the id of another one, but only its own steps count.
-            Ok(match eval(env, e, frame)? {
-                Value::Actor(a, d) => (a, d) == (b, c),
-                v => values_eq(env, &v, &Value::Actor(b, c)),
-            })
-        }
+        (Who::Expr(e), Some(copy)) => Ok(is_copy(env, &eval(env, e, frame)?, copy)),
     }
 }
 

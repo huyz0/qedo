@@ -10,7 +10,7 @@ Every property is `expect "unique name": formula`. The checker also always check
 | `never P` | `always not P` |
 | `always (x <= was x)` | `was x` is x before the latest step (equals x in an initial state): step rules |
 | `always (last step is Pass implies …)` | `last step is E`: the step that produced this state was event E |
-| `always (enabled A implies …)` | `enabled A`: a step A can happen in this state, such as `enabled Client[1].start` or `enabled (Server sends _)`. Give values for all parameters or `_` for any: `enabled Take(c, _)`; no brackets means any values (and also a process step of that name). Only in properties and the definitions they use |
+| `always (enabled A implies …)` | `enabled A`: a step A can happen in this state, such as `enabled Client[1].start` or `enabled (Server sends _)`. Give values for all parameters or `_` for any: `enabled Take(c, _)`; no brackets means any values (and also a process step of that name). A step can ask about other steps too, before its first change: `when not enabled Enter(1)`; after it (and in handlers) only `was enabled Enter(1)` |
 | `P` alone | P holds in every initial state. It says nothing about later states, so you probably want `always P` |
 | `conserved e` | no step changes the value of e (sums of resources, tokens) |
 

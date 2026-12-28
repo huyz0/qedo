@@ -1,0 +1,54 @@
+# Processes, handlers and actions that ask about each other, also about a
+# message and through a definition. `W` of one actor is not the `W` of another.
+model "Asking around"
+type Msg = Ping(n: 0..1) | Pong
+channel net: Msg max 1
+var a: 0..2 = 0
+var got: 0..2 = 0
+
+actor P:
+    process:
+        when enabled Q.start
+        send Pong on net
+        then wait
+        when not enabled (Q sends _)
+        a = 1
+        then again
+        a = 0 if was enabled Q.take else 2
+actor Q:
+    process:
+        when a == 0
+        a = 1
+        then take
+        receive Pong from net
+        a = 0
+        then ends
+        a = 1
+        send Ping(1) on net
+actor H:
+    on Ping(n) from net:
+        got = 2 if was enabled Q.ends else n
+
+actor A count 2:
+    var turn: bool = true
+    action W(b: B):
+        when turn and enabled b.W
+        when all c in B: enabled c.W
+        turn = false
+    action V:
+        pick b from B
+        let one = b
+        when free(one, me)
+        for c in B:
+            when enabled c.W
+        turn = false
+def free(b: B, a: A) = a.turn and enabled b.W
+actor B count 2:
+    action W:
+        when a > 0
+        a = a
+
+expect "a message comes": possible got == 1
+expect "it was not asked": never got == 2
+expect "both see the same": always all k in A: enabled k.V == (k.turn and a > 0)
+expect "any": always all k in A: enabled k.W(_) == enabled k.V

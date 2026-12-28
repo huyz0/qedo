@@ -771,7 +771,7 @@ impl Writer<'_> {
                 bool_x(format!("{} = 0", t.at(OPERATOR)), COMPARE)
             }
             K::Was(x) => {
-                let before = cx.view.before();
+                let before = self.before(cx);
                 let view = std::mem::replace(&mut cx.view, before);
                 cx.sought = sought;
                 let x = self.expr(x, cx, want);
@@ -830,12 +830,21 @@ impl Writer<'_> {
         }
     }
 
+    /// What `was` looks at. In a step, that is the state it starts from.
+    fn before(&self, cx: &Cx) -> View {
+        let start = self.asks.as_ref().map(|asks| asks.state.clone());
+        View {
+            changes: start.unwrap_or_default(),
+            ..cx.view.before()
+        }
+    }
+
     /// The bag of the messages, if `e` is a channel without an order.
     fn bag(&mut self, e: &E, cx: &mut Cx) -> R<Option<X>> {
         match &e.k {
             _ if !self.is_bag(e) => Ok(None),
             K::Was(e) => {
-                let before = cx.view.before();
+                let before = self.before(cx);
                 let view = std::mem::replace(&mut cx.view, before);
                 let bag = self.bag(e, cx);
                 cx.view = view;

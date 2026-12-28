@@ -71,6 +71,7 @@ Worker_critical(self) ==
 | `enabled Client.start` | the condition `Can_Client_start(self)` |
 | `enabled Take(1, _)` | `Can_Take(1)`, a condition of its own for each choice of parameters that have a value |
 | `enabled (Server sends 2)` | `Sends_Server_Poll(Fits)`, with a test for the message |
+| `when not enabled Take` | `~Can_Take`. To know what processes keep between steps, all steps are written twice then. More than 200 definitions and questions inside each other are an error in Qedo, but not in TLC |
 | leaving a type | `TypeOK`, or an `Assert` inside the step |
 | `explore only where`, `ignore` | `CONSTRAINT`, `VIEW` |
 | `int in a..b` | `IF … ELSE UNCHANGED vars`: a step that leaves the range leads nowhere. TLC has numbers of 32 bits, so a wider range ends there, and one that holds all of them needs no condition |
@@ -111,7 +112,8 @@ error in Qedo. It also happens when a loop inside one step goes through a
 collection that changes and may hold more than 32 values (which counts for
 ranges up to a `sum`, and for most collections that a definition builds by using
 itself), when a step has too many different paths, when a monitor makes a
-choice, or when a step of it asks what is `enabled`. It also happens for a map
+choice, or when an event that it waits for depends on what is `enabled`, as in
+`on [enabled Take]`. It also happens for a map
 with several names in one `for` or a map made from a list, unless each key is
 that name, or a tuple with all of these names, as in
 `{(a, b): 0 for a, b in S}`. It happens for a map with lists as keys or a list

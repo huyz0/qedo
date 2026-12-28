@@ -74,27 +74,27 @@ Next ==
 Spec == Init /\ [][Next]_vars
 
 \* all
-all == \A p \in Phil: (\E c \in Fork: Can_Fork_Take(c, 1) /\ c = left[p]) # Fork_held[left[p]]
+all == \A p \in Phil: (\E v \in {left[p]}: \E c \in Fork: Can_Fork_Take(c, 1) /\ c = v) # Fork_held[left[p]]
 
 \* for each
 for_each ==
-    /\ (\E c \in Fork: Can_Fork_Take(c, 1) /\ c = left[1]) # Fork_held[left[1]]
-    /\ (\E c \in Fork: Can_Fork_Take(c, 1) /\ c = left[2]) # Fork_held[left[2]]
+    /\ (\E v \in {left[1]}: \E c \in Fork: Can_Fork_Take(c, 1) /\ c = v) # Fork_held[left[1]]
+    /\ (\E v \in {left[2]}: \E c \in Fork: Can_Fork_Take(c, 1) /\ c = v) # Fork_held[left[2]]
 
 \* maybe
-maybe == \A p \in Phil: right[p] = none \/ (\E c \in Fork: Can_Fork_Take(c, 1) /\ c = right[p]) # Fork_held[right[p]]
+maybe == \A p \in Phil: right[p] = none \/ (\E v \in {right[p]}: \E c \in Fork: Can_Fork_Take(c, 1) /\ c = v) # Fork_held[right[p]]
 
 \* by name
-by_name == \E c \in Fork: Can_Fork_Take_2(c) /\ c = left[1]
+by_name == \E v \in {left[1]}: \E c \in Fork: Can_Fork_Take_2(c) /\ c = v
 
 \* a set
 a_set == \A p \in Phil: \A f \in both[p]: Can_Fork_Take(f, 1) # Fork_held[f]
 
 \* a record
-a_record == \A p \in Phil: (\E c \in Fork: Can_Fork_Take(c, 1) /\ c = pair[p].left) # Fork_held[pair[p].left]
+a_record == \A p \in Phil: (\E v \in {pair[p].left}: \E c \in Fork: Can_Fork_Take(c, 1) /\ c = v) # Fork_held[pair[p].left]
 
 \* an id
-an_id == \A t \in Tag: (\E c \in Fork: Can_Fork_Take(c, 1) /\ c = t) # Fork_held[t]
+an_id == \A t \in Tag: (\E v \in {t}: \E c \in Fork: Can_Fork_Take(c, 1) /\ c = v) # Fork_held[t]
 
 \* a written set
 a_written_set == \A f \in {1, 2}: Can_Fork_Take(f, 1) # Fork_held[f]

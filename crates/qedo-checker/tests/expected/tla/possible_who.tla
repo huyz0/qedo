@@ -73,13 +73,13 @@ Spec == Init /\ [][Next]_vars
 a == who = none \/ (\E c \in P: Can_P_Go(c) /\ c = who) \/ v[who] = 2
 
 \* b
-b == \A p \in P: t[p] # none => ((\E c \in P: Can_P_Go(c) /\ c = t[p]) \/ v[t[p]] = 2)
+b == \A p \in P: t[p] # none => ((\E v_1 \in {t[p]}: \E c \in P: Can_P_Go(c) /\ c = v_1) \/ v[t[p]] = 2)
 
 \* c
-c_2 == (\E c \in P: Can_P_Go(c) /\ c = (IF l[2] \in P THEN l[2] ELSE Assert(FALSE, "there is no such copy of P"))) \/ v[1] = 2
+c_2 == (\E v_1 \in {(IF l[2] \in P THEN l[2] ELSE Assert(FALSE, "there is no such copy of P"))}: \E c \in P: Can_P_Go(c) /\ c = v_1) \/ v[1] = 2
 
 \* d
-d == t[1] = 2 => (\E c \in P: Can_P_Go(c) /\ c = t[1])
+d == t[1] = 2 => (\E v_1 \in {t[1]}: \E c \in P: Can_P_Go(c) /\ c = v_1)
 
 \* e
 e_2 == (\E e \in Elems(last.events): e.kind = "step" /\ e.name = "Go" /\ e.actor = "P" /\ e.id = who) => who # none

@@ -25,6 +25,7 @@ fn term(x: &Expr, state: &State) -> Result<String, String> {
             let symbol = match op {
                 U::Not => "not",
                 U::Neg => "-",
+                U::Enabled => return Err("a contract does not support `enabled`".into()),
                 _ => return Err("unsupported unary operator".into()),
             };
             Ok(format!("({symbol} {})", term(operand, state)?))
@@ -207,5 +208,7 @@ mod tests {
         for src in ["2147483648", "x * x", "missing"] {
             assert!(lower(src).is_err());
         }
+        let refused = lower("x == 0 and not enabled Go").unwrap_err();
+        assert_eq!(refused, "a contract does not support `enabled`");
     }
 }

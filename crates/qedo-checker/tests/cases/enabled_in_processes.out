@@ -1,0 +1,15 @@
+Checking "Asking around"
+  ✓ "a message comes" holds; it is reached in 5 steps:
+    0. initial state: a = 0, got = 0, P is at start, Q is at start, A[1].turn = true, A[2].turn = true, net = []
+    1. P ran step start, sent Pong: P is at wait, net = [Pong]
+    2. Q ran step start: a = 1, Q is at take
+    3. Q ran step take, Q received Pong: a = 0, Q is at ends, net = []
+    4. Q ran step ends, sent Ping(n: 1): a = 1, Q is done, net = [Ping(n: 1)]
+    5. H received Ping(n: 1): got = 1, net = []
+  ✓ "it was not asked" holds
+  ✓ "both see the same" holds
+  ✓ "any" holds
+  ✓ no runtime errors
+  ✓ no deadlock
+All 6 properties hold in all 56 reachable states.
+Note: symmetry: the copies of `A` are interchangeable, so states that differ only in which copy is which were checked once (`symmetry off` checks every one).

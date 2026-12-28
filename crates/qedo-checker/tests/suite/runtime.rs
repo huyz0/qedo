@@ -532,3 +532,74 @@ fn limits_are_inclusive() {
         "var b: bool = false\naction A:\n    when not b\n    b = len(maps(1..6, 0..9)) == 1000000\n    assert b, \"maps\"\n",
     );
 }
+
+/// Each action asks about the next one. The last can happen.
+fn chain(steps: usize) -> String {
+    let ask = |i: usize| match i + 1 < steps {
+        true => format!("enabled S{}", i + 1),
+        false => "x == 0".into(),
+    };
+    let step = |i: usize| format!("action S{i}:\n    when {}\n    x = 1\n", ask(i));
+    let all: Vec<String> = (0..steps).map(step).collect();
+    let rule = "expect \"it can\": always (x == 1 or enabled S0)\ncheck:\n    deadlock off\n";
+    format!("var x: 0..1 = 0\n{}{rule}", all.concat())
+}
+
+#[test]
+fn questions_inside_each_other() {
+    let reports = qedo_checker::check(&chain(201)).unwrap();
+    let out = qedo_checker::render(&reports[0]);
+    assert!(out.contains("\u{2713} \"it can\" holds"), "{out}");
+    // Too many are an error of the one that asks, not an answer. The rule is
+    // one more than the first action.
+    let error = "too many questions about `enabled` are inside each other";
+    no_runtime_error(&chain(202));
+    expect_error(&chain(203), error);
+    let reports = qedo_checker::check(&chain(202)).unwrap();
+    let out = qedo_checker::render(&reports[0]);
+    assert!(out.contains("\u{2717} \"it can\" fails"), "{out}");
+}
+
+/// `enabled me.Rest` is about the own actor only, so this is no circle.
+#[test]
+fn a_question_about_the_own_actor() {
+    no_runtime_error(
+        "var x: 0..1 = 0\nactor A count 2:\n    action Go:\n        when enabled me.Rest\n        x = 1\n    action Rest:\n        when x == 0\n        x = 1\n\
+         actor B:\n    action Rest:\n        when enabled A[1].Go\n        x = 1\ncheck:\n    deadlock off\n",
+    );
+}
+
+/// A step whose condition never ends is no answer. It counts only if no other
+/// choice is possible, whatever comes first.
+#[test]
+fn a_question_about_a_step_that_never_ends() {
+    let src = |when: &str| {
+        format!(
+            "var x: 0..1 = 0\ndef f(n: 0..1) = f(1 - n)\naction B(i: 0..1):\n    when {when}\n    \
+             x = 0\nexpect \"can\": always enabled B\nexpect \"cannot\": always not enabled B\n"
+        )
+    };
+    for (when, can, cannot) in [
+        ("i == 0 or f(0)", '\u{2713}', '\u{2717}'),
+        ("i == 1 or f(0)", '\u{2713}', '\u{2717}'),
+        ("f(0)", '\u{2717}', '\u{2717}'),
+    ] {
+        let reports = qedo_checker::check(&src(when)).unwrap();
+        let out = qedo_checker::render(&reports[0]);
+        assert!(out.contains(&format!("{can} \"can\"")), "{when}: {out}");
+        assert!(
+            out.contains(&format!("{cannot} \"cannot\"")),
+            "{when}: {out}"
+        );
+    }
+}
+
+/// A copy that does not exist is an error of the question, also if no copy can
+/// take the step.
+#[test]
+fn a_question_about_no_copy() {
+    let src = "actor F count 2:\n    var up: bool = false\n    action Take:\n        \
+               when up\n        up = false\nvar l: list of F max 1 = []\nvar x: 0..1 = 0\n\
+               action Go:\n    when enabled l[0].Take\n    x = 1\n";
+    expect_error(src, "position 0 is outside a list of length 0");
+}

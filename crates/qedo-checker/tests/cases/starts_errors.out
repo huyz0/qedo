@@ -21,7 +21,7 @@ error: the initial value of `before` can read variables, but nothing else of the
   |
 9 | var before: bool = was high == 1
   |                    ^^^^^^^^
-error: `enabled` is only allowed in properties and definitions
+error: `enabled` is only allowed in properties, definitions and steps
   --> 10:18
    |
 10 | var able: bool = enabled Go
