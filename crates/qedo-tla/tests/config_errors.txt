@@ -227,3 +227,12 @@ CONSTANTS N = INIT
 CONSTANTS N = UNION {a}
 =====
 ﻿INIT Init
+=====
+CONSTANTS N <- SUBSET S
+=====
+CONSTANTS N = SUBSET S
+  M = 3
+=====
+CONSTANTS N = {SUBSET S}
+=====
+CONSTANTS N = 7 % 2

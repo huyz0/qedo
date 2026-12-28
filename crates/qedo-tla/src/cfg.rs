@@ -181,7 +181,7 @@ impl Parser<'_> {
     /// Whether the sign at `span` starts a comment or a line between two parts elsewhere.
     fn is_comment(&self, span: Span) -> bool {
         let text = &self.src[span.range()];
-        matches!(text, "#" | "//" | "--" | "%" | "%%")
+        matches!(text, "#" | "//" | "--" | "%%")
             || text.starts_with("----")
             || text.starts_with("====")
             || self.src[span.range().start..].starts_with("/*")
@@ -496,6 +496,7 @@ impl Parser<'_> {
     /// `depth` is how many brackets are around this value.
     fn value(&mut self, depth: usize) -> Result<Value> {
         let text = self.text();
+        let starts_with_letter = text.starts_with(|c: char| c.is_ascii_alphabetic());
         let value = match self.tok() {
             // Inside brackets a keyword can only be a value.
             _ if depth == 0 && self.keyword(0).is_some() => return Err(self.expected("a value")),
@@ -509,13 +510,21 @@ impl Parser<'_> {
             Tok::Word("IF" | "CASE" | "LET" | "CHOOSE" | "LAMBDA" | "WF_" | "SF_") => {
                 return Err(self.unfinished("a value"))
             }
-            Tok::Word(_) | Tok::Op(_) if text.starts_with(|c: char| c.is_ascii_alphabetic()) => {
+            Tok::Word(_) if starts_with_letter => Value::Model(text.to_string()),
+            // `{UNION, JOIN}`, but not `{UNION S}`
+            Tok::Op(_) if starts_with_letter && self.ends_member(1) => {
                 Value::Model(text.to_string())
             }
             _ => return Err(self.unfinished("a value")),
         };
         self.at += 1;
         Ok(value)
+    }
+
+    /// Whether the token `ahead` of the next one ends a member of a set or an argument.
+    fn ends_member(&self, ahead: usize) -> bool {
+        let token = self.tokens.get(self.at + ahead);
+        token.is_some_and(|token| matches!(token.tok, Tok::Word("," | "}" | ")")))
     }
 
     /// The error inside of a value, which may be meant as a formula.

@@ -696,11 +696,11 @@ error: expected a value, found `INIT`
   |               ^^^^
   = help: `INIT` is a keyword of this file
 
-error: expected the name of a constant, found `{`
- --> 1:21
+error: expected a value, found `UNION`
+ --> 1:15
   |
 1 | CONSTANTS N = UNION {a}
-  |                     ^
+  |               ^^^^^
   = help: a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name
 
 error: TLA+ has no sign `U+FEFF`
@@ -708,4 +708,31 @@ error: TLA+ has no sign `U+FEFF`
   |
 1 | ﻿INIT Init
   | ^
+
+error: `SUBSET` belongs to TLA+ itself and is no definition
+ --> 1:16
+  |
+1 | CONSTANTS N <- SUBSET S
+  |                ^^^^^^
+
+error: expected a value, found `SUBSET`
+ --> 1:15
+  |
+1 | CONSTANTS N = SUBSET S
+  |               ^^^^^^
+  = help: a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name
+
+error: expected a value, found `SUBSET`
+ --> 1:16
+  |
+1 | CONSTANTS N = {SUBSET S}
+  |                ^^^^^^
+  = help: a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name
+
+error: expected the name of a constant, found `%`
+ --> 1:17
+  |
+1 | CONSTANTS N = 7 % 2
+  |                 ^
+  = help: a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name
 

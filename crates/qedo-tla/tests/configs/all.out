@@ -21,6 +21,7 @@ Empty = {}
 F(number 1) = number 2
 F(number 2) = number 3
 F2(name NEXT) = number 1
+F2(name UNION) = number 2
 G({name a, name b}, {}) = string g
 G({name a}, {}) = string h
 I!++ <- Def
