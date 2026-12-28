@@ -1,0 +1,111 @@
+Base 10:21 F -> Base 10
+Base 10:23 x -> Base 10
+Base 10:26 F -> Base 10
+Base 10:28 x -> Base 10
+Base 11:13 a -> Base 11
+Base 11:16 b -> Base 11
+Base 12:15 ++ -> Base 11
+Base 12:15 a -> Base 12
+Base 12:20 b -> Base 12
+Base 13:11 b -> Base 13
+Base 15:17 + -> Naturals
+Base 15:17 Hidden -> Base 14
+Base 15:26 x -> Base 15
+Base 16:18 - -> Naturals
+Base 16:18 Twice -> Base 8
+Base 16:24 Hidden -> Base 14
+Base 16:34 Hidden -> Base 14
+Base 16:9 + -> Naturals
+Base 16:9 Own -> Base 15
+Base 19:15 n -> Base 19
+Base 19:36 Odd -> Base 20
+Base 19:40 - -> Naturals
+Base 19:40 n -> Base 19
+Base 20:14 n -> Base 20
+Base 20:36 Even -> Base 19
+Base 20:41 - -> Naturals
+Base 20:41 n -> Base 20
+Base 22:21 n -> Base 22
+Base 22:39 F -> Base 22
+Base 22:41 Many -> Base 22
+Base 22:46 F -> Base 22
+Base 22:49 - -> Naturals
+Base 22:49 n -> Base 22
+Base 24:19 n -> Base 24
+Base 26:12 Nat -> Naturals
+Base 26:23 n -> Base 26
+Base 26:41 * -> Naturals
+Base 26:41 n -> Base 26
+Base 26:45 Fact -> Base 26
+Base 26:50 - -> Naturals
+Base 26:50 n -> Base 26
+Base 27:12 Value -> Base 4
+Base 27:32 Value -> Base 4
+Base 27:41 Value -> Base 4
+Base 27:51 + -> Naturals
+Base 27:51 x -> Base 27
+Base 27:55 y -> Base 27
+Base 27:59 z -> Base 27
+Base 30:11 Twice -> Base 8
+Base 30:22 Apply -> Base 9
+Base 30:39 + -> Naturals
+Base 30:39 x -> Base 30
+Base 30:43 Hidden -> Base 14
+Base 30:5 Apply -> Base 9
+Base 30:55 Apply -> Base 9
+Base 30:61 Op -> Base 4
+Base 30:69 Apply -> Base 9
+Base 30:75 -. -> Integers
+Base 31:10 + -> Naturals
+Base 31:17 Fold -> Base 10
+Base 31:22 ++ -> Base 11
+Base 31:30 Fold -> Base 10
+Base 31:35 \oplus -> Base 12
+Base 31:47 Fold -> Base 10
+Base 31:5 Fold -> Base 10
+Base 31:52 Both -> Base 4
+Base 31:62 Fold -> Base 10
+Base 32:24 + -> Naturals
+Base 32:24 x -> Base 32
+Base 32:28 y -> Base 32
+Base 32:35 Apply -> Base 9
+Base 32:5 Fold -> Base 10
+Base 34:20 > -> Naturals
+Base 34:20 Limit -> Base 4
+Base 35:18 Nat -> Naturals
+Base 35:25 Op -> Base 4
+Base 35:8 Limit -> Base 4
+Base 36:10 Positive -> Base 34
+Base 37:17 Uses -> Base 16
+Base 37:24 Uses -> Base 16
+Base 38:14 Fine -> Base 37
+Base 7:11 big -> Base 5
+Base 7:16 small -> Base 5
+Base 8:13 + -> Naturals
+Base 8:13 x -> Base 8
+Base 8:17 x -> Base 8
+Base 9:19 + -> Naturals
+Base 9:19 F -> Base 9
+Base 9:21 x -> Base 9
+Base 9:26 Limit -> Base 4
+Extends 6:11 Limit -> Base 4
+Extends 6:18 small -> Base 5
+Extends 6:25 Twice -> Base 8
+Extends 6:35 Extra -> More 3
+Extends 6:42 OnlyOther -> Other 5
+Extends 6:53 Shown -> Base 24
+Extends 6:63 Fact -> Base 26
+Extends 7:11 Print -> TLC
+Extends 7:17 Here -> Extends 6
+Extends 7:23 Assert -> TLC
+Extends 9:8 Known -> Base 36
+More 3:10 + -> Naturals
+More 3:10 Twice -> Base 8
+More 3:16 big -> Base 5
+More 3:23 Limit -> Base 4
+Other 5:16 Limit -> Other 2
+Other 5:23 Op -> Other 2
+Other 5:26 big -> Other 3
+Other 5:32 Hidden -> Other 4
+Other 6:16 Limit -> Other 2
+Other 6:8 Limit -> Other 2

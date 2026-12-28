@@ -5,6 +5,7 @@ use crate::lexer::{lex, Tok, Token};
 use crate::ops::{Fix, Op};
 use qedo_core::diagnostic::Diagnostic;
 use qedo_core::span::Span;
+use std::mem;
 
 pub(crate) type Result<T> = std::result::Result<T, Diagnostic>;
 
@@ -29,6 +30,7 @@ pub fn parse(src: &str) -> Result<Module> {
         at: 0,
         lists: Vec::new(),
         depth: 0,
+        uses: Vec::new(),
         levels: Vec::new(),
     };
     parser.module()
@@ -41,6 +43,8 @@ pub(crate) struct Parser<'a> {
     /// The columns of the `/\` and `\/` lists that are open here.
     pub lists: Vec<u32>,
     depth: u32,
+    /// The modules that `INSTANCE` names in this unit so far.
+    pub uses: Vec<Name>,
     /// The levels of the proofs that are open here, `None` before the first step of one.
     pub levels: Vec<Option<u32>>,
 }
@@ -360,7 +364,9 @@ impl Parser<'_> {
             };
             let mut units = Vec::new();
             while !p.is("====") {
-                units.extend(p.unit()?);
+                let unit = p.unit()?;
+                let uses = mem::take(&mut p.uses);
+                units.extend(unit.map(|unit| Unit { uses, ..unit }));
             }
             p.next();
             Ok(Module {
@@ -432,6 +438,7 @@ impl Parser<'_> {
         Unit {
             kind,
             local,
+            uses: Vec::new(),
             span: self.since(start),
         }
     }
@@ -465,6 +472,7 @@ impl Parser<'_> {
     pub fn instance(&mut self) -> Result<Instance> {
         self.expect("INSTANCE")?;
         let module = self.free_name()?;
+        self.uses.push(module.clone());
         let mut with = Vec::new();
         if self.eat("WITH") {
             with = self.comma_list(|p| {

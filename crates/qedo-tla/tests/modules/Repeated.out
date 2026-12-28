@@ -1,0 +1,61 @@
+Middle 3 with n <- null
+Middle 3:39 e -> Middle 3
+Middle 3:42 d -> Middle 2
+Middle 4:11 d -> Middle 2
+Middle 4:8 Op -> Middle 2
+Nameless 6 with c <- D -> Nameless 3
+Nameless 6:28 D -> Nameless 3
+Nameless 7 with e <- D -> Nameless 3
+Nameless 7:37 D -> Nameless 3
+Nameless 8:11 Id -> Smaller 4 copy
+Nameless 8:18 Sum -> Smaller 5 copy
+Nameless 8:26 Outer!Sum -> Smaller 5 copy
+Nameless 8:40 Outer!Id -> Smaller 4 copy
+Nameless 8:53 Outer!Mine -> Through 4 copy
+Repeated 10 with Op <- Pair -> Repeated 4
+Repeated 10 with d <- q -> Repeated 10
+Repeated 10:41 q -> Repeated 10
+Repeated 10:50 Pair -> Repeated 4
+Repeated 11:12 Call -> Repeated 9
+Repeated 11:17 P!Sum -> Smaller 5 copy
+Repeated 11:25 Call -> Repeated 9
+Repeated 11:40 Call -> Repeated 9
+Repeated 11:45 Deep!Two -> Middle 4 copy
+Repeated 12 with Op <- P!Id -> Smaller 4 copy
+Repeated 12 with d <- null
+Repeated 12:45 P!Id -> Smaller 4 copy
+Repeated 13:22 F -> Repeated 13
+Repeated 14:15 Deep!E!Whole -> Smallest 3 copy
+Repeated 14:9 Three -> Repeated 13
+Repeated 15:21 D -> Nameless 3
+Repeated 15:26 x -> Nameless 4
+Repeated 15:35 D -> Nameless 3
+Repeated 15:40 x -> Nameless 4
+Repeated 15:49 D -> Nameless 3
+Repeated 15:53 x -> Nameless 4
+Repeated 15:62 x -> Nameless 4
+Repeated 15:67 x -> Nameless 4
+Repeated 15:72 D -> Nameless 3
+Repeated 15:75 x -> Nameless 4
+Repeated 5 with e <- null
+Repeated 6 with c <- a -> Repeated 6
+Repeated 6:36 a -> Repeated 6
+Repeated 7 with c <- null
+Repeated 7:38 b -> Repeated 7
+Repeated 8 with c <- l -> Repeated 8
+Repeated 8:12 Outer!Mine -> Through 4 copy
+Repeated 8:24 P!Sum -> Smaller 5 copy
+Repeated 8:76 l -> Repeated 8
+Repeated 8:81 P!Sum -> Smaller 5 copy
+Repeated 9:18 F -> Repeated 9
+Smaller 4:10 n -> Smaller 4
+Smaller 5:11 + -> Naturals
+Smaller 5:11 n -> Smaller 5
+Smaller 5:15 c -> Smaller 3
+Smaller 6:17 G -> Smaller 6
+Smaller 6:19 c -> Smaller 3
+Smallest 3:10 n -> Smallest 2
+Through 3 with c <- null
+Through 3:30 e -> Through 2
+Through 4:13 e -> Through 2
+Through 4:9 Sum -> Smaller 5 copy
