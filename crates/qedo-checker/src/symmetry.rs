@@ -318,6 +318,7 @@ impl<'a> Scan<'a, '_> {
                 .for_each(|(_, fs)| fs.iter().for_each(|(_, t)| self.ty(t))),
             Ty::Record(fs) => fs.iter().for_each(|(_, t)| self.ty(t)),
             Ty::Tuple(ts) => ts.iter().for_each(|t| self.ty(t)),
+            Ty::Either(e) => e.types.iter().for_each(|t| self.ty(t)),
             Ty::Set(t) | Ty::List(t, _) | Ty::Optional(t) => self.ty(t),
             Ty::Map(k, v) => {
                 self.ty(k);
@@ -416,6 +417,12 @@ impl<'a> Scan<'a, '_> {
                 self.types.insert(*l, t);
             }
             (Pat::Variant(..), Ty::Optional(t)) => self.pattern(p, *t),
+            // A value of a constant set may have other parts than its type says.
+            (Pat::Variant(..), Ty::Either(e)) => {
+                if !e.types.iter().any(|t| matches!(t, Ty::OneOf(_))) {
+                    e.types.iter().for_each(|t| self.pattern(p, t.clone()));
+                }
+            }
             (Pat::Variant(name, parts), Ty::Union(variants)) => {
                 let Some((_, fields)) = variants.iter().find(|(v, _)| v == name) else {
                     return;
@@ -638,6 +645,7 @@ fn actors_of(t: &Ty, out: &mut HashSet<u32>) {
             .for_each(|(_, fs)| fs.iter().for_each(|(_, t)| actors_of(t, out))),
         Ty::Record(fs) => fs.iter().for_each(|(_, t)| actors_of(t, out)),
         Ty::Tuple(ts) => ts.iter().for_each(|t| actors_of(t, out)),
+        Ty::Either(e) => e.types.iter().for_each(|t| actors_of(t, out)),
         Ty::Set(t) | Ty::List(t, _) | Ty::Optional(t) => actors_of(t, out),
         Ty::Map(k, v) => {
             actors_of(k, out);

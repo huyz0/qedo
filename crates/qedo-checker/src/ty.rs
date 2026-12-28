@@ -2,7 +2,7 @@
 
 use crate::sorted::SortedSet as BTreeSet;
 use crate::value::{Names, Sym, Value};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 /// One variant of a union: its name and named fields.
 pub type Variant = (Sym, Vec<(Sym, Ty)>);
@@ -25,11 +25,29 @@ pub enum Ty {
     List(Box<Ty>, usize),
     Map(Box<Ty>, Box<Ty>),
     Optional(Box<Ty>),
+    /// Values of several types. Only [`Ty::either`] makes one.
+    Either(Arc<Either>),
     /// A copy of the actor with this index; `copies` is how many there are.
     Actor {
         actor: u32,
         copies: u32,
     },
+}
+
+/// Two or more types of which a value has one. None of them is an `or none`,
+/// which goes around all of them, or another [`Ty::Either`].
+#[derive(Debug)]
+pub struct Either {
+    pub types: Vec<Ty>,
+    /// How many values there are, once somebody asked: a map with these keys
+    /// does so each time that it is stored.
+    count: OnceLock<Result<usize, String>>,
+}
+
+impl PartialEq for Either {
+    fn eq(&self, other: &Self) -> bool {
+        self.types == other.types
+    }
 }
 
 /// The `max` of a list that may have any length.
@@ -136,6 +154,83 @@ impl Default for Reach {
 pub const MAX_ENUMERATION: usize = 1 << 20;
 
 impl Ty {
+    /// The type with the values of all of `types`.
+    pub fn either(types: impl IntoIterator<Item = Ty>) -> Ty {
+        let mut all: Vec<Ty> = Vec::new();
+        let mut none = false;
+        let mut todo: Vec<Ty> = types.into_iter().collect();
+        todo.reverse();
+        while let Some(t) = todo.pop() {
+            match t {
+                Ty::Optional(t) => {
+                    none = true;
+                    todo.push(*t);
+                }
+                Ty::Either(e) => todo.extend(e.types.iter().rev().cloned()),
+                Ty::Range(mut lo, mut hi) => {
+                    // Ranges without a gap between them are one.
+                    let mut at = all.len();
+                    while let Some(i) = all.iter().position(|t| match t {
+                        Ty::Range(a, b) => *a <= hi.saturating_add(1) && lo <= b.saturating_add(1),
+                        _ => false,
+                    }) {
+                        if let Ty::Range(a, b) = all.remove(i) {
+                            (lo, hi) = (lo.min(a), hi.max(b));
+                        }
+                        at = i;
+                    }
+                    all.insert(at.min(all.len()), Ty::Range(lo, hi));
+                }
+                t => {
+                    if !all.contains(&t) {
+                        all.push(t);
+                    }
+                }
+            }
+        }
+        let ty = match all.len() {
+            1 => all.remove(0),
+            _ => Ty::Either(Arc::new(Either {
+                types: all,
+                count: OnceLock::new(),
+            })),
+        };
+        match none {
+            true => Ty::Optional(Box::new(ty)),
+            false => ty,
+        }
+    }
+
+    /// Whether no value is certainly of both types. Two that are not told
+    /// apart here may still have none in common.
+    fn apart(&self, other: &Ty) -> bool {
+        let fits = |t: &Ty, v: &Value| t.check(v, Reach::ALL).is_ok();
+        let fields = |a: &[(Sym, Ty)], b: &[(Sym, Ty)]| {
+            let same = a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.0 == y.0);
+            !same || a.iter().zip(b).any(|(x, y)| x.1.apart(&y.1))
+        };
+        match (self, other) {
+            (Ty::OneOf(s), t) | (t, Ty::OneOf(s)) => !s.iter().any(|v| fits(t, v)),
+            (Ty::Record(a), Ty::Record(b)) => fields(a, b),
+            (Ty::Tuple(a), Ty::Tuple(b)) => {
+                a.len() != b.len() || a.iter().zip(b).any(|(x, y)| x.apart(y))
+            }
+            (Ty::Union(a), Ty::Union(b)) => {
+                let shared = |x: &Variant| b.iter().any(|y| x.0 == y.0);
+                !a.iter().any(shared)
+            }
+            (Ty::Actor { actor: a, .. }, Ty::Actor { actor: b, .. }) => a != b,
+            // `{}` is a set, and a map from no keys.
+            (Ty::Set(_), Ty::Map(k, _)) | (Ty::Map(k, _), Ty::Set(_)) => k.cardinality() != Some(0),
+            (Ty::Optional(a), b) | (b, Ty::Optional(a)) => {
+                !matches!(b, Ty::Optional(_)) && a.apart(b)
+            }
+            (Ty::Either(e), t) | (t, Ty::Either(e)) => e.types.iter().all(|x| x.apart(t)),
+            (Ty::Int | Ty::Range(..), Ty::Int | Ty::Range(..)) => false,
+            (a, b) => std::mem::discriminant(a) != std::mem::discriminant(b),
+        }
+    }
+
     /// Checks that `v` is a value of this type, and within `reach`.
     pub fn check(&self, v: &Value, reach: Reach) -> Result<(), Misfit> {
         let ok = |b: bool| if b { Ok(()) } else { Err(Misfit::Outside) };
@@ -228,6 +323,18 @@ impl Ty {
             (Ty::Optional(_), Value::None) => Ok(()),
             (Ty::Optional(t), v) => t.check(v, reach),
             (Ty::Actor { actor, copies }, Value::Actor(a, c)) => ok(a == actor && c < copies),
+            (Ty::Either(e), v) => {
+                let mut best = Err(Misfit::Outside);
+                for t in &e.types {
+                    match t.check(v, reach) {
+                        Ok(()) => return Ok(()),
+                        Err(Misfit::Outside) => {}
+                        beyond if best == Err(Misfit::Outside) => best = beyond,
+                        _ => {}
+                    }
+                }
+                best
+            }
             _ => Err(Misfit::Outside),
         }
     }
@@ -304,6 +411,7 @@ impl Ty {
             }
             Ty::Optional(t) => t.count()?.saturating_add(1),
             Ty::Actor { copies, .. } => *copies as usize,
+            Ty::Either(e) => return e.count.get_or_init(|| e.count()).clone(),
         })
     }
 
@@ -335,6 +443,10 @@ impl Ty {
                 k.count()?.saturating_mul(one).saturating_add(1)
             }
             Ty::Optional(t) => t.largest()?,
+            Ty::Either(e) => {
+                let mut each = e.types.iter().map(Ty::largest);
+                each.try_fold(1, |most, n| Ok::<_, String>(most.max(n?)))?
+            }
         })
     }
 
@@ -440,6 +552,7 @@ impl Ty {
                 out
             }
             Ty::Actor { actor, copies } => (0..*copies).map(|c| Value::Actor(*actor, c)).collect(),
+            Ty::Either(e) => e.values()?,
         })
     }
 
@@ -457,6 +570,7 @@ impl Ty {
                 let member = s.iter().find(|x| stands_for(&v, x, key)).cloned();
                 member.unwrap_or(v)
             }
+            (Ty::Either(e), v) => e.coerce(v, key),
             (_, Value::Actor(a, c)) => match key(a, c) {
                 Some(k) => k,
                 None => Value::Actor(a, c),
@@ -494,6 +608,26 @@ impl Ty {
                     .map(|(t, x)| t.coerce(x.clone(), key))
                     .collect(),
             ),
+            (Ty::Record(ts), Value::Record(fs))
+                if ts.len() == fs.len() && fs.iter().any(|(_, x)| needs_coercion(x)) =>
+            {
+                let fields = ts.iter().zip(fs.iter());
+                let fields = fields.map(|((_, t), (f, x))| (*f, t.coerce(x.clone(), key)));
+                Value::Record(Arc::new(fields.collect()))
+            }
+            (Ty::Union(variants), Value::Variant(name, vals))
+                if vals.iter().any(needs_coercion) =>
+            {
+                let fields = variants.iter().find(|(n, _)| *n == name).map(|(_, fs)| fs);
+                match fields.filter(|fs| fs.len() == vals.len()) {
+                    Some(fs) => {
+                        let vals = fs.iter().zip(vals.iter());
+                        let vals = vals.map(|((_, t), x)| t.coerce(x.clone(), key));
+                        Value::Variant(name, Arc::new(vals.collect()))
+                    }
+                    None => Value::Variant(name, vals),
+                }
+            }
             (_, v) => v,
         }
     }
@@ -542,6 +676,14 @@ impl Ty {
                 Ty::Set(_) | Ty::List(..) | Ty::Map(..) => format!("({}) or none", t.show(n)),
                 _ => format!("{} or none", t.show(n)),
             },
+            Ty::Either(e) => {
+                let each = e.types.iter().map(|t| match t {
+                    Ty::Set(_) | Ty::List(..) | Ty::Map(..) => format!("({})", t.show(n)),
+                    Ty::Union(vs) if vs.len() > 1 => format!("({})", t.show(n)),
+                    _ => t.show(n),
+                });
+                each.collect::<Vec<_>>().join(" or ")
+            }
             Ty::Actor { actor, .. } => n.actor_name(*actor).to_string(),
         }
     }
@@ -552,6 +694,60 @@ impl Ty {
             Ty::List(_, max) => *max == ANY_LENGTH,
             Ty::Set(t) | Ty::Map(_, t) => t.takes_max(),
             _ => false,
+        }
+    }
+}
+
+impl Either {
+    /// The form in which a value is stored. A value that fits is stored as it
+    /// is, except that `{}` is the empty set if one of the types has it.
+    fn coerce(&self, v: Value, key: &dyn Fn(u32, u32) -> Option<Value>) -> Value {
+        if !needs_coercion(&v) {
+            return v;
+        }
+        let v = match v {
+            Value::Map(m) if m.is_empty() => Value::empty_set(),
+            v => v,
+        };
+        let fits = |t: &Ty, v: &Value| t.check(v, Reach::ALL).is_ok();
+        if self.types.iter().any(|t| fits(t, &v)) {
+            return v;
+        }
+        let mut all = self.types.iter().map(|t| (t, t.coerce(v.clone(), key)));
+        let fit = all.find(|(t, v)| fits(t, v));
+        fit.map_or(v, |(_, v)| v)
+    }
+
+    /// Every value of one of the types, as it is stored, in order.
+    fn values(&self) -> Result<Vec<Value>, String> {
+        let mut out = Vec::new();
+        for t in &self.types {
+            // An empty map may be the empty set.
+            let stored = |v| self.coerce(v, &|_, _| None);
+            out.extend(t.values()?.into_iter().map(stored));
+            out.sort();
+            out.dedup();
+            if out.len() > MAX_ENUMERATION {
+                return Err(format!("has more than {MAX_ENUMERATION} values"));
+            }
+        }
+        Ok(out)
+    }
+
+    fn count(&self) -> Result<usize, String> {
+        let mut rest = self.types.as_slice();
+        let mut sum = 0usize;
+        while let [t, more @ ..] = rest {
+            let n = t.count()?;
+            if !more.iter().all(|other| t.apart(other)) {
+                return Ok(self.values()?.len());
+            }
+            sum = sum.saturating_add(n);
+            rest = more;
+        }
+        match sum > MAX_ENUMERATION {
+            true => Err(format!("has more than {MAX_ENUMERATION} values")),
+            false => Ok(sum),
         }
     }
 }
@@ -606,9 +802,13 @@ pub fn needs_coercion(v: &Value) -> bool {
         Value::Set(s) => s.is_empty() || s.iter().any(needs_coercion),
         Value::List(l) => l.iter().any(needs_coercion),
         Value::Tuple(l) => l.iter().any(needs_coercion),
+        // `{}` may be stored as the empty set.
+        Value::Map(m) if m.is_empty() => true,
         Value::Map(m) => m
             .iter()
             .any(|(k, x)| needs_coercion(k) || needs_coercion(x)),
+        Value::Record(fs) => fs.iter().any(|(_, x)| needs_coercion(x)),
+        Value::Variant(_, l) => l.iter().any(needs_coercion),
         _ => false,
     }
 }

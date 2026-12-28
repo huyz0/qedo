@@ -107,14 +107,47 @@ pub fn describe(m: &Model, t: &Ty) -> Json {
         Ty::Map(k, v) => one("map", Json::Arr(vec![describe(m, k), describe(m, v)])),
         Ty::Optional(x) => one("optional", describe(m, x)),
         Ty::Actor { .. } => s("actor"),
+        // Without a set in it, only equal values are written the same way.
+        Ty::Either(_) => s("value"),
     }
+}
+
+/// Why a logged value is no value of a type.
+enum Unread {
+    /// The text is not one of the type.
+    Other(String),
+    /// The text stands for more than one value of the type.
+    Several(String),
+}
+
+/// Whether a value of a type like `A or B` may have a set in it. A test cannot
+/// tell from a logged array whether its order counts.
+pub fn mixes_sets(t: &Ty) -> bool {
+    fn within(t: &Ty, test: &dyn Fn(&Ty) -> bool) -> bool {
+        let any = |mut ts: &mut dyn Iterator<Item = &Ty>| (&mut ts).any(|t| within(t, test));
+        test(t)
+            || match t {
+                Ty::Bool | Ty::Int | Ty::Range(..) | Ty::OneOf(_) | Ty::Actor { .. } => false,
+                Ty::Union(vs) => any(&mut vs.iter().flat_map(|(_, fs)| fs.iter().map(|(_, t)| t))),
+                Ty::Record(fs) => any(&mut fs.iter().map(|(_, t)| t)),
+                Ty::Tuple(ts) => any(&mut ts.iter()),
+                Ty::Either(e) => any(&mut e.types.iter()),
+                Ty::Set(t) | Ty::List(t, _) | Ty::Optional(t) => within(t, test),
+                Ty::Map(k, v) => within(k, test) || within(v, test),
+            }
+    }
+    within(t, &|t| {
+        matches!(t, Ty::Either(_)) && within(t, &|t| matches!(t, Ty::Set(_)))
+    })
 }
 
 /// Reads a logged value as a value of type `t`.
 pub fn decode(m: &Model, t: &Ty, j: &Json) -> Result<Value, String> {
-    let v = decode_raw(m, t, j)?;
+    let v = decode_raw(m, t, j).map_err(|why| match why {
+        Unread::Other(why) | Unread::Several(why) => why,
+    })?;
     match t.check(&v, Reach::ALL) {
-        Err(Misfit::Outside) => Err(format!("{} is not a value of type {}", j.text(), t.show(m))),
+        Err(Misfit::Outside) => Err(mismatch(m, t, j)),
         _ => Ok(v),
     }
 }
@@ -123,11 +156,41 @@ fn mismatch(m: &Model, t: &Ty, j: &Json) -> String {
     format!("{} is not a value of type {}", j.text(), t.show(m))
 }
 
-fn decode_raw(m: &Model, t: &Ty, j: &Json) -> Result<Value, String> {
-    let bad = || mismatch(m, t, j);
+/// The error where a log cannot say which value it means.
+fn several(m: &Model, t: &Ty, j: &Json) -> Unread {
+    Unread::Several(format!(
+        "{} can be more than one value of type {}, and a log does not say which",
+        j.text(),
+        t.show(m)
+    ))
+}
+
+fn decode_raw(m: &Model, t: &Ty, j: &Json) -> Result<Value, Unread> {
+    let bad = || Unread::Other(mismatch(m, t, j));
     match (t, j) {
         (Ty::Optional(_), Json::Null) => Ok(Value::None),
-        (Ty::Optional(x), _) => decode_raw(m, x, j).map_err(|_| bad()),
+        (Ty::Optional(x), _) => decode_raw(m, x, j).map_err(|why| match why {
+            Unread::Other(_) => bad(),
+            several => several,
+        }),
+        (whole @ Ty::Either(e), _) => {
+            let mut found: Option<Value> = None;
+            for t in &e.types {
+                match decode_raw(m, t, j) {
+                    Ok(v) if t.check(&v, Reach::ALL).is_err() => {}
+                    Ok(v) => {
+                        let v = whole.coerce(v, &|_, _| None);
+                        if found.as_ref().is_some_and(|first| *first != v) {
+                            return Err(several(m, whole, j));
+                        }
+                        found = Some(v);
+                    }
+                    Err(Unread::Other(_)) => {}
+                    Err(several) => return Err(several),
+                }
+            }
+            found.ok_or_else(bad)
+        }
         (Ty::Bool, Json::Bool(b)) => Ok(Value::Bool(*b)),
         (Ty::Int | Ty::Range(..), Json::Int(i)) => Ok(Value::Int(*i)),
         (Ty::OneOf(vals), _) => vals
@@ -146,6 +209,9 @@ fn decode_raw(m: &Model, t: &Ty, j: &Json) -> Result<Value, String> {
                 .iter()
                 .find(|(n, _)| m.syms.name(*n) == name)
                 .ok_or_else(bad)?;
+            if !matches!(inner, Json::Obj(given) if given.len() == ftys.len()) {
+                return Err(bad());
+            }
             let vals = ftys
                 .iter()
                 .map(|(f, ft)| {
@@ -159,17 +225,17 @@ fn decode_raw(m: &Model, t: &Ty, j: &Json) -> Result<Value, String> {
                 Ok(Value::Variant(*sym, Arc::new(vals)))
             }
         }
-        (Ty::Record(ftys), Json::Obj(_)) => {
+        (Ty::Record(ftys), Json::Obj(fields)) if fields.len() == ftys.len() => {
             let vals = ftys
                 .iter()
                 .map(|(f, ft)| {
                     let x = j.get(m.syms.name(*f)).ok_or_else(bad)?;
                     Ok((*f, decode_raw(m, ft, x)?))
                 })
-                .collect::<Result<Vec<_>, String>>()?;
+                .collect::<Result<Vec<_>, Unread>>()?;
             Ok(Value::Record(Arc::new(vals)))
         }
-        (Ty::Tuple(ts), Json::Arr(xs)) => Ok(Value::tuple(
+        (Ty::Tuple(ts), Json::Arr(xs)) if xs.len() == ts.len() => Ok(Value::tuple(
             ts.iter()
                 .zip(xs)
                 .map(|(t, x)| decode_raw(m, t, x))
@@ -212,10 +278,10 @@ fn decode_raw(m: &Model, t: &Ty, j: &Json) -> Result<Value, String> {
 }
 
 /// A map key written as an object key: as a string first, then as JSON text.
-fn decode_key(m: &Model, k: &Ty, key: &str) -> Result<Value, String> {
+fn decode_key(m: &Model, k: &Ty, key: &str) -> Result<Value, Unread> {
     let as_str = Json::Str(key.to_string());
-    decode_raw(m, k, &as_str).or_else(|e| match super::jsonv::parse(key) {
-        Ok(j) => decode_raw(m, k, &j),
-        Err(_) => Err(e),
+    decode_raw(m, k, &as_str).or_else(|e| match (&e, super::jsonv::parse(key)) {
+        (Unread::Other(_), Ok(j)) => decode_raw(m, k, &j),
+        _ => Err(e),
     })
 }

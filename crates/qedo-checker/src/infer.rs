@@ -124,14 +124,7 @@ fn known(m: &Model, e: &E, local: &dyn Fn(Local) -> Option<Ty>, wide: Option<Wid
                 None => Ty::Tuple(types),
             })
         }
-        K::Field(b, f) => match present(ty(b)?) {
-            Ty::Record(fs) => fs.iter().find(|(n, _)| n == f).map(|(_, t)| t.clone()),
-            Ty::Actor { actor, .. } => {
-                let var = *m.actors[actor as usize].var_index.get(f)?;
-                Some(var_ty(m, actor, var))
-            }
-            _ => None,
-        },
+        K::Field(b, f) => field_ty(m, present(ty(b)?), *f),
         K::Index(b, i) => match present(ty(b)?) {
             Ty::Map(_, v) | Ty::List(v, _) => Some(*v),
             Ty::Tuple(ts) => match i.k {
@@ -216,6 +209,31 @@ fn of_actor(v: &Value, t: &Ty) -> bool {
     matches!((v, t), (Value::Actor(a, _), Ty::Actor { actor, .. }) if a == actor)
 }
 
+/// The type of field `f` of a value of type `t`.
+fn field_ty(m: &Model, t: Ty, f: Sym) -> Option<Ty> {
+    match t {
+        Ty::Record(fs) => fs.iter().find(|(n, _)| *n == f).map(|(_, t)| t.clone()),
+        Ty::Actor { actor, .. } => {
+            let var = *m.actors[actor as usize].var_index.get(&f)?;
+            Some(var_ty(m, actor, var))
+        }
+        Ty::Either(e) => {
+            let mut found = vec![];
+            for t in &e.types {
+                match t {
+                    Ty::Record(fs) if !fs.iter().any(|(n, _)| *n == f) => {}
+                    Ty::Record(_) | Ty::Actor { .. } => found.push(field_ty(m, t.clone(), f)?),
+                    // These may have one that is not plain to see.
+                    Ty::OneOf(_) | Ty::Union(_) => return None,
+                    _ => {}
+                }
+            }
+            (!found.is_empty()).then(|| Ty::either(found))
+        }
+        _ => None,
+    }
+}
+
 /// The type of the values of `t` other than `none`.
 pub fn present(t: Ty) -> Ty {
     match t {
@@ -240,6 +258,7 @@ fn numeric(t: &Ty) -> bool {
     match t {
         Ty::Int | Ty::Range(..) => true,
         Ty::OneOf(s) => s.iter().all(|v| matches!(v, Value::Int(_))),
+        Ty::Either(e) => e.types.iter().all(numeric),
         _ => false,
     }
 }
@@ -292,6 +311,7 @@ pub fn may_equal(m: &Model, a: &Ty, b: &Ty) -> bool {
     match (a, b) {
         // A constant with a set that is empty for one of the checked sizes.
         (Ty::OneOf(s), _) | (_, Ty::OneOf(s)) if s.is_empty() => true,
+        (Ty::Either(e), t) | (t, Ty::Either(e)) => e.types.iter().any(|x| may_equal(m, x, t)),
         (Ty::OneOf(s), t) | (t, Ty::OneOf(s)) => s.iter().any(|v| may_be(m, t, v)),
         (Ty::Optional(_), Ty::Optional(_)) => true,
         (Ty::Optional(x), y) | (y, Ty::Optional(x)) => may_equal(m, x, y),
@@ -313,6 +333,7 @@ pub fn may_equal(m: &Model, a: &Ty, b: &Ty) -> bool {
 fn may_be(m: &Model, t: &Ty, v: &Value) -> bool {
     match (t, v) {
         (Ty::Optional(t), v) => *v == Value::None || may_be(m, t, v),
+        (Ty::Either(e), v) => e.types.iter().any(|t| may_be(m, t, v)),
         (Ty::OneOf(s), v) => s.is_empty() || s.iter().any(|x| same_kind(m, x, v)),
         (Ty::Actor { actor, .. }, Value::Actor(a, _)) => {
             // The copies of an actor can be the keys of another.
@@ -378,6 +399,7 @@ pub fn always_match(m: &Model, t: Option<&Ty>, pats: &[Pat]) -> bool {
     pats.iter().any(takes_all)
         || match t {
             Some(Ty::Union(xs)) => xs.iter().all(|(x, _)| named(x)),
+            Some(Ty::Either(e)) => e.types.iter().all(|t| always_match(m, Some(t), pats)),
             Some(Ty::OneOf(s)) => s.iter().all(|v| taken(&element(m, v))),
             // A copy of an `actor A in S` matches like its element of `S`.
             Some(Ty::Actor { actor, .. }) => {
@@ -396,6 +418,7 @@ pub fn may_match(m: &Model, t: &Ty, p: &Pat) -> bool {
     };
     match t {
         Ty::Optional(t) => may_match(m, t, p),
+        Ty::Either(e) => e.types.iter().any(|t| may_match(m, t, p)),
         Ty::OneOf(s) => {
             let named = |v: &Value| match v {
                 Value::Sym(x) | Value::Variant(x, _) => x == name,

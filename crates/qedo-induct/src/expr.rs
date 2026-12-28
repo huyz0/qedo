@@ -292,6 +292,7 @@ impl<'a> Cx<'a> {
                 ty @ Ty::Opt(_) => ty,
                 ty => Ty::Opt(Box::new(ty)),
             },
+            TypeKind::Either(_) => return self.stop(t.span, "a type like `A or B`"),
         })
     }
 
@@ -320,7 +321,9 @@ impl<'a> Cx<'a> {
                 self.size_facts(key, facts)?;
                 self.size_facts(value, facts)
             }
-            TypeKind::Tuple(ts) => ts.iter().try_for_each(|t| self.size_facts(t, facts)),
+            TypeKind::Tuple(ts) | TypeKind::Either(ts) => {
+                ts.iter().try_for_each(|t| self.size_facts(t, facts))
+            }
         }
     }
 

@@ -1642,14 +1642,15 @@ impl Run<'_> {
             }
             text
         };
-        // A part of a value from a constant set has no type of its own: the
-        // whole value, found after this many steps, must be in the set.
+        // A part of a value from a constant set, or of a type like
+        // `A or B`, has no type of its own: the whole value, found after this
+        // many steps, must be one of the set or type.
         let mut whole = None;
         for (i, (p, k)) in path.iter().zip(keys).enumerate() {
             while let Ty::Optional(t) = ty {
                 ty = t;
             }
-            if let Ty::OneOf(_) = ty {
+            if let Ty::OneOf(_) | Ty::Either(_) = ty {
                 whole = Some(i);
                 break;
             }

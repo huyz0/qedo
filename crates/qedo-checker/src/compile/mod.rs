@@ -122,6 +122,7 @@ impl Model {
             sweep: vec![],
             variant_fields: HashMap::new(),
             refined: vec![],
+            either: None,
             constants: HashSet::new(),
             symmetry: None,
             sources: Default::default(),
@@ -1010,6 +1011,11 @@ impl<'a> Compiler<'a> {
                 Some(Ty::Map(Box::new(k), Box::new(v)))
             }
             TypeKind::Optional(t) => Some(Ty::Optional(Box::new(self.ty(t)?))),
+            TypeKind::Either(ts) => {
+                self.m.either.get_or_insert(t.span);
+                let types: Vec<Option<Ty>> = ts.iter().map(|t| self.ty(t)).collect();
+                Some(Ty::either(types.into_iter().collect::<Option<Vec<_>>>()?))
+            }
         }
     }
 
@@ -2543,6 +2549,28 @@ fn counts_down(t: &Ty) -> bool {
         Ty::Range(lo, hi) => (*lo..=*hi).contains(&0),
         Ty::OneOf(s) => (0..).zip(s.iter()).all(|(n, v)| *v == Value::Int(n)),
         Ty::Optional(t) => counts_down(t),
+        // The numbers of all of the types count together.
+        Ty::Either(e) => {
+            let of = |v: &Value| match v {
+                Value::Int(n) => Some(*n),
+                _ => None,
+            };
+            let mut ends = vec![];
+            for t in &e.types {
+                match t {
+                    Ty::Int => return true,
+                    Ty::Range(lo, hi) => ends.push((*lo, *hi)),
+                    Ty::OneOf(s) => ends.extend(s.iter().filter_map(of).map(|n| (n, n))),
+                    _ => {}
+                }
+            }
+            ends.sort_unstable();
+            // From 0 without a gap, as below 0 no timer counts.
+            let end = ends.iter().try_fold(-1, |end: i64, (lo, hi)| {
+                (*lo <= end.saturating_add(1)).then_some(end.max(*hi))
+            });
+            end.is_some_and(|end| end >= 0)
+        }
         _ => false,
     }
 }

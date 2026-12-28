@@ -416,7 +416,7 @@ fn type_names(ty: &TypeExpr) -> Vec<&str> {
     match &ty.kind {
         TypeKind::Named(n) => vec![&n.name],
         TypeKind::Range { .. } => vec![],
-        TypeKind::Tuple(ts) => ts.iter().flat_map(type_names).collect(),
+        TypeKind::Tuple(ts) | TypeKind::Either(ts) => ts.iter().flat_map(type_names).collect(),
         TypeKind::Set(t) | TypeKind::Optional(t) | TypeKind::List { elem: t, .. } => type_names(t),
         TypeKind::Map { key, value } => [type_names(key), type_names(value)].concat(),
     }
@@ -438,7 +438,7 @@ fn names_needed(def: &TypeDef) -> Vec<&str> {
             TypeKind::Range { lo, hi } => {
                 all.extend([lo, hi].into_iter().flat_map(|e| steady::free(e)))
             }
-            TypeKind::Tuple(ts) => todo.extend(ts),
+            TypeKind::Tuple(ts) | TypeKind::Either(ts) => todo.extend(ts),
             TypeKind::Set(t) | TypeKind::Optional(t) => todo.push(t),
             TypeKind::List { elem, max } => {
                 all.extend(max.iter().flat_map(|max| steady::free(max)));
@@ -1145,6 +1145,9 @@ impl Simple<'_> {
                     self.consts.insert(name.name.clone(), value.clone());
                 }
                 ItemKind::Type { name, def } => {
+                    types_of(def)
+                        .into_iter()
+                        .try_for_each(|t| self.one_kind(t))?;
                     self.types.insert(name.name.clone(), def.clone());
                 }
                 ItemKind::Def(d) => {
@@ -1335,6 +1338,24 @@ impl Simple<'_> {
         Err(Diagnostic::error(self.file.span, message))
     }
 
+    /// Reports a type with values of several others, as in `bool or 0..3`.
+    fn one_kind(&self, ty: &TypeExpr) -> Res<()> {
+        match &ty.kind {
+            TypeKind::Named(_) | TypeKind::Range { .. } => Ok(()),
+            TypeKind::Tuple(ts) => ts.iter().try_for_each(|t| self.one_kind(t)),
+            TypeKind::Set(t) | TypeKind::Optional(t) | TypeKind::List { elem: t, .. } => {
+                self.one_kind(t)
+            }
+            TypeKind::Map { key, value } => {
+                self.one_kind(key)?;
+                self.one_kind(value)
+            }
+            TypeKind::Either(_) => {
+                self.unsupported(ty.span, "a type like `A or B` in the simpler model yet")
+            }
+        }
+    }
+
     fn var(
         &mut self,
         key: String,
@@ -1343,6 +1364,7 @@ impl Simple<'_> {
         actor: Option<String>,
         meaning: Option<Expr>,
     ) -> Res<()> {
+        self.one_kind(&ty)?;
         let Some(meaning) = meaning else {
             let what = format!("what the variable `{key}` of {} means", self.file.value);
             return self.silent(&what, &key);
@@ -1754,6 +1776,7 @@ impl Simple<'_> {
     /// path through it. Without `step`, those under which it can happen.
     fn action(&mut self, a: &ActionDecl, mut path: Path, step: bool) -> Res<Vec<Expr>> {
         for p in &a.params {
+            self.one_kind(&p.ty)?;
             let domain = self.values(&p.ty)?;
             self.choose(&mut path, &p.name.name, domain, p.ty.clone().into());
         }
@@ -2814,6 +2837,7 @@ impl Simple<'_> {
                 let parts: Vec<_> = short.into_iter().chain(items).collect();
                 (!parts.is_empty()).then(|| self.all_of(parts))
             }
+            TypeKind::Either(_) => unreachable!("reported by `one_kind`"),
             TypeKind::Tuple(ts) => {
                 let mut parts = vec![];
                 for (i, t) in (0..).zip(ts) {

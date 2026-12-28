@@ -2309,6 +2309,7 @@ impl Writer<'_> {
     pub fn set_of(&mut self, t: &Ty) -> Option<X> {
         let set = |s: String, level| X::new(s, level, Ty::Set(Box::new(nothing())));
         Some(match t {
+            Ty::Either(_) => return None,
             Ty::Bool => set("BOOLEAN".into(), TIGHT),
             Ty::Int => set("Int".into(), TIGHT),
             Ty::Range(lo, hi) => set(format!("{}..{}", whole(*lo), whole(*hi)), OPERATOR),

@@ -1299,7 +1299,7 @@ impl<'n> Names<'n> {
                 self.expr(lo);
                 self.expr(hi);
             }
-            TypeKind::Tuple(ts) => {
+            TypeKind::Tuple(ts) | TypeKind::Either(ts) => {
                 for t in ts {
                     self.ty(t);
                 }

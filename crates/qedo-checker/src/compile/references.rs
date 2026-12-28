@@ -645,7 +645,7 @@ impl Index {
                 self.expr(cx, lo);
                 self.expr(cx, hi);
             }
-            T::Tuple(ts) => {
+            T::Tuple(ts) | T::Either(ts) => {
                 for t in ts {
                     self.ty(cx, t);
                 }

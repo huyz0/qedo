@@ -34,7 +34,14 @@ pub fn type_str(t: &TypeExpr) -> String {
             format!("list of ({}){}", type_str(elem), max.unwrap_or_default())
         }
         TypeKind::Map { key, value } => format!("map ({}) to ({})", type_str(key), type_str(value)),
-        TypeKind::Optional(e) => format!("{} or none", type_str(e)),
+        TypeKind::Optional(e) => match &e.kind {
+            TypeKind::Either(_) => format!("({}) or none", type_str(e)),
+            _ => format!("{} or none", type_str(e)),
+        },
+        TypeKind::Either(ts) => {
+            let types: Vec<String> = ts.iter().map(|t| format!("({})", type_str(t))).collect();
+            types.join(" or ")
+        }
     }
 }
 

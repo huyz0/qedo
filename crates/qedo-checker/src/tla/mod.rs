@@ -1535,6 +1535,12 @@ fn is_progress(c: &Check) -> bool {
 
 /// Writes model `m` as the TLA+ module `name`.
 pub fn export(m: &Model, name: &str) -> R<Export> {
+    if let Some(span) = m.either {
+        return Err(Why::new(
+            span,
+            "a type like `A or B` has no translation yet",
+        ));
+    }
     let mut w = Writer::new(m, name);
     let mut memory = Memory::default();
     let mut livelock = false;

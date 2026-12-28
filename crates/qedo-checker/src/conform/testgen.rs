@@ -3,7 +3,7 @@
 //! implementation would log (§8.5 of the spec).
 
 use super::jsonv::Json;
-use super::values::{describe, encode};
+use super::values::{describe, encode, mixes_sets};
 use super::verify::short_name;
 use crate::exec::{call, Outcome};
 use crate::explore::{self, Graph, STUTTER};
@@ -94,6 +94,16 @@ pub fn generate_cases(
     negative: bool,
 ) -> Result<Generated, String> {
     (0..m.units.len()).try_for_each(|u| different_names(m, u))?;
+    let hidden = hidden_slots(m);
+    let shown = || (m.slots.iter().enumerate()).filter(|(i, _)| !hidden.contains(i));
+    if let Some((_, slot)) = shown().find(|(_, slot)| mixes_sets(&slot.ty)) {
+        return Err(format!(
+            "{}: its type {} mixes a set with other values. A test cannot tell from a logged array \
+             whether its order counts, so give the set and the other values variables of their own",
+            slot.name,
+            slot.ty.show(m)
+        ));
+    }
     let init = explore::initial_states(m).map_err(|e| e.0.message.clone())?;
     let (ex, _) = explore::explore(m, init);
     let g = &ex.graph;
@@ -111,12 +121,8 @@ pub fn generate_cases(
     }
     let truncated = runs.len() > max;
     runs.truncate(max);
-    let hidden = hidden_slots(m);
     let types = Json::Obj(
-        m.slots
-            .iter()
-            .enumerate()
-            .filter(|(i, _)| !hidden.contains(i))
+        shown()
             .map(|(_, s)| (s.name.clone(), describe(m, &s.ty)))
             .collect(),
     );

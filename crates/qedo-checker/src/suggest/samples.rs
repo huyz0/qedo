@@ -561,6 +561,7 @@ fn some_value(ty: &Ty, now: &Value, rng: &mut Rng) -> Option<Value> {
         (Ty::Range(lo, hi), _) => range(*lo, *hi, rng)?,
         (Ty::Optional(_), _) if rng.below(4) == 0 => Value::None,
         (Ty::Optional(ty), _) => some_value(ty, now, rng)?,
+        (Ty::Either(e), _) => some_value(e.types.get(rng.below(e.types.len()))?, now, rng)?,
         (Ty::Set(of), Value::Set(now)) => {
             let value = some_value(of, &Value::None, rng)?;
             let mut all: Vec<_> = now.iter().cloned().collect();
