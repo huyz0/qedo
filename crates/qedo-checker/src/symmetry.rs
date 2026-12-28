@@ -237,16 +237,13 @@ fn describe(m: &Model, groups: &[Group]) -> String {
 
 /// A group of names, and the slots that may hold them.
 fn group_of_names(m: &Model, names: Vec<Sym>) -> Group {
-    // The types of the locals of a process are not known.
-    let frames = m.actors.iter().filter_map(|a| Some((a.frame?, a.copies)));
-    let locals: Vec<_> = frames
-        .map(|((base, n), copies)| base..base + n * copies)
-        .collect();
+    // The types of the locals of processes are not known. They come last.
+    let locals = m.actors.iter().filter_map(|a| Some(a.frame?.0)).min();
     let refs = (0..m.slots.len() as u32)
         .filter(|s| {
             let mut held = Held::default();
             held.of_type(&m.slots[*s as usize].ty);
-            names.iter().any(|n| held.names.contains(n)) || locals.iter().any(|l| l.contains(s))
+            names.iter().any(|n| held.names.contains(n)) || locals.is_some_and(|first| *s >= first)
         })
         .collect();
     Group {
