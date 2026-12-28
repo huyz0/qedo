@@ -216,7 +216,8 @@ pub fn may_look_alike(t: &Ty) -> bool {
 }
 
 /// Two of `values`, or two keys of a map in one of them, that are written the
-/// same way, and how. `t` is the type of the values, if it is known. The order of the fields of an object does not count.
+/// same way, and how. `t` is the type of the values, if it is known. The order
+/// of the fields of an object does not count.
 pub fn same_text(
     m: &Model,
     t: Option<&Ty>,

@@ -244,6 +244,7 @@ fn operations_on_an_empty_map() {
                  var y: 0..1 = 0\naction A:\n    when x in powerset(few) and x in maps(K, few)\n    \
                  x = {made}\n    y = 1 - y\n\
                  expect \"parts\": always {{}} in powerset(few) and {{}} in maps(K, few)\n\
+                 expect \"others\": always {{}} not in maps({{1}}, few) and {{1}} not in maps(K, few)\n\
                  expect \"built\": always x in {{s for s in powerset(few)}} and x in {{s for s in maps(K, few)}}\n\
                  expect \"equal\": always x == {{}} and x == (map k in K: 1) and [x] == [{{}}] and x in {{{{}}}}\n\
                  expect \"empty\": always all k in x: k == 7\n\

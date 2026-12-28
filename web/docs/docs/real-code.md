@@ -183,7 +183,7 @@ actor Kid count 2
 | `map 1..2 to bool`   | `{1: true, 2: false}`           | `{"1":true,"2":false}`     |
 | `map 1..2 to bool`   | `{1: true, 2: false}`           | `[[1,true],[2,false]]`     |
 
-A map needs a value for each key. If a type has [several types in it](language/types.md#several), the log must say which value it is. With `(set of 1..3) or (1..3, 1..3)`, `[1,2]` could be the set or the pair, so `qedo verify` stops there with exit code 2. `qedo tests` refuses a variable of such a type with a set in it, and variables and parameters that have two values with the same text. Put the two into variables of their own then. A channel is written like a list of messages, and one that is `per Kid` has the name `box[Kid[1]]`. Leave out channels with `reorder`: Qedo keeps their messages in an order of its own.
+A map needs a value for each key. If a type has [several types in it](language/types.md#several), the log must say which value it is. With `(set of 1..3) or (1..3, 1..3)`, `[1,2]` could be the set or the pair, so `qedo verify` stops there with exit code 2. If a type has a map without keys and a list in it, `{}` is the map, but `[]` could be either, so it stops there too. `qedo tests` refuses a variable of such a type with a set in it, and variables and parameters that have two values with the same text. Put the two into variables of their own then. A channel is written like a list of messages, and one that is `per Kid` has the name `box[Kid[1]]`. Leave out channels with `reorder`: Qedo keeps their messages in an order of its own.
 
 ### Several runs in one log: `run` {#runs}
 

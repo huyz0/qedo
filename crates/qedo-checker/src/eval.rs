@@ -2082,6 +2082,18 @@ mod tests {
         assert_eq!([some(1, 9), some(1, 10), some(1, 99)], [9, 10, 10]);
     }
 
+    /// Only without keys is there a map if there are no values.
+    #[test]
+    fn some_of_maps() {
+        let some = |keys, values| {
+            let set = |n| Arc::new((0..n).map(Value::Int).collect());
+            Choices::Maps(set(keys), Box::new(Choices::Of(set(values)))).some()
+        };
+        let empty = BTreeSet::from([Value::from_map(BTreeMap::new())]);
+        assert_eq!([some(0, 0), some(0, 2)], [empty.clone(), empty]);
+        assert_eq!([some(1, 0).len(), some(2, 2).len()], [0, 2]);
+    }
+
     /// Equal values can be compared, also with values of two kinds inside. As a
     /// member such a value has to be like the others.
     #[test]
