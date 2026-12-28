@@ -18,6 +18,8 @@ const files = {
   "bank.qed":
     '@location("Bank.java")\nmodel "Bank"\nvar n: 0..1 = 0\naction pay:\n    n = 1 - n\nexpect "small": always n < 2',
   "Bank.java": "class Bank { void pay() {} }",
+  "MC.tla": "---- MODULE MC ----\n====",
+  "MC.cfg": "INIT Init\nNEXT Next",
 };
 const { answer } = fakeGitHub(files);
 const cloud = fakeBitbucket(files);
@@ -223,6 +225,33 @@ await withServer(answer, (upstream) =>
         "Bitbucket",
       );
       await page.keyboard.press("Escape");
+
+      // A linked TLA+ model takes the dialog over from the repository.
+      const importing = await serve(
+        html.replace("<html ", "<html data-tla "),
+        0,
+        api,
+      );
+      try {
+        const other = await browser.newPage();
+        other.setDefaultTimeout(10_000);
+        const failures: string[] = [];
+        other.on("pageerror", (error) => failures.push(error.message));
+        await other.goto(importing.address);
+        await other.evaluate(() => {
+          location.hash = "#repo=a/b&model=MC.cfg";
+        });
+        await other
+          .locator("#tlaStatus")
+          .getByText("Studio cannot import this model.")
+          .waitFor();
+        assert.equal(await other.inputValue("#tlaModule"), "MC");
+        assert.deepEqual(failures, []);
+        await other.close();
+      } finally {
+        importing.server.closeAllConnections();
+        importing.server.close();
+      }
 
       server.closeAllConnections();
       await new Promise((done) => server.close(done));

@@ -682,7 +682,7 @@ pub fn step_sensitive(defs: &[Def], e: &E) -> bool {
 /// Whether an expression asks what is `enabled`, itself or through the
 /// definitions it calls.
 pub fn asks_enabled(defs: &[Def], e: &E) -> bool {
-    reaches(defs, e, &|e| matches!(e.k, K::Enabled(_)))
+    reaches(defs, e, &|e| matches!(e.k, K::Enabled(..)))
 }
 
 /// Whether an expression reads no state at all, itself or through the
@@ -699,7 +699,7 @@ pub fn state_free(defs: &[Def], e: &E) -> bool {
                 | K::Me
                 | K::Was(_)
                 | K::LastStep(_)
-                | K::Enabled(_)
+                | K::Enabled(..)
                 | K::IsAt(..)
                 | K::IsDone(_)
                 | K::Expired(_)

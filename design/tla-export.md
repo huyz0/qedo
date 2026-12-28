@@ -69,6 +69,7 @@ Worker_critical(self) ==
 | `fair: Take(1, _) when open` | `WF_model(Fair_Take)`, where `Fair_Take` is the step again, with the condition in front and only these values. It is not a part of `Next`. TLC computes the values also where the step is not possible, so an error there stops TLC, but not Qedo |
 | `was`, `last step is`, patterns | extra variables that remember the last step |
 | `enabled Client.start` | the condition `Can_Client_start(self)` |
+| `enabled Take(1, _)` | `Can_Take(1)`, a condition of its own for each choice of parameters that have a value |
 | `enabled (Server sends 2)` | `Sends_Server_Poll(Fits)`, with a test for the message |
 | leaving a type | `TypeOK`, or an `Assert` inside the step |
 | `explore only where`, `ignore` | `CONSTRAINT`, `VIEW` |

@@ -1,0 +1,12 @@
+Checking "Not their action"
+  ✓ "as many" holds
+  ✓ "as many, but another action" holds
+  ✓ "their own" holds
+  ✓ "more parameters" holds
+  ✓ "fewer parameters" holds
+  ✓ "a step of a process" holds
+  ✓ "no values" holds
+  ✓ no runtime errors
+  ✓ no deadlock
+All 9 properties hold in all 75 reachable states.
+Note: symmetry: the copies of `A`, `B` are interchangeable, so states that differ only in which copy is which were not all checked (`symmetry off` checks every one).

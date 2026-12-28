@@ -123,8 +123,9 @@ pub enum K {
     Was(Box<E>),
     /// `last step is E`
     LastStep(Box<EventPat>),
-    /// `enabled A`: some step from this state fits the pattern.
-    Enabled(Box<EventPat>),
+    /// `enabled A(1, _)`: some step from this state fits the pattern. With
+    /// values, it is one of an action with that many parameters. `None` is any.
+    Enabled(Box<EventPat>, Vec<Option<E>>),
 }
 
 impl E {
@@ -792,6 +793,14 @@ pub struct Model {
 }
 
 impl Model {
+    /// Whether `unit` can take so many values for its parameters.
+    pub fn takes(&self, unit: &Unit, values: usize) -> bool {
+        let UnitKind::Program { prog, .. } = &unit.kind else {
+            return false;
+        };
+        self.programs[*prog as usize].params == values
+    }
+
     /// The parts of the state whose initial values depend on others, in the
     /// order in which they get them: a variable of an actor gets its value in
     /// all copies before the next variable, as in TLA+ and in the prover.

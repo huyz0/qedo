@@ -1,0 +1,33 @@
+Checking "Can it happen with these?"
+  ✓ "empty brackets" holds
+  ✓ "one value" holds
+  ✓ "any value" holds
+  ✓ "a step that goes wrong does not count" holds
+  ✓ "a value that it never has" holds
+  ✓ "of each copy" holds
+  ✓ "of any copy" holds
+  ✓ "both values" holds
+  ✓ "a copy is its name" holds
+  ✓ "a name is its copy" holds
+  ✓ "none" holds
+  ✓ "maybe none" holds
+  ✓ "a copy, or none" holds
+  ✗ "a copy, but none" fails after 0 steps:
+    0. initial state: held = {ana: 0, ben: 0}, next = none, guest = none, Kid[ana].eaten = 0, Kid[ben].eaten = 0
+    none has no field `eaten`
+  ✓ "a set" holds
+  ✓ "a variant" holds
+  ✓ "before the step" holds
+  ✓ "before, with a value of now" holds
+  ✓ "for each" holds
+  ✓ "it can happen" holds; it is reached in 1 step:
+    0. initial state: held = {ana: 0, ben: 0}, next = none, guest = none, Kid[ana].eaten = 0, Kid[ben].eaten = 0
+    1. Take: held = {ana: 0, ben: 1}
+  ✗ "a wrong rule" fails after 1 step:
+    0. initial state: held = {ana: 0, ben: 0}, next = none, guest = none, Kid[ana].eaten = 0, Kid[ben].eaten = 0
+    1. Take: held = {ana: 1, ben: 0}
+  ✗ no runtime errors fails after 0 steps:
+    0. initial state: held = {ana: 0, ben: 0}, next = none, guest = none, Kid[ana].eaten = 0, Kid[ben].eaten = 0
+    Take tried a step and hit an error: too much
+  ✓ no deadlock
+486 reachable states, 5,184 steps, longest shortest path 6.

@@ -86,7 +86,10 @@ impl Parser<'_> {
     pub fn proof(&mut self) -> Result<()> {
         self.deeper(NESTING, |p| {
             p.levels.push(None);
+            let uses = p.uses.len();
             let result = p.proof_body();
+            // Modules that only a proof uses may be missing.
+            p.uses.truncate(uses);
             p.levels.pop();
             result
         })

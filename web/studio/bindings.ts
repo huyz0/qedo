@@ -7,6 +7,8 @@ import {
   type Origin,
   type Repo,
 } from "./github.ts";
+import { elementOf } from "./guards.ts";
+import { showLines } from "./source-view.ts";
 import type * as T from "./types.ts";
 import type { FinderInput, FinderOutput } from "./sources-worker.ts";
 
@@ -279,22 +281,11 @@ export function installBindings({
       origin.path + ":" + line,
       '<div id="sourceView"><a target="_blank" rel="noopener">View on ' +
         hostNames[origin.repo.host] +
-        '</a><pre tabindex="0"></pre></div>',
+        '</a><pre class="sourceLines" tabindex="0"></pre></div>',
     );
     const view = $("sourceView");
     view.querySelector("a")?.setAttribute("href", pageOf(origin, line));
-    const lines = text.split("\n");
-    const first = Math.max(1, line - 60),
-      last = Math.min(lines.length, line + 60);
-    for (let n = first; n <= last; n++) {
-      const code = document.createElement("span"),
-        number = document.createElement("i");
-      number.textContent = String(n);
-      code.classList.toggle("found", n === line);
-      code.append(number, (lines[n - 1] ?? "") + "\n");
-      view.querySelector("pre")?.append(code);
-    }
-    view.querySelector(".found")?.scrollIntoView({ block: "center" });
+    showLines(elementOf(view.querySelector("pre"), HTMLPreElement), text, line);
   }
 
   return { check, clear };

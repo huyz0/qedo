@@ -1,0 +1,18 @@
+Checking "Never possible"
+  ✓ "too large" holds
+  ✓ "a constant" holds
+  ✓ "below zero" holds
+  ✓ "one of many" holds
+  ✓ "for each" holds
+  ✓ "for each, below zero" holds
+  ✓ "a name of a copy" holds
+  ✗ "goes wrong" fails after 0 steps:
+    0. initial state: x = 0, empty = []
+    position 0 is outside a list of length 0
+  ✓ "goes wrong, but is not asked" holds
+  ✓ no runtime errors
+  ✓ no deadlock
+3 reachable states, 12 steps, longest shortest path 1.
+Note: `Take` is never possible with `n` = 9, because `n` never has this value.
+Note: `Take` is never possible with `n` = -1, because `n` never has this value.
+Note: "goes wrong, but is not asked" holds only because its condition, the part before `implies` or `leads to`, is never true in the states explored.

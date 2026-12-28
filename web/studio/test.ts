@@ -2,6 +2,7 @@ import { testDebugger } from "./debugger-test.ts";
 import { testRepositories } from "./github-test.ts";
 import { testLinks } from "./links-test.ts";
 import { testLocalFiles } from "./local-files-test.ts";
+import { testTla } from "./tla-test.ts";
 import { visibleBox } from "./test-helpers.ts";
 import { testAutocomplete } from "./autocomplete-test.ts";
 import { testRename } from "./rename-test.ts";
@@ -144,6 +145,7 @@ try {
   await testDebugger(page);
   await testRepositories(page);
   await testLocalFiles(page);
+  await testTla(browser);
   await testHierarchy(page);
   await testPositions(page);
   await testTransitions(page);

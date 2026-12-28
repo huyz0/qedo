@@ -1,3 +1,5 @@
+import { tla } from "./site.ts";
+import type { TlaFile } from "./tla-files.ts";
 // File handles are scoped to this page. Never persist paths, permissions or sources.
 interface PickerOptions {
   types: { description: string; accept: Record<string, string[]> }[];
@@ -26,6 +28,17 @@ declare global {
 const types = [
   { description: "Qedo specification", accept: { "text/plain": [".qed"] } },
 ];
+/** What Studio opens, besides what it writes. */
+const readable = tla
+  ? [
+      {
+        description: "Qedo and TLA+",
+        accept: { "text/plain": [".qed", ".tla", ".cfg"] },
+      },
+    ]
+  : types;
+/** The endings of the files that Studio opens. */
+export const endings = readable.flatMap((t) => t.accept["text/plain"]);
 export interface LocalFile {
   handle?: FileSystemFileHandle;
   raw: string;
@@ -43,26 +56,59 @@ async function read(file: File) {
   if (raw.includes("\0")) throw Error("Expected a UTF-8 text file.");
   return raw;
 }
+const normal = (raw: string) =>
+  raw.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
+
+const lowerEnding = (name: string) =>
+  name.replace(/\.\w+$/, (ending) => ending.toLowerCase());
+
+async function readTla(file: File): Promise<TlaFile> {
+  const name = lowerEnding(file.name);
+  try {
+    return { file: name, text: normal(await read(file)) };
+  } catch (error) {
+    return error instanceof DOMException
+      ? unreachable(name)
+      : { file: name, error: "this is not a UTF-8 text file" };
+  }
+}
+const isTla = (name: string) => tla && /\.(tla|cfg)$/i.test(name);
+/** A file that was moved, or that the reader may not open. */
+const unreachable = (file: string): TlaFile => ({
+  file,
+  error: "the browser cannot read this file. Choose it again",
+});
 
 export async function openLocal(
   file: File,
   handle?: FileSystemFileHandle,
-): Promise<Opened> {
+): Promise<Opened | TlaFile> {
+  if (isTla(file.name)) return readTla(file);
   if (!/\.qed$/i.test(file.name)) throw Error("Choose a .qed file.");
   const raw = await read(file);
   return {
     name: file.name.replace(/\.qed$/i, "") || "untitled",
-    source: raw.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n"),
+    source: normal(raw),
     local: handle ? { handle, raw } : { raw },
   };
 }
 
 export async function pickFiles() {
   if (!window.showOpenFilePicker) return null;
-  const handles = await window.showOpenFilePicker({ types, multiple: true });
-  return handles.map(async (handle) =>
-    openLocal(await handle.getFile(), handle),
-  );
+  const handles = await window.showOpenFilePicker({
+    types: readable,
+    multiple: true,
+  });
+  return handles.map(async (handle) => {
+    let file: File;
+    try {
+      file = await handle.getFile();
+    } catch (error) {
+      if (isTla(handle.name)) return unreachable(lowerEnding(handle.name));
+      throw error;
+    }
+    return openLocal(file, handle);
+  });
 }
 
 export function droppedFiles(data: DataTransfer) {

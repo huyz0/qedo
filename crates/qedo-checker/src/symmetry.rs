@@ -865,7 +865,7 @@ impl<'a> Scan<'a> {
                 domain,
                 ..
             } if binds.len() > 1 => self.order(domain),
-            K::LastStep(p) | K::Enabled(p) => self.event(p),
+            K::LastStep(p) | K::Enabled(p, _) => self.event(p),
             K::Call(id, args) => self.call(*id, args),
             _ => {}
         }
@@ -879,7 +879,8 @@ impl<'a> Scan<'a> {
         let mut subs: Vec<&E> = Vec::new();
         match &e.k {
             K::Lit(_) | K::Global(_) | K::Own { .. } | K::Local(_) | K::Me => {}
-            K::LastStep(_) | K::Enabled(_) => {}
+            K::LastStep(_) => {}
+            K::Enabled(_, values) => subs.extend(values.iter().flatten()),
             K::Field(a, _)
             | K::Neg(a)
             | K::Not(a)
@@ -1899,7 +1900,15 @@ actor Client count 3:
             who: Who::Top,
             pat: Pat::Eq(e(K::ActorIndex(0, b(K::Lit(Value::Int(1)))))),
         };
-        assert_eq!(breaks(K::Enabled(Box::new(named.clone()))), client);
+        assert_eq!(breaks(K::Enabled(Box::new(named.clone()), vec![])), client);
+        let take = |value: K| {
+            let who = Who::Top;
+            let step = EventPat::Step { who, name: 0 };
+            let values = vec![None, Some(e(value))];
+            breaks(K::Enabled(Box::new(step), values))
+        };
+        let first = K::ActorIndex(0, b(K::Lit(Value::Int(1))));
+        assert_eq!((take(first), take(n())), (client.clone(), none.clone()));
         assert_eq!(breaks(K::LastStep(Box::new(named))), client);
         // The first copy that fits, and the order of a fold.
         let choose = |domain: E| K::Quant {

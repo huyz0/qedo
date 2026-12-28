@@ -3,9 +3,10 @@
     cargo build --release -p qedo-tla --examples
     python3 compare.py tla2tools.jar target/release/examples FILE_OR_FOLDER …
 
-Every module is read alone, so the modules it extends may be missing. Left out are modules with
-signs outside ASCII, which TLC 1.7.4 cannot read, and with that version also `.cfg` files with the
-parts that later versions added.
+It compares the tree of every module, what every name means in it and in the modules that it uses,
+and what `.cfg` files say. Left out are modules with signs outside ASCII, which TLC 1.7.4 cannot
+read, and with that version also `.cfg` files with the parts that later versions added. For names,
+modules that TLC refuses are left out too: many use modules that are not there.
 """
 
 import difflib
@@ -15,7 +16,21 @@ import sys
 import tempfile
 
 # The end of the files, our program, and the one that asks TLC.
-KINDS = [(".tla", "tree", "Tree"), (".cfg", "config", "Config")]
+KINDS = [(".tla", "tree", "Tree"), (".tla", "names", "Names"), (".cfg", "config", "Config")]
+
+# Modules whose names Qedo cannot resolve yet, or on purpose.
+NOT_YET = {
+    "SmokeEWD998.tla",  # uses a label inside a definition
+    "SpanTreeTest.tla",  # uses the module `Randomization`
+    "BufferedRandomAccessFile.tla",  # uses a module that is not there, which TLC may still find
+}
+
+
+def is_left_out(file):
+    """Whether Qedo has its own meaning of this module, or cannot resolve its names."""
+    file = pathlib.Path(file)
+    # Copies of `Naturals` and the like, which Qedo does not read.
+    return file.name in NOT_YET or file.parent.name == "Standard"
 
 
 def main():
@@ -37,16 +52,28 @@ def main():
             if files[end]:
                 # The path separator of Java is `:` here; this script runs on Linux and macOS.
                 tlc = ["java", "-Xss64m", "-cp", f"{folder}:{jar}", java]
-                good &= compare(files[end], tlc, [pathlib.Path(programs, program)])
+                ours = [pathlib.Path(programs, program)]
+                names = program == "names"
+                if names:
+                    # A folder with more modules. There are none.
+                    tlc.append(folder)
+                    ours.append(folder)
+                good &= compare(files[end], tlc, ours, names)
     if not good:
         sys.exit(1)
 
 
-def compare(files, tlc, ours):
-    """Whether the two programs print the same for every file."""
+def compare(files, tlc, ours, names):
+    """Whether the two programs print the same for every file, or for `names`, for every file that
+    TLC takes."""
     tlc = trees([*tlc, *files])
     ours = trees([*ours, *files])
     files = [file for file in files if tlc[file] != "too new\n"]
+    if names:
+        read = [file for file in files if tlc[file] != "refused\n" and not is_left_out(file)]
+        print(f"names: {len(files) - len(read)} files left out")
+        enough = len(read) > len(files) // 2
+        files = read
     wrong = [file for file in files if tlc[file] != ours[file]]
     for file in wrong[:20]:
         print(f"{file}: TLC and Qedo differ")
@@ -55,7 +82,7 @@ def compare(files, tlc, ours):
         print("\n".join(list(diff)[:20]))
     refused = sum(tlc[file] == "refused\n" for file in files)
     print(f"{len(files)} files, {refused} of them refused by TLC, {len(wrong)} differ")
-    return not wrong and refused <= len(files) // 10
+    return not wrong and (enough if names else refused <= len(files) // 10)
 
 
 def trees(command):

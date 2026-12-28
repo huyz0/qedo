@@ -1,0 +1,9 @@
+Checking "The same name"
+  ✓ "each has its own" holds
+  ✓ "any copy" holds
+  ✓ "the last step" holds
+  ✓ "the last step of an id" holds
+  ✓ no runtime errors
+  ✓ no deadlock
+All 6 properties hold in all 96 reachable states.
+Note: symmetry: the copies of `C` are interchangeable, so states that differ only in which copy is which were checked once (`symmetry off` checks every one).

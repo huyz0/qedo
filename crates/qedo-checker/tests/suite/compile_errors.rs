@@ -146,7 +146,7 @@ fn names_and_kinds() {
     );
     t.rejects(
         "action A:\n    x = _",
-        "`_` is no value: it is for a `case` pattern, or for a whole value in a `fair` line",
+        "`_` is no value: it is for a `case` pattern, or for a whole value in a `fair` line or after `enabled`",
     );
     t.rejects(
         "action A:\n    x = double",
@@ -1104,4 +1104,36 @@ fn weights_of_other_values() {
         };
         assert_eq!(notes(pick), want, "{pick}");
     }
+}
+
+/// Another value of a constant may fit, also where it is one of two values.
+#[test]
+fn a_constant_after_enabled_may_have_another_value() {
+    let mut t = Expect::default();
+    let rule = |value: &str| {
+        format!(
+            "const Five = 5\nvar up: 0..1 = 0\naction Take(n: bool):\n    up = 1\n\
+             expect \"r\": never enabled Take({value} if up == 0 else {value})\n"
+        )
+    };
+    t.accepts(&rule("Five"));
+    t.accepts(&rule("Five").replace("Five if", "6 if"));
+    t.accepts(&rule("Five").replace("else Five", "else 6"));
+    let why = "`n` of `Take` is bool, and this is int";
+    t.rejects(&rule("6").replace("6 if", "5 if"), why);
+}
+
+/// The name of an actor says whose action it is, if others have one like it.
+#[test]
+fn an_action_after_enabled_belongs_to_the_actor_named_there() {
+    let mut t = Expect::default();
+    let rule = |values: &str| {
+        format!(
+            "var up: 0..1 = 0\nactor P count 2:\n    action Take(n: 0..1):\n        up = n\n\
+             actor Q:\n    action Take(n: 0..1, m: 0..1):\n        up = n\n\
+             expect \"r\": never enabled P.Take({values})\n"
+        )
+    };
+    t.accepts(&rule("1"));
+    t.rejects(&rule("1, 1"), "`P.Take` takes 1 value(s), not 2");
 }

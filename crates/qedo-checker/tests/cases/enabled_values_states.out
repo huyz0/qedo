@@ -1,0 +1,17 @@
+Checking "Possible with values"
+  ✓ "a" holds
+  ✓ "b" holds
+  ✓ "c" holds
+  ✓ "d" holds
+  ✓ "f" holds
+  ✗ "g" fails after 1 step:
+    0. initial state: x = 0, l = [1], pairs = {(1, 1)}, P[1].v = 0, P[2].v = 0, K[ana].got = 0, K[ben].got = 0
+    1. Pop: l = []
+  ✓ "h" holds
+  ✓ "i" holds
+  ✓ "j" holds
+  ✓ "k" holds
+  ✓ "l" holds
+  ✓ no runtime errors
+  ✓ no deadlock
+1,728 reachable states, 13,824 steps, longest shortest path 9.

@@ -9,7 +9,7 @@
     "lint": "eslint . --max-warnings 0",
     "start": "node start.js",
     "build": "tsc --noEmit && node build.ts",
-    "test": "node quick-fix-rules-test.ts && node line-changes-test.ts && node local-test.ts && node local-browser-test.ts && node test.ts",
+    "test": "node quick-fix-rules-test.ts && node line-changes-test.ts && node tla-files-test.ts && node local-test.ts && node local-browser-test.ts && node test.ts",
     "typecheck": "tsc --noEmit",
     "test:rules": "node quick-fix-rules-test.ts",
     "test:replay": "node replay-test.ts"

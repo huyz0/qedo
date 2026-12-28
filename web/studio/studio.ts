@@ -6,6 +6,7 @@ import {
   writeLocal,
   download,
   encodeSource,
+  endings,
   type LocalFile,
   type Opened,
 } from "./local-files.ts";
@@ -86,6 +87,8 @@ import {
   type Origin,
 } from "./github.ts";
 import { installRepos } from "./repo-dialog.ts";
+import { installTla } from "./tla-dialog.ts";
+import type { TlaFile } from "./tla-files.ts";
 import { installBindings } from "./bindings.ts";
 import { createDebugger, hasRun } from "./debugger.ts";
 import type { Files } from "./worker.ts";
@@ -286,9 +289,14 @@ const btn = (id: string, name: string, title: string) =>
 let toastTimer: number;
 function toast(text: string) {
   clearTimeout(toastTimer);
-  $("toast").textContent = text;
-  $("toast").hidden = false;
-  toastTimer = window.setTimeout(() => ($("toast").hidden = true), 2400);
+  const toast = $("toast");
+  toast.textContent = text;
+  // Shown again, so that it is above a dialog that opened since.
+  toast.hidePopover();
+  toast.showPopover();
+  toastTimer = window.setTimeout(() => {
+    toast.hidePopover();
+  }, 2400);
 }
 const dialog = required(document.querySelector("dialog"), "dialog");
 function modal(title: string, body: string, submit?: () => void) {
@@ -734,13 +742,15 @@ function fileErrorMessage(error: unknown) {
   if (error instanceof DOMException && error.name === "AbortError") return;
   toast(error instanceof Error ? error.message : String(error));
 }
+const endingsText = endings.join(", ").replace(/, (?=[^,]*$)/, " or ");
 async function linkedDraft(handle: FileSystemFileHandle) {
   for (const draft of files) {
     const other = draft.local?.handle;
     if (other && (await handle.isSameEntry(other))) return draft;
   }
 }
-async function importFiles(pending: Promise<Opened>[]) {
+async function importFiles(pending: Promise<Opened | TlaFile>[]) {
+  const parts: TlaFile[] = [];
   const results = await Promise.allSettled(pending);
   let first: Draft | undefined;
   let skipped = 0;
@@ -748,6 +758,10 @@ async function importFiles(pending: Promise<Opened>[]) {
   for (const result of results) {
     if (result.status === "rejected") {
       skipped++;
+      continue;
+    }
+    if ("file" in result.value) {
+      parts.push(result.value);
       continue;
     }
     const { name, source, local } = result.value;
@@ -782,11 +796,16 @@ async function importFiles(pending: Promise<Opened>[]) {
     $("files").querySelector(".chosen")?.scrollIntoView({ block: "nearest" });
     editor.focus();
   }
-  if (skipped)
-    toast("Skipped " + skipped + " file(s). Choose UTF-8 .qed files.");
-  else if (existing) toast("Already open. Kept your current edits.");
+  const remark = skipped
+    ? "Skipped " + skipped + " file(s). Choose UTF-8 " + endingsText + " files."
+    : existing
+      ? "Already open. Kept your current edits."
+      : "";
+  if (parts.length) await tlaImport.open(parts, remark);
+  if (remark) toast(remark);
 }
-$("openFile").title = keys("Open local .qed files (Ctrl O)");
+$("openFile").title = keys("Open local " + endingsText + " files (Ctrl O)");
+$("localInput").accept = endings.join();
 $("openFile").onclick = async () => {
   try {
     const jobs = await pickFiles();
@@ -805,11 +824,15 @@ $("localInput").onchange = () => {
   void importFiles(jobs).catch(fileErrorMessage);
 };
 const dropOverlay = $("dropFiles");
+required(dropOverlay.querySelector("b"), "b").textContent =
+  "Open " + endingsText + " files";
+/** Whether a dialog is open that cannot take files. */
+const blocked = () => dialog.open && !tlaImport.isOpen();
 function fileDrag(event: DragEvent) {
   if (!event.dataTransfer?.types.includes("Files")) return;
   event.preventDefault();
   event.stopPropagation();
-  event.dataTransfer.dropEffect = dialog.open ? "none" : "copy";
+  event.dataTransfer.dropEffect = blocked() ? "none" : "copy";
   dropOverlay.hidden = dialog.open;
 }
 window.addEventListener("dragenter", fileDrag, true);
@@ -829,7 +852,7 @@ window.addEventListener(
     if (!data?.types.includes("Files")) return;
     event.preventDefault();
     event.stopPropagation();
-    if (!dialog.open)
+    if (!blocked())
       void importFiles(droppedFiles(data)).catch(fileErrorMessage);
   },
   true,
@@ -1042,7 +1065,18 @@ $("copy").onclick = async () => {
 document.addEventListener(
   "keydown",
   (e) => {
-    if (dialog.open) return;
+    if (dialog.open) {
+      // Else the browser would open the file in place of Studio.
+      if (
+        tlaImport.isOpen() &&
+        (e.ctrlKey || e.metaKey) &&
+        e.key.toLowerCase() === "o"
+      ) {
+        e.preventDefault();
+        tlaImport.add();
+      }
+      return;
+    }
     if (e.key === "F8" && editor.issues.length) {
       e.preventDefault();
       editor.stepProblem(e.shiftKey ? -1 : 1);
@@ -2190,14 +2224,36 @@ const openRepoLink = installRepos({
     building(true);
     $("files").querySelector(".chosen")?.scrollIntoView({ block: "nearest" });
   },
+  importTla(origin, parts, sure) {
+    void tlaImport.open(parts, "", { origin, sure });
+  },
+});
+
+const tlaImport = installTla({
+  $,
+  modal,
+  dialog,
+  toast,
+  createWorker,
+  addFiles: () => {
+    $("openFile").click();
+  },
+  load: openLinked,
 });
 
 // Opens a model unless an unedited copy of it is open already. The reader may
-// have renamed, edited or deleted an earlier one.
-function openLinked(name: string, source: string) {
-  let draft = files.find((f) => f.source === source && f.name === name);
+// have renamed, edited or deleted an earlier one. One from another place stays
+// apart, since its page and link are those of that place.
+function openLinked(name: string, source: string, origin?: Origin) {
+  let draft = files.find(
+    (f) =>
+      f.source === source &&
+      (f.origin && pageOf(f.origin)) === (origin && pageOf(origin)) &&
+      (f.name === name || f.name.startsWith(name + " (")),
+  );
   if (!draft) {
     draft = spec(uniqueName(name), source);
+    if (origin) draft.origin = origin;
     files.push(draft);
   }
   if (draft !== current) open(draft);

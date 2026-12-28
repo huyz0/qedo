@@ -1,0 +1,318 @@
+//! Finds what every name in a module means, over all the modules that it uses.
+//!
+//! [`resolve`] reads the root module and the ones it extends or makes instances of. In the result
+//! every use of a name points at its declaration or definition. Nothing is copied for `INSTANCE`,
+//! and the `.cfg` file plays no part yet: it can still change what a name means.
+
+mod scope;
+pub mod standard;
+mod term;
+
+use crate::ops::Op;
+use qedo_core::diagnostic::Diagnostic;
+use qedo_core::span::Span;
+use std::collections::HashMap;
+use std::rc::Rc;
+
+pub use scope::resolve;
+
+macro_rules! ids {
+    ($($(#[$doc:meta])* $name:ident,)*) => {$(
+        $(#[$doc])*
+        #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+        pub struct $name(pub u32);
+
+        impl $name {
+            pub fn at(self) -> usize {
+                self.0 as usize
+            }
+        }
+    )*};
+}
+
+ids! {
+    /// A text in [`Modules::files`].
+    FileId,
+    /// A module in [`Modules::modules`].
+    ModuleId,
+    /// A definition in [`Modules::defs`].
+    DefId,
+    /// A constant or variable in [`Modules::symbols`].
+    SymbolId,
+    /// A parameter or bound name in [`Modules::locals`].
+    LocalId,
+    /// An `INSTANCE` in [`Modules::instances`].
+    InstanceId,
+}
+
+/// A mistake and the file it is in.
+#[derive(Clone, Debug)]
+pub struct Problem {
+    /// The name of the module that the file has to hold.
+    pub file: String,
+    pub text: Rc<str>,
+    pub diagnostic: Diagnostic,
+}
+
+impl Problem {
+    pub fn render(&self) -> String {
+        format!("{}.tla: {}", self.file, self.diagnostic.render(&self.text))
+    }
+}
+
+/// All modules that the root module uses, with every name resolved.
+#[derive(Debug, Default)]
+pub struct Modules {
+    pub files: Vec<File>,
+    pub modules: Vec<Module>,
+    pub defs: Vec<Def>,
+    pub symbols: Vec<Symbol>,
+    pub locals: Vec<Local>,
+    pub instances: Vec<Instance>,
+    /// Things to know that are no mistakes.
+    pub notes: Vec<Problem>,
+}
+
+#[derive(Debug)]
+pub struct File {
+    pub name: String,
+    pub text: Rc<str>,
+}
+
+#[derive(Debug)]
+pub struct Module {
+    pub name: String,
+    /// `None` for a standard module, which Qedo knows itself.
+    pub file: Option<FileId>,
+    /// What the names of this module mean, also those from modules that it extends.
+    pub names: HashMap<String, Entry>,
+    /// The modules inside this one, also those inside the ones that it extends.
+    pub inner: HashMap<String, ModuleId>,
+    /// The module around this one.
+    pub around: Option<ModuleId>,
+    /// The constants and variables, in the order of their declarations.
+    pub symbols: Vec<SymbolId>,
+    /// Extended modules may declare the same constant or variable. For each one that is not in
+    /// `symbols`, the one that it stands for, which is.
+    pub same: HashMap<SymbolId, SymbolId>,
+    /// The assumptions of this module and of all that it extends.
+    pub assumes: Vec<DefId>,
+}
+
+/// What a name means, where it is visible.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Entry {
+    pub meaning: Meaning,
+    /// Declared with `LOCAL`, so that other modules do not see it.
+    pub local: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Meaning {
+    Symbol(SymbolId),
+    Local(LocalId),
+    /// A definition, and the instances without a name through which it came here. Two uses mean
+    /// the same to a `.cfg` file only if both parts are equal.
+    Def(Vec<InstanceId>, DefId),
+    /// `I` in `I == INSTANCE M`.
+    Instance(Vec<InstanceId>, InstanceId),
+}
+
+/// A constant or a variable.
+#[derive(Debug)]
+pub struct Symbol {
+    pub name: String,
+    /// How many arguments a constant takes: 1 for `CONSTANT F(_)`.
+    pub args: usize,
+    pub variable: bool,
+    pub place: Place,
+}
+
+/// A parameter or a bound name.
+#[derive(Debug)]
+pub struct Local {
+    /// Empty for the arguments of `I!F` where that stands for an operator and `I` has parameters.
+    pub name: String,
+    pub args: usize,
+    pub place: Place,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Place {
+    pub file: FileId,
+    pub span: Span,
+}
+
+#[derive(Debug)]
+pub struct Def {
+    pub name: String,
+    pub body: Body,
+    /// The module that has the definition in its text.
+    pub module: ModuleId,
+    /// Declared with `RECURSIVE`.
+    pub recursive: bool,
+    /// An assumption or a theorem.
+    pub fact: bool,
+    /// `None` for a definition of a standard module.
+    pub place: Option<Place>,
+}
+
+#[derive(Debug)]
+pub enum Body {
+    /// `F(x, G(_)) == term`. Also a named assumption or theorem.
+    Term(Vec<LocalId>, Term),
+    /// An operator of a standard module. For each argument, how many arguments that takes: 0 for a
+    /// value.
+    Standard(&'static [usize]),
+    /// `THEOREM name == ASSUME … PROVE …`, which is no formula.
+    Proof,
+    /// After `RECURSIVE`, until the definition is read. As in [`Body::Standard`].
+    Missing(Vec<usize>),
+}
+
+/// `I(p) == INSTANCE M WITH c <- t`, or without a name.
+#[derive(Debug)]
+pub struct Instance {
+    pub name: Option<String>,
+    pub params: Vec<LocalId>,
+    pub module: ModuleId,
+    /// What stands for each constant and variable of the module, also where the text does not say
+    /// it because the names are the same.
+    pub with: Vec<(SymbolId, Term)>,
+    pub place: Place,
+}
+
+/// An expression. Brackets and labels are gone. All spans are in the file of the definition. A copy
+/// shares its content.
+#[derive(Clone, Debug)]
+pub struct Term {
+    pub kind: Rc<TermKind>,
+    pub span: Span,
+}
+
+impl Term {
+    fn new(kind: TermKind, span: Span) -> Term {
+        let kind = Rc::new(kind);
+        Term { kind, span }
+    }
+}
+
+/// Where an operator is an argument, such as `F` in `G(F)`, it has no arguments itself.
+#[derive(Debug)]
+pub enum TermKind {
+    /// A number as it is written.
+    Number(String),
+    String(String),
+    /// `TRUE`, `FALSE`, `BOOLEAN` or `STRING`.
+    Word(&'static str),
+    Symbol(SymbolId, Vec<Term>),
+    Local(LocalId, Vec<Term>),
+    /// `F(1)`, and `I(2)!F(1)` with the instance and its arguments. An instance without a name is
+    /// there too.
+    Use {
+        path: Vec<(InstanceId, Vec<Term>)>,
+        def: DefId,
+        args: Vec<Term>,
+    },
+    /// An operator of the language, such as `/\`, `'` or `\in`.
+    Op(&'static Op, Vec<Term>),
+    /// `LAMBDA x : body`, only as an argument.
+    Lambda(Vec<LocalId>, Term),
+    Product(Vec<Term>),
+    /// A list whose items stand under each other.
+    List {
+        and: bool,
+        items: Vec<Term>,
+    },
+    If([Term; 3]),
+    Case {
+        arms: Vec<(Term, Term)>,
+        other: Option<Term>,
+    },
+    Let {
+        defs: Rc<[DefId]>,
+        instances: Rc<[InstanceId]>,
+        body: Term,
+    },
+    Quantified {
+        all: bool,
+        bounds: Vec<Bound>,
+        body: Term,
+    },
+    /// `\A x : body`, and `\AA x : body` over behaviours.
+    Unbounded {
+        all: bool,
+        temporal: bool,
+        names: Vec<LocalId>,
+        body: Term,
+    },
+    Choose {
+        names: Names,
+        set: Option<Term>,
+        body: Term,
+    },
+    Set(Vec<Term>),
+    Filter {
+        names: Names,
+        set: Term,
+        test: Term,
+    },
+    Each {
+        value: Term,
+        bounds: Vec<Bound>,
+    },
+    Tuple(Vec<Term>),
+    /// `[x \in S |-> value]`, and `f[x \in S] == value` where the value uses `f` itself, by this
+    /// name.
+    Function {
+        itself: Option<LocalId>,
+        bounds: Vec<Bound>,
+        value: Term,
+    },
+    Functions(Term, Term),
+    Record(Vec<(String, Term)>),
+    Records(Vec<(String, Term)>),
+    Except {
+        base: Term,
+        changes: Vec<Change>,
+    },
+    Index(Term, Vec<Term>),
+    Field(Term, String),
+    Action {
+        changes: bool,
+        action: Term,
+        sub: Term,
+    },
+    Fair {
+        strong: bool,
+        sub: Term,
+        action: Term,
+    },
+}
+
+#[derive(Debug)]
+pub struct Bound {
+    pub names: Names,
+    pub set: Term,
+}
+
+#[derive(Debug)]
+pub enum Names {
+    Each(Vec<LocalId>),
+    Tuple(Vec<LocalId>),
+}
+
+/// `![1].a = value`
+#[derive(Debug)]
+pub struct Change {
+    pub path: Vec<Step>,
+    /// The name that `@` is in `value`.
+    pub old: LocalId,
+    pub value: Term,
+}
+
+#[derive(Debug)]
+pub enum Step {
+    Index(Vec<Term>),
+    Field(String),
+}

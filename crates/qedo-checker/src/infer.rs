@@ -81,7 +81,7 @@ fn known(m: &Model, e: &E, local: &dyn Fn(Local) -> Option<Ty>, wide: Option<Wid
         | K::IsDone(_)
         | K::Expired(_)
         | K::LastStep(_)
-        | K::Enabled(_) => Some(Ty::Bool),
+        | K::Enabled(..) => Some(Ty::Bool),
         K::Binary(op, a, b) => match op {
             BinaryOp::Mul | BinaryOp::Div | BinaryOp::Mod => Some(Ty::Int),
             // `+` also joins lists, and `-` also takes the members of a set
