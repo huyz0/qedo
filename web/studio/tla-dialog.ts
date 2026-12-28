@@ -30,9 +30,12 @@ export function installTla({
 }) {
   let content: HTMLElement | undefined;
   let files = new Map<string, string>();
+  /** Why some of the files, which have an empty text, cannot be read. */
   let unreadable = new Map<string, string>();
   let shown: Choice = {};
-  let picked = false;
+  let picked: Choice = {};
+  /** What else there is to say about the files that came last. */
+  let remark = "";
   let ready: (() => void) | undefined;
   let worker: Worker | undefined;
   let timeout: number | undefined;
@@ -50,8 +53,11 @@ export function installTla({
     if (!isOpen()) stop();
   });
 
-  /** Opens the dialog with these files, or adds them if it is open. */
-  async function open(added: TlaFile[]) {
+  /**
+   * Opens the dialog with these files, or adds them if it is open. The remark
+   * is for a model that opens at once, whose message replaces others.
+   */
+  async function open(added: TlaFile[], about = "") {
     if (dialog.open && !isOpen()) {
       // Whatever is in there ends its work when the event arrives.
       const closed = new Promise((resolve) => {
@@ -62,11 +68,11 @@ export function installTla({
     }
     if (!isOpen()) show();
     for (const file of added) {
-      files.delete(file.file);
       unreadable.delete(file.file);
-      if ("text" in file) files.set(file.file, file.text);
-      else unreadable.set(file.file, file.error);
+      files.set(file.file, "text" in file ? file.text : "");
+      if ("error" in file) unreadable.set(file.file, file.error);
     }
+    remark = about;
     update();
   }
 
@@ -74,7 +80,7 @@ export function installTla({
     files = new Map();
     unreadable = new Map();
     shown = {};
-    picked = false;
+    picked = {};
     modal(
       "Import a TLA+ model",
       '<div id="tla"><div class="fields"><label>Module<select id="tlaModule"></select></label>' +
@@ -87,24 +93,26 @@ export function installTla({
     );
     content = $("tla");
     $("tlaAdd").onclick = addFiles;
+    // Else the focus is on the button that closes the dialog.
+    $("tlaAdd").focus();
     const module = elementOf($("tlaModule"), HTMLSelectElement),
       config = elementOf($("tlaConfig"), HTMLSelectElement);
     module.onchange = () => {
-      shown = { module: module.value, config: config.value };
-      picked = true;
+      picked.module = module.value;
       update();
     };
     config.onchange = () => {
-      const fitting = moduleFor(config.value, modulesOf(files.keys()));
-      shown = { module: fitting ?? module.value, config: config.value };
-      picked = true;
+      picked.config = config.value;
+      // The module follows if its name fits.
+      if (moduleFor(config.value, modulesOf(files.keys())))
+        delete picked.module;
       update();
     };
   }
 
   function update() {
     stop();
-    const { module, config, certain } = choose(files, shown, picked);
+    const { module, config, certain } = choose(files, picked, shown);
     shown = { module, config };
     fill($("tlaModule"), modulesOf(files.keys()), module);
     fill($("tlaConfig"), configsOf(files.keys()), config);
@@ -116,6 +124,11 @@ export function installTla({
       );
       return;
     }
+    const lost = [module + ".tla", config].filter((f) => unreadable.has(f));
+    if (lost.length) {
+      report("Studio cannot read " + lost.join(" and ") + ".", [], true);
+      return;
+    }
     report("Importing…");
     const active = (worker = createWorker());
     const settle = (answer?: Answer, failure = "") => {
@@ -125,12 +138,14 @@ export function installTla({
       if (!answer) report(failure, [], true);
       else if ("error" in answer) refuse(answer);
       else {
-        ready = () => {
+        const finish = (more = "") => {
           dialog.close();
           load(module, answer.qedo);
-          toast("Imported " + module + ".tla with " + config);
+          toast(more + "Imported " + module + ".tla with " + config + ".");
         };
-        if (certain && !answer.notes.length && !unreadable.size) ready();
+        ready = finish;
+        if (certain && !answer.notes.length && !unreadable.size)
+          finish(remark && remark + " ");
         else offer(answer.notes);
       }
     };
@@ -150,11 +165,12 @@ export function installTla({
     timeout = window.setTimeout(() => {
       settle(undefined, "The import took longer than 15 seconds.");
     }, 15000);
+    const readable = [...files.keys()].filter((name) => !unreadable.has(name));
     const request: ImportRequest = {
       root: module,
       config,
-      names: [...files.keys()],
-      texts: [...files.values()],
+      names: readable,
+      texts: readable.map((name) => files.get(name) ?? ""),
     };
     active.postMessage({ tla: request });
   }

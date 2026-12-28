@@ -134,6 +134,8 @@ export async function testTla(browser: Browser) {
   assert.match(await row.innerText(), /^Bank\.tla, line 4/);
   assert.equal(await page.innerText("#tlaSource .found mark"), ")");
   assert.equal(await page.locator("#tlaOpen").isDisabled(), true);
+  // Enter must not close the dialog.
+  assert.equal(await page.evaluate(() => document.activeElement?.id), "tlaAdd");
   await page.screenshot({ path: "dist/tla-error.png" });
 
   // A new version of the file replaces the old one. The choice is certain, so
@@ -147,13 +149,16 @@ export async function testTla(browser: Browser) {
   assert.deepEqual((await requests()).at(-1), {
     root: "Bank",
     config: "Bank.cfg",
-    names: ["Bank.cfg", "Bank.tla"],
-    texts: [config, bank],
+    names: ["Bank.tla", "Bank.cfg"],
+    texts: [bank, config],
   });
   // The same files show the same draft.
-  await drop({ "Bank.tla": bank, "Bank.cfg": config });
+  await drop({ "Bank.tla": bank, "Bank.cfg": config, "side.txt": "" });
   await closed();
-  await page.getByText("Imported Bank.tla with Bank.cfg").waitFor();
+  await page
+    .getByText("Skipped 1 file(s).")
+    .getByText("Imported Bank.tla with Bank.cfg.")
+    .waitFor();
   assert.equal(await page.innerText("#filename"), "Bank.qed");
 
   // One file is not enough. Ctrl+O and the button add the other one, and .qed
@@ -249,6 +254,16 @@ export async function testTla(browser: Browser) {
   await answers({ qedo: model, notes: [] });
   await drop({ "Other.tla": "", "More.tla": "" });
   await says("The model is ready.");
+  // One that is chosen stays so until it can be read.
+  await drop({ "Bank.cfg": [0xe9, 65], "MC.cfg": config });
+  await says("Studio cannot read Bank.cfg.");
+  assert.equal(await page.locator("#tlaOpen").isDisabled(), true);
+  await drop({ "Bank.cfg": config });
+  await says("The model is ready.");
+  assert.equal(await page.inputValue("#tlaConfig"), "Bank.cfg");
+  assert.partialDeepStrictEqual((await requests()).at(-1), {
+    names: ["Bank.tla", "Bank.cfg", "Other.tla", "More.tla", "MC.cfg"],
+  });
   await answers("crash");
   await drop({ "Bank.tla": bank });
   await says("The import stopped unexpectedly.");

@@ -48,32 +48,58 @@ assert.equal(choose(circle).module, "A");
 // A module inside a file may have its name.
 assert.equal(choose(files("A.tla|INSTANCE A", "B.tla")).module, "A");
 
-// What the reader picked stays, and a new .cfg goes with the picked module.
+// What the reader picked stays, and a .cfg goes with the picked module.
 const own = { module: "Bank", config: "x.cfg" };
-assert.deepEqual(chosen(several, own, true), ["Bank", "x.cfg", false]);
-several.delete("x.cfg");
-assert.deepEqual(chosen(several, own, true), ["Bank", "MC.cfg", false]);
+assert.deepEqual(chosen(several, own), ["Bank", "x.cfg", false]);
+const picked = { module: "Bank" };
 for (const config of ["Bank.cfg", "Bank2.cfg"])
   assert.deepEqual(
-    chosen(files("MC.tla", "Bank.tla", "MC.cfg", config), own, true),
+    chosen(files("MC.tla", "Bank.tla", "MC.cfg", config), picked, {
+      module: "MC",
+      config: "MC.cfg",
+    }),
     ["Bank", config, false],
   );
-// What Studio chose stays too, also when a file comes again and goes last.
-const pair = { module: "Bank", config: "Bank.cfg" };
-const again = files("MC.tla", "MC.cfg", "Bank.tla", "Bank.cfg");
-assert.deepEqual(chosen(again, pair), ["Bank", "Bank.cfg", false]);
+assert.deepEqual(
+  chosen(files("Bank.tla", "Bank.cfg", "Bank2.cfg"), picked, {
+    module: "Bank",
+    config: "Bank2.cfg",
+  }),
+  ["Bank", "Bank2.cfg", false],
+);
+assert.deepEqual(chosen(files("MC.tla", "Bank.tla", "MC.cfg"), picked), [
+  "Bank",
+  "MC.cfg",
+  false,
+]);
+// A picked .cfg takes its module along, also one that comes later.
+const mc = { config: "MC.cfg" };
+const before = { module: "Bank", config: "Foo.cfg" };
+assert.deepEqual(
+  chosen(files("Up.tla", "Bank.tla", "Foo.cfg", "MC.cfg"), mc, before),
+  ["Bank", "MC.cfg", false],
+);
+assert.deepEqual(
+  chosen(files("Bank.tla", "Foo.cfg", "MC.cfg", "MC.tla"), mc, before),
+  ["MC", "MC.cfg", false],
+);
+// What Studio chose stays too, whatever comes after it.
 const small = { module: "Bank", config: "small.cfg" };
 assert.deepEqual(
-  chosen(files("Bank.tla", "small.cfg", "Bank.cfg", "Top.tla"), small),
+  chosen(files("Top.tla", "Bank.tla", "small.cfg", "Bank.cfg"), {}, small),
   ["Bank", "small.cfg", false],
 );
 // But a module that fits better, or the first .cfg, changes the module.
 assert.deepEqual(
-  chosen(files("A.tla", "MC.cfg", "MC.tla"), { module: "A", config: "MC.cfg" }),
+  chosen(
+    files("A.tla", "MC.cfg", "MC.tla"),
+    {},
+    { module: "A", config: "MC.cfg" },
+  ),
   ["MC", "MC.cfg", true],
 );
 assert.deepEqual(
-  chosen(files("A.tla", "MC.tla|EXTENDS A", "x.cfg"), { module: "A" }),
+  chosen(files("A.tla", "MC.tla|EXTENDS A", "x.cfg"), {}, { module: "A" }),
   ["MC", "x.cfg", false],
 );
 

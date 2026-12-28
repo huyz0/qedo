@@ -39,35 +39,39 @@ export interface Choice {
 }
 
 /**
- * What to import. A .cfg that is shown stays while it is there, since new files
- * may only correct old ones. `picked` says that the reader chose what is shown.
+ * What to import. `picked` is what the reader chose in the lists. The rest
+ * follows from the names, but what is `shown` stays: new files may only correct
+ * old ones. Both name files that are in `files`.
  */
 export function choose(
   files: Map<string, string>,
+  picked: Choice = {},
   shown: Choice = {},
-  picked = false,
 ): Choice & { certain: boolean } {
   const modules = modulesOf(files.keys()),
     configs = configsOf(files.keys());
   const named = (config: string) => modules.includes(config.slice(0, -4));
-  const old = modules.find((m) => m === shown.module);
+  const fits = (config: string) => moduleFor(config, modules) === picked.module;
   const config =
-    configs.find((c) => c === shown.config) ??
-    (picked && old !== undefined
-      ? (configs.find((c) => c === old + ".cfg") ??
-        configs.find((c) => moduleFor(c, modules) === old))
-      : undefined) ??
+    picked.config ??
+    (picked.module === undefined
+      ? undefined
+      : [shown.config, picked.module + ".cfg", ...configs].find(
+          (c) => c !== undefined && configs.includes(c) && fits(c),
+        )) ??
+    shown.config ??
     configs.find(named) ??
     configs[0];
-  const fitting = config && moduleFor(config, modules);
   const module =
-    (picked ? (old ?? fitting) : (fitting ?? (shown.config && old))) ||
+    picked.module ??
+    (config === undefined ? undefined : moduleFor(config, modules)) ??
+    (shown.config === undefined ? undefined : shown.module) ??
     topModule(files);
   return {
     module,
     config,
     certain:
-      !picked &&
+      picked.module === undefined &&
       config !== undefined &&
       configs.length === 1 &&
       (modules.length === 1 || named(config)),

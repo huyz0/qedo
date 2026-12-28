@@ -796,16 +796,13 @@ async function importFiles(pending: Promise<Opened | TlaFile>[]) {
     $("files").querySelector(".chosen")?.scrollIntoView({ block: "nearest" });
     editor.focus();
   }
-  if (parts.length) await tlaImport.open(parts);
-  if (skipped)
-    toast(
-      "Skipped " +
-        skipped +
-        " file(s). Choose UTF-8 " +
-        endingsText +
-        " files.",
-    );
-  else if (existing) toast("Already open. Kept your current edits.");
+  const remark = skipped
+    ? "Skipped " + skipped + " file(s). Choose UTF-8 " + endingsText + " files."
+    : existing
+      ? "Already open. Kept your current edits."
+      : "";
+  if (parts.length) await tlaImport.open(parts, remark);
+  if (remark) toast(remark);
 }
 $("openFile").title = keys("Open local " + endingsText + " files (Ctrl O)");
 $("localInput").accept = endings.join();
