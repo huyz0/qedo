@@ -18,6 +18,7 @@ Odd(n) == IF n = 0 THEN FALSE ELSE Even(n - 1)
 Wide(o(_, _, _, _, _, _, _, _, _), p) == o(p, 1, 1, 1, 1, 1, 1, 1, 1)
 Eight(o(_, _, _, _, _, _, _, _), p) == o(p, 1, 1, 1, 1, 1, 1, 1)
 PassOn(o(_, _, _, _, _, _, _, _, _), p) == Wide(o, p)
+Turned(p, o(_)) == o(p)
 =====
 (?)'
 UNCHANGED ?
@@ -210,3 +211,4 @@ PassOn(LAMBDA a1, a2, a3, a4, a5, a6, a7, a8, a9 : a1 = a9, ?)
 \E x \in c : LET a(y) == <<x, y>> IN LET b(z) == a(z) IN b(?)
 [c EXCEPT ![?] = LET a(y) == <<@, y>> IN a(1)]
 [c EXCEPT ![?] = O(LAMBDA y : ENABLED <<@, y>>, v)]
+Turned(?, LAMBDA y : ENABLED (y = 1))

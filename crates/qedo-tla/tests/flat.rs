@@ -694,7 +694,42 @@ fn time_of_levels() {
         "{comment}VARIABLE v\nP(y) == y'\nA(o(_)) == o(1)\nInit == v = 1 /\\ <<{}>> = 1\n",
         vec!["A(LAMBDA y : ENABLED P(y))"; 10_000].join(", ")
     );
-    for text in [ring, nested, turns, quiet] {
+    // Definitions of a `LET` that are named from the last to the first, and with what they need.
+    let params = |name: &str, count: usize| {
+        let all: Vec<_> = (0..count)
+            .map(|i| name.replace('#', &i.to_string()))
+            .collect();
+        all.join(", ")
+    };
+    let lets: String = (1..1500)
+        .map(|i| format!("D{i} == <<D{}, {i}>> ", i - 1))
+        .collect();
+    let back: Vec<_> = (0..1500).rev().map(|i| format!("D{i}")).collect();
+    let back = format!(
+        "VARIABLE v\nF({}) == LET D0 == <<{}>> {lets} IN <<{}>>\nInit == v = F({})\n",
+        params("x#", 20),
+        params("x#", 20),
+        back.join(", "),
+        params("v", 20)
+    );
+    // Many operators with many values.
+    let pairs = |other: &str, count: usize, uses: usize| {
+        format!(
+            "VARIABLE v\nG({0}, {1}) == <<o0(x0), x1>>\nF({0}, {1}) == G({2}, {1})\n\
+             H({0}, {1}) == LET L(q) == q IN <<{3}>>\nInit == v = <<F({4}, {5}), H({4}, {5})>>\n",
+            params("o#(_)", count),
+            params("x#", count),
+            params("o#", count),
+            params("L(#)", uses),
+            params(other, count),
+            params("v", count)
+        )
+    };
+    let (same, other) = (
+        pairs("LAMBDA y : y", 200, 1000),
+        pairs("LAMBDA y : <<y, v>>", 100, 20),
+    );
+    for text in [ring, nested, turns, quiet, back, same, other] {
         let start = Instant::now();
         let spec = good(&(text + config));
         let init = spec.defs.iter().find(|def| def.name == "Init").unwrap();
@@ -784,6 +819,39 @@ NEXT Next",
     let mut levels = Levels::new(&spec);
     assert_eq!(levels.level(&wrong), None);
     assert_eq!(levels.level(next), Some(Level::Step));
+
+    // Each may have the whole limit, and one that is too large does not matter for others.
+    let tuple = |term: &Term, count: usize| {
+        let items = vec![term.clone(); count];
+        Term::new(TermKind::Tuple(items), term.span)
+    };
+    let row = tuple(next, 1000);
+    let (large, too_large) = (tuple(&row, 100), tuple(&row, 2000));
+    let mut levels = Levels::new(&spec);
+    for _ in 0..2 {
+        assert_eq!(levels.level(&too_large), None);
+        assert_eq!(levels.level(&large), Some(Level::Step));
+        assert_eq!(levels.level(next), Some(Level::Step));
+    }
+
+    // An operator that is an argument.
+    let spec = good(
+        "VARIABLE v
+A(o(_)) == o(1)
+Init == A(LAMBDA y : y = v)
+\\* cfg
+INIT Init
+NEXT Init",
+    );
+    let init = spec.defs.iter().find(|def| def.name == "Init").unwrap();
+    let FlatBody::Term(init) = &init.body else {
+        panic!("a term")
+    };
+    let lambda = init.kind.inside()[0];
+    let mut levels = Levels::new(&spec);
+    for term in [lambda, init, lambda] {
+        assert_eq!(levels.level(term), Some(Level::State));
+    }
 }
 
 /// The level of each term in `tests/levels.txt` with something constant, a state, a step, and a

@@ -13,7 +13,8 @@
 
 use super::*;
 use crate::ops::Op;
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::cmp::Reverse;
+use std::collections::{BinaryHeap, HashMap, HashSet};
 
 /// The terms to look at, each as often as needed.
 const MAX_WORK: usize = 5_000_000;
@@ -91,7 +92,7 @@ enum What {
 struct Key {
     what: What,
     /// The operators that are not constant, in order.
-    operators: Vec<Named>,
+    operators: Rc<[Named]>,
     values: Values,
 }
 
@@ -149,7 +150,13 @@ struct Lambda<'a> {
     names: &'a [LocalId],
     body: &'a Term,
     file: FileId,
+    /// See [`Levels::ranks`].
+    rank: usize,
 }
+
+/// When a case is looked at: those with a lower one come first. It is the rank of the definition,
+/// then the last `LAMBDA` first, as it can be inside of others, and then the number of the case.
+type Turn = (usize, Reverse<usize>, usize);
 
 /// Finds the level of any term with the names of a flat model.
 pub struct Levels<'a> {
@@ -160,13 +167,21 @@ pub struct Levels<'a> {
     ids: HashMap<Rc<Key>, usize>,
     keys: Vec<Rc<Key>>,
     cases: Vec<Case>,
-    waiting: VecDeque<usize>,
+    waiting: BinaryHeap<Reverse<Turn>>,
+    /// The place of each definition in an order where those that others use come first. So most
+    /// cases have to be looked at only once or twice.
+    ranks: Vec<usize>,
     left: usize,
     // Of the case that is looked at:
     case: usize,
     file: FileId,
+    rank: usize,
     /// The names that are not constant, in order.
     names: Vec<Named>,
+    /// Whether something that was used has a case that comes before and is not finished.
+    is_early: bool,
+    /// Whether calls were left out because of that.
+    is_partial: bool,
 }
 
 /// The argument that is wrong, if it is one, and what is wrong inside.
@@ -174,14 +189,11 @@ type Blame = (Option<usize>, Wrong);
 
 type Found<T> = std::result::Result<T, Wrong>;
 
-/// Fills in [`Flat::level`]. `order` has all definitions, those that others use first.
-pub fn find(spec: &mut Spec, order: &[usize]) -> Result<()> {
-    debug_assert_eq!(order.len(), spec.defs.len());
+/// Fills in [`Flat::level`].
+pub fn find(spec: &mut Spec) -> Result<()> {
     let mut levels = Levels::new(spec);
-    let mut plain = vec![0; spec.defs.len()];
-    for def in order {
-        plain[*def] = levels.plain(What::Def(DefId(*def as u32)));
-    }
+    let ids = 0..spec.defs.len() as u32;
+    let plain: Vec<_> = ids.map(|id| levels.plain(What::Def(DefId(id)))).collect();
     levels.work()?;
     let levels: Vec<_> = plain.iter().map(|id| levels.cases[*id].level).collect();
     for (def, level) in spec.defs.iter_mut().zip(levels) {
@@ -320,30 +332,51 @@ impl<'a> Levels<'a> {
                 waiting.extend(term.kind.inside());
             }
         }
+        let mut ranks = vec![0; spec.defs.len()];
+        for (rank, id) in cycles::order(&spec.defs).into_iter().enumerate() {
+            ranks[id] = rank;
+        }
+        Levels::with(spec, in_let, ranks)
+    }
+
+    fn with(spec: &'a Spec, in_let: HashSet<DefId>, ranks: Vec<usize>) -> Levels<'a> {
         Levels {
             spec,
             in_let,
+            ranks,
             lambdas: Vec::new(),
             lambda_ids: HashMap::new(),
             ids: HashMap::new(),
             keys: Vec::new(),
             cases: Vec::new(),
-            waiting: VecDeque::new(),
+            waiting: BinaryHeap::new(),
             left: MAX_WORK,
             case: 0,
             file: FileId::default(),
+            rank: 0,
             names: Vec::new(),
+            is_early: false,
+            is_partial: false,
         }
     }
 
-    /// The level of `term`, with constants for the parameters and bound names that are around it.
-    /// `None` if something in it is not allowed there, or if there are too many cases. That does not
-    /// happen for the terms of [`Spec::defs`].
+    /// The level of `term`, with constants for the parameters and bound names that are around it, and
+    /// for the arguments of an operator. `None` if something in it is not allowed there, or if there
+    /// are too many cases. That does not happen for the terms of [`Spec::defs`].
     pub fn level(&mut self, term: &'a Term) -> Option<Level> {
         self.left = MAX_WORK;
-        let lambda = self.lambda(term, &[], term);
+        self.rank = self.ranks.len();
+        let lambda = match &*term.kind {
+            TermKind::Lambda(names, body) => self.lambda(term, names, body),
+            _ => self.lambda(term, &[], term),
+        };
         let case = self.plain(What::Lambda(lambda));
-        self.work().ok()?;
+        if self.work().is_err() {
+            // Some cases are not finished.
+            let (in_let, ranks) = (&mut self.in_let, &mut self.ranks);
+            *self = Levels::with(self.spec, std::mem::take(in_let), std::mem::take(ranks));
+            return None;
+        }
         let case = &self.cases[case];
         case.wrong.is_none().then_some(case.level)
     }
@@ -352,7 +385,7 @@ impl<'a> Levels<'a> {
     fn plain(&mut self, what: What) -> usize {
         self.id(Key {
             what,
-            operators: Vec::new(),
+            operators: Rc::new([]),
             values: Values::Constant,
         })
     }
@@ -372,23 +405,37 @@ impl<'a> Levels<'a> {
 
     fn wait(&mut self, id: usize) {
         if !std::mem::replace(&mut self.cases[id].is_waiting, true) {
-            self.waiting.push_back(id);
+            self.waiting.push(Reverse(self.turn(id)));
+        }
+    }
+
+    fn turn(&self, id: usize) -> Turn {
+        match self.keys[id].what {
+            What::Def(def) => (self.ranks[def.at()], Reverse(0), id),
+            What::Lambda(at) => (self.lambdas[at].rank, Reverse(at + 1), id),
         }
     }
 
     fn work(&mut self) -> Result<()> {
-        while let Some(id) = self.waiting.pop_front() {
+        while let Some(Reverse((_, _, id))) = self.waiting.pop() {
             self.cases[id].is_waiting = false;
             if self.cases[id].wrong.is_some() {
                 continue;
             }
             let key = self.keys[id].clone();
-            let Some(Lambda { names, body, file }) = self.parts(key.what) else {
+            let Some(Lambda {
+                names,
+                body,
+                file,
+                rank,
+            }) = self.parts(key.what)
+            else {
                 continue;
             };
             self.case = id;
             self.file = file;
-            self.names = key.operators.clone();
+            self.rank = rank;
+            self.names = key.operators.to_vec();
             match key.values {
                 Values::Constant => {}
                 Values::One(name, level) => self.names.push((name, Shape::value(level))),
@@ -398,12 +445,20 @@ impl<'a> Levels<'a> {
                 }
             }
             self.names.sort_unstable_by_key(|(name, _)| *name);
+            (self.is_early, self.is_partial) = (false, false);
             let found = self.level_of(body);
             if self.left == 0 {
                 let message = "this model is too large for Qedo".to_string();
                 let help = "very many ways to use its definitions would have to be checked";
                 let problem = problem_at(self.spec, file, body.span, message, help);
                 return Err(Box::new(problem));
+            }
+            // What is wrong can still depend on cases that come before.
+            let next = self.waiting.peek();
+            let is_early = next.is_some_and(|Reverse(next)| *next < self.turn(id));
+            if self.is_partial || found.is_err() && is_early {
+                self.wait(id);
+                continue;
             }
             let case = &mut self.cases[id];
             match found {
@@ -434,6 +489,10 @@ impl<'a> Levels<'a> {
                 names: &def.params,
                 body,
                 file: def.place.expect("a term has a place").file,
+                rank: match what {
+                    What::Def(def) => self.ranks[def.at()],
+                    What::Lambda(_) => unreachable!("see above"),
+                },
             }),
             _ => None,
         }
@@ -464,47 +523,68 @@ impl<'a> Levels<'a> {
             What::Def(def) => self.in_let.contains(&def),
             What::Lambda(_) => true,
         };
+        let args = args.iter().map(|(at, shape)| (Some(*at), own[*at], shape));
+        let mut given: Vec<_> = args.collect();
+        // Not the parameters of a use of `what` around this one.
+        let around = self.names.iter().filter(|(name, _)| !own.contains(name));
+        if sees_names {
+            given.extend(around.map(|(name, shape)| (None, *name, shape)));
+        }
+        // Constant ones would only make more cases.
+        given.retain(|(_, _, shape)| **shape != Shape::constant(shape.args.len()));
         let mut operators = Vec::new();
-        let mut values = vec![(None, Values::Constant)];
-        for (at, shape) in args {
+        let mut values = Vec::new();
+        for (at, name, shape) in given {
             match shape.args.is_empty() {
-                true => values.push((Some(*at), Values::One(own[*at], shape.level))),
-                false => operators.push((own[*at], shape.clone())),
+                true => values.push((at, Values::One(name, shape.level))),
+                false => operators.push((at, (name, shape.clone()))),
             }
         }
         if all > Level::Constant {
             values.push((None, Values::All(all)));
         }
-        if sees_names {
-            // Not the parameters of a use of `what` around this one.
-            for (name, shape) in self.names.iter().filter(|(name, _)| !own.contains(name)) {
-                match shape.args.is_empty() {
-                    true => values.push((None, Values::One(*name, shape.level))),
-                    false => operators.push((*name, shape.clone())),
-                }
-            }
-        }
-        operators.sort_unstable_by_key(|(name, _)| *name);
-        // Of the operators, the one with the highest level is most likely the reason.
-        let of_args = args.iter().filter(|(_, shape)| !shape.args.is_empty());
-        let highest = of_args.max_by_key(|(at, shape)| (shape.level, std::cmp::Reverse(*at)));
-        let operator = highest.map(|(at, _)| *at);
-        let mut level = Level::Constant;
-        self.left = self.left.saturating_sub(values.len());
+        operators.sort_unstable_by_key(|(_, (name, _))| *name);
+        let named: Rc<[Named]> = operators.iter().map(|(_, named)| named.clone()).collect();
+        let cost = (values.len() + 1) * (named.len() + 1);
+        self.left = self.left.saturating_sub(cost);
+        let mut level = match self.one(what, &named, Values::Constant) {
+            Ok(level) => level,
+            Err(wrong) => return Err(self.blame(what, &operators, wrong)),
+        };
         for (at, values) in values {
-            let id = self.id(Key {
-                what,
-                operators: operators.clone(),
-                values,
-            });
-            self.cases[id].used_by.insert(self.case);
-            if let Some(wrong) = self.cases[id].wrong {
-                let is_first = values == Values::Constant;
-                return Err((if is_first { operator } else { at }, wrong));
-            }
-            level = level.max(self.cases[id].level);
+            let one = self.one(what, &named, values);
+            level = level.max(one.map_err(|wrong| (at, wrong))?);
         }
         Ok(level)
+    }
+
+    /// The level that is known so far. The case that is looked at will be looked at again when it
+    /// changes.
+    fn one(&mut self, what: What, operators: &Rc<[Named]>, values: Values) -> Found<Level> {
+        let id = self.id(Key {
+            what,
+            operators: operators.clone(),
+            values,
+        });
+        if self.cases[id].is_waiting && self.turn(id) < self.turn(self.case) {
+            self.is_early = true;
+        }
+        let case = &mut self.cases[id];
+        case.used_by.insert(self.case);
+        case.wrong.map_or(Ok(case.level), Err)
+    }
+
+    /// Which of the operators is the reason for `wrong`: one that is wrong alone, else most likely
+    /// one with the highest level.
+    fn blame(&mut self, what: What, operators: &[(Option<usize>, Named)], wrong: Wrong) -> Blame {
+        self.left = self.left.saturating_sub(operators.len());
+        for (at, named) in operators {
+            if let Err(wrong) = self.one(what, &[named.clone()].into(), Values::Constant) {
+                return (*at, wrong);
+            }
+        }
+        let highest = operators.iter().max_by_key(|(_, (_, shape))| shape.level);
+        (highest.and_then(|(at, _)| *at), wrong)
     }
 
     // --- terms ---
@@ -618,7 +698,8 @@ impl<'a> Levels<'a> {
                 let arms = arms.iter().flat_map(|(test, value)| [test, value]);
                 self.formulas(arms.chain(other))
             }
-            // Its definitions are looked at where something uses them, and once with constants.
+            // Its definitions are looked at where something uses them, and once with constants. So a
+            // mistake that needs an argument is not found in one that nothing uses.
             TermKind::Let { body, .. } => self.level_of(body),
             TermKind::Quantified { bounds, body, .. }
             | TermKind::Function {
@@ -704,9 +785,16 @@ impl<'a> Levels<'a> {
                 return Ok(level);
             }
             FlatBody::Term(_) => {
+                let before = std::mem::take(&mut self.is_early);
                 for (at, (arg, name)) in args.iter().zip(&flat.params).enumerate() {
                     shapes.push((at, self.shape(arg, self.takes(*name))?));
                 }
+                // Operators that are not finished would only make cases that nothing needs later.
+                if self.is_early && shapes.iter().any(|(_, shape)| !shape.args.is_empty()) {
+                    self.is_partial = true;
+                    return Ok(Level::Constant);
+                }
+                self.is_early |= before;
             }
         }
         let result = self.result(What::Def(def), &shapes, Level::Constant);
@@ -796,6 +884,7 @@ impl<'a> Levels<'a> {
                 names,
                 body,
                 file: self.file,
+                rank: self.rank,
             });
         }
         id

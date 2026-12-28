@@ -189,3 +189,4 @@
 0 1 2 -  \E x \in c : LET a(y) == <<x, y>> IN LET b(z) == a(z) IN b(?)
 0 1 2 -  [c EXCEPT ![?] = LET a(y) == <<@, y>> IN a(1)]
 1 1 2 -  [c EXCEPT ![?] = O(LAMBDA y : ENABLED <<@, y>>, v)]
+1 1 1 -  Turned(?, LAMBDA y : ENABLED (y = 1))

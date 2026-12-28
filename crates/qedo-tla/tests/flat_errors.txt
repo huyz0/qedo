@@ -838,3 +838,42 @@ Next == ([]Init)'
 \* cfg
 INIT Init
 NEXT Next
+=====
+VARIABLE v
+Init == v = 1
+F(A(_), B(_)) == A(v') /\ B(1)
+Next == F(LAMBDA x : ENABLED (x' = 1), LAMBDA x : [](v = x))
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLE v
+Init == v = 1
+F(A(_)) ==
+  LET D(B(_)) ==
+        B(1) /\ A(v') = 1
+  IN  D(LAMBDA z : v' = z)
+Next == F(LAMBDA x : x')
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLE v
+Init == v = 1
+F(A(_), B(_)) == A(B(1))
+Next == F(LAMBDA x : x', LAMBDA x : v')
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLE v
+I == INSTANCE A
+Init == v = 1
+Next == I!D
+\* cfg
+INIT Init
+NEXT Next
+\* A
+VARIABLE v
+A(o(_)) == o(1)
+D == A(LAMBDA y : v'' = y)

@@ -1589,3 +1589,70 @@ M.tla: error: a formula about behaviours cannot be an operand of `'`
   |          ^^^^^^
   = help: it has `[]`, `<>`, fairness or the like, maybe through a definition
 =====
+VARIABLE v
+Init == v = 1
+F(A(_), B(_)) == A(v') /\ B(1)
+Next == F(LAMBDA x : ENABLED (x' = 1), LAMBDA x : [](v = x))
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: something that depends on variables cannot be an argument of `F`
+ --> 5:11
+  |
+5 | Next == F(LAMBDA x : ENABLED (x' = 1), LAMBDA x : [](v = x))
+  |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  = help: line 4 of `M.tla` uses it where that is not possible
+=====
+VARIABLE v
+Init == v = 1
+F(A(_)) ==
+  LET D(B(_)) ==
+        B(1) /\ A(v') = 1
+  IN  D(LAMBDA z : v' = z)
+Next == F(LAMBDA x : x')
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: something about a step cannot be an argument of `F`
+ --> 8:11
+  |
+8 | Next == F(LAMBDA x : x')
+  |           ^^^^^^^^^^^^^
+  = help: line 6 of `M.tla` uses it where that is not possible
+=====
+VARIABLE v
+Init == v = 1
+F(A(_), B(_)) == A(B(1))
+Next == F(LAMBDA x : x', LAMBDA x : v')
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: something about a step cannot be an argument of `F`
+ --> 5:26
+  |
+5 | Next == F(LAMBDA x : x', LAMBDA x : v')
+  |                          ^^^^^^^^^^^^^
+  = help: line 4 of `M.tla` uses it where that is not possible
+=====
+VARIABLE v
+I == INSTANCE A
+Init == v = 1
+Next == I!D
+\* cfg
+INIT Init
+NEXT Next
+\* A
+VARIABLE v
+A(o(_)) == o(1)
+D == A(LAMBDA y : v'' = y)
+-----
+A.tla: error: this speaks of the next state already
+ --> 4:19
+  |
+4 | D == A(LAMBDA y : v'' = y)
+  |                   ^^
+  = help: it has a `'`, `UNCHANGED` or `[…]_v`, maybe through a definition
+=====

@@ -3,19 +3,26 @@
 use super::*;
 
 /// Marks the definitions that use themselves, maybe through others. Some may do it only in a part
-/// that is never needed, so nothing is refused here. Gives all definitions, those that others use
-/// first.
-pub fn mark(defs: &mut [Flat]) -> Vec<usize> {
+/// that is never needed, so nothing is refused here.
+pub fn mark(defs: &mut [Flat]) {
     let uses: Vec<_> = defs.iter().map(used).collect();
-    let rings = rings(&uses);
-    for ring in &rings {
+    for ring in rings(&uses) {
         if ring.len() > 1 || uses[ring[0]].contains(&ring[0]) {
             for id in ring {
-                defs[*id].recursive = true;
+                defs[id].recursive = true;
             }
         }
     }
-    rings.concat()
+}
+
+/// All definitions, those that others use first. Where all use each other, most come after those
+/// that they use.
+pub fn order(defs: &[Flat]) -> Vec<usize> {
+    let uses: Vec<_> = defs.iter().map(used).collect();
+    rings(&uses)
+        .into_iter()
+        .flat_map(|ring| ring.into_iter().rev())
+        .collect()
 }
 
 /// The definitions that `def` uses.

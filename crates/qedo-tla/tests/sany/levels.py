@@ -37,8 +37,9 @@ OTHER = {
     "TLCEval(?)": "0 1 2 3",
     # Qedo looks at all arguments of an operator together if there are more than 8.
     "Wide(LAMBDA a1, a2, a3, a4, a5, a6, a7, a8, a9 : a1 = a9', ?)": "2 2 2 -",
-    # TLC adds the level of the argument, although `ENABLED` in `H` is about one state.
+    # TLC adds the level of the argument, although `ENABLED` is about one state.
     "O(H, ?)": "1 1 2 -",
+    "Turned(?, LAMBDA y : ENABLED (y = 1))": "1 1 2 -",
 }
 
 

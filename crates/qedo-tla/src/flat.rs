@@ -163,8 +163,8 @@ pub fn flatten(
         notes,
         ..spec
     };
-    let order = cycles::mark(&mut spec.defs);
-    levels::find(&mut spec, &order)
+    cycles::mark(&mut spec.defs);
+    levels::find(&mut spec)
         .and_then(|()| levels::check(&spec, &replacements, file))
         .map_err(|problem| *problem)?;
     Ok(spec)
