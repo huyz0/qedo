@@ -59,20 +59,31 @@ async function read(file: File) {
 const normal = (raw: string) =>
   raw.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
 
+const lowerEnding = (name: string) =>
+  name.replace(/\.\w+$/, (ending) => ending.toLowerCase());
+
 async function readTla(file: File): Promise<TlaFile> {
-  const name = file.name.replace(/\.\w+$/, (ending) => ending.toLowerCase());
+  const name = lowerEnding(file.name);
   try {
     return { file: name, text: normal(await read(file)) };
-  } catch {
-    return { file: name, error: "this is not a UTF-8 text file" };
+  } catch (error) {
+    return error instanceof DOMException
+      ? unreachable(name)
+      : { file: name, error: "this is not a UTF-8 text file" };
   }
 }
+const isTla = (name: string) => tla && /\.(tla|cfg)$/i.test(name);
+/** A file that was moved, or that the reader may not open. */
+const unreachable = (file: string): TlaFile => ({
+  file,
+  error: "the browser cannot read this file. Choose it again",
+});
 
 export async function openLocal(
   file: File,
   handle?: FileSystemFileHandle,
 ): Promise<Opened | TlaFile> {
-  if (tla && /\.(tla|cfg)$/i.test(file.name)) return readTla(file);
+  if (isTla(file.name)) return readTla(file);
   if (!/\.qed$/i.test(file.name)) throw Error("Choose a .qed file.");
   const raw = await read(file);
   return {
@@ -88,9 +99,16 @@ export async function pickFiles() {
     types: readable,
     multiple: true,
   });
-  return handles.map(async (handle) =>
-    openLocal(await handle.getFile(), handle),
-  );
+  return handles.map(async (handle) => {
+    let file: File;
+    try {
+      file = await handle.getFile();
+    } catch (error) {
+      if (isTla(handle.name)) return unreachable(lowerEnding(handle.name));
+      throw error;
+    }
+    return openLocal(file, handle);
+  });
 }
 
 export function droppedFiles(data: DataTransfer) {

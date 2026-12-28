@@ -18,6 +18,23 @@ export function moduleFor(config: string, modules: string[]) {
     .sort((a, b) => b.length - a.length)[0];
 }
 
+/** The .cfg file that is for a module, by its name. The one that is shown comes first. */
+export function configFor(
+  module: string,
+  files: Iterable<string>,
+  shown?: string,
+) {
+  const all = [...files];
+  const modules = modulesOf(all),
+    configs = configsOf(all);
+  return [shown, module + ".cfg", ...configs].find(
+    (c) =>
+      c !== undefined &&
+      configs.includes(c) &&
+      moduleFor(c, modules) === module,
+  );
+}
+
 /** The first module that no other one uses. */
 function topModule(files: Map<string, string>) {
   const used = new Set<string>();
@@ -51,15 +68,10 @@ export function choose(
   const modules = modulesOf(files.keys()),
     configs = configsOf(files.keys());
   const named = (config: string) => modules.includes(config.slice(0, -4));
-  const fits = (config: string) => moduleFor(config, modules) === picked.module;
   const config =
     picked.config ??
-    (picked.module === undefined
-      ? undefined
-      : [shown.config, picked.module + ".cfg", ...configs].find(
-          (c) => c !== undefined && configs.includes(c) && fits(c),
-        )) ??
     shown.config ??
+    (picked.module && configFor(picked.module, files.keys())) ??
     configs.find(named) ??
     configs[0];
   const module =

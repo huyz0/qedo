@@ -212,6 +212,10 @@ export async function testTla(browser: Browser) {
   });
   await says("The model is ready. Read these notes first.");
   assert.equal(await page.inputValue("#tlaModule"), "Bank");
+  await page.selectOption("#tlaModule", "MC");
+  assert.equal(await page.inputValue("#tlaConfig"), "MC2.cfg");
+  await page.selectOption("#tlaModule", "Bank");
+  assert.equal(await page.inputValue("#tlaConfig"), "Bank.cfg");
   await page.selectOption("#tlaConfig", "MC2.cfg");
   assert.equal(await page.inputValue("#tlaModule"), "MC");
   await page.locator("#tlaOpen:enabled").waitFor();
@@ -241,6 +245,41 @@ export async function testTla(browser: Browser) {
   await page.locator("#tlaOpen:enabled").waitFor();
   assert.equal(await page.inputValue("#tlaConfig"), "MC2.cfg");
   await page.click("#tlaOpen");
+  await closed();
+
+  // The focus does not get lost when a ready model is followed by a mistake.
+  const answersNote = [note({ severity: "warning" })];
+  await answers({ qedo: model, notes: answersNote });
+  await drop({ "Bank.tla": bank, "Bank.cfg": config });
+  await says("The model is ready. Read this note first.");
+  const focused = () => page.evaluate(() => document.activeElement?.id);
+  assert.equal(await focused(), "tlaOpen");
+  await answers({ error: note({ to: 4 }), missing: [] });
+  await drop({ "Bank.tla": bank });
+  await says("Studio cannot import this model.");
+  assert.equal(await focused(), "tlaAdd");
+  // A file that went away since it was chosen has its own message.
+  await page.evaluate(async () => {
+    const file = new File([""], "Bank.tla");
+    file.arrayBuffer = () =>
+      Promise.reject(new DOMException("", "NotReadableError"));
+    const folder = await navigator.storage.getDirectory();
+    const moved = await folder.getFileHandle("Bank.tla", { create: true });
+    moved.getFile = () => Promise.resolve(file);
+    const gone = await folder.getFileHandle("Gone.CFG", { create: true });
+    gone.getFile = () => Promise.reject(new DOMException("", "NotFoundError"));
+    window.showOpenFilePicker = () => Promise.resolve([moved, gone]);
+  });
+  await page.click("#tlaAdd");
+  await says("Studio cannot read Bank.tla.");
+  for (const name of ["Bank.tla", "Gone.cfg"])
+    await page
+      .getByText(name + ": the browser cannot read this file. Choose it again")
+      .waitFor();
+  await page.evaluate(() => {
+    delete window.showOpenFilePicker;
+  });
+  await page.keyboard.press("Escape");
   await closed();
 
   // What is missing is named, and so is a file that cannot be read.

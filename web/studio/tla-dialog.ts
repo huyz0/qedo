@@ -2,6 +2,7 @@ import { elementOf } from "./guards.ts";
 import { showLines } from "./source-view.ts";
 import {
   choose,
+  configFor,
   configsOf,
   moduleFor,
   modulesOf,
@@ -99,6 +100,9 @@ export function installTla({
       config = elementOf($("tlaConfig"), HTMLSelectElement);
     module.onchange = () => {
       picked.module = module.value;
+      // The .cfg follows if it was not chosen and another one fits.
+      shown.config =
+        configFor(module.value, files.keys(), shown.config) ?? shown.config;
       update();
     };
     config.onchange = () => {
@@ -202,6 +206,11 @@ export function installTla({
 
   /** Says how it went. The place of the first note is shown. */
   function report(text: string, notes: Note[] = [], bad = false) {
+    // The focus would be lost with what goes away here.
+    const focused = document.activeElement;
+    const homeless = ["tlaOpen", "tlaNotes", "tlaSource"].some((id) =>
+      $(id).contains(focused),
+    );
     elementOf($("tlaOpen"), HTMLButtonElement).disabled = true;
     $("tlaStatus").textContent = text;
     $("tlaStatus").classList.toggle("bad", bad);
@@ -214,6 +223,7 @@ export function installTla({
     const rows = notes.map(noteRow);
     $("tlaNotes").replaceChildren(...failures, ...rows);
     $("tlaSource").hidden = true;
+    if (homeless) $("tlaAdd").focus();
     rows.find((row) => !row.disabled)?.click();
   }
 

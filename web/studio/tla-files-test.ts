@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { choose, moduleFor, readAnswer } from "./tla-files.ts";
+import { choose, configFor, moduleFor, readAnswer } from "./tla-files.ts";
 
 const modules = ["Bank", "MC", "MCBank"];
 assert.equal(moduleFor("MCBank.cfg", modules), "MCBank");
@@ -52,26 +52,29 @@ assert.equal(choose(files("A.tla|INSTANCE A", "B.tla")).module, "A");
 const own = { module: "Bank", config: "x.cfg" };
 assert.deepEqual(chosen(several, own), ["Bank", "x.cfg", false]);
 const picked = { module: "Bank" };
-for (const config of ["Bank.cfg", "Bank2.cfg"])
-  assert.deepEqual(
-    chosen(files("MC.tla", "Bank.tla", "MC.cfg", config), picked, {
-      module: "MC",
-      config: "MC.cfg",
-    }),
-    ["Bank", config, false],
-  );
-assert.deepEqual(
-  chosen(files("Bank.tla", "Bank.cfg", "Bank2.cfg"), picked, {
-    module: "Bank",
-    config: "Bank2.cfg",
-  }),
-  ["Bank", "Bank2.cfg", false],
+const three = ["MC.tla", "Bank.tla", "MC.cfg"];
+for (const config of ["Bank.cfg", "Bank2.cfg"]) {
+  assert.deepEqual(chosen(files(...three, config), picked), [
+    "Bank",
+    config,
+    false,
+  ]);
+  assert.equal(configFor("Bank", [...three, config], "MC.cfg"), config);
+}
+assert.equal(
+  configFor("Bank", ["Bank.tla", "Bank.cfg", "Bank2.cfg"], "Bank2.cfg"),
+  "Bank2.cfg",
 );
-assert.deepEqual(chosen(files("MC.tla", "Bank.tla", "MC.cfg"), picked), [
-  "Bank",
-  "MC.cfg",
-  false,
-]);
+assert.equal(configFor("Bank", three, "MC.cfg"), undefined);
+assert.deepEqual(chosen(files(...three), picked), ["Bank", "MC.cfg", false]);
+// A .cfg that comes later does not replace the one that is shown.
+assert.deepEqual(
+  chosen(files(...three, "Bank.cfg"), picked, {
+    module: "Bank",
+    config: "MC.cfg",
+  }),
+  ["Bank", "MC.cfg", false],
+);
 // A picked .cfg takes its module along, also one that comes later.
 const mc = { config: "MC.cfg" };
 const before = { module: "Bank", config: "Foo.cfg" };
