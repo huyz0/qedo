@@ -1,4 +1,5 @@
 Checking "Can it happen with these?"
+  ✓ "empty brackets" holds
   ✓ "one value" holds
   ✓ "any value" holds
   ✓ "a step that goes wrong does not count" holds
@@ -29,4 +30,4 @@ Checking "Can it happen with these?"
     0. initial state: held = {ana: 0, ben: 0}, next = none, guest = none, Kid[ana].eaten = 0, Kid[ben].eaten = 0
     Take tried a step and hit an error: too much
   ✓ no deadlock
-486 reachable states, 4,860 steps, longest shortest path 6.
+486 reachable states, 5,184 steps, longest shortest path 6.

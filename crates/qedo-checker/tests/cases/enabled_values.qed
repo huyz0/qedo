@@ -27,6 +27,9 @@ action Next(who: set of Names):
     pick n from who
     when n != next
     next = n
+action Clear:
+    when next != none
+    next = none
 action Invite(k: Kid or none):
     guest = k
 action Say(ask: Ask):
@@ -35,6 +38,7 @@ action Say(ask: Ask):
 
 def free(n: Names) = enabled Take(n, _)
 
+expect "empty brackets": always enabled Clear() == (next != none)
 expect "one value": always all n in Names: enabled Take(n, 1) == (held[n] == 0)
 expect "any value": always all n in Names: free(n) == (held[n] == 0) and enabled Take == enabled Take(_, _)
 expect "a step that goes wrong does not count": always not enabled Take(ana, 2)

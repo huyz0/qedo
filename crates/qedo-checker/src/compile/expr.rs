@@ -1354,6 +1354,11 @@ impl Compiler<'_> {
             };
             self.error_help(event.span, what, help);
         }
+        // Without values the answer would also be about steps that take some.
+        if not == 0 && actor.is_none() && !matches!(who, Who::Top) {
+            let what = "it is not clear which actor this is, so empty brackets say nothing";
+            self.error_help(event.span, what, "leave the brackets out");
+        }
         actions.retain(|(_, a)| a.params.len() == not);
         // Of several actions, a value has to fit only one.
         let action = match actions[..] {

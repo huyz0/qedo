@@ -17,6 +17,8 @@ actor P count 2:
 actor Q count 2:
     action Take(n: 0..2):
         x = n
+    action Free:
+        x = 0
     action Put(n: 0..2):
         x = n
 actor R count 2:
@@ -41,6 +43,7 @@ expect "values twice": always enabled (P[1].Take(_, _))(1)
 expect "values of a message": always enabled (P[1] sends _)(1)
 expect "one of two actors": always all c in {P[1], P[2]}: enabled c.Take(1, _, _)
 expect "only one has it": always all c in {Q[1], Q[2]}: enabled c.Put(red)
+expect "no values for some actor": always all c in {Q[1], Q[2]}: enabled c.Free()
 expect "a step of some actor": always all c in {P[1], P[2]}: enabled c.wait(1)
 expect "no such action": always enabled R[1].mine.Put(1)
 expect "a definition": always enabled f(1)

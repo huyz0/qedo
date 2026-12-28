@@ -1,108 +1,114 @@
 error: `Take` takes 1 value(s), not 2
-  --> 29:35
+  --> 31:35
    |
-29 | expect "too many": always enabled Take(1, 2)
+31 | expect "too many": always enabled Take(1, 2)
    |                                   ^^^^
    = help: write `_` where any value will do, or leave the brackets out
 error: `P.Take` takes 2 value(s), not 1
-  --> 30:34
+  --> 32:34
    |
-30 | expect "too few": always enabled P[1].Take(1)
+32 | expect "too few": always enabled P[1].Take(1)
    |                                  ^^^^^^^^^
    = help: write `_` where any value will do, or leave the brackets out
 error: `Go` takes 0 value(s), not 1
-  --> 31:40
+  --> 33:40
    |
-31 | expect "no parameters": always enabled Go(1)
+33 | expect "no parameters": always enabled Go(1)
    |                                        ^^
    = help: leave the brackets out
 error: the values after `enabled` have no names
-  --> 33:38
+  --> 35:38
    |
-33 | expect "a name": always enabled Take(n: 1)
+35 | expect "a name": always enabled Take(n: 1)
    |                                      ^
    = help: write only the values, in the order of the parameters
 error: `P.wait` is a step of a process, which takes no values
-  --> 34:33
+  --> 36:33
    |
-34 | expect "a step": always enabled P[1].wait(1)
+36 | expect "a step": always enabled P[1].wait(1)
    |                                 ^^^^^^^^^
    = help: leave the brackets out
 error: `n` of `Take` is 0..2, and this is red
-  --> 35:44
+  --> 37:44
    |
-35 | expect "another kind": always enabled Take(red)
+37 | expect "another kind": always enabled Take(red)
    |                                            ^^^
 error: `c` of `P.Take` is {red, blue}, and this is 0..2
-  --> 36:64
+  --> 38:64
    |
-36 | expect "another kind of variable": always enabled P[1].Take(0, x)
+38 | expect "another kind of variable": always enabled P[1].Take(0, x)
    |                                                                ^
 error: `c` of `P.Take` is {red, blue}, and this is int
-  --> 37:77
+  --> 39:77
    |
-37 | expect "another kind below all": always all i in 0..2: enabled P[1].Take(i, i)
+39 | expect "another kind below all": always all i in 0..2: enabled P[1].Take(i, i)
    |                                                                             ^
 error: `y` is not defined
-  --> 38:41
+  --> 40:41
    |
-38 | expect "not known": always enabled Take(y)
+40 | expect "not known": always enabled Take(y)
    |                                         ^
    = help: declare it with `var`, `const`, `def` or `type`
 error: `_` is no value: it is for a `case` pattern, or for a whole value in a `fair` line or after `enabled`
-  --> 39:51
+  --> 41:51
    |
-39 | expect "any value elsewhere": always enabled Take(_ + 1)
+41 | expect "any value elsewhere": always enabled Take(_ + 1)
    |                                                   ^
 error: expected an event: an action like `Go`, a step like `A[1].Send`, or a message like `(A sends M)`
-  --> 40:39
+  --> 42:39
    |
-40 | expect "values twice": always enabled (P[1].Take(_, _))(1)
+42 | expect "values twice": always enabled (P[1].Take(_, _))(1)
    |                                       ^^^^^^^^^^^^^^^^^^^^
 error: expected an event: an action like `Go`, a step like `A[1].Send`, or a message like `(A sends M)`
-  --> 41:46
+  --> 43:46
    |
-41 | expect "values of a message": always enabled (P[1] sends _)(1)
+43 | expect "values of a message": always enabled (P[1] sends _)(1)
    |                                              ^^^^^^^^^^^^^^^^^
 error: `Take` takes 1 or 2 value(s), not 3
-  --> 42:67
+  --> 44:67
    |
-42 | expect "one of two actors": always all c in {P[1], P[2]}: enabled c.Take(1, _, _)
+44 | expect "one of two actors": always all c in {P[1], P[2]}: enabled c.Take(1, _, _)
    |                                                                   ^^^^^^
    = help: write `_` where any value will do, or leave the brackets out
 error: `n` of `Q.Put` is 0..2, and this is red
-  --> 43:71
+  --> 45:71
    |
-43 | expect "only one has it": always all c in {Q[1], Q[2]}: enabled c.Put(red)
+45 | expect "only one has it": always all c in {Q[1], Q[2]}: enabled c.Put(red)
    |                                                                       ^^^
-error: `wait` is a step of a process, which takes no values
-  --> 44:70
+error: it is not clear which actor this is, so empty brackets say nothing
+  --> 46:74
    |
-44 | expect "a step of some actor": always all c in {P[1], P[2]}: enabled c.wait(1)
+46 | expect "no values for some actor": always all c in {Q[1], Q[2]}: enabled c.Free()
+   |                                                                          ^^^^^^
+   = help: leave the brackets out
+error: `wait` is a step of a process, which takes no values
+  --> 47:70
+   |
+47 | expect "a step of some actor": always all c in {P[1], P[2]}: enabled c.wait(1)
    |                                                                      ^^^^^^
    = help: leave the brackets out
 error: `P` has no action or step named `Put`
-  --> 45:51
+  --> 48:51
    |
-45 | expect "no such action": always enabled R[1].mine.Put(1)
+48 | expect "no such action": always enabled R[1].mine.Put(1)
    |                                                   ^^^
 error: `f` is not an event; expected an action like `Go`, a step like `A[1].Send`, or a message like `(A sends M)`
-  --> 46:39
+  --> 49:39
    |
-46 | expect "a definition": always enabled f(1)
+49 | expect "a definition": always enabled f(1)
    |                                       ^
 error: `Stop` is not an event; expected an action like `Go`, a step like `A[1].Send`, or a message like `(A sends M)`
-  --> 47:36
+  --> 50:36
    |
-47 | expect "no action": always enabled Stop(1)
+50 | expect "no action": always enabled Stop(1)
    |                                    ^^^^
 error: expected an event: an action like `Go`, a step like `A[1].Send`, a message like `A sends M`, or `[condition]`
-  --> 48:56
+  --> 51:56
    |
-48 | expect "steps remember no values": always last step is Take(1)
+51 | expect "steps remember no values": always last step is Take(1)
    |                                                        ^^^^^^^
 error: expected an event: an action like `Go`, a step like `A[1].Send`, a message like `A sends M`, or `[condition]`
-  --> 49:31
+  --> 52:31
    |
-49 | expect "in a pattern": never (Take(1) then Go)
+52 | expect "in a pattern": never (Take(1) then Go)
    |                               ^^^^^^^

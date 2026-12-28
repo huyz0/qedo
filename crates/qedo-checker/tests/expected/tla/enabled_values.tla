@@ -14,6 +14,8 @@ Kid == {"ana", "ben"}
 VARIABLES held, next, guest, eaten, last, was_next, was_eaten
 vars == <<held, next, guest, eaten, last, was_next, was_eaten>>
 
+Can_Clear ==
+    /\ next # none
 Can_Take(n, much) ==
     /\ \E n_1 \in {"ana", "ben"}:
          /\ n_1 = n
@@ -137,6 +139,12 @@ Next_2 ==
               /\ UNCHANGED <<held, guest, eaten>>
               /\ Record(<<[kind |-> "step", actor |-> none, id |-> none, name |-> "Next"]>>, FALSE)
 
+Clear ==
+    /\ next # none
+    /\ next' = none
+    /\ UNCHANGED <<held, guest, eaten>>
+    /\ Record(<<[kind |-> "step", actor |-> none, id |-> none, name |-> "Clear"]>>, FALSE)
+
 Invite ==
     /\ \E k \in {none, "ana", "ben"}:
          /\ guest' = k
@@ -163,6 +171,7 @@ Next ==
     \/ Take
     \/ Give
     \/ Next_2
+    \/ Clear
     \/ Invite
     \/ Say
     \/ \E self \in Kid: Eat(self)
@@ -181,12 +190,16 @@ Fairness ==
     /\ WF_vars(Take /\ ~ENABLED (Take /\ UNCHANGED vars))
     /\ WF_vars(Give /\ ~ENABLED (Give /\ UNCHANGED vars))
     /\ WF_vars(Next_2 /\ ~ENABLED (Next_2 /\ UNCHANGED vars))
+    /\ WF_vars(Clear /\ ~ENABLED (Clear /\ UNCHANGED vars))
     /\ WF_vars(Invite /\ ~ENABLED (Invite /\ UNCHANGED vars))
     /\ WF_vars(Say /\ ~ENABLED (Say /\ UNCHANGED vars))
     /\ \A self \in Kid: WF_vars(Eat(self) /\ ~ENABLED (Eat(self) /\ UNCHANGED vars))
     /\ WF_vars(Finish)
 
 Spec == Init /\ [][Next \/ Finish]_vars /\ Fairness
+
+\* empty brackets
+empty_brackets == Can_Clear = (next # none)
 
 \* one value
 one_value == \A n \in {"ana", "ben"}: Can_Take(n, 1) = (held[n] = 0)
@@ -256,6 +269,7 @@ a_wrong_rule == Can_Take("ana", 1)
 SPECIFICATION Spec
 CONSTANT none = none
 INVARIANT TypeOK
+INVARIANT empty_brackets
 INVARIANT one_value
 INVARIANT any_value
 INVARIANT a_step_that_goes_wrong_does_not_count
