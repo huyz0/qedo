@@ -228,8 +228,9 @@ fn field_ty(m: &Model, t: Ty, f: Sym) -> Option<Ty> {
                 match t {
                     Ty::Record(fs) if !fs.iter().any(|(n, _)| *n == f) => {}
                     Ty::Record(_) | Ty::Actor { .. } => found.push(field_ty(m, t.clone(), f)?),
-                    Ty::OneOf(s) if !s.iter().any(has_parts) => {}
-                    // These may have one that is not plain to see.
+                    Ty::OneOf(s) if !s.is_empty() && !s.iter().any(has_parts) => {}
+                    // These may have one that is not plain to see. A constant
+                    // set that is empty may have values in another check.
                     Ty::OneOf(_) | Ty::Union(_) => return None,
                     _ => {}
                 }

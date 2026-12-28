@@ -6,7 +6,7 @@
 
 use super::events::{self, Event, Kind, Runs};
 use super::jsonv::Json;
-use super::values::decode;
+use super::values::{decode, Unread};
 use crate::exec::{successors, Outcome};
 use crate::explore::{self, State, Trace, TraceStep};
 use crate::fxhash::FxHashSet;
@@ -76,17 +76,29 @@ pub struct RunResult {
     pub blind: Vec<String>,
 }
 
-/// Checks each run of a log. Fails only if the model has no initial state.
-pub fn verify(m: &Model, runs: Runs, opts: &Options) -> Result<Vec<RunResult>, String> {
-    let init = explore::initial_states(m).map_err(|e| e.0.message.clone())?;
+/// Why the runs of a log could not be checked.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Failure {
+    /// The model has no initial state.
+    Model(String),
+    /// An event has a value that can mean two things.
+    Unclear {
+        file: usize,
+        line: usize,
+        message: String,
+    },
+}
+
+/// Checks each run of a log.
+pub fn verify(m: &Model, runs: Runs, opts: &Options) -> Result<Vec<RunResult>, Failure> {
+    let init = explore::initial_states(m).map_err(|e| Failure::Model(e.0.message.clone()))?;
     // The log says how far a run goes, not the limits of a search. Steps that
     // nobody logs change no value that has such a limit.
     let mut free = m.clone();
     free.settings.reach = Reach::ALL;
-    Ok(runs
-        .into_iter()
+    runs.into_iter()
         .map(|(run, events)| Checker::new(&free, opts).run(run, &init, &events))
-        .collect())
+        .collect()
 }
 
 struct Node {
@@ -144,7 +156,12 @@ impl<'a> Checker<'a> {
         }
     }
 
-    fn run(mut self, run: Option<String>, init: &[Vec<Value>], events: &[Event]) -> RunResult {
+    fn run(
+        mut self,
+        run: Option<String>,
+        init: &[Vec<Value>],
+        events: &[Event],
+    ) -> Result<RunResult, Failure> {
         let mut layer: Vec<usize> = init
             .iter()
             .map(|s| self.push(s.as_slice().into(), None, None, vec![]))
@@ -153,7 +170,18 @@ impl<'a> Checker<'a> {
         let mut outcome = Conformance::Conforms;
         for (i, e) in events.iter().enumerate() {
             checked = i + 1;
-            match self.event(&layer, e, i.checked_sub(1).map(|p| &events[p])) {
+            let target = match self.target(e) {
+                Ok(t) => Ok(t),
+                Err(Unread::Other(why)) => Err(why),
+                Err(Unread::Several(message)) => {
+                    return Err(Failure::Unclear {
+                        file: e.file,
+                        line: e.line,
+                        message,
+                    })
+                }
+            };
+            match self.event(&layer, e, target, i.checked_sub(1).map(|p| &events[p])) {
                 Ok(next) => layer = next,
                 Err(o) => {
                     outcome = o;
@@ -177,13 +205,13 @@ impl<'a> Checker<'a> {
             }
         }
         let trace = self.trace(layer[0], &outcome);
-        RunResult {
+        Ok(RunResult {
             run,
             events: checked,
             outcome,
             trace,
             blind: self.blind,
-        }
+        })
     }
 
     /// Whether the step to a state changed shared variables of the model, and
@@ -253,6 +281,7 @@ impl<'a> Checker<'a> {
         &mut self,
         layer: &[usize],
         e: &Event,
+        target: Result<Target, String>,
         before: Option<&Event>,
     ) -> Result<Vec<usize>, Conformance> {
         let deviate = |what: &str, reason: String| {
@@ -263,7 +292,7 @@ impl<'a> Checker<'a> {
                 reason,
             })
         };
-        let t = self.target(e).map_err(|r| deviate(&describe_event(e), r))?;
+        let t = target.map_err(|r| deviate(&describe_event(e), r))?;
         if before.is_some_and(|b| b.kind == Kind::End) {
             return Err(deviate(
                 &t.what,
@@ -499,11 +528,11 @@ impl<'a> Checker<'a> {
         }
     }
 
-    fn target(&self, e: &Event) -> Result<Target, String> {
+    fn target(&self, e: &Event) -> Result<Target, Unread> {
         let m = self.m;
         let owner = match &e.actor {
             None => None,
-            Some(name) => Some(find_copy(m, name, e.id.as_ref())?),
+            Some(name) => Some(find_copy(m, name, e.id.as_ref()).map_err(Unread::Other)?),
         };
         let who = owner.map(|(a, c)| m.actor_copy(a, c));
         let mut observed = Vec::new();
@@ -516,8 +545,11 @@ impl<'a> Checker<'a> {
                     let own = format!("{}.{key}", who.as_ref()?);
                     m.slots.iter().position(|s| s.name == own)
                 })
-                .ok_or_else(|| format!("the model has no variable `{key}`"))?;
-            let v = decode(m, &m.slots[slot].ty, j).map_err(|why| format!("`{key}`: {why}"))?;
+                .ok_or_else(|| Unread::Other(format!("the model has no variable `{key}`")))?;
+            let v = decode(m, &m.slots[slot].ty, j).map_err(|why| match why {
+                Unread::Other(why) => Unread::Other(format!("`{key}`: {why}")),
+                Unread::Several(why) => Unread::Several(format!("`{key}`: {why}")),
+            })?;
             observed.push((slot, v, j.clone()));
         }
         let what = describe_event(e);
@@ -559,14 +591,14 @@ impl<'a> Checker<'a> {
         }
         if units.is_empty() {
             let whose = who.map_or("the model".to_string(), |w| w.to_string());
-            return Err(format!(
+            return Err(Unread::Other(format!(
                 "{whose} has no step called `{step}` (its steps: {})",
                 if known.is_empty() {
                     "none".to_string()
                 } else {
                     known.join(", ")
                 }
-            ));
+            )));
         }
         Ok(Target {
             units,

@@ -440,6 +440,18 @@ fn verify_exit_codes() {
         .0,
         0
     );
+    // A value that can mean two things says nothing about the code.
+    let log = TempFile::new(
+        "two-meanings.log",
+        "{\"qedo\":{\"init\":true,\"state\":{\"a\":[1,0]}}}\n",
+    );
+    let (code, out, err) = qedo(&["verify", "tests/conform/mixed_sets.qed", log.path()]);
+    assert_eq!((code, out.as_str()), (2, ""));
+    let start = format!(
+        "{} line 1: `a`: [1,0] can be more than one value",
+        log.path()
+    );
+    assert!(err.starts_with(&start), "{err}");
 }
 
 #[test]

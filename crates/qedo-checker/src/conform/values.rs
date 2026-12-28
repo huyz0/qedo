@@ -112,11 +112,12 @@ pub fn describe(m: &Model, t: &Ty) -> Json {
     }
 }
 
-/// Why a logged value is no value of a type.
-enum Unread {
-    /// The text is not one of the type.
+/// Why a logged value cannot be used.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Unread {
+    /// It is no value of the type.
     Other(String),
-    /// The text stands for more than one value of the type.
+    /// It can be more than one value of the type.
     Several(String),
 }
 
@@ -142,12 +143,12 @@ pub fn mixes_sets(t: &Ty) -> bool {
 }
 
 /// Reads a logged value as a value of type `t`.
-pub fn decode(m: &Model, t: &Ty, j: &Json) -> Result<Value, String> {
-    let v = decode_raw(m, t, j).map_err(|why| match why {
-        Unread::Other(why) | Unread::Several(why) => why,
-    })?;
-    match t.check(&v, Reach::ALL) {
-        Err(Misfit::Outside) => Err(mismatch(m, t, j)),
+pub fn decode(m: &Model, t: &Ty, j: &Json) -> Result<Value, Unread> {
+    let mut unclear = None;
+    let v = decode_raw(m, t, j, &mut unclear).map_err(Unread::Other)?;
+    match (unclear, t.check(&v, Reach::ALL)) {
+        (Some(why), _) => Err(Unread::Several(why)),
+        (None, Err(Misfit::Outside)) => Err(Unread::Other(mismatch(m, t, j))),
         _ => Ok(v),
     }
 }
@@ -156,48 +157,51 @@ fn mismatch(m: &Model, t: &Ty, j: &Json) -> String {
     format!("{} is not a value of type {}", j.text(), t.show(m))
 }
 
-/// The error where a log cannot say which value it means.
-fn several(m: &Model, t: &Ty, j: &Json) -> Unread {
-    Unread::Several(format!(
+/// What is wrong with a value that a log cannot tell from another one.
+fn several(m: &Model, t: &Ty, j: &Json) -> String {
+    format!(
         "{} can be more than one value of type {}, and a log does not say which",
         j.text(),
         t.show(m)
-    ))
+    )
 }
 
-fn decode_raw(m: &Model, t: &Ty, j: &Json) -> Result<Value, Unread> {
-    let bad = || Unread::Other(mismatch(m, t, j));
+/// One value that `j` can mean. If there are more, `unclear` says so. It
+/// counts only if the value fits where it stands.
+fn decode_raw(m: &Model, t: &Ty, j: &Json, unclear: &mut Option<String>) -> Result<Value, String> {
+    let bad = || mismatch(m, t, j);
     match (t, j) {
         (Ty::Optional(_), Json::Null) => Ok(Value::None),
-        (Ty::Optional(x), _) => decode_raw(m, x, j).map_err(|why| match why {
-            Unread::Other(_) => bad(),
-            several => several,
-        }),
-        (whole @ Ty::Either(e), _) => {
+        (Ty::Optional(x), _) => decode_raw(m, x, j, unclear).map_err(|_| bad()),
+        (Ty::Either(e), _) => {
             let mut found: Option<Value> = None;
-            for t in &e.types {
-                match decode_raw(m, t, j) {
-                    Ok(v) if t.check(&v, Reach::ALL).is_err() => {}
-                    Ok(v) => {
-                        let v = whole.coerce(v, &|_, _| None);
-                        if found.as_ref().is_some_and(|first| *first != v) {
-                            return Err(several(m, whole, j));
-                        }
-                        found = Some(v);
-                    }
-                    Err(Unread::Other(_)) => {}
-                    Err(several) => return Err(several),
+            for part in &e.types {
+                let mut within = None;
+                let Ok(v) = decode_raw(m, part, j, &mut within) else {
+                    continue;
+                };
+                if part.check(&v, Reach::ALL).is_err() {
+                    continue;
                 }
+                let v = t.coerce(v, &|_, _| None);
+                if found.as_ref().is_some_and(|first| *first != v) {
+                    within = Some(several(m, t, j));
+                }
+                *unclear = unclear.take().or(within);
+                found = Some(v);
             }
             found.ok_or_else(bad)
         }
         (Ty::Bool, Json::Bool(b)) => Ok(Value::Bool(*b)),
         (Ty::Int | Ty::Range(..), Json::Int(i)) => Ok(Value::Int(*i)),
-        (Ty::OneOf(vals), _) => vals
-            .iter()
-            .find(|v| encode(m, v) == *j)
-            .cloned()
-            .ok_or_else(bad),
+        (Ty::OneOf(vals), _) => {
+            let mut same = vals.iter().filter(|v| encode(m, v) == *j);
+            let first = same.next().cloned().ok_or_else(bad)?;
+            if same.next().is_some() {
+                *unclear = Some(several(m, t, j));
+            }
+            Ok(first)
+        }
         (Ty::Union(variants), Json::Str(s)) => variants
             .iter()
             .find(|(n, f)| f.is_empty() && m.syms.name(*n) == s)
@@ -209,14 +213,21 @@ fn decode_raw(m: &Model, t: &Ty, j: &Json) -> Result<Value, Unread> {
                 .iter()
                 .find(|(n, _)| m.syms.name(*n) == name)
                 .ok_or_else(bad)?;
-            if !matches!(inner, Json::Obj(given) if given.len() == ftys.len()) {
+            let complete = match inner {
+                Json::Obj(given) => given.len() == ftys.len(),
+                // How some libraries write a variant without fields.
+                Json::Null => ftys.is_empty(),
+                Json::Arr(given) => ftys.is_empty() && given.is_empty(),
+                _ => false,
+            };
+            if !complete {
                 return Err(bad());
             }
             let vals = ftys
                 .iter()
                 .map(|(f, ft)| {
                     let x = inner.get(m.syms.name(*f)).ok_or_else(bad)?;
-                    decode_raw(m, ft, x)
+                    decode_raw(m, ft, x, unclear)
                 })
                 .collect::<Result<Vec<_>, _>>()?;
             if ftys.is_empty() {
@@ -230,31 +241,34 @@ fn decode_raw(m: &Model, t: &Ty, j: &Json) -> Result<Value, Unread> {
                 .iter()
                 .map(|(f, ft)| {
                     let x = j.get(m.syms.name(*f)).ok_or_else(bad)?;
-                    Ok((*f, decode_raw(m, ft, x)?))
+                    Ok((*f, decode_raw(m, ft, x, unclear)?))
                 })
-                .collect::<Result<Vec<_>, Unread>>()?;
+                .collect::<Result<Vec<_>, String>>()?;
             Ok(Value::Record(Arc::new(vals)))
         }
         (Ty::Tuple(ts), Json::Arr(xs)) if xs.len() == ts.len() => Ok(Value::tuple(
             ts.iter()
                 .zip(xs)
-                .map(|(t, x)| decode_raw(m, t, x))
+                .map(|(t, x)| decode_raw(m, t, x, unclear))
                 .collect::<Result<_, _>>()?,
         )),
         (Ty::List(x, _), Json::Arr(xs)) => Ok(Value::list(
             xs.iter()
-                .map(|e| decode_raw(m, x, e))
+                .map(|e| decode_raw(m, x, e, unclear))
                 .collect::<Result<_, _>>()?,
         )),
         (Ty::Set(x), Json::Arr(xs)) => Ok(Value::Set(Arc::new(
             xs.iter()
-                .map(|e| decode_raw(m, x, e))
+                .map(|e| decode_raw(m, x, e, unclear))
                 .collect::<Result<BTreeSet<_>, _>>()?,
         ))),
         (Ty::Map(k, x), Json::Obj(fields)) => {
             let mut out = BTreeMap::new();
             for (key, val) in fields {
-                out.insert(decode_key(m, k, key)?, decode_raw(m, x, val)?);
+                out.insert(
+                    decode_key(m, k, key, unclear)?,
+                    decode_raw(m, x, val, unclear)?,
+                );
             }
             Ok(Value::Map(Arc::new(out)))
         }
@@ -265,7 +279,10 @@ fn decode_raw(m: &Model, t: &Ty, j: &Json) -> Result<Value, Unread> {
                 let [key, val] = kv.as_slice() else {
                     return Err(bad());
                 };
-                out.insert(decode_raw(m, k, key)?, decode_raw(m, x, val)?);
+                out.insert(
+                    decode_raw(m, k, key, unclear)?,
+                    decode_raw(m, x, val, unclear)?,
+                );
             }
             Ok(Value::Map(Arc::new(out)))
         }
@@ -278,10 +295,14 @@ fn decode_raw(m: &Model, t: &Ty, j: &Json) -> Result<Value, Unread> {
 }
 
 /// A map key written as an object key: as a string first, then as JSON text.
-fn decode_key(m: &Model, k: &Ty, key: &str) -> Result<Value, Unread> {
-    let as_str = Json::Str(key.to_string());
-    decode_raw(m, k, &as_str).or_else(|e| match (&e, super::jsonv::parse(key)) {
-        (Unread::Other(_), Ok(j)) => decode_raw(m, k, &j),
-        _ => Err(e),
-    })
+fn decode_key(m: &Model, k: &Ty, key: &str, unclear: &mut Option<String>) -> Result<Value, String> {
+    let mut within = None;
+    let as_str = decode_raw(m, k, &Json::Str(key.to_string()), &mut within);
+    match (as_str, super::jsonv::parse(key)) {
+        (Err(_), Ok(j)) => decode_raw(m, k, &j, unclear),
+        (read, _) => {
+            *unclear = unclear.take().or(within);
+            read
+        }
+    }
 }

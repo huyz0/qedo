@@ -267,7 +267,8 @@ fn comparisons_that_can_never_be_true() {
 #[test]
 fn a_field_of_one_of_several_records() {
     let head = "type C = red | blue\ntype R = {a: 0..1, b: C}\ntype S = {a: bool}\n\
-                type U = Hi(a: C) | Bye\n";
+                type U = Hi(a: C) | Bye\nconst N = 1\nconst Few = {1, 2}\nconst Known = {S {a: true}}\n\
+                const Later = {} if N == 1 else Known\n";
     let rule = |ty: &str, line: &str| {
         first_error(&format!(
             "{head}actor A count 2:\n    var a: (0..1, 0..1) = (0, 1)\nvar x: {ty} = red\n\
@@ -288,6 +289,9 @@ fn a_field_of_one_of_several_records() {
         ("U or A or C", "x.a == red", None),
         ("U or A or C", "x.a == 2", None),
         ("R or A or C", "x.a == 1", None),
+        ("R or Known or C", "x.a == true", None),
+        ("R or Later or C", "x.a == true", None),
+        ("R or C or Few", "x.a == true", Some("0..1")),
     ] {
         let got = rule(ty, line);
         match field {

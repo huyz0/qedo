@@ -631,7 +631,7 @@ var order: Flavour or 1..3 = lemon
 
 `none` comes last, and one is enough for all of them: `Flavour or 1..3 or none`.
 
-**Good to know:** if the kinds have a meaning, [a union](#union) is often easier to read. `ByName(f: lemon)` says more than `lemon`, and `match` can take it apart. Use `or` if your program does the same, for example a field that holds a number or the word `all`. [`qedo induct`](../checking.md#proofs-for-every-size), [`qedo export --tla`](../checking.md#a-second-opinion-from-tlc) and the simpler model of [`refines`](../checking.md#following-a-simpler-model) can’t work with such types yet. They tell you so.
+**Good to know:** if the kinds have a meaning, [a union](#union) is often easier to read. `ByName(f: lemon)` says more than `lemon`, and `match` can take it apart. Use `or` if your program does the same, for example a field that holds a number or the word `unlimited`. [`qedo induct`](../checking.md#proofs-for-every-size), [`qedo export --tla`](../checking.md#a-second-opinion-from-tlc) and the simpler model of [`refines`](../checking.md#following-a-simpler-model) can’t work with such types yet. They tell you so.
 
 ## Who it is: a copy of an actor {#actor}
 

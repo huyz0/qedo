@@ -548,8 +548,16 @@ fn verify_cmd(rest: &[String]) -> ExitCode {
     let export = args.value("--studio").map(|path| (path, runs.clone()));
     let results = match verify::verify(&m, runs, &opts) {
         Ok(r) => r,
-        Err(e) => {
+        Err(verify::Failure::Model(e)) => {
             eprintln!("{model_path}: {e}");
+            return ExitCode::from(2);
+        }
+        Err(verify::Failure::Unclear {
+            file,
+            line,
+            message,
+        }) => {
+            eprintln!("{} line {line}: {message}", logs[file]);
             return ExitCode::from(2);
         }
     };

@@ -490,7 +490,10 @@ fn the_model_must_have_an_initial_state() {
         &Options::default(),
     )
     .unwrap_err();
-    assert!(err.contains("is 5"), "{err}");
+    assert!(
+        matches!(&err, verify::Failure::Model(why) if why.contains("is 5")),
+        "{err:?}"
+    );
     assert!(testgen::generate(&m, Cover::Steps, 10)
         .unwrap_err()
         .contains("is 5"));
@@ -782,6 +785,8 @@ fn values_as_code_logs_them() {
         ("p", "{\"y\":0,\"x\":0}"),
         ("s", "\"Empty\""),
         ("s", "{\"Empty\":{}}"),
+        ("s", "{\"Empty\":null}"),
+        ("s", "{\"Empty\":[]}"),
         ("t", "[0,false]"),
         ("l", "[]"),
         ("e", "[]"),
@@ -820,6 +825,8 @@ fn values_that_do_not_fit() {
         ("s", "{\"Dot\":{},\"Empty\":{}}", "`s`: {\"Dot\":{},\"Empty\":{}} is not a value of type Dot(at: { x: 0..1, y: 0..1 }) | Empty"),
         ("p", "{\"x\":0,\"y\":0,\"z\":0}", "`p`: {\"x\":0,\"y\":0,\"z\":0} is not a value of type { x: 0..1, y: 0..1 }"),
         ("s", "{\"Empty\":{\"at\":1}}", "`s`: {\"Empty\":{\"at\":1}} is not a value of type Dot(at: { x: 0..1, y: 0..1 }) | Empty"),
+        ("s", "{\"Empty\":[0]}", "`s`: {\"Empty\":[0]} is not a value of type Dot(at: { x: 0..1, y: 0..1 }) | Empty"),
+        ("s", "{\"Dot\":null}", "`s`: {\"Dot\":null} is not a value of type Dot(at: { x: 0..1, y: 0..1 }) | Empty"),
         ("s", "{\"Empty\":0}", "`s`: {\"Empty\":0} is not a value of type Dot(at: { x: 0..1, y: 0..1 }) | Empty"),
         ("t", "[0,false,0]", "`t`: [0,false,0] is not a value of type (0..1, bool)"),
         ("t", "[0]", "`t`: [0] is not a value of type (0..1, bool)"),
@@ -899,37 +906,55 @@ fn values_of_several_types() {
 
 #[test]
 fn a_log_that_can_mean_two_values() {
-    let read = |var: &str, json: &str| kind_in("mixed_sets.qed", var, json);
-    let either = |ty: &str, json: &str| {
-        format!("{json} can be more than one value of type {ty}, and a log does not say which")
+    let m = model("mixed_sets.qed");
+    let read = |var: &str, json: &str| {
+        let ok = "{\"qedo\":{\"init\":true,\"state\":{\"a\":false}}}";
+        let log =
+            format!("{ok}\n{{\"qedo\":{{\"step\":\"change\",\"state\":{{\"{var}\":{json}}}}}}}\n");
+        let runs = events::runs(events::scan(3, &log).unwrap()).unwrap();
+        verify::verify(&m, runs, &Options::default())
     };
-    assert_eq!(read("a", "false"), "ok");
     // In a set, the order makes no difference. In a tuple, there are two.
-    for (var, json, ty) in [
+    let unclear = "(set of 0..1) or (0..1, 0..1)";
+    let both = "{(0, 1), [0, 1], [1]}";
+    for (var, json, part, ty) in [
         (
             "a",
             "[0,1]",
-            "(set of 0..1) or (0..1, 0..1) or {false, true}",
+            "[0,1]",
+            "(set of 0..1) or (0..1, 0..1) or bool",
         ),
-        ("b", "[[0],[1,1]]", "(set of 0..1) or (0..1, 0..1)"),
-        ("c", "[[0,0]]", "(set of 0..1) or (0..1, 0..1)"),
+        ("b", "[[0],[1,1]]", "[1,1]", unclear),
+        ("c", "[[0,0]]", "[0,0]", unclear),
+        ("d", "[[0,1],0]", "[0,1]", unclear),
+        ("e", "[0,1]", "[0,1]", both),
+        ("f", "{\"red\":[0,1],\"blue\":[1]}", "[0,1]", both),
     ] {
-        let got = read(var, json);
-        let json = match var {
-            "b" => "[1,1]",
-            "c" => "[0,0]",
-            _ => json,
-        };
-        let ty = ty.replace("{false, true}", "bool");
-        assert!(got.ends_with(&either(&ty, json)), "{var}: {got}");
-    }
-    for json in ["[0]", "[]", "true"] {
-        assert!(
-            read("a", json).contains("the model has a = false"),
-            "{json}"
+        let message = format!(
+            "`{var}`: {part} can be more than one value of type {ty}, and a log does not say which"
         );
+        let want = verify::Failure::Unclear {
+            file: 3,
+            line: 2,
+            message,
+        };
+        assert_eq!(read(var, json).unwrap_err(), want);
     }
-    let m = model("mixed_sets.qed");
+    // These have one meaning, whether it fits the model or not.
+    let log = "{\"qedo\":{\"step\":\"change\",\"state\":{\"d\":[[0,1],\"red\"],\"e\":[1]}}}\n";
+    let out = text("mixed_sets.qed", log);
+    assert!(out.contains("✓ the run conforms (1 event)"), "{out}");
+    for (var, json, why) in [
+        ("a", "[0]", "the model has a = false"),
+        ("a", "[]", "the model has a = false"),
+        ("a", "true", "the model has a = false"),
+        ("d", "[[1,0],\"red\"]", "the model has d = ((0, 1), red)"),
+        ("d", "[[0,1],\"green\"]", "is not a value of type"),
+        ("e", "[0]", "is not a value of type"),
+    ] {
+        let out = verify::render(&m, &vec![String::new(); 4], &read(var, json).unwrap());
+        assert!(out.contains(why), "{var} = {json}: {out}");
+    }
     let why = testgen::generate(&m, Cover::Steps, 100).err().unwrap();
     let want = "a: its type (set of 0..1) or (0..1, 0..1) or bool mixes a set with other values. \
                 A test cannot tell from a logged array whether its order counts, so give the set \
