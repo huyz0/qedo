@@ -266,8 +266,8 @@ NEXT Init",
     );
 }
 
-/// What `ENABLED` in a replacement means does not depend on the constants of the instance. (Where a
-/// variable has another name, it is refused, see `flat_errors.txt`.)
+/// What `ENABLED` in a replacement means does not depend on the constants of the instance. (Where
+/// the instance renames a variable of the main module, it is refused, see `flat_errors.txt`.)
 #[test]
 fn enabled_in_a_replacement() {
     for constant in ["c", "5"] {

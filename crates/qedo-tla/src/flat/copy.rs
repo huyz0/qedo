@@ -97,7 +97,7 @@ struct Frame {
 struct CopyId(usize);
 
 /// An instance and a variable of it that is not the one with the same name of the root module.
-type Renamed = (Rc<str>, SymbolId);
+type Renamed = (Rc<Context>, SymbolId);
 
 /// A variable of the root module, or the definition that stands for one of an instance.
 #[derive(PartialEq, Eq, Hash)]
@@ -189,7 +189,7 @@ struct Copier<'a> {
     /// The definitions that stand for variables of instances.
     variables: HashSet<CopyId>,
     /// The first `ENABLED` or fairness in an instance that renames variables, and the instance.
-    renamed_steps: Option<(Place, Rc<str>, Renamed)>,
+    renamed_steps: Option<(Place, Rc<Context>, Renamed)>,
     left: usize,
     depth: usize,
     notes: Vec<Problem>,
@@ -643,7 +643,7 @@ impl<'a> Copier<'a> {
                 let name = &symbols[id.at()].name;
                 let stand = self.stand(id, context)?;
                 if !matches!(stand, Stand::Symbol(root) if symbols[root.at()].name == *name) {
-                    renamed = Some((context.name.clone(), id));
+                    renamed = Some((context.clone(), id));
                 }
             }
         }
@@ -653,7 +653,7 @@ impl<'a> Copier<'a> {
     }
 
     /// Refuses `ENABLED` or fairness in an instance that renames variables if the model also has a
-    /// replacement that is not constant. The replacement can name the variables of the main module
+    /// replacement with variables or steps. The replacement can name the variables of the main module
     /// next to those of the instance, on many ways: written there, as a constant, in a `WITH`. Then
     /// it is not clear which of them share a new value.
     fn unclear_steps(&self) -> Result<()> {
@@ -686,6 +686,16 @@ impl<'a> Copier<'a> {
                         TermKind::Symbol(id, _) if self.modules.symbols[id.at()].variable => {
                             is_constant = false;
                         }
+                        // Of its arguments.
+                        TermKind::Op(
+                            Op {
+                                name: "'" | "UNCHANGED" | "ENABLED",
+                                ..
+                            },
+                            _,
+                        )
+                        | TermKind::Action { .. }
+                        | TermKind::Fair { .. } => is_constant = false,
                         _ => {}
                     }
                     terms.extend(term.kind.inside());
@@ -698,14 +708,14 @@ impl<'a> Copier<'a> {
                         .next()
                         .unwrap_or_default();
                     let variable = self.symbol(*variable);
-                    let [instance, owner] =
-                        [instance, owner].map(|name| name.trim_end_matches('!'));
                     let message = format!(
-                        "Qedo cannot tell what `ENABLED` or fairness means in the instance `{instance}`"
+                        "Qedo cannot tell what `ENABLED` or fairness means in {}",
+                        self.instance(instance)
                     );
                     let help = format!(
-                        "the `.cfg` file has a line with `<- {name}`, which uses variables, and `{variable}` \
-                         of `{owner}` is not a variable `{variable}` of the main module"
+                        "the `.cfg` file has a line with `<- {name}`, which uses variables or steps, and \
+                         `{variable}` of {} is not a variable `{variable}` of the main module",
+                        self.instance(owner)
                     );
                     return self.problem_in(place.file, place.span, message, &help);
                 }
@@ -716,6 +726,18 @@ impl<'a> Copier<'a> {
 
     fn def(&self, id: DefId) -> &Flat {
         self.defs[id.at()].as_ref().expect("all copies are done")
+    }
+
+    /// The words for the instance that `context` is for.
+    fn instance(&self, context: &Context) -> String {
+        let around = context.parent.as_ref().map(|(parent, _)| &parent.name);
+        match around == Some(&context.name) {
+            true => {
+                let module = &self.modules.modules[context.module.at()].name;
+                format!("the instance of `{module}`")
+            }
+            false => format!("the instance `{}`", context.name.trim_end_matches('!')),
+        }
     }
 
     fn symbol(&self, id: SymbolId) -> &str {
@@ -1160,7 +1182,7 @@ impl<'a> Copier<'a> {
             if let Some(variable) = self.renamed(&context)? {
                 let span = body.span;
                 let place = Place { span, ..self.place };
-                self.renamed_steps = Some((place, context.name.clone(), variable));
+                self.renamed_steps = Some((place, context.clone(), variable));
             }
         }
         let defs = self.free(&context)?;

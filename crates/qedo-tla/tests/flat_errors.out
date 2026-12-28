@@ -723,7 +723,7 @@ M.tla: error: Qedo cannot tell what `ENABLED` or fairness means in the instance 
   |
 5 | D == ENABLED (x' = 1 /\ v' = 2)
   |      ^^^^^^^^^^^^^^^^^^^^^^^^^^
-  = help: the `.cfg` file has a line with `<- D`, which uses variables, and `x` of `I` is not a variable `x` of the main module
+  = help: the `.cfg` file has a line with `<- D`, which uses variables or steps, and `x` of the instance `I` is not a variable `x` of the main module
 =====
 EXTENDS P, Q
 VARIABLE v
@@ -752,7 +752,7 @@ Fair.tla: error: Qedo cannot tell what `ENABLED` or fairness means in the instan
   |
 3 | Keeps == WF_y(y' = 1)
   |          ^^^^^^^^^^^^
-  = help: the `.cfg` file has a line with `<- D`, which uses variables, and `x` of `I` is not a variable `x` of the main module
+  = help: the `.cfg` file has a line with `<- D`, which uses variables or steps, and `x` of the instance `I` is not a variable `x` of the main module
 =====
 EXTENDS Clock
 VARIABLE h
@@ -776,7 +776,7 @@ Clock.tla: error: Qedo cannot tell what `ENABLED` or fairness means in the insta
   |
 6 | Live == WF_x(Next)
   |         ^^^^^^^^^^
-  = help: the `.cfg` file has a line with `<- MCNext`, which uses variables, and `x` of `I` is not a variable `x` of the main module
+  = help: the `.cfg` file has a line with `<- MCNext`, which uses variables or steps, and `x` of the instance `I` is not a variable `x` of the main module
 =====
 VARIABLE v
 I == INSTANCE A WITH x <- v
@@ -799,7 +799,7 @@ B.tla: error: Qedo cannot tell what `ENABLED` or fairness means in the instance 
   |
 4 | E == ENABLED (y' = 1 /\ K)
   |      ^^^^^^^^^^^^^^^^^^^^^
-  = help: the `.cfg` file has a line with `<- D`, which uses variables, and `x` of `I` is not a variable `x` of the main module
+  = help: the `.cfg` file has a line with `<- D`, which uses variables or steps, and `x` of the instance `I` is not a variable `x` of the main module
 =====
 EXTENDS Naturals
 VARIABLES v, z
@@ -823,7 +823,7 @@ A.tla: error: Qedo cannot tell what `ENABLED` or fairness means in the instance 
   |
 6 | Live == WF_x(Step)
   |         ^^^^^^^^^^
-  = help: the `.cfg` file has a line with `<- all`, which uses variables, and `x` of `I` is not a variable `x` of the main module
+  = help: the `.cfg` file has a line with `<- all`, which uses variables or steps, and `x` of the instance `I` is not a variable `x` of the main module
 =====
 VARIABLE v
 K == TRUE
@@ -844,7 +844,7 @@ A.tla: error: Qedo cannot tell what `ENABLED` or fairness means in the instance 
   |
 4 | E == ENABLED (x' = 1 /\ op)
   |      ^^^^^^^^^^^^^^^^^^^^^^
-  = help: the `.cfg` file has a line with `<- D`, which uses variables, and `x` of `I` is not a variable `x` of the main module
+  = help: the `.cfg` file has a line with `<- D`, which uses variables or steps, and `x` of the instance `I` is not a variable `x` of the main module
 =====
 CONSTANT C(_)
 VARIABLE v
@@ -865,7 +865,7 @@ A.tla: error: Qedo cannot tell what `ENABLED` or fairness means in the instance 
   |
 4 | E == ENABLED (x' = 1 /\ C(2))
   |      ^^^^^^^^^^^^^^^^^^^^^^^^
-  = help: the `.cfg` file has a line with `<- D`, which uses variables, and `x` of `I` is not a variable `x` of the main module
+  = help: the `.cfg` file has a line with `<- D`, which uses variables or steps, and `x` of the instance `I` is not a variable `x` of the main module
 =====
 EXTENDS V
 VARIABLE v
@@ -891,5 +891,69 @@ B.tla: error: Qedo cannot tell what `ENABLED` or fairness means in the instance 
   |
 4 | E == ENABLED (y' = 1 /\ UNCHANGED K)
   |      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  = help: the `.cfg` file has a line with `<- D`, which uses variables, and `x` of `I` is not a variable `x` of the main module
+  = help: the `.cfg` file has a line with `<- D`, which uses variables or steps, and `x` of the instance `I` is not a variable `x` of the main module
+=====
+EXTENDS A
+I == INSTANCE A WITH y <- x
+Can(P) == ENABLED P
+Init == x = 1 /\ y = 1 /\ I!T
+\* cfg
+INIT Init
+NEXT Init
+CONSTANT K <- Can
+\* A
+VARIABLES x, y
+K(P) == ENABLED P
+T == K(x' = 1 /\ y' = 2)
+-----
+M.tla: error: Qedo cannot tell what `ENABLED` or fairness means in the instance `I`
+ --> 4:11
+  |
+4 | Can(P) == ENABLED P
+  |           ^^^^^^^^^
+  = help: the `.cfg` file has a line with `<- Can`, which uses variables or steps, and `x` of the instance `I` is not a variable `x` of the main module
+=====
+VARIABLE v
+INSTANCE A WITH x <- v
+Same(P) == UNCHANGED P
+Init == v = 1 /\ T
+\* cfg
+INIT Init
+NEXT Init
+CONSTANT K <- [B] Same
+\* A
+VARIABLE x
+J == INSTANCE B WITH y <- x
+T == J!E
+\* B
+VARIABLE y
+K(P) == TRUE
+E == ENABLED (y' = 1 /\ K(y))
+-----
+B.tla: error: Qedo cannot tell what `ENABLED` or fairness means in the instance `J`
+ --> 4:6
+  |
+4 | E == ENABLED (y' = 1 /\ K(y))
+  |      ^^^^^^^^^^^^^^^^^^^^^^^^
+  = help: the `.cfg` file has a line with `<- Same`, which uses variables or steps, and `x` of the instance of `A` is not a variable `x` of the main module
+=====
+VARIABLE v
+INSTANCE A WITH x <- v
+All == v
+Init == v = 1 /\ T
+\* cfg
+INIT Init
+NEXT Init
+CONSTANT K <- [A] All
+\* A
+VARIABLE x
+K == 1
+T == WF_x(x' = K)
+-----
+A.tla: error: Qedo cannot tell what `ENABLED` or fairness means in the instance of `A`
+ --> 4:6
+  |
+4 | T == WF_x(x' = K)
+  |      ^^^^^^^^^^^^
+  = help: the `.cfg` file has a line with `<- All`, which uses variables or steps, and `x` of the instance of `A` is not a variable `x` of the main module
 =====

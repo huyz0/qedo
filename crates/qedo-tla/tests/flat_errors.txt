@@ -450,3 +450,46 @@ J == INSTANCE B WITH y <- x
 VARIABLE y
 K == TRUE
 E == ENABLED (y' = 1 /\ UNCHANGED K)
+=====
+EXTENDS A
+I == INSTANCE A WITH y <- x
+Can(P) == ENABLED P
+Init == x = 1 /\ y = 1 /\ I!T
+\* cfg
+INIT Init
+NEXT Init
+CONSTANT K <- Can
+\* A
+VARIABLES x, y
+K(P) == ENABLED P
+T == K(x' = 1 /\ y' = 2)
+=====
+VARIABLE v
+INSTANCE A WITH x <- v
+Same(P) == UNCHANGED P
+Init == v = 1 /\ T
+\* cfg
+INIT Init
+NEXT Init
+CONSTANT K <- [B] Same
+\* A
+VARIABLE x
+J == INSTANCE B WITH y <- x
+T == J!E
+\* B
+VARIABLE y
+K(P) == TRUE
+E == ENABLED (y' = 1 /\ K(y))
+=====
+VARIABLE v
+INSTANCE A WITH x <- v
+All == v
+Init == v = 1 /\ T
+\* cfg
+INIT Init
+NEXT Init
+CONSTANT K <- [A] All
+\* A
+VARIABLE x
+K == 1
+T == WF_x(x' = K)
