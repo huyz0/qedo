@@ -234,7 +234,8 @@ impl Resolver<'_> {
             Some(module) => Ok(module),
             None if self.scope.later_modules.contains(&name.text) => {
                 let message = format!("the module `{}` is used before its text", name.text);
-                Err(Diagnostic::error(name.span, message).with_help("move that module up"))
+                Err(Diagnostic::error(name.span, message)
+                    .with_help("move that module up, or into a file of its own"))
             }
             None => {
                 let message = format!("there is no module `{}`", name.text);
@@ -315,7 +316,10 @@ impl Resolver<'_> {
     /// Counts what is copied for the text at `span`.
     pub fn copy(&mut self, count: usize, span: Span) -> Result<()> {
         let Some(left) = self.copies_left.checked_sub(count) else {
-            return error(span, "these modules pass on too many names to each other");
+            return error(
+                span,
+                "this model is too large: too many names and parameters",
+            );
         };
         self.copies_left = left;
         Ok(())

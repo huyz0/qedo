@@ -628,7 +628,7 @@ fn many_names() {
     let extending = many(2_000, |i| {
         format!("---- MODULE I{i} ----\nEXTENDS A\n====\n")
     });
-    let expected = "these modules pass on too many names to each other";
+    let expected = "this model is too large: too many names and parameters";
     assert_eq!(message(format!("{extending}\\* A\n{names}")), expected);
     let constants = many(2_000, |i| format!("CONSTANT c{i}\n"));
     let instances = many(2_000, |i| format!("I{i} == INSTANCE A\n"));
@@ -660,6 +660,10 @@ fn many_names() {
     assert_eq!(message(format!("{chain}z == <<q, q>>\n")), "");
     let uses = "q, ".repeat(100);
     assert_eq!(message(format!("{chain}z == <<{uses}1>>\n")), expected);
+    let named = chain.replacen("q == c\n", "J == INSTANCE A\n", 1) + "\\* A\nr == 1\n";
+    let with = |uses: &str| named.replace("\\* A", &format!("z == <<{uses}1>>\n\\* A"));
+    assert_eq!(message(with("J!r, J!r, ")), "");
+    assert_eq!(message(with(&"J!r, ".repeat(100))), expected);
     // The parameters of an instance that the text does not write.
     let params = |of: &str| vec![of; 1_000].join(", ");
     let calls = many(400, |i| format!("b{i} == G(I!q)\n"));

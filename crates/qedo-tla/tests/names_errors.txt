@@ -438,3 +438,13 @@ a == F(\cup({1}, {2}))
 I == INSTANCE N
 ---- MODULE N ----
 ====
+=====
+EXTENDS A, B
+\* A
+CONSTANT c
+\* B
+VARIABLE c
+=====
+I(p(_)) == INSTANCE A
+I(p(_, _)) == INSTANCE A
+\* A
