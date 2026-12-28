@@ -31,7 +31,8 @@ export function installTla({
   let content: HTMLElement | undefined;
   let files = new Map<string, string>();
   let unreadable = new Map<string, string>();
-  let own: Choice | undefined;
+  let shown: Choice = {};
+  let picked = false;
   let ready: (() => void) | undefined;
   let worker: Worker | undefined;
   let timeout: number | undefined;
@@ -72,7 +73,8 @@ export function installTla({
   function show() {
     files = new Map();
     unreadable = new Map();
-    own = undefined;
+    shown = {};
+    picked = false;
     modal(
       "Import a TLA+ model",
       '<div id="tla"><div class="fields"><label>Module<select id="tlaModule"></select></label>' +
@@ -88,19 +90,22 @@ export function installTla({
     const module = elementOf($("tlaModule"), HTMLSelectElement),
       config = elementOf($("tlaConfig"), HTMLSelectElement);
     module.onchange = () => {
-      own = { module: module.value, config: config.value };
+      shown = { module: module.value, config: config.value };
+      picked = true;
       update();
     };
     config.onchange = () => {
       const fitting = moduleFor(config.value, modulesOf(files.keys()));
-      own = { module: fitting ?? module.value, config: config.value };
+      shown = { module: fitting ?? module.value, config: config.value };
+      picked = true;
       update();
     };
   }
 
   function update() {
     stop();
-    const { module, config, certain } = choose(files, own);
+    const { module, config, certain } = choose(files, shown, picked);
+    shown = { module, config };
     fill($("tlaModule"), modulesOf(files.keys()), module);
     fill($("tlaConfig"), configsOf(files.keys()), config);
     if (!module || !config) {
@@ -165,7 +170,8 @@ export function installTla({
     );
     const button = elementOf($("tlaOpen"), HTMLButtonElement);
     button.disabled = false;
-    button.focus();
+    // Someone who goes through a list with the keys stays there.
+    if (!(document.activeElement instanceof HTMLSelectElement)) button.focus();
   }
 
   function refuse({ error, missing }: Extract<Answer, { error: Note }>) {

@@ -30,4 +30,7 @@ export function showLines(
     start += source.length + 1;
   }
   view.querySelector(".found")?.scrollIntoView({ block: "center" });
+  view
+    .querySelector("mark")
+    ?.scrollIntoView({ block: "nearest", inline: "nearest" });
 }

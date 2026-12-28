@@ -806,9 +806,10 @@ input {
 }
 #toast {
   position: fixed;
-  bottom: 45px;
-  left: 50%;
+  inset: auto auto 45px 50%;
   transform: translateX(-50%);
+  margin: 0;
+  border: 0;
   padding: 12px 20px;
   color: var(--on-primary);
   background: var(--primary);

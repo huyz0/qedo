@@ -289,9 +289,14 @@ const btn = (id: string, name: string, title: string) =>
 let toastTimer: number;
 function toast(text: string) {
   clearTimeout(toastTimer);
-  $("toast").textContent = text;
-  $("toast").hidden = false;
-  toastTimer = window.setTimeout(() => ($("toast").hidden = true), 2400);
+  const toast = $("toast");
+  toast.textContent = text;
+  // Shown again, so that it is above a dialog that opened since.
+  toast.hidePopover();
+  toast.showPopover();
+  toastTimer = window.setTimeout(() => {
+    toast.hidePopover();
+  }, 2400);
 }
 const dialog = required(document.querySelector("dialog"), "dialog");
 function modal(title: string, body: string, submit?: () => void) {
@@ -791,6 +796,7 @@ async function importFiles(pending: Promise<Opened | TlaFile>[]) {
     $("files").querySelector(".chosen")?.scrollIntoView({ block: "nearest" });
     editor.focus();
   }
+  if (parts.length) await tlaImport.open(parts);
   if (skipped)
     toast(
       "Skipped " +
@@ -800,7 +806,6 @@ async function importFiles(pending: Promise<Opened | TlaFile>[]) {
         " files.",
     );
   else if (existing) toast("Already open. Kept your current edits.");
-  if (parts.length) await tlaImport.open(parts);
 }
 $("openFile").title = keys("Open local " + endingsText + " files (Ctrl O)");
 $("localInput").accept = endings.join();
@@ -2239,7 +2244,11 @@ const tlaImport = installTla({
 // Opens a model unless an unedited copy of it is open already. The reader may
 // have renamed, edited or deleted an earlier one.
 function openLinked(name: string, source: string) {
-  let draft = files.find((f) => f.source === source && f.name === name);
+  let draft = files.find(
+    (f) =>
+      f.source === source &&
+      (f.name === name || f.name.startsWith(name + " (")),
+  );
   if (!draft) {
     draft = spec(uniqueName(name), source);
     files.push(draft);

@@ -48,10 +48,34 @@ assert.equal(choose(circle).module, "A");
 // A module inside a file may have its name.
 assert.equal(choose(files("A.tla|INSTANCE A", "B.tla")).module, "A");
 
+// What the reader picked stays, and a new .cfg goes with the picked module.
 const own = { module: "Bank", config: "x.cfg" };
-assert.deepEqual(chosen(several, own), ["Bank", "x.cfg", false]);
+assert.deepEqual(chosen(several, own, true), ["Bank", "x.cfg", false]);
 several.delete("x.cfg");
-assert.deepEqual(chosen(several, own), ["Bank", "MC.cfg", false]);
+assert.deepEqual(chosen(several, own, true), ["Bank", "MC.cfg", false]);
+for (const config of ["Bank.cfg", "Bank2.cfg"])
+  assert.deepEqual(
+    chosen(files("MC.tla", "Bank.tla", "MC.cfg", config), own, true),
+    ["Bank", config, false],
+  );
+// What Studio chose stays too, also when a file comes again and goes last.
+const pair = { module: "Bank", config: "Bank.cfg" };
+const again = files("MC.tla", "MC.cfg", "Bank.tla", "Bank.cfg");
+assert.deepEqual(chosen(again, pair), ["Bank", "Bank.cfg", false]);
+const small = { module: "Bank", config: "small.cfg" };
+assert.deepEqual(
+  chosen(files("Bank.tla", "small.cfg", "Bank.cfg", "Top.tla"), small),
+  ["Bank", "small.cfg", false],
+);
+// But a module that fits better, or the first .cfg, changes the module.
+assert.deepEqual(
+  chosen(files("A.tla", "MC.cfg", "MC.tla"), { module: "A", config: "MC.cfg" }),
+  ["MC", "MC.cfg", true],
+);
+assert.deepEqual(
+  chosen(files("A.tla", "MC.tla|EXTENDS A", "x.cfg"), { module: "A" }),
+  ["MC", "x.cfg", false],
+);
 
 const note = {
   file: "A.tla",

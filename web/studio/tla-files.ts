@@ -34,29 +34,40 @@ function topModule(files: Map<string, string>) {
 }
 
 export interface Choice {
-  module: string | undefined;
-  config: string | undefined;
+  module?: string | undefined;
+  config?: string | undefined;
 }
 
-/** What to import. The reader's own choice stays while its files are there. */
+/**
+ * What to import. A .cfg that is shown stays while it is there, since new files
+ * may only correct old ones. `picked` says that the reader chose what is shown.
+ */
 export function choose(
   files: Map<string, string>,
-  own?: Choice,
+  shown: Choice = {},
+  picked = false,
 ): Choice & { certain: boolean } {
   const modules = modulesOf(files.keys()),
     configs = configsOf(files.keys());
   const named = (config: string) => modules.includes(config.slice(0, -4));
+  const old = modules.find((m) => m === shown.module);
   const config =
-    configs.find((c) => c === own?.config) ?? configs.find(named) ?? configs[0];
+    configs.find((c) => c === shown.config) ??
+    (picked && old !== undefined
+      ? (configs.find((c) => c === old + ".cfg") ??
+        configs.find((c) => moduleFor(c, modules) === old))
+      : undefined) ??
+    configs.find(named) ??
+    configs[0];
+  const fitting = config && moduleFor(config, modules);
   const module =
-    modules.find((m) => m === own?.module) ??
-    (config && moduleFor(config, modules)) ??
+    (picked ? (old ?? fitting) : (fitting ?? (shown.config && old))) ||
     topModule(files);
   return {
     module,
     config,
     certain:
-      !own &&
+      !picked &&
       config !== undefined &&
       configs.length === 1 &&
       (modules.length === 1 || named(config)),

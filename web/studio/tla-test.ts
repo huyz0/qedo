@@ -218,10 +218,24 @@ export async function testTla(browser: Browser) {
   assert.equal(await row.nth(1).isDisabled(), true);
   assert.equal(await row.nth(1).innerText(), "Bank.tla\nabout all of it");
   await page.screenshot({ path: "dist/tla-notes.png" });
+  // A new version of a file keeps the choice. The keys go on in the list.
+  await page.focus("#tlaConfig");
+  await drop({ "MC2.cfg": config, "side.txt": "" });
+  await page.locator("#tlaOpen:enabled").waitFor();
+  await page.screenshot({ path: "dist/tla-skipped.png" });
+  await page
+    .locator("#toast:popover-open")
+    .getByText("Skipped 1 file(s).")
+    .waitFor();
+  assert.equal(await page.inputValue("#tlaConfig"), "MC2.cfg");
+  assert.equal(
+    await page.evaluate(() => document.activeElement?.id),
+    "tlaConfig",
+  );
   await page.selectOption("#tlaModule", "Bank");
   await page.locator("#tlaOpen:enabled").waitFor();
   assert.equal(await page.inputValue("#tlaConfig"), "MC2.cfg");
-  await page.keyboard.press("Enter");
+  await page.click("#tlaOpen");
   await closed();
 
   // What is missing is named, and so is a file that cannot be read.
@@ -268,6 +282,22 @@ export async function testTla(browser: Browser) {
     });
     await says("Add the .cfg file.");
   }
+  // The mark is in view, also far to the right.
+  await answers({
+    error: note({ file: "Late.tla", from: 900, to: 905 }),
+    missing: [],
+  });
+  await drop({ "Late.tla": "a ".repeat(500), "Late.cfg": config });
+  await page.waitForSelector("#tlaSource mark");
+  assert.ok(
+    await page.locator("#tlaSource").evaluate((view) => {
+      const mark = view.querySelector("mark")?.getBoundingClientRect();
+      const { left, right } = view.getBoundingClientRect();
+      return mark && mark.left >= left && mark.right <= right;
+    }),
+  );
+  await page.keyboard.press("Escape");
+  await closed();
   // On a phone nothing is wider than the page.
   await page.setViewportSize({ width: 360, height: 700 });
   await page.evaluate(() => {
