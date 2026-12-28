@@ -248,6 +248,55 @@ fn context(parents: &[T], line: &[T]) -> (&'static str, &'static [&'static str])
     )
 }
 
+/// The part of the type that is being written at the end of `line`, if it has
+/// one: `set of Phil or` in `var x: set of Phil or`.
+fn type_so_far(line: &[T]) -> Option<&[T]> {
+    let after = |is: fn(&T) -> bool| Some(&line[line.iter().rposition(is)? + 1..]);
+    let assigned = line.contains(&T::Assign);
+    // `timer` is no keyword.
+    let timer = matches!(line, [T::Ident, T::Ident, T::Colon, ..]);
+    match line.first()? {
+        T::Var | T::Channel if !assigned => after(|t| *t == T::Colon),
+        T::Ident if timer && !assigned => after(|t| *t == T::Colon),
+        // Also the type of a field.
+        T::Type if assigned => after(|t| matches!(t, T::Assign | T::Pipe | T::Colon)),
+        // The type of a parameter. The brackets around it are open.
+        T::Action | T::Def if !assigned => {
+            let part = after(|t| *t == T::Colon)?;
+            let mut open = 0;
+            let ended = part.iter().any(|t| {
+                open += i32::from(opens(t)) - i32::from(closes(t));
+                open < 0 || (open == 0 && *t == T::Comma)
+            });
+            (!ended && left_open(line) > left_open(part)).then_some(part)
+        }
+        _ => None,
+    }
+}
+
+/// The same as [`context`] in a type. `word` is the one
+/// before the cursor.
+fn type_context(line: &[T], word: &str) -> Option<(&'static str, &'static [&'static str])> {
+    let part = type_so_far(line)?;
+    Some(match (part.last().or(line.last())?, word) {
+        (T::Or, _) => ("type", &["bool", "int", "map", "list", "set", "none"]),
+        (T::Colon | T::Of | T::LParen | T::Comma, _) | (T::Ident, "to") => {
+            ("type", &["bool", "int", "map", "list", "set"])
+        }
+        (T::Ident, "max") => ("expression", &[]),
+        (T::Ident | T::Int | T::RParen | T::KwNone, _) => {
+            let max = part.contains(&T::List) || line.first() == Some(&T::Channel);
+            match (max, part.contains(&T::Map)) {
+                (true, true) => ("operator", &["or", "to", "max"]),
+                (true, false) => ("operator", &["or", "max"]),
+                (false, true) => ("operator", &["or", "to"]),
+                (false, false) => ("operator", &["or"]),
+            }
+        }
+        _ => return None,
+    })
+}
+
 /// Where the cursor is in a line that starts with `fair`.
 enum Place<'a> {
     /// Before the `:` of this `for each` or `some`.
@@ -476,7 +525,12 @@ pub fn complete(src: &str, from: usize, to: usize) -> Option<Completions> {
     let steps = fair && matches!(place, Place::Steps { .. });
     let (mode, words) = match fair {
         true => fair_context(words_of_fair),
-        false => context(&parents, &line),
+        false => {
+            let is_word = |c: char| c.is_alphanumeric() || c == '_';
+            let word = before.trim_end().rsplit(|c| !is_word(c)).next();
+            type_context(&line, word.unwrap_or_default())
+                .unwrap_or_else(|| context(&parents, &line))
+        }
     };
     let mut words = words.to_vec();
     if let (true, Place::Value(part)) = (fair, &place) {
@@ -616,7 +670,9 @@ pub fn complete(src: &str, from: usize, to: usize) -> Option<Completions> {
             visible.insert(name, *id);
         }
     }
-    result.expected = p.expected.map(|t| r.canonical(&t).to_owned());
+    let expected = p.expected.map(|t| r.canonical(&t).to_owned());
+    // A value of a type like `A or B` can be one of several types.
+    result.expected = expected.filter(|t| !r.mixed.contains(t));
     if mode == "expression" && result.expected.is_none() {
         for &(name, _, _, _) in super::super::expr::BUILTINS {
             if !visible.contains_key(name) {
@@ -743,6 +799,81 @@ mod tests {
             assert!(has(&q, name), "{name}");
         }
         assert!(!has(&q, "hidden") && !has(&q, "temp"));
+    }
+    #[test]
+    fn types_after_or() {
+        let base = "type Phase = ready | waiting\ntype Mix = Phase or bool or none\ntype More = Mix\nactor Client count 2:\n    var state: Phase = ready\n";
+        let types = ["bool", "int", "map", "list", "set"];
+        for line in [
+            "var x: ",
+            "var x: set of ",
+            "var x: (",
+            "var x: (0..1, ",
+            "var x: map Phase to ",
+            "type T = ",
+            "type T = A(x: ",
+            "type T = A(x: 0..1 or bool) | B(y: list of ",
+            "action A(x: ",
+            "action A(x: 0..1, y: set of ",
+            "actor A:\n    timer t: ",
+            "channel c: ",
+        ] {
+            let q = query(&format!("{base}{line}"));
+            assert_eq!((q.context, &q.keywords[..]), ("type", &types[..]), "{line}");
+            assert!(has(&q, "Phase") && has(&q, "Client") && !has(&q, "ready"));
+        }
+        for line in [
+            "var x: 0..1 or ",
+            "var x: set of Phase or ",
+            "var x: map Phase or ",
+            "type T = none or ",
+            "action A(x: Phase or ",
+            "action A(z: bool, x: (0..1, bool) or ",
+            "actor A:\n    var x: Phase or ",
+            "channel c per Client: Phase or ",
+        ] {
+            let q = query(&format!("{base}{line}"));
+            assert_eq!(q.context, "type", "{line}");
+            assert_eq!(q.keywords, [&types[..], &["none"]].concat(), "{line}");
+            assert!(has(&q, "Phase") && has(&q, "Client") && !has(&q, "ready"));
+        }
+        for (line, words) in [
+            ("var x: Phase ", &["or"][..]),
+            ("var x: 0..3 ", &["or"]),
+            ("var x: (0..3, bool) ", &["or"]),
+            ("var x: Phase or none ", &["or"]),
+            ("type T = set of Phase ", &["or"]),
+            ("action A(x: Phase ", &["or"]),
+            ("var x: list of Phase ", &["or", "max"]),
+            ("var x: map Phase ", &["or", "to"]),
+            ("var x: map Phase to list of bool ", &["or", "to", "max"]),
+            ("channel c: Phase ", &["or", "max"]),
+        ] {
+            let q = query(&format!("{base}{line}"));
+            assert_eq!((q.context, &q.keywords[..]), ("operator", words), "{line}");
+        }
+        for line in [
+            "var x: Phase = ",
+            "var x: 0..",
+            "var x: list of bool max ",
+            "def d(x: Phase or bool) = ",
+        ] {
+            assert_eq!(
+                query(&format!("{base}{line}")).context,
+                "expression",
+                "{line}"
+            );
+        }
+        // Any of its values can come next.
+        for t in ["Mix", "More", "Phase or bool"] {
+            let q = query(&format!("{base}var x: {t} = "));
+            assert!(q.expected.is_none() && has(&q, "ready"), "{t}");
+            assert!(q.keywords.contains(&"true"), "{t}");
+        }
+        let q = query(&format!(
+            "{base}type S = set of Mix\nvar x: map Phase to S = {{ready: "
+        ));
+        assert!(q.expected.is_none() && has(&q, "ready"));
     }
     #[test]
     fn incomplete_members_and_expected_type() {

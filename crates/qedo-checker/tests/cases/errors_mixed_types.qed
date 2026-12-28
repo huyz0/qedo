@@ -1,0 +1,33 @@
+# What no value of a type like `A or B` can be.
+model "Mistakes with several types"
+
+type Colour = red | blue
+type Mixed = Colour or 0..2 or (set of bool)
+var a: Mixed or none = red
+var b: map 0..1 to Mixed = {0: red, 1: 2}
+
+action Compare:
+    when a == 5 or a == {1} or b[0] == (1, 2)
+    a = red
+
+action Case:
+    match b[1]:
+        case none:
+            a = 1
+        case red:
+            a = blue
+        case blue:
+            a = red
+        case green:
+            a = 1
+
+type Colours = green | grey
+
+action Free(n: int or Colour):
+    a = red
+
+actor A count 1:
+    timer t: 1..3 or Colour
+
+expect "never equal": always b[0] != green
+expect "a number": always b[0] != 7

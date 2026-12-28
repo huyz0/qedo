@@ -1,0 +1,27 @@
+Checking "Values of several types"
+  ✓ "one of the types" holds
+  ✓ "a set can be there" holds; it is reached in 1 step:
+    0. initial state: Node[0].heard = none, Node[1].heard = none, Clerk.last = {}, Clerk.before = {1: none, 2: none}, notes = []
+    1. Add: Clerk.last = {1}
+  ✓ "a copy can be there" holds; it is reached in 2 steps:
+    0. initial state: Node[0].heard = none, Node[1].heard = none, Clerk.last = {}, Clerk.before = {1: none, 2: none}, notes = []
+    1. Node[1].Tell, sent Node[1]: notes = [Node[1]]
+    2. Clerk received Node[1]: Clerk.last = Node[1], notes = []
+  ✓ "a field can change" holds; it is reached in 2 steps:
+    0. initial state: Node[0].heard = none, Node[1].heard = none, Clerk.last = {}, Clerk.before = {1: none, 2: none}, notes = []
+    1. Send, sent Vote(by: 1, colour: blue): notes = [Vote(by: 1, colour: blue)]
+    2. Clerk received Vote(by: 1, colour: blue): Clerk.last = { by: 1, ink: blue }, Clerk.before = {1: 1, 2: none}, notes = []
+  ✓ "a pair can turn" holds; it is reached in 4 steps:
+    0. initial state: Node[0].heard = none, Node[1].heard = none, Clerk.last = {}, Clerk.before = {1: none, 2: none}, notes = []
+    1. Send, sent Pass: notes = [Pass]
+    2. Clerk received Pass: Clerk.last = Pass, notes = []
+    3. Both: Clerk.last = (1, true)
+    4. Turn: Clerk.last = (0, false)
+  ✗ "never three" fails after 3 steps:
+    0. initial state: Node[0].heard = none, Node[1].heard = none, Clerk.last = {}, Clerk.before = {1: none, 2: none}, notes = []
+    1. Send, sent Pass: notes = [Pass]
+    2. Clerk received Pass: Clerk.last = Pass, notes = []
+    3. Match: Clerk.last = 3
+  ✓ no runtime errors
+  ✓ no deadlock
+3,420 reachable states, 14,976 steps, longest shortest path 15.

@@ -417,11 +417,8 @@ impl<'a> Scan<'a, '_> {
                 self.types.insert(*l, t);
             }
             (Pat::Variant(..), Ty::Optional(t)) => self.pattern(p, *t),
-            // A value of a constant set may have other parts than its type says.
             (Pat::Variant(..), Ty::Either(e)) => {
-                if !e.types.iter().any(|t| matches!(t, Ty::OneOf(_))) {
-                    e.types.iter().for_each(|t| self.pattern(p, t.clone()));
-                }
+                e.types.iter().for_each(|t| self.pattern(p, t.clone()));
             }
             (Pat::Variant(name, parts), Ty::Union(variants)) => {
                 let Some((_, fields)) = variants.iter().find(|(v, _)| v == name) else {
@@ -1114,6 +1111,7 @@ mod tests {
         )]))));
         assert!(holds(Ty::Record(Arc::new(vec![(1, actor.clone())]))));
         assert!(holds(Ty::Tuple(vec![Ty::Int, actor.clone()])));
+        assert!(holds(Ty::either(vec![Ty::Int, actor.clone()])));
         assert!(holds(Ty::Set(Box::new(actor.clone()))));
         assert!(holds(Ty::List(Box::new(actor.clone()), 2)));
         assert!(holds(Ty::Optional(Box::new(actor.clone()))));
@@ -1444,6 +1442,7 @@ actor Client count 3:
             Ty::Union(Arc::new(vec![(1, vec![(2, one.clone())])])),
             Ty::Record(Arc::new(vec![(1, one.clone())])),
             Ty::Tuple(vec![Ty::Int, one.clone()]),
+            Ty::either(vec![Ty::Int, one.clone()]),
             Ty::Set(Box::new(one.clone())),
             Ty::Map(Box::new(one.clone()), Box::new(Ty::Int)),
             Ty::Map(Box::new(Ty::Int), Box::new(one.clone())),

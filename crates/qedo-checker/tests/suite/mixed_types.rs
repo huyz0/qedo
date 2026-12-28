@@ -1,0 +1,328 @@
+//! Types like `A or B`. One with few values must behave like a constant set
+//! with the same values.
+
+use super::compile_errors::first_error;
+use qedo_checker::explore::Options;
+use qedo_checker::{check_with, render};
+
+const HEAD: &str = "\
+type Colour = red | blue
+type Msg = Ping(n: 0..1, who: P) | Stop
+type Dot = {a: 0..1, b: 0..1}
+type Low = {a: 0..0, b: Colour}
+actor P count 2:
+    var v: 0..2 = 0
+    action Act:
+        x = me
+";
+
+/// What a check says of `body`, where `T` is this type.
+fn said(kind: &str, mixed: &str, body: &str, opts: &Options) -> String {
+    let src = format!("{HEAD}{kind} T = {mixed}\n{body}");
+    match check_with(&src, opts) {
+        Ok(reports) => {
+            let text: String = reports.iter().map(render).collect();
+            // The type itself is written in another way.
+            let lines = text.lines().map(|l| match l.split_once("its type is ") {
+                Some((start, _)) => start,
+                None => l,
+            });
+            lines.collect::<Vec<_>>().join("\n")
+        }
+        Err(d) => panic!("{}\n{src}", d[0].render(&src)),
+    }
+}
+
+/// Checks `body` with the type and with a constant set of all its `values`,
+/// and returns what both say.
+#[track_caller]
+fn same(ty: &str, values: &str, body: &str) -> String {
+    let mut first = None;
+    for (symmetry, skip) in [(true, false), (false, false), (true, true), (false, true)] {
+        let opts = Options {
+            symmetry: Some(symmetry),
+            skip_orders: Some(skip),
+            ..Options::default()
+        };
+        let one = said("type", ty, body, &opts);
+        let other = said("const", values, body, &opts);
+        assert_eq!(
+            one, other,
+            "{ty}, symmetry {symmetry}, skip {skip}:\n{body}"
+        );
+        first.get_or_insert(one);
+    }
+    first.unwrap()
+}
+
+#[test]
+fn like_a_constant_set_with_its_values() {
+    let numbers = "0..2 or Colour or P or none";
+    let values = "{0, 1, 2, red, blue, P[1], P[2], none}";
+    let body = "var x: T = 0
+action Up:
+    when x in 0..2
+    x += 1
+action Pick:
+    pick v from T
+    x = v
+action Match:
+    match x:
+        case none:
+            x = red
+        case red:
+            x = blue
+        case blue:
+            x = none
+        case _:
+            when false
+expect \"a copy\": possible x == P[2]
+expect \"no colour\": always x not in Colour
+expect \"back\": always eventually x == none
+";
+    let text = same(numbers, values, body);
+    assert!(text.contains("`x` would become 3; "), "{text}");
+    assert!(text.contains("✓ \"a copy\" holds"), "{text}");
+    assert!(text.contains("✗ \"no colour\" fails"), "{text}");
+    assert!(text.contains("\n8 reachable states"), "{text}");
+
+    // Messages, sets, lists and maps of them.
+    let messages = "Msg or (set of 0..1) or P";
+    let values = "{Stop, Ping(n: 0, who: P[1]), Ping(n: 1, who: P[1]), Ping(n: 0, who: P[2]), \
+                  Ping(n: 1, who: P[2]), {}, {0}, {1}, {0, 1}, P[1], P[2]}";
+    let body = "var x: T = {}
+var kept: set of T = {}
+var by: map 0..1 to T = {0: Stop, 1: {}}
+channel net: T max 1
+actor Q:
+    on Ping(n: i, who: p) from net:
+        by[i] = p
+    on m from net:
+        x = m
+        by[0] = m
+action Send(n: 0..1):
+    send Ping(n: n, who: P[1]) on net
+action SendSet:
+    when x == {}
+    x = with(x, 1)
+    send x on net
+action Keep:
+    when len(kept) < 1
+    kept = with(kept, x)
+expect \"sets\": possible by[0] == {1} and x == P[2]
+expect \"numbers\": always x != Ping(n: 1, who: P[1])
+";
+    let text = same(messages, values, body);
+    assert!(text.contains("✓ \"sets\" holds"), "{text}");
+    assert!(text.contains("✗ \"numbers\" fails"), "{text}");
+}
+
+/// Whether a part may change depends on the others: `a` can only become 1 in
+/// a `Dot`, whose `b` is a number.
+#[test]
+fn parts_of_a_record_or_another() {
+    let body = "var x: T = Low {a: 0, b: red}
+action A:
+    x.a = 1
+action Number:
+    x.b = 0
+action Colours:
+    x.b = blue
+expect \"r\": possible x == Dot {a: 1, b: 0}
+";
+    let values = "{Low {a: 0, b: red}, Low {a: 0, b: blue}, Dot {a: 0, b: 0}, Dot {a: 0, b: 1}, \
+                  Dot {a: 1, b: 0}, Dot {a: 1, b: 1}, P[1], P[2]}";
+    let text = same("Low or Dot or P", values, body);
+    assert!(text.contains("✓ \"r\" holds"), "{text}");
+    assert!(text.contains("{ a: 1, b: red }"), "{text}");
+}
+
+/// The variable of a copy, reached through a value of several types.
+#[test]
+fn a_variable_of_a_copy_inside() {
+    let body = "var x: T = P[1]
+action Up:
+    when x in P
+    x.v = 2
+action Field:
+    when x == Dot {a: 0, b: 0}
+    x.a = 1
+action Turn:
+    x = Dot {a: 0, b: 0}
+expect \"up\": possible P[2].v == 2
+expect \"dot\": possible x == Dot {a: 1, b: 0}
+";
+    let values = "{Dot {a: 0, b: 0}, Dot {a: 0, b: 1}, Dot {a: 1, b: 0}, Dot {a: 1, b: 1}, \
+                  P[1], P[2]}";
+    let text = same("Dot or P", values, body);
+    assert!(text.contains("✓ \"up\" holds"), "{text}");
+    assert!(text.contains("✓ \"dot\" holds"), "{text}");
+}
+
+#[test]
+fn numbers_of_int_and_a_range() {
+    let src = |start: &str| {
+        format!(
+            "type C = red | blue\nvar x: int or 0..100 or C = {start}\naction Up:\n    \
+             when x not in C\n    x += 1\nexpect \"r\": always x != 60\ncheck:\n    int in -8..8\n"
+        )
+    };
+    let opts = Options::default();
+    let holds = |start: &str| {
+        let reports = check_with(&src(start), &opts).unwrap();
+        render(&reports[0])
+    };
+    // A range says itself how far it goes.
+    assert!(holds("50").contains("✗ \"r\" fails after 10 steps"));
+    let text = holds("-9");
+    assert!(text.contains("beyond the `int` range"), "{text}");
+}
+
+#[test]
+fn timers_count_to_zero() {
+    let timer = |ty: &str| {
+        let head = "type C = red | blue\nconst Few = {0, 1, 2, red}\nconst Two = {-1, 0, 2}\n";
+        first_error(&format!(
+            "{head}actor K:\n    timer t: {ty}\n    action Go:\n        when t == none\n        \
+             start t for 1\n"
+        ))
+    };
+    for ty in [
+        "0..3 or C",
+        "C or 0..3 or none",
+        "Few or 3..5",
+        "4..5 or Few or 0..3",
+        "int or C",
+        "C or int",
+        "0..1 or bool or 1..2",
+        "Two or 1..1",
+    ] {
+        assert_eq!(timer(ty), "(the model compiled)", "{ty}");
+    }
+    let why = "a timer counts down to 0, so it needs a range with a 0, like `0..3`";
+    for ty in [
+        "1..3 or C",
+        "C or bool",
+        "Few or 4..5",
+        "Two or C",
+        "-3..-1 or C",
+    ] {
+        assert_eq!(timer(ty), why, "{ty}");
+    }
+}
+
+#[test]
+fn comparisons_that_can_never_be_true() {
+    let head =
+        "type C = red | blue\ntype M = Hi(n: 0..1) | Bye\nconst Five = {5, 7}\nconst K = 2\n\
+                var x: 0..2 or Five = 0\nvar y: C or (0..1, bool) or none = none\n\
+                actor A count 2:\n    var o: A or C = red\n";
+    let with = |line: &str| first_error(&format!("{head}expect \"r\": always {line}\n"));
+    let fine = "(the model compiled)";
+    for line in [
+        "x == 5",
+        "x != 9",
+        "y == red",
+        "y == (1, true)",
+        "y == none",
+        "x != A[1].id",
+        "A[1].o == A[2]",
+        "A[1].o == red",
+        "A[1].o != y",
+        "x < 3",
+    ] {
+        assert_eq!(with(line), fine, "{line}");
+    }
+    let never = "these can never be equal: the left side is";
+    for (line, sides) in [
+        ("x == red", "0..2 or {5, 7}, the right side is red"),
+        (
+            "y == 1",
+            "{red, blue} or (0..1, bool) or none, the right side is 1",
+        ),
+        (
+            "x == y",
+            "0..2 or {5, 7}, the right side is {red, blue} or (0..1, bool) or none",
+        ),
+        ("A[1].o == 1", "A or {red, blue}, the right side is 1"),
+        (
+            "A[1].o == x",
+            "A or {red, blue}, the right side is 0..2 or {5, 7}",
+        ),
+    ] {
+        assert_eq!(with(line), format!("{never} {sides}"), "{line}");
+    }
+    // Every number of `x` is one by mistake for a copy.
+    let go = |ty: &str| {
+        let act = "    action Go:\n        for p in A:\n            assert p != z\n";
+        first_error(&format!("{head}{act}var z: {ty} = 0\n"))
+    };
+    let text = go("0..2 or 5..7");
+    assert!(text.starts_with(never), "{text}");
+    // Those of a constant may be others for another size.
+    assert_eq!(go("0..2 or Five"), fine);
+    assert_eq!(go("0..2 or C"), fine);
+}
+
+#[test]
+fn a_field_of_one_of_several_records() {
+    let head = "type C = red | blue\ntype R = {a: 0..1, b: C}\ntype S = {a: bool}\n\
+                type U = Hi(a: C) | Bye\n";
+    let rule = |ty: &str, line: &str| {
+        first_error(&format!(
+            "{head}actor A count 2:\n    var a: (0..1, 0..1) = (0, 1)\nvar x: {ty} = red\n\
+             expect \"r\": always x in C or {line}\n"
+        ))
+    };
+    let fine = "(the model compiled)";
+    // Those of each that has the field, and nothing where one may hide it.
+    for (ty, line, field) in [
+        (
+            "R or S or A or C",
+            "x.a == red",
+            Some("0..1 or bool or (0..1, 0..1)"),
+        ),
+        ("R or S or C", "x.b == 1", Some("{red, blue}")),
+        ("R or A or C", "x.b == 1", None),
+        ("R or A or C", "x.id == red", None),
+        ("U or A or C", "x.a == red", None),
+        ("U or A or C", "x.a == 2", None),
+        ("R or A or C", "x.a == 1", None),
+    ] {
+        let got = rule(ty, line);
+        match field {
+            None => assert_eq!(got, fine, "{ty}: {line}"),
+            Some(field) => {
+                let want = format!("these can never be equal: the left side is {field}, ");
+                assert!(got.starts_with(&want), "{ty}: {line}\n{got}");
+            }
+        }
+    }
+}
+
+#[test]
+fn cases_for_each_type() {
+    let head = "type C = red | blue\ntype M = Hi(n: 0..1) | Bye\nconst Some = {red, 4}\n";
+    let go = |ty: &str, start: &str, cases: &[&str]| {
+        let cases: String = cases
+            .iter()
+            .map(|c| format!("        case {c}:\n            x = {start}\n"))
+            .collect();
+        first_error(&format!(
+            "{head}var x: {ty} = {start}\naction Go:\n    match x:\n{cases}"
+        ))
+    };
+    let fine = "(the model compiled)";
+    let all = ["red", "blue", "Hi(n: k)", "Bye"];
+    assert_eq!(go("C or M", "red", &all), fine);
+    assert_eq!(
+        go("C or M or none", "red", &["none", "Hi(n: 1)", "blue"]),
+        fine
+    );
+    let more = [&all[..], &["other"]].concat();
+    assert_eq!(go("C or M or 0..1", "red", &more), fine);
+    let never = "this case can never match: the value is always one of";
+    let got = go("C or 0..1", "red", &["Bye", "other"]);
+    assert_eq!(got, format!("{never} {{red, blue}} or 0..1"));
+    assert_eq!(go("Some or bool", "red", &["red", "other"]), fine);
+}

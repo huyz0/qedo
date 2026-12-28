@@ -878,3 +878,46 @@ fn values_that_get_deep() {
     let thread = std::thread::Builder::new().stack_size(256 << 20);
     thread.spawn(work).unwrap().join().unwrap();
 }
+
+/// A type like `A or B` in the simpler model is not supported yet, wherever
+/// it is. The detailed one can have them.
+#[test]
+fn types_of_several_kinds() {
+    let model = |place: usize, more: &str| {
+        let ty = |at| ["0..1", "0..1 or bool"][usize::from(place == at)];
+        format!(
+            "type R = {{a: {}}}\ntype U = Go(b: {}) | Stop\ntype T = map 0..1 to {}\n\
+             var x: {} = 0\nvar s: set of ({}, bool) = {{}}\nactor P count 2:\n    \
+             var y: {} = 0\n    action Act(n: {}):\n        y = 1\naction Set(n: {}):\n    \
+             x = 1\n{more}",
+            ty(0),
+            ty(1),
+            ty(2),
+            ty(3),
+            ty(4),
+            ty(5),
+            ty(6),
+            ty(7),
+        )
+    };
+    let found = |simple: usize, detailed: usize| {
+        let load = |_: &str| Ok(model(simple, ""));
+        let src = model(detailed, "refines \"simple.qed\"\n");
+        let parsed = qedo_core::refine::parse(&src, Some(&load));
+        let mut all = parsed.diagnostics.into_iter().map(|d| d.message);
+        (all.next().unwrap_or_default(), all.count())
+    };
+    let none = 9;
+    assert_eq!(found(none, none), (String::new(), 0));
+    for (at, line) in [1, 2, 3, 4, 5, 7, 8, 10].into_iter().enumerate() {
+        let why = format!(
+            "simple.qed, line {line}: `refines` does not support a type like `A or B` in the \
+             simpler model yet"
+        );
+        assert_eq!(found(at, at), (why, 0), "{at}");
+        let differs = ["R", "U"]
+            .get(at)
+            .map(|name| format!("simple.qed declares `{name}` differently"));
+        assert_eq!(found(none, at).0, differs.unwrap_or_default(), "{at}");
+    }
+}

@@ -209,6 +209,11 @@ fn of_actor(v: &Value, t: &Ty) -> bool {
     matches!((v, t), (Value::Actor(a, _), Ty::Actor { actor, .. }) if a == actor)
 }
 
+/// Whether a value may have fields, of its own or as a copy.
+fn has_parts(v: &Value) -> bool {
+    matches!(v, Value::Record(_) | Value::Variant(..) | Value::Actor(..))
+}
+
 /// The type of field `f` of a value of type `t`.
 fn field_ty(m: &Model, t: Ty, f: Sym) -> Option<Ty> {
     match t {
@@ -223,6 +228,7 @@ fn field_ty(m: &Model, t: Ty, f: Sym) -> Option<Ty> {
                 match t {
                     Ty::Record(fs) if !fs.iter().any(|(n, _)| *n == f) => {}
                     Ty::Record(_) | Ty::Actor { .. } => found.push(field_ty(m, t.clone(), f)?),
+                    Ty::OneOf(s) if !s.iter().any(has_parts) => {}
                     // These may have one that is not plain to see.
                     Ty::OneOf(_) | Ty::Union(_) => return None,
                     _ => {}
@@ -548,5 +554,10 @@ mod tests {
         assert!(!always_match(&m, Some(&one), &[Pat::Variant(b, vec![])]));
         assert!(!always_match(&m, None, &[Pat::Variant(a, vec![])]));
         assert!(always_match(&m, None, &[Pat::Any]));
+        let each = Ty::either(vec![one, Ty::OneOf(Arc::new([Value::Sym(b)].into()))]);
+        let pats = [Pat::Variant(a, vec![]), Pat::Variant(b, vec![])];
+        assert!(always_match(&m, Some(&each), &pats));
+        assert!(!always_match(&m, Some(&each), &pats[..1]));
+        assert!(!always_match(&m, Some(&each), &pats[1..]));
     }
 }

@@ -752,6 +752,12 @@ mod tests {
         assert!(many.len() > 1900);
         assert!(values(&Ty::Range(2, 1), &Value::None).is_empty());
         assert!(values(&Ty::Int, &Value::Int(3)).is_empty());
+        let mixed = Ty::either(vec![Ty::Int, Ty::Bool]);
+        let both = [Value::Bool(false), Value::Bool(true)];
+        assert_eq!(values(&mixed, &Value::None), both.into());
+        let mixed = Ty::either(vec![Ty::Range(1, 1), Ty::Bool]);
+        let all = [Value::Bool(false), Value::Bool(true), Value::Int(1)];
+        assert_eq!(values(&mixed, &Value::None), all.into());
     }
 
     /// A changed state has values of the right types, and is another one.

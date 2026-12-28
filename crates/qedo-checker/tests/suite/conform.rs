@@ -761,8 +761,12 @@ fn cover_names() {
 
 /// Checks an initial-state event with one variable of `kinds.qed`.
 fn kind(var: &str, json: &str) -> String {
+    kind_in("kinds.qed", var, json)
+}
+
+fn kind_in(path: &str, var: &str, json: &str) -> String {
     let log = format!("{{\"qedo\":{{\"init\":true,\"state\":{{\"{var}\":{json}}}}}}}\n");
-    let out = text("kinds.qed", &log);
+    let out = text(path, &log);
     match out.lines().nth(1) {
         Some(l) if l.contains('✓') => "ok".to_string(),
         _ => out.lines().last().unwrap().to_string(),
@@ -814,6 +818,10 @@ fn values_that_do_not_fit() {
         ("s", "{\"Line\":{}}", "`s`: {\"Line\":{}} is not a value of type Dot(at: { x: 0..1, y: 0..1 }) | Empty"),
         ("s", "{\"Dot\":{}}", "`s`: {\"Dot\":{}} is not a value of type Dot(at: { x: 0..1, y: 0..1 }) | Empty"),
         ("s", "{\"Dot\":{},\"Empty\":{}}", "`s`: {\"Dot\":{},\"Empty\":{}} is not a value of type Dot(at: { x: 0..1, y: 0..1 }) | Empty"),
+        ("p", "{\"x\":0,\"y\":0,\"z\":0}", "`p`: {\"x\":0,\"y\":0,\"z\":0} is not a value of type { x: 0..1, y: 0..1 }"),
+        ("s", "{\"Empty\":{\"at\":1}}", "`s`: {\"Empty\":{\"at\":1}} is not a value of type Dot(at: { x: 0..1, y: 0..1 }) | Empty"),
+        ("s", "{\"Empty\":0}", "`s`: {\"Empty\":0} is not a value of type Dot(at: { x: 0..1, y: 0..1 }) | Empty"),
+        ("t", "[0,false,0]", "`t`: [0,false,0] is not a value of type (0..1, bool)"),
         ("t", "[0]", "`t`: [0] is not a value of type (0..1, bool)"),
         ("l", "[1,2,0]", "`l`: [1,2,0] is not a value of type list of 0..2 max 2"),
         ("l", "{}", "`l`: {} is not a value of type list of 0..2 max 2"),
@@ -835,6 +843,98 @@ fn values_that_do_not_fit() {
         .map(|(got, _)| got)
         .collect();
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+#[test]
+fn values_of_several_types() {
+    let fits = |var: &str, json: &str| kind_in("mixed.qed", var, json);
+    for (var, json) in [
+        ("a", "null"),
+        ("b", "[]"),
+        ("c", "\"Empty\""),
+        ("d", "{\"0\":0,\"1\":1}"),
+        ("e", "\"red\""),
+    ] {
+        assert_eq!(fits(var, json), "ok", "{var} = {json}");
+    }
+    for (var, json, ty) in [
+        ("a", "2", "0..1 or {red, green} or none"),
+        ("a", "\"blue\"", "0..1 or {red, green} or none"),
+        ("b", "[0,2]", "(0..1, bool) or (list of 0..1 max 2)"),
+        (
+            "c",
+            "{\"x\":1,\"y\":1}",
+            "{ x: 0..1 } or (Dot(x: 0..1) | Empty)",
+        ),
+        ("d", "{\"0\":2,\"1\":1}", "{red, green} or 0..1"),
+        ("e", "\"Person[3]\"", "Person or {red, green}"),
+    ] {
+        let got = fits(var, json);
+        let json = if var == "d" { "2" } else { json };
+        let want = format!("`{var}`: {json} is not a value of type {ty}");
+        assert!(got.ends_with(&want), "{want}\n{got}");
+    }
+    let log = "{\"qedo\":{\"step\":\"change\",\"state\":{\"a\":\"green\",\"b\":[1,true],\
+               \"c\":{\"Dot\":{\"x\":1}},\"d\":{\"0\":0,\"1\":\"red\"},\"e\":\"Person[2]\"}}}\n\
+               {\"qedo\":{\"step\":\"point\",\"actor\":\"Person\",\"id\":1,\"state\":{\"c\":{\"x\":1}}}}\n";
+    let out = text("mixed.qed", log);
+    assert!(out.contains("✓ the run conforms (2 events)"), "{out}");
+    let out = text(
+        "mixed.qed",
+        &log.replace("{\"x\":1}}}}\n", "{\"x\":0}}}}\n"),
+    );
+    assert!(out.contains("✗ the run does not conform"), "{out}");
+    let m = model("mixed.qed");
+    for slot in &m.slots {
+        let want = match slot.name.as_str() {
+            "a" => r#"{"optional":"value"}"#,
+            "d" => r#"{"map":["int","value"]}"#,
+            _ => r#""value""#,
+        };
+        assert_eq!(values::describe(&m, &slot.ty).text(), want);
+    }
+    let tests = testgen::generate(&m, Cover::Transitions, 100).unwrap();
+    assert!(!tests.incomplete && !tests.truncated);
+}
+
+#[test]
+fn a_log_that_can_mean_two_values() {
+    let read = |var: &str, json: &str| kind_in("mixed_sets.qed", var, json);
+    let either = |ty: &str, json: &str| {
+        format!("{json} can be more than one value of type {ty}, and a log does not say which")
+    };
+    assert_eq!(read("a", "false"), "ok");
+    // In a set, the order makes no difference. In a tuple, there are two.
+    for (var, json, ty) in [
+        (
+            "a",
+            "[0,1]",
+            "(set of 0..1) or (0..1, 0..1) or {false, true}",
+        ),
+        ("b", "[[0],[1,1]]", "(set of 0..1) or (0..1, 0..1)"),
+        ("c", "[[0,0]]", "(set of 0..1) or (0..1, 0..1)"),
+    ] {
+        let got = read(var, json);
+        let json = match var {
+            "b" => "[1,1]",
+            "c" => "[0,0]",
+            _ => json,
+        };
+        let ty = ty.replace("{false, true}", "bool");
+        assert!(got.ends_with(&either(&ty, json)), "{var}: {got}");
+    }
+    for json in ["[0]", "[]", "true"] {
+        assert!(
+            read("a", json).contains("the model has a = false"),
+            "{json}"
+        );
+    }
+    let m = model("mixed_sets.qed");
+    let why = testgen::generate(&m, Cover::Steps, 100).err().unwrap();
+    let want = "a: its type (set of 0..1) or (0..1, 0..1) or bool mixes a set with other values. \
+                A test cannot tell from a logged array whether its order counts, so give the set \
+                and the other values variables of their own";
+    assert_eq!(why, want);
 }
 
 #[test]

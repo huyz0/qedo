@@ -346,6 +346,9 @@ fn models_out_of_reach() {
             "a type from this constant",
         ),
         ("const B = true\nvar x: 0..B = 0", "this value as a number"),
+        ("var x: 0..1 or bool = 0", "a type like `A or B`"),
+        ("var x: set of 0..1 or bool = {}", "a type like `A or B`"),
+        ("action A(k: 0..1 or bool):\n    n = 1", "a type like `A or B`"),
     ];
     for (part, why) in cases {
         let src = format!("model \"Out\"\nvar n: int = 0\n{part}\nexpect \"n\": always n == n\n");

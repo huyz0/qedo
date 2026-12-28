@@ -1,0 +1,11 @@
+# A log cannot say whether `[0, 1]` is the set or the tuple.
+model "Mixed sets"
+
+type Unclear = (set of 0..1) or (0..1, 0..1)
+
+var a: Unclear or bool = false
+var b: set of Unclear = {}
+var c: (list of Unclear max 1) or none = none
+
+check:
+    deadlock off

@@ -23,6 +23,8 @@ struct Index {
     names: HashMap<String, HashMap<String, Id>>,
     fields: HashMap<String, Vec<(String, Ty)>>,
     aliases: HashMap<String, String>,
+    /// The names of types like `A or B`, and of sets, lists and maps of them.
+    mixed: HashSet<String>,
     literals: HashSet<String>,
     /// Variables that get their first value again later, so it cannot use other
     /// variables.
@@ -99,6 +101,18 @@ fn ty(t: &TypeExpr) -> Ty {
     }
 }
 
+/// Whether [`ty`] gives nothing because the values are of several types.
+fn mixed(t: &TypeExpr) -> bool {
+    match &t.kind {
+        TypeKind::Either(_) => true,
+        TypeKind::Optional(t)
+        | TypeKind::List { elem: t, .. }
+        | TypeKind::Set(t)
+        | TypeKind::Map { value: t, .. } => mixed(t),
+        _ => false,
+    }
+}
+
 impl Index {
     fn add(&mut self, span: Span, kind: &'static str, ty: Ty) -> Id {
         let id = self.symbols.len();
@@ -151,6 +165,8 @@ impl Index {
                     TypeDef::Alias(t) => {
                         if let Some(to) = ty(t) {
                             self.aliases.insert(name.name.clone(), to);
+                        } else if mixed(t) {
+                            self.mixed.insert(name.name.clone());
                         }
                     }
                 }

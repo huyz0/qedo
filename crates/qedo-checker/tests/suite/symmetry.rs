@@ -416,8 +416,8 @@ fn queues_of_copies_from_messages() {
         format!(
             "type Note = Num(n: 0..3) | Tell(who: Client)\nchannel net: Note max 1\n\
              channel box per Client: Note max 1\nvar got: Note or none = none\n\
-             var last: Note = Num(n: 0)\nactor Client count 3:\n    action Ask:\n\
-             \x20       when got == none\n        got = Tell(who: me)\n        last = Tell(who: me)\n\
+             var last: Note = Num(n: 0)\nvar mix: bool or Note or none = true\nactor Client count 3:\n    action Ask:\n\
+             \x20       when got == none\n        got = Tell(who: me)\n        last = Tell(who: me)\n        mix = last\n\
              action Answer:\n    match {act}\n        case _:\n            got = none\n\
              expect \"x\": always len(net) == 0\n"
         )
@@ -425,11 +425,15 @@ fn queues_of_copies_from_messages() {
     for act in [
         "last:\n        case Tell(who: c):\n            send Num(n: 1) on box[c]",
         "got:\n        case Tell(who: c):\n            send Num(n: 1) on box[c]",
+        "mix:\n        case Tell(who: c):\n            send Num(n: 1) on box[c]",
     ] {
         assert!(symmetry_of(&model(&src(act))).is_some(), "{act}");
     }
-    let act = "last:\n        case Num(n: i):\n            send Num(n: 1) on box[i + 1]";
-    assert!(symmetry_of(&model(&src(act))).is_none());
+    for of in ["last", "mix"] {
+        let act =
+            format!("{of}:\n        case Num(n: i):\n            send Num(n: 1) on box[i + 1]");
+        assert!(symmetry_of(&model(&src(&act))).is_none(), "{of}");
+    }
 }
 
 /// Two real steps can be one step of the reduced graph, here `Give` to the

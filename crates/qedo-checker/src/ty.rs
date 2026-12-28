@@ -1000,6 +1000,115 @@ mod tests {
     }
 
     #[test]
+    fn several_types_in_one() {
+        let set = |t: &Ty| Ty::Set(Box::new(t.clone()));
+        let optional = |t: &Ty| Ty::Optional(Box::new(t.clone()));
+        let two = |a: Ty, b: Ty| Ty::either(vec![a, b]);
+        let bool_int = two(Ty::Bool, Ty::Int);
+        assert!(matches!(&bool_int, Ty::Either(e) if e.types == [Ty::Bool, Ty::Int]));
+        // Only one is left.
+        assert_eq!(two(Ty::Bool, Ty::Bool), Ty::Bool);
+        // Those inside of one, and one `none` around all.
+        assert_eq!(two(bool_int.clone(), Ty::Bool), bool_int);
+        let all = two(optional(&bool_int), set(&Ty::Bool));
+        let three = Ty::either(vec![Ty::Bool, Ty::Int, set(&Ty::Bool)]);
+        assert_eq!(all, optional(&three));
+        assert_eq!(two(optional(&Ty::Bool), Ty::Bool), optional(&Ty::Bool));
+        // Ranges that touch are one.
+        let range = Ty::Range;
+        assert_eq!(two(range(0, 2), range(3, 5)), range(0, 5));
+        assert_eq!(two(range(4, 9), range(0, 5)), range(0, 9));
+        assert_eq!(two(range(0, 9), range(2, 3)), range(0, 9));
+        let gap = two(range(0, 2), range(4, 5));
+        assert_eq!(gap.count(), Ok(5));
+        assert_eq!(two(gap.clone(), range(3, 3)), range(0, 5));
+        // Those of `int` end where the check says, those of a range do not.
+        let wide = two(Ty::Int, range(0, 100));
+        assert_eq!(wide.check(&int(50), Reach::default()), Ok(()));
+        let beyond = Err(Misfit::Beyond(Beyond::Int));
+        assert_eq!(wide.check(&int(-50), Reach::default()), beyond);
+        let bad = wide.check(&Value::None, Reach::default());
+        assert_eq!(bad, Err(Misfit::Outside));
+        assert_eq!(bool_int.check(&int(1), Reach::ALL), Ok(()));
+        assert_eq!(wide.values(), Err("is unbounded".into()));
+    }
+
+    #[test]
+    fn a_value_in_several_types_counts_once() {
+        let one_of = |all: &[i64]| Ty::OneOf(Arc::new(all.iter().map(|n| int(*n)).collect()));
+        let list = |max| Ty::List(Box::new(Ty::Range(0, 1)), max);
+        let bool_or = |t| Ty::either(vec![Ty::Bool, t]);
+        let set = |t| Ty::Set(Box::new(t));
+        let no_keys = Ty::Map(Box::new(Ty::Range(1, 0)), Box::new(Ty::Bool));
+        for (types, count) in [
+            (vec![one_of(&[1, 5]), Ty::Range(0, 2)], 4),
+            (vec![one_of(&[1, 5]), one_of(&[5, 6]), Ty::Bool], 5),
+            (vec![list(1), list(2)], 7),
+            (vec![list(1), Ty::Range(0, 1), Ty::Bool], 7),
+            // `{}` is one value.
+            (vec![set(Ty::Bool), set(Ty::Range(0, 1))], 7),
+            (vec![set(Ty::Bool), no_keys.clone()], 4),
+            (vec![no_keys, Ty::Bool], 3),
+            (vec![bool_or(Ty::Range(0, 1)), Ty::Range(7, 8)], 6),
+        ] {
+            let ty = Ty::either(types);
+            let values = ty.values().unwrap();
+            assert_eq!((values.len(), ty.count()), (count, Ok(count)), "{ty:?}");
+            assert!(values.is_sorted_by(|a, b| a < b), "{ty:?}");
+            for v in values {
+                assert_eq!(ty.check(&v, Reach::default()), Ok(()), "{ty:?}: {v:?}");
+                assert_eq!(ty.coerce(v.clone(), &|_, _| None), v, "{ty:?}");
+            }
+        }
+        let half = MAX_ENUMERATION as i64 / 2;
+        let exact = |more| Ty::either(vec![Ty::Range(1, half), Ty::Range(-half - more, -1)]);
+        assert_eq!(exact(0).count(), Ok(MAX_ENUMERATION));
+        assert_eq!(exact(0).values().map(|v| v.len()), Ok(MAX_ENUMERATION));
+        let over = Err(format!("has more than {MAX_ENUMERATION} values"));
+        assert_eq!(exact(1).count(), over);
+        assert!(exact(1).values().is_err());
+        assert_eq!(bool_or(set(Ty::Range(1, 3))).largest(), Ok(4));
+    }
+
+    #[test]
+    fn a_value_takes_the_form_of_the_type_that_it_fits() {
+        let copies = |actor| Ty::Actor { actor, copies: 2 };
+        let (copy, other) = (Value::Actor(0, 0), Value::Actor(1, 0));
+        let set = |t: Ty| Ty::Set(Box::new(t));
+        // Its own type first, then its element.
+        let ty = Ty::either(vec![Ty::Range(9, 11), copies(0)]);
+        assert_eq!(ty.coerce(copy.clone(), &named), copy);
+        assert_eq!(ty.coerce(other.clone(), &named), int(10));
+        let ty = Ty::either(vec![Ty::Bool, set(Ty::Range(9, 11))]);
+        let one = |v: &Value| Value::set([v.clone()]);
+        assert_eq!(ty.coerce(one(&copy), &named), one(&int(10)));
+        // One that fits nowhere stays as it is, for the message.
+        assert_eq!(ty.coerce(copy.clone(), &named), copy);
+        // An empty map only if no type has the empty set.
+        let map = Ty::Map(Box::new(Ty::Range(1, 0)), Box::new(Ty::Bool));
+        let no_map = Value::map([]);
+        let ty = Ty::either(vec![map.clone(), set(Ty::Bool)]);
+        assert_eq!(ty.coerce(no_map.clone(), &named), Value::empty_set());
+        let ty = Ty::either(vec![map, Ty::Bool]);
+        for v in [no_map.clone(), Value::empty_set()] {
+            assert_eq!(ty.coerce(v, &named), no_map);
+        }
+        // In the fields of records and variants too.
+        let field = Ty::Range(10, 11);
+        let record = Ty::Record(Arc::new(vec![(3, field.clone())]));
+        let of = |v: &Value| Value::Record(Arc::new(vec![(3, v.clone())]));
+        assert_eq!(record.coerce(of(&copy), &named), of(&int(10)));
+        let union = Ty::Union(Arc::new(vec![(4, vec![(3, field)])]));
+        let of = |name, v: &[&Value]| {
+            Value::Variant(name, Arc::new(v.iter().map(|v| (*v).clone()).collect()))
+        };
+        assert_eq!(union.coerce(of(4, &[&copy]), &named), of(4, &[&int(10)]));
+        for wrong in [of(5, &[&copy]), of(4, &[&copy, &copy])] {
+            assert_eq!(union.coerce(wrong.clone(), &named), wrong);
+        }
+    }
+
+    #[test]
     fn coerce_replaces_keyed_copies_and_empty_sets() {
         let key = |a: u32, c: u32| (a == 1).then(|| Value::Sym(10 + c));
         let copy = Value::Actor(1, 0);
@@ -1141,6 +1250,13 @@ mod tests {
         }
         let nested = [&all[12], &all[20], all.last().unwrap()].map(|t| Ty::Set(boxed(t)));
         all.extend(nested);
+        // Large ones would take long.
+        let few = |t: &&Ty| t.count().is_ok_and(|n| n < 50);
+        let few: Vec<Ty> = all.iter().filter(few).cloned().collect();
+        for (i, a) in few.iter().enumerate() {
+            let others = few[..i].iter().chain([&Ty::Int]);
+            all.extend(others.map(|b| Ty::either(vec![a.clone(), b.clone()])));
+        }
         for ty in &all {
             let listed = ty.values().map(|values| values.len());
             assert_eq!(ty.count(), listed, "{ty:?}");
@@ -1172,6 +1288,15 @@ mod tests {
             "set of int or none",
             "(map 1..2 to int) or none",
             "map 1..2 to int or none",
+            "int or bool",
+            "1..2 or bool or none",
+            "(set of int) or bool",
+            "set of int or bool",
+            "bool or (set of 1..2 or none)",
+            "(1..2, bool or int) or (list of int max 2)",
+            "(list of int) or (map 1..2 to int) or none",
+            "map 1..2 or bool to int or bool",
+            "list of int or bool max 2",
         ] {
             let src = format!("const E = {{}}\nvar x: {ty} = any of E\n");
             let m = crate::compile::compile(&src, &qedo_core::parse(&src).model)
