@@ -1,0 +1,12 @@
+# `was` in a step that a rule asks about is the state in question.
+model "Was in a question"
+var n: 0..3 = 0
+action Go:
+    when was n < 2
+    n += 1
+action Double:
+    when was n != 2
+    n = 3 if was n != 1 else 0
+expect "Go starts below two": always (last step is Go implies was enabled Go)
+expect "not from two": always (was n == 2 implies not was enabled Double)
+expect "no other way": always (enabled Go or enabled Double or n == 2)
