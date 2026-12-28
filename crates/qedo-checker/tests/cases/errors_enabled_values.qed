@@ -14,6 +14,11 @@ actor P count 2:
         x = 0
         then wait
         x = 1
+actor Q count 2:
+    action Take(n: 0..2):
+        x = n
+    action Put(n: 0..2):
+        x = n
 action Take(n: 0..2):
     x = n
 action Go:
@@ -30,6 +35,10 @@ expect "another kind of variable": always enabled P[1].Take(0, x)
 expect "another kind below all": always all i in 0..2: enabled P[1].Take(i, i)
 expect "not known": always enabled Take(y)
 expect "any value elsewhere": always enabled Take(_ + 1)
+expect "values twice": always enabled (P[1].Take(_, _))(1)
+expect "values of a message": always enabled (P[1] sends _)(1)
+expect "one of two actors": always all c in {P[1], P[2]}: enabled c.Take(1, _)
+expect "only one has it": always all c in {Q[1], Q[2]}: enabled c.Put(1, _)
 expect "a definition": always enabled f(1)
 expect "no action": always enabled Stop(1)
 expect "steps remember no values": always last step is Take(1)

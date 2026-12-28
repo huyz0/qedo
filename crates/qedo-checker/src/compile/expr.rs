@@ -817,10 +817,20 @@ impl Compiler<'_> {
         copies_of(self.ty_of(cx, e).or_else(|| self.sure_ty_of(cx, e))?)
     }
 
-    /// The actor that `e` is a copy of, if it is not `none`.
-    fn some_actor_of(&self, cx: &Cx, e: &E) -> Option<u32> {
-        let ty = self.ty_of(cx, e).or_else(|| self.sure_ty_of(cx, e))?;
-        copies_of(infer::present(ty))
+    /// The actor of `who` in `event`, such as `who.Take`, if it is not `none`.
+    fn some_actor_of(&self, cx: &Cx, event: &ast::Expr, who: &E) -> Option<u32> {
+        let ExprKind::Field { base, field } = &event.kind else {
+            return None;
+        };
+        let known = self.static_actor(cx, base);
+        let known = known.or_else(|| copies_of(infer::present(self.loose_ty_of(cx, who)?)));
+        known.or_else(|| {
+            // Only the copies of one actor may take such a step.
+            let all = 0..self.m.actors.len() as u32;
+            let mut some = all.filter(|a| self.action_named(Some(*a), &field.name).is_some());
+            let first = some.next()?;
+            some.next().is_none().then_some(first)
+        })
     }
 
     /// Reports a message, or its `field`, that is compared with the value `v` of
@@ -1306,10 +1316,10 @@ impl Compiler<'_> {
             Who::Top => None,
             Who::AnyCopy(a) | Who::Bind(a, _) => Some(*a),
             // `none` takes no step, so it is an error only if it gets there.
-            Who::Expr(e) => match self.some_actor_of(cx, e) {
+            Who::Expr(e) => match self.some_actor_of(cx, event, e) {
                 Some(a) => Some(a),
                 None => {
-                    let what = "it is not clear which actor this is, so its values are not known";
+                    let what = "it is not clear which actor this is, so the types of its values are not known";
                     let help = "name the actor, like `Phil[1].Take(1)`";
                     self.error_help(event.span, what, help);
                     return vec![];
@@ -1377,7 +1387,11 @@ impl Compiler<'_> {
             }
         }
         // With a name of `all` or `for each` it is one value of several.
-        let bound = matches!(&arg.kind, ExprKind::Name(n) if cx.lookup(&n.name).is_some());
+        let plain = match &arg.kind {
+            ExprKind::Unary { operand, .. } => operand,
+            _ => arg,
+        };
+        let bound = matches!(&plain.kind, ExprKind::Name(n) if cx.lookup(&n.name).is_some());
         if bound || !matches!(value.k, K::Lit(_) | K::Neg(_)) {
             return;
         }

@@ -58,6 +58,12 @@ for_each ==
     /\ Can_Take(2) = (2 <= 2)
     /\ Can_Take(3) = (3 <= 2)
 
+\* for each, below zero
+for_each_below_zero ==
+    /\ (\E v \in {-(-1)}: Can_Take(v)) = (-1 <= 0)
+    /\ (\E v \in {-0}: Can_Take(v)) = (0 <= 0)
+    /\ (\E v \in {-1}: Can_Take(v)) = (1 <= 0)
+
 \* a name of a copy
 a_name_of_a_copy == Can_Meet("ana")
 
@@ -77,6 +83,7 @@ INVARIANT a_constant
 INVARIANT below_zero
 INVARIANT one_of_many
 INVARIANT for_each
+INVARIANT for_each_below_zero
 INVARIANT a_name_of_a_copy
 INVARIANT goes_wrong
 INVARIANT goes_wrong_but_is_not_asked

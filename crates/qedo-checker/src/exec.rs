@@ -548,8 +548,13 @@ pub(crate) fn can_step(
     };
     for (u, unit) in env.m.units.iter().enumerate() {
         // Most units have one action, which says enough to pass them over.
-        if let (EventPat::Step { name, .. }, UnitKind::Program { event, .. }) = (pat, &unit.kind) {
-            if *event != Some(*name) {
+        if let (EventPat::Step { name, .. }, UnitKind::Program { event, prog, .. }) =
+            (pat, &unit.kind)
+        {
+            // An argument of a definition can be a copy of any actor, so also
+            // of one whose action takes other values.
+            let params = env.m.programs[*prog as usize].params;
+            if *event != Some(*name) || !given.is_empty() && given.len() != params {
                 continue;
             }
         }

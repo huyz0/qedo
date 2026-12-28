@@ -4,6 +4,7 @@ Checking "Never possible"
   ✓ "below zero" holds
   ✓ "one of many" holds
   ✓ "for each" holds
+  ✓ "for each, below zero" holds
   ✓ "a name of a copy" holds
   ✗ "goes wrong" fails after 0 steps:
     0. initial state: x = 0, empty = []

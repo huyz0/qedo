@@ -2038,8 +2038,11 @@ fn match_who(env: &Env, who: &Who, actual: Option<(u32, u32)>, frame: &mut Vec<V
             Ok(true)
         }
         (Who::Expr(e), Some((b, c))) => {
-            let v = eval(env, e, frame)?;
-            Ok(values_eq(env, &v, &Value::Actor(b, c)))
+            // A copy may have the id of another one, but only its own steps count.
+            Ok(match eval(env, e, frame)? {
+                Value::Actor(a, d) => (a, d) == (b, c),
+                v => values_eq(env, &v, &Value::Actor(b, c)),
+            })
         }
     }
 }
