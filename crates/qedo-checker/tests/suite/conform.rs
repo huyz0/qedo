@@ -986,6 +986,21 @@ fn a_log_that_can_mean_two_values() {
             "{event}"
         );
     }
+    // A rule that every state breaks is broken however the value is read.
+    let src = "type T = (set of 0..1) or (0..1, 0..1)\nvar a: T or bool = false\n\
+               var b: 0..3 = 0\naction change:\n    a = (0, 1)\n    b = 3\n\
+               action quiet:\n    a = (0, 1)\nexpect \"small\": always b < 3\n";
+    let small = qedo_checker::compile::compile(src, &qedo_core::parse(src).model).unwrap();
+    let go = |step: &str, more: &str| {
+        let log = format!("{{\"qedo\":{{\"step\":\"{step}\",\"state\":{{\"a\":[0,1]{more}}}}}}}\n");
+        results(&small[0], &log, &Options::default()).remove(0)
+    };
+    for more in ["", ",\"b\":3"] {
+        assert!(matches!(go("change", more).outcome, Conformance::Breaks(_)));
+    }
+    // `a` was logged, so no note about a step without values.
+    let quiet = go("quiet", "");
+    assert!(matches!(quiet.outcome, Conformance::Unclear(_)) && quiet.blind.is_empty());
     // These have one meaning, whether it fits the model or not.
     let log = "{\"qedo\":{\"step\":\"change\",\"state\":{\"d\":[[0,1],\"red\"],\"e\":[1]}}}\n";
     let out = text("mixed_sets.qed", log);
@@ -1001,6 +1016,7 @@ fn a_log_that_can_mean_two_values() {
         ("e", "[0]", "is not a value of type"),
         // This lacks a key, whichever one `[0,1]` is.
         ("h", "[[[0,1],true],[[1],true]]", "is not a value of type"),
+        ("h", "[[[0,1],true],[[0,1],true]]", "is not a value of type"),
     ] {
         let out = verify::render(&m, &vec![String::new(); 4], &read(var, json));
         assert!(out.contains(why), "{var} = {json}: {out}");
@@ -1010,6 +1026,26 @@ fn a_log_that_can_mean_two_values() {
                 A test cannot tell from a logged array whether its order counts, so give the set \
                 and the other values variables of their own";
     assert_eq!(why, want);
+    // Also a constant set with a set in it, wherever it is.
+    for (value, sets) in [
+        ("{1}", true),
+        ("({1}, 2)", true),
+        ("[{1}]", true),
+        ("Hi(s: {1})", true),
+        ("R {s: {1}}", true),
+        ("{1: {1}}", true),
+        ("(1, red)", false),
+        ("[1]", false),
+        ("Lo(n: 1)", false),
+        ("{1: P[1]}", false),
+    ] {
+        let src = format!(
+            "type U = Hi(s: set of 0..1) | Lo(n: 0..1) | red\ntype R = {{s: set of 0..1}}\n\
+             actor P count 2\nconst S = {{{value}, 1}}\nvar x: S or bool = true\n"
+        );
+        let m = qedo_checker::compile::compile(&src, &qedo_core::parse(&src).model).unwrap();
+        assert_eq!(values::mixes_sets(&m[0].slots[0].ty), sets, "{value}");
+    }
     let src = "type T = (list of 1..2 max 2) or (1..2, 1..2)\nvar x: 0..2 = 0\n\
                action G(p: T):\n    x = 1 if p == (1, 2) else 2\n";
     let m = qedo_checker::compile::compile(src, &qedo_core::parse(src).model).unwrap();

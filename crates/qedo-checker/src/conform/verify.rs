@@ -157,8 +157,9 @@ impl<'a> Checker<'a> {
         let mut outcome = Conformance::Conforms;
         for (i, e) in events.iter().enumerate() {
             checked = i + 1;
+            let unclear;
             match self.event(&layer, e, i.checked_sub(1).map(|p| &events[p])) {
-                Ok(next) => layer = next,
+                Ok(next) => (layer, unclear) = next,
                 Err(o) => {
                     outcome = o;
                     break;
@@ -173,6 +174,17 @@ impl<'a> Checker<'a> {
                         reason: format!("it breaks \"{name}\""),
                     });
                 }
+            }
+            if let Some(reason) = unclear {
+                if outcome == Conformance::Conforms {
+                    outcome = Conformance::Unclear(Deviation {
+                        file: e.file,
+                        line: e.line,
+                        event: describe_event(e),
+                        reason,
+                    });
+                }
+                break;
             }
         }
         if self.opts.complete && outcome == Conformance::Conforms {
@@ -253,28 +265,9 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// Checks one event; returns the states that agree with it. A value that
-    /// can mean two things counts only if the rest of the event fits.
+    /// Checks one event; returns the states that agree with it, and what is
+    /// unclear about it. That counts only if nothing is wrong for sure.
     fn event(
-        &mut self,
-        layer: &[usize],
-        e: &Event,
-        before: Option<&Event>,
-    ) -> Result<Vec<usize>, Conformance> {
-        let (layer, unclear) = self.states_after(layer, e, before)?;
-        match unclear {
-            None => Ok(layer),
-            Some(reason) => Err(Conformance::Unclear(Deviation {
-                file: e.file,
-                line: e.line,
-                event: describe_event(e),
-                reason,
-            })),
-        }
-    }
-
-    /// The states that agree with an event, and what is unclear about it.
-    fn states_after(
         &mut self,
         layer: &[usize],
         e: &Event,

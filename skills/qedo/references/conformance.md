@@ -28,7 +28,7 @@ A step event is a JSON object under the key `qedo` anywhere in a JSON log line. 
 
 The `qedo` value may also be a string holding that JSON (flat-string loggers; OTLP `{"key":"qedo","value":{"stringValue":"…"}}` is recognised).
 
-Values: numbers, `true`/`false`, `null` for `none`, `"Idle"` for an enum or field-less variant, `{"Send": {"to": 2}}` for a variant with fields, `"Client[2]"` for a copy, objects for records, arrays for lists, tuples and sets (any order), objects for maps (`{"1": true}`) or `[key, value]` pair arrays. If a type is one of several, such as `(set of 1..3) or (1..3, 1..3)`, and a value could be read as two different ones, `verify` stops that run there (exit 2). `qedo tests` refuses a variable that can hold a set or something else, and an action with two arguments of the same text.
+Values: numbers, `true`/`false`, `null` for `none`, `"Idle"` for an enum or field-less variant, `{"Send": {"to": 2}}` for a variant with fields, `"Client[2]"` for a copy, objects for records, arrays for lists, tuples and sets (any order), objects for maps (`{"1": true}`) or `[key, value]` pair arrays. If a type is one of several, such as `(set of 1..3) or (1..3, 1..3)`, and a value could be read as two different ones, `verify` stops that run there (exit 2). `qedo tests` refuses a variable of a type `A or B` with a set in it, and an action with two arguments of the same text.
 
 Name model steps after the code's operations so mapping is obvious.
 

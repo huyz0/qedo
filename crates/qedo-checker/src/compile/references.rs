@@ -987,6 +987,11 @@ mod tests {
         );
     }
     #[test]
+    fn types_in_a_type_of_several() {
+        let src = "type Phase = 0..1\nvar x: Phase or (set of Phase) or bool = 0";
+        assert_eq!(groups(src, "Phase"), vec![vec![1, 2, 2]]);
+    }
+    #[test]
     fn unstable_receiver_and_invalid_syntax() {
         assert!(resolve("var : bool").is_none());
         let src = "actor A:\n    var flag: bool = true\nexpect \"flag\": always unknown.flag";

@@ -137,9 +137,23 @@ pub fn mixes_sets(t: &Ty) -> bool {
                 Ty::Map(k, v) => within(k, test) || within(v, test),
             }
     }
-    within(t, &|t| {
-        matches!(t, Ty::Either(_)) && within(t, &|t| matches!(t, Ty::Set(_)))
-    })
+    let of_sets = |t: &Ty| match t {
+        Ty::Set(_) => true,
+        Ty::OneOf(all) => all.iter().any(holds_a_set),
+        _ => false,
+    };
+    within(t, &|t| matches!(t, Ty::Either(_)) && within(t, &of_sets))
+}
+
+fn holds_a_set(v: &Value) -> bool {
+    match v {
+        Value::Set(_) => true,
+        Value::Tuple(vs) | Value::List(vs) => vs.iter().any(holds_a_set),
+        Value::Variant(_, vs) => vs.iter().any(holds_a_set),
+        Value::Record(fs) => fs.iter().any(|(_, v)| holds_a_set(v)),
+        Value::Map(m) => m.iter().any(|(k, v)| holds_a_set(k) || holds_a_set(v)),
+        Value::Bool(_) | Value::Int(_) | Value::None | Value::Sym(_) | Value::Actor(..) => false,
+    }
 }
 
 /// Reads a logged value as a value of type `t`.
@@ -158,8 +172,8 @@ pub fn decode(m: &Model, t: &Ty, j: &Json) -> Result<Value, Unread> {
 /// A part of a logged value that can mean two things.
 struct Unclear {
     why: String,
-    /// Two keys of a map were read as the same one, so the other values that
-    /// they can mean count.
+    /// Two keys of a map were read as the same one, and there are as many as
+    /// the map needs. So with the other values that they can mean, it may fit.
     merged: bool,
 }
 
@@ -293,7 +307,7 @@ fn decode_raw(m: &Model, t: &Ty, j: &Json, unclear: &mut Option<Unclear>) -> Res
                 );
             }
             if let Some(two) = unclear.as_mut().filter(|_| out.len() < fields.len()) {
-                two.merged = true;
+                two.merged = k.count() == Ok(fields.len());
             }
             Ok(Value::Map(Arc::new(out)))
         }
@@ -310,7 +324,7 @@ fn decode_raw(m: &Model, t: &Ty, j: &Json, unclear: &mut Option<Unclear>) -> Res
                 );
             }
             if let Some(two) = unclear.as_mut().filter(|_| out.len() < pairs.len()) {
-                two.merged = true;
+                two.merged = k.count() == Ok(pairs.len());
             }
             Ok(Value::Map(Arc::new(out)))
         }

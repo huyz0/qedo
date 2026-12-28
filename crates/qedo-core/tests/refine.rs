@@ -920,4 +920,20 @@ fn types_of_several_kinds() {
             .map(|name| format!("simple.qed declares `{name}` differently"));
         assert_eq!(found(none, at).0, differs.unwrap_or_default(), "{at}");
     }
+    // The names in such a type are seen all the same.
+    for (types, why) in [
+        (
+            "const N = len(T)\ntype T = bool or 0..N\n",
+            "simple.qed, line 1: this constant is defined in terms of itself",
+        ),
+        (
+            "const N = 1\ntype T = bool or S\ntype S = T or none\n",
+            "simple.qed, line 2: this type contains itself",
+        ),
+    ] {
+        let load = |_: &str| Ok(format!("{types}var x: 0..1 = 0\n"));
+        let src = "refines \"simple.qed\"\nvar x: 0..1 = 0\n";
+        let parsed = qedo_core::refine::parse(src, Some(&load));
+        assert_eq!(parsed.diagnostics[0].message, why, "{types}");
+    }
 }

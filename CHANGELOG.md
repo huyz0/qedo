@@ -89,7 +89,7 @@ If you used the repository before this release, these names, results and rules c
 
 ### Added
 
-- A type can be one of several: `var order: Flavour or 1..3 or none`. Any types can stand side by side, also inside sets, lists, maps, messages and parameters. It works in `qedo check`, `verify`, the editor and Studio. `qedo induct`, `qedo export --tla` and the simpler model of `refines` do not support it yet and say so. `qedo tests` refuses types that mix a set with something else.
+- A type can be one of several: `var order: Flavour or 1..3 or none`. Any types can stand side by side, also inside sets, lists, maps, messages and parameters. It works in `qedo check`, `verify`, the editor and Studio. `qedo induct`, `qedo export --tla` and the simpler model of `refines` do not support it yet and say so. `qedo tests` refuses such types with a set in them.
 - The editor in Studio suggests `or` after a type, and types after `or`, `set of`, `list of` and `to`.
 - A deadlock now says what each one waits for: ``Phil[1] at take_second waits for `free(right(me))` (line 12), but holder[2] = Phil[2] since step 2 (Phil[2])``. If every value in the lines of some copies is about the next one in a circle, a last line names them. In `qedo check --json`, these lines are `waiting` in the trace. `explore` of `qedo mcp`, the Inspector in Studio, the VS Code extension and `QedoViewer` of `@qedo/react` show them too.
 - When a rule with `eventually`, `leads to` or `(progress)` fails, lines below the run name what could happen in the part that repeats but never does, and why nothing forces it: ``Bake could happen while this repeats, but it is `(unfair)`, so nothing forces it``. In `qedo check --json`, they are `waiting` in the trace too.

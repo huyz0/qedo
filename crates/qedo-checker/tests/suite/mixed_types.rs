@@ -137,6 +137,28 @@ expect \"r\": possible x == Dot {a: 1, b: 0}
     assert!(text.contains("{ a: 1, b: red }"), "{text}");
 }
 
+/// With `skip orders`, a write to a part of `x` depends on the other parts.
+#[test]
+fn a_wrong_part_after_a_step_of_its_own() {
+    let src = "var x: (0..0, 0..1) or (1..1, 1..1) = (0, 0)
+actor A:
+    process:
+        x[1] = 1
+actor B:
+    var l: 0..1 = 0
+    process:
+        l = 1
+        then second
+        x[0] = 1
+";
+    let opts = Options {
+        skip_orders: Some(true),
+        ..Options::default()
+    };
+    let text = render(&check_with(src, &opts).unwrap()[0]);
+    assert!(text.contains("would become (1, 0)"), "{text}");
+}
+
 /// The variable of a copy, reached through a value of several types.
 #[test]
 fn a_variable_of_a_copy_inside() {
