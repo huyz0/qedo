@@ -232,7 +232,7 @@ pub fn only(t: &Ty) -> Option<Value> {
     }
 }
 
-fn var_ty(m: &Model, actor: u32, var: u32) -> Ty {
+pub(crate) fn var_ty(m: &Model, actor: u32, var: u32) -> Ty {
     m.actors[actor as usize].vars[var as usize].ty.clone()
 }
 

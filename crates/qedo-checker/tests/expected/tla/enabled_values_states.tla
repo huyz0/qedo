@@ -1,4 +1,4 @@
--------------------- MODULE possible_values --------------------
+-------------------- MODULE enabled_values_states --------------------
 \* Possible with values
 \* Written by `qedo export --tla`.
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
@@ -170,9 +170,9 @@ k == (\E v_1 \in {(<<x, 1>> \in pairs)}: Can_Mark(v_1)) = (<<x, 1>> \in pairs)
 
 \* l
 l_2 == (\E v_1 \in {(x \in {1, 2})}: Can_Mark(v_1)) = (x > 0)
-===============================================================
+=====================================================================
 
----- possible_values.cfg
+---- enabled_values_states.cfg
 SPECIFICATION Spec
 CONSTANT none = none
 INVARIANT TypeOK

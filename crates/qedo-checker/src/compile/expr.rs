@@ -819,20 +819,19 @@ impl Compiler<'_> {
 
     /// The actor of `who` in `event`, such as `who.Take`, if it is not `none`.
     fn some_actor_of(&self, cx: &Cx, event: &ast::Expr, who: &E) -> Option<u32> {
-        let ExprKind::Field { base, field } = &event.kind else {
-            return None;
+        let named = match &event.kind {
+            ExprKind::Field { base, .. } => self.static_actor(cx, base),
+            _ => None,
         };
-        let known = self.static_actor(cx, base);
-        let known = known.or_else(|| copies_of(infer::present(self.loose_ty_of(cx, who)?)));
-        known.or_else(|| {
-            // Only the copies of one actor may have such a step.
-            let has = |a: &u32| {
-                let scope = &self.actor_scopes[*a as usize];
-                scope.actions.contains(&field.name) || scope.labels.contains(&field.name)
+        let copies = |e: &E| copies_of(infer::present(self.loose_ty_of(cx, e)?));
+        named.or_else(|| copies(who)).or_else(|| {
+            // `p.left`, where `p` is one of some copies.
+            let K::Field(of, field) = &who.k else {
+                return None;
             };
-            let mut some = (0..self.m.actors.len() as u32).filter(has);
-            let first = some.next()?;
-            some.next().is_none().then_some(first)
+            let actor = self.some_actor_of(cx, event, of)?;
+            let var = self.m.actors[actor as usize].var_index.get(field)?;
+            copies_of(infer::present(infer::var_ty(&self.m, actor, *var)))
         })
     }
 
@@ -1333,6 +1332,13 @@ impl Compiler<'_> {
                 }
             },
         };
+        if let (Some(a), ExprKind::Field { field, .. }) = (actor, &event.kind) {
+            let errors = self.diags.len();
+            self.has_step(a, field, true);
+            if self.diags.len() > errors {
+                return None;
+            }
+        }
         let mut shown = self.syms.name(*name).to_string();
         let action = self.action_named(actor, &shown);
         if let Some(a) = actor {

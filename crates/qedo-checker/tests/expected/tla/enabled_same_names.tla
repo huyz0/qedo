@@ -1,4 +1,4 @@
--------------------- MODULE same_action_names --------------------
+-------------------- MODULE enabled_same_names --------------------
 \* The same name
 \* Written by `qedo export --tla`.
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
@@ -28,12 +28,6 @@ Can_A_Go(self, m) ==
          /\ m_1 = m
 Can_Go ==
     TRUE
-Can_C_Off(self, m, n) ==
-    /\ \E m_1 \in {0, 1}:
-         /\ m_1 = m
-         /\ \E n_1 \in {0, 1}:
-              /\ n_1 = n
-              /\ m_1 # n_1
 
 TypeOK ==
     /\ x \in 0..1
@@ -81,20 +75,11 @@ C_Go(self) ==
               /\ UNCHANGED <<x, v, w>>
               /\ Record(<<[kind |-> "step", actor |-> "C", id |-> self, name |-> "Go"]>>, FALSE)
 
-Off(self) ==
-    /\ \E m \in {0, 1}:
-         /\ \E n \in {0, 1}:
-              /\ m # n
-              /\ u' = [u EXCEPT ![self] = m]
-              /\ UNCHANGED <<x, v, w>>
-              /\ Record(<<[kind |-> "step", actor |-> "C", id |-> self, name |-> "Off"]>>, FALSE)
-
 Next ==
     \/ Go
     \/ \E self \in A: A_Go(self)
     \/ \E self \in B: B_Go(self)
     \/ \E self \in C: C_Go(self)
-    \/ \E self \in C: Off(self)
 
 Spec == Init /\ [][Next]_vars
 
@@ -109,12 +94,9 @@ the_last_step == \A b \in B: (\E e \in Elems(last.events): e.kind = "step" /\ e.
 
 \* the last step of an id
 the_last_step_of_an_id == \A b \in B: (\E e \in Elems(last.events): e.kind = "step" /\ e.name = "Go" /\ e.actor = "B" /\ e.id = b) => ~(\E e \in Elems(last.events): e.kind = "step" /\ e.name = "Go" /\ e.actor = "A")
+==================================================================
 
-\* copies in a set
-copies_in_a_set == \A c \in {1, 2}: Can_C_Off(c, 0, 1) /\ ~Can_C_Off(c, 1, 1)
-=================================================================
-
----- same_action_names.cfg
+---- enabled_same_names.cfg
 SPECIFICATION Spec
 CONSTANT none = none
 INVARIANT TypeOK
@@ -122,4 +104,3 @@ INVARIANT each_has_its_own
 INVARIANT any_copy
 INVARIANT the_last_step
 INVARIANT the_last_step_of_an_id
-INVARIANT copies_in_a_set

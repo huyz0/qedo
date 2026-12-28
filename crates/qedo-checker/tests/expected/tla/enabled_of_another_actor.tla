@@ -1,4 +1,4 @@
--------------------- MODULE values_of_another_actor --------------------
+-------------------- MODULE enabled_of_another_actor --------------------
 \* Not their action
 \* Written by `qedo export --tla`.
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
@@ -119,9 +119,9 @@ a_step_of_a_process == \A b \in B: ~take_2(b)
 
 \* no values
 no_values == \A b \in B: any_take_2(b) = (pc[b] = "Take")
-=======================================================================
+========================================================================
 
----- values_of_another_actor.cfg
+---- enabled_of_another_actor.cfg
 SPECIFICATION Spec
 CONSTANT none = none
 INVARIANT TypeOK

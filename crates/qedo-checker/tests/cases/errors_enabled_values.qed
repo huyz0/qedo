@@ -19,6 +19,8 @@ actor Q count 2:
         x = n
     action Put(n: 0..2):
         x = n
+actor R count 2:
+    var mine: P or none = none
 action Take(n: 0..2):
     x = n
 action Go:
@@ -38,7 +40,8 @@ expect "any value elsewhere": always enabled Take(_ + 1)
 expect "values twice": always enabled (P[1].Take(_, _))(1)
 expect "values of a message": always enabled (P[1] sends _)(1)
 expect "one of two actors": always all c in {P[1], P[2]}: enabled c.Take(1, _)
-expect "only one has it": always all c in {Q[1], Q[2]}: enabled c.Put(1, _)
+expect "another actor": always all r in R: enabled r.mine.Take(1)
+expect "no such action": always all r in R: enabled r.mine.Put(1)
 expect "a definition": always enabled f(1)
 expect "no action": always enabled Stop(1)
 expect "steps remember no values": always last step is Take(1)

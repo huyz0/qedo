@@ -16,13 +16,9 @@ actor C count 2:
     action Go(m: 0..1, n: 0..1):
         when m != n
         u = m
-    action Off(m: 0..1, n: 0..1):
-        when m != n
-        u = m
 action Go:
     x = 1 - x
 expect "each has its own": always all b in B: enabled b.Go == (x == 1) and enabled b.Go(1) == (x == 1)
 expect "any copy": always enabled A.Go(0) and enabled B.Go(0) == (x == 1) and enabled Go
 expect "the last step": always all b in B: last step is b.Go implies was x == 1
 expect "the last step of an id": always all b in B: last step is b.Go implies not last step is A.Go
-expect "copies in a set": always all c in {C[1], C[2]}: enabled c.Off(0, 1) and not enabled c.Off(1, 1)

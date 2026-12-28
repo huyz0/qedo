@@ -1,4 +1,4 @@
--------------------- MODULE possible_values_wrong --------------------
+-------------------- MODULE enabled_values_wrong --------------------
 \* A value goes wrong
 \* Written by `qedo export --tla`.
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
@@ -50,9 +50,9 @@ unless_nobody_asks == l = <<>> \/ ~(\E v \in {l[1]}: Can_Take(v))
 
 \* nor here
 nor_here == x = 1 \/ ~(\E v \in {Quot(2, x - 1)}: Can_Take(v))
-=====================================================================
+====================================================================
 
----- possible_values_wrong.cfg
+---- enabled_values_wrong.cfg
 SPECIFICATION Spec
 CONSTANT none = none
 INVARIANT TypeOK

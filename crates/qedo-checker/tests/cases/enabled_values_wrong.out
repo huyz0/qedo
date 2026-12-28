@@ -1,0 +1,14 @@
+Checking "A value goes wrong"
+  ✗ "it is worked out all the same" fails after 3 steps:
+    0. initial state: x = 0, l = [1]
+    1. Next: x = 1
+    2. Next: x = 2, l = [2]
+    3. Next: x = 0, l = []
+    position 0 is outside a list of length 0
+  ✓ "unless nobody asks" holds
+  ✓ "nor here" holds
+  ✓ no runtime errors
+  ✓ no deadlock
+4 reachable states, 4 steps, longest shortest path 3.
+Never happened: Take.
+  Take always waits for `x > 5` (line 6)
