@@ -13,8 +13,10 @@
 
 mod explorer;
 mod expressions;
+mod tla;
 pub use explorer::Explorer;
 pub use expressions::expressions;
+pub use tla::import_tla;
 
 /// Completion candidates for a UTF-8 byte range. Only identifier tokens,
 /// numeric line numbers and fixed checker labels cross as JSON.

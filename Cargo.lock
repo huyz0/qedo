@@ -371,6 +371,7 @@ version = "0.0.1"
 dependencies = [
  "qedo-checker",
  "qedo-core",
+ "qedo-tla",
  "serde_json",
  "wasm-bindgen",
 ]
