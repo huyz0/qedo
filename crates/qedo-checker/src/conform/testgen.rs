@@ -3,7 +3,7 @@
 //! implementation would log (§8.5 of the spec).
 
 use super::jsonv::Json;
-use super::values::{describe, encode, may_look_alike, mixes_sets, same_text};
+use super::values::{describe, encode, encode_as, may_look_alike, mixes_sets, same_text};
 use super::verify::short_name;
 use crate::exec::{call, Outcome};
 use crate::explore::{self, Graph, STUTTER};
@@ -375,7 +375,7 @@ fn state_json(m: &Model, s: &[Value], hidden: &HashSet<usize>) -> Json {
         s.iter()
             .enumerate()
             .filter(|(i, _)| !hidden.contains(i))
-            .map(|(i, v)| (m.slots[i].name.clone(), encode(m, v)))
+            .map(|(i, v)| (m.slots[i].name.clone(), encode_as(m, &m.slots[i].ty, v)))
             .collect(),
     )
 }

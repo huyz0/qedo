@@ -52,11 +52,6 @@ impl<T: Ord> SortedSet<T> {
     }
 
     /// Adds `x`; returns whether it was new.
-    /// The member that equals `x`.
-    pub fn get(&self, x: &T) -> Option<&T> {
-        self.0.binary_search(x).ok().map(|i| &self.0[i])
-    }
-
     pub fn insert(&mut self, x: T) -> bool {
         match self.0.binary_search(&x) {
             Ok(_) => false,

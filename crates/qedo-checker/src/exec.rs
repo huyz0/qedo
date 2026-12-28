@@ -1581,6 +1581,11 @@ impl Run<'_> {
                         }
                     }
                 }
+                (PathStep::Index(_), Some(k), Value::Set(s)) if s.is_empty() => {
+                    let shown = self.m.show(k);
+                    let message = format!("{shown} is not a key of this map");
+                    return Err(EvalError::new(span, message));
+                }
                 (_, _, other) => {
                     let shown = self.m.show(other);
                     return Err(EvalError::new(

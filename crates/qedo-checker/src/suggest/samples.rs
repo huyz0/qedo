@@ -595,7 +595,7 @@ fn some_value(ty: &Ty, now: &Value, rng: &mut Rng) -> Option<Value> {
             let at = rng.below(entries.len().max(1));
             let entry = entries.get_mut(at)?;
             entry.1 = some_value(of, &entry.1, rng)?;
-            Value::Map(std::sync::Arc::new(entries.into_iter().collect()))
+            Value::from_map(entries.into_iter().collect())
         }
         _ => {
             let all = ty
@@ -1086,7 +1086,7 @@ mod tests {
         };
         let all = Value::set(next.keys().cloned());
         let next = next.keys().map(|name| (name.clone(), all.clone()));
-        state[0] = Value::Map(Arc::new(next.collect()));
+        state[0] = Value::from_map(next.collect());
         assert_eq!(sized[0].rows(&state).1, 0);
     }
 

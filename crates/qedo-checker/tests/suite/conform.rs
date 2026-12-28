@@ -1083,6 +1083,30 @@ fn a_log_that_can_mean_two_values() {
         let m = qedo_checker::compile::compile(&src, &qedo_core::parse(&src).model).unwrap();
         assert_eq!(values::mixes_sets(&m[0].slots[0].ty), sets, "{value}");
     }
+    // An empty map is an object, or an empty list of pairs, also in a constant.
+    let src = "const K = {k for k in 1..1 if k > 1}\nconst C = {(map k in K: 0, 1), (map k in K: 0, 2)}\n\
+               var c: C = ({}, 1)\nvar m: map K to bool = {}\nvar e: (map K to bool) or 0..1 = 0\n";
+    let empty = qedo_checker::compile::compile(src, &qedo_core::parse(src).model).unwrap();
+    for (var, json, fits) in [
+        ("c", "[{},2]", true),
+        ("c", "[[],2]", true),
+        ("c", "[[],3]", false),
+        ("c", "[{\"1\":0},2]", false),
+        ("m", "{}", true),
+        ("m", "[]", true),
+        ("e", "{}", true),
+    ] {
+        let slot = empty[0].slots.iter().find(|s| s.name == var).unwrap();
+        let got = values::decode(&empty[0], &slot.ty, &jsonv::parse(json).unwrap());
+        assert_eq!(got.is_ok(), fits, "{var} = {json}: {got:?}");
+        if let (true, Ok(v)) = (var != "c", got) {
+            assert_eq!(
+                values::encode_as(&empty[0], &slot.ty, &v).text(),
+                "{}",
+                "{var}"
+            );
+        }
+    }
     // Two values of a variable with one text: a test cannot say which it needs.
     let tests = |src: &str| {
         let m = qedo_checker::compile::compile(src, &qedo_core::parse(src).model).unwrap();

@@ -3,6 +3,7 @@
 
 use super::compile_errors::first_error;
 use qedo_checker::compile::compile;
+use qedo_checker::conform::testgen;
 use qedo_checker::explore::Options;
 use qedo_checker::ir::I;
 use qedo_checker::{check_with, render};
@@ -196,6 +197,106 @@ fn a_field_that_may_be_a_variable() {
     };
     assert!(open("Dot or P", "v"));
     assert!(!open("Dot or P", "a"));
+}
+
+const NO_KEYS: &str = "const K = {k for k in 1..1 if k > 1}\n";
+
+/// How many states there are, if every rule holds. Checked with and without
+/// symmetry.
+#[track_caller]
+fn all_hold(src: &str) -> usize {
+    let count = |symmetry: bool| {
+        let opts = Options {
+            symmetry: Some(symmetry),
+            ..Options::default()
+        };
+        let text =
+            render(&check_with(src, &opts).unwrap_or_else(|d| panic!("{}", d[0].render(src)))[0]);
+        assert!(!text.contains('✗'), "{src}\n{text}");
+        let (rest, _) = text.split_once(" reachable state").unwrap();
+        rest.split(' ')
+            .next_back()
+            .unwrap()
+            .parse::<usize>()
+            .unwrap()
+    };
+    let n = count(true);
+    assert_eq!(n, count(false), "{src}");
+    n
+}
+
+/// Every operation takes `{}` as the empty map and as the empty set, in both
+/// ways to make it and to store it.
+#[test]
+fn operations_on_an_empty_map() {
+    for made in ["{}", "map k in K: 0"] {
+        for ty in [
+            "map K to 0..1",
+            "set of 0..1",
+            "(map K to 0..1) or (set of 0..1)",
+            "(set of 0..1) or (map K to 0..1)",
+            "O",
+            "O or bool",
+            "(map K to 0..1) or none",
+        ] {
+            let src = format!(
+                "{NO_KEYS}const O = {{(map k in K: 0), 5}}\ntype V = {ty}\ndef few = {{0, 1}}\nvar x: V = {made}\n\
+                 var y: 0..1 = 0\naction A:\n    when x in powerset(few) and x in maps(K, few)\n    \
+                 x = {made}\n    y = 1 - y\n\
+                 expect \"parts\": always {{}} in powerset(few) and {{}} in maps(K, few)\n\
+                 expect \"built\": always x in {{s for s in powerset(few)}} and x in {{s for s in maps(K, few)}}\n\
+                 expect \"equal\": always x == {{}} and x == (map k in K: 1) and [x] == [{{}}] and x in {{{{}}}}\n\
+                 expect \"empty\": always all k in x: k == 7\n\
+                 expect \"runs\": possible y == 1\n"
+            );
+            assert_eq!(all_hold(&src), 2, "{ty} {made}");
+        }
+        for ty in [
+            "(map K to 0..1) or (set of 0..1)",
+            "map K to 0..1",
+            "set of 0..1",
+        ] {
+            let src = format!(
+                "{NO_KEYS}var x: {ty} = {made}\nvar y: 0..1 = 0\naction A:\n    y = len(x - x)\n    x = x - {{}}\n\
+                 expect \"len\": always len(x) == 0 and x - x == {{}} and x | {{}} == {{}}\n"
+            );
+            assert_eq!(all_hold(&src), 1, "{ty} {made}");
+        }
+    }
+    let src = format!(
+        "{NO_KEYS}var x: map K to 0..1 = {{}}\nexpect \"at\": always x[1] == 0\naction A:\n    x[1] = 1\n"
+    );
+    let text = render(&check_with(&src, &Options::default()).unwrap()[0]);
+    assert_eq!(
+        text.matches("1 is not a key of this map").count(),
+        2,
+        "{text}"
+    );
+}
+
+/// A record of another type with `{}` in it, and a copy beside it.
+#[test]
+fn an_empty_map_goes_from_type_to_type() {
+    let src = format!(
+        "{NO_KEYS}type R = {{m: map K to bool, n: 0..1}}\ntype S = {{m: set of 0..1, n: 0..1}}\n\
+         var x: R = R {{m: map k in K: true, n: 0}}\nvar y: S = S {{m: {{}}, n: 0}}\n\
+         action A:\n    x = y\naction B:\n    y.n = 1\nexpect \"r\": always x == y or y.n == 1\n"
+    );
+    assert_eq!(all_hold(&src), 3);
+    let m = compile(&src, &qedo_core::parse(&src).model)
+        .unwrap()
+        .remove(0);
+    let tests = testgen::generate(&m, testgen::Cover::Transitions, 100).unwrap();
+    let text = tests.doc.text();
+    assert!(text.contains("\"x\":{\"m\":{},\"n\":1}"), "{text}");
+    assert!(text.contains("\"y\":{\"m\":[],\"n\":1}"), "{text}");
+    let src = format!(
+        "{NO_KEYS}actor P count 2:\n    var v: 0..1 = 0\n\
+         const S = {{(P[1], {{}}), (P[2], map k in K: true)}}\nvar x: S or 7..7 = 7\n\
+         action A(p: P):\n    x = (p, {{}})\nexpect \"r\": always x == 7 or x in S\n"
+    );
+    let text = render(&check_with(&src, &Options::default()).unwrap()[0]);
+    assert!(text.contains("all 2 reachable states"), "{text}");
 }
 
 /// `{}` is one value, whichever type it is for and wherever it is.

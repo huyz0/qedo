@@ -656,6 +656,7 @@ fn is(m: &Model, found: &Found, value: &Value) -> bool {
             };
             map.iter().all(entry)
         }
+        (Found::Map(..), Value::Set(items)) => items.is_empty(),
         // The last items of a long list are not known.
         (Found::List(found, len), Value::List(items)) => *len == items.len() && each(found, items),
         _ => false,

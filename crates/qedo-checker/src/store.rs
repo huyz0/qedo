@@ -349,7 +349,7 @@ impl Reader<'_> {
                     let k = self.value();
                     v.push((k, self.value()));
                 }
-                Value::Map(Arc::new(BTreeMap::from_sorted(v)))
+                Value::from_map(BTreeMap::from_sorted(v))
             }
             small => Value::Int((small - SMALL) as i64 - SMALL_ZERO),
         }

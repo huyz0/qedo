@@ -15,7 +15,7 @@ If you used the repository before this release, these names, results and rules c
 
 ### Verdicts that were wrong
 
-- The empty map and the empty set are equal inside other values too: `[{}] == [m]` holds for an empty map `m`. Only `{} == m` did. A step that put `{}` into a tuple of a constant set could stop with an error, although the set had that value.
+- The empty map and the empty set are equal inside other values too: `[{}] == [m]` holds for an empty map `m`. Only `{} == m` did. A step that put `{}` into a tuple of a constant set could stop with an error, although the set had that value. `m - m` is `{}` now, where it was an error. `qedo export --tla` writes `{}` as the empty map wherever a map belongs.
 - A run may now stop for good where only unfair steps are possible: `(unfair)` steps, all steps of a `may pause` actor, crashes, restarts, and losing or duplicating a message. The checker used to force one of them, so rules such as `eventually x` could wrongly pass. If such a rule now fails with "nothing more happens", make the step that must happen fair, or change the rule. Rules with `eventually`, `leads to`, `until`, `next` or `pending when` can change. Rules about single states or steps, state counts and deadlock checks give the same results as before.
 - These rules, and `(progress)`, no longer fail because of a fair step that leaves the `int` range or hits an error. The checker took that step as impossible, so it reported runs that stay there or go round without it.
 - A `possible` rule or a scenario no longer fails when it was not found in a check that explored only a part, for example because of a time limit. The result is now undecided, and `qedo check` exits 3.

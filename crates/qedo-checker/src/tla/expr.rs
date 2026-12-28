@@ -335,7 +335,6 @@ impl Writer<'_> {
             Value::List(l) => {
                 format!("<<{}>>", all(&mut l.iter()))
             }
-            Value::Map(kvs) if kvs.is_empty() => "<<>>".into(),
             Value::Map(kvs) => {
                 let pairs: Vec<(X, X)> = kvs
                     .iter()
@@ -494,6 +493,7 @@ impl Writer<'_> {
     fn part(&mut self, (name, e, t): (Sym, &E, &Ty), checked: bool, cx: &mut Cx) -> R<X> {
         cx.checked = checked;
         let x = self.expr(e, cx, Some(t))?;
+        let x = self.as_map(&x, t);
         self.takes(&x.ty, t, e.span)?;
         if checked || !self.may_misfit(&x.ty, t) {
             return Ok(self.placed(x, Some(t)));
@@ -507,6 +507,7 @@ impl Writer<'_> {
 
     /// `x`, which goes to a place of type `want`, if that is known.
     fn placed(&self, x: X, want: Option<&Ty>) -> X {
+        let x = want.map_or_else(|| x.clone(), |t| self.as_map(&x, t));
         let ty = want.map_or_else(|| x.ty.clone(), |t| types::placed(self.m, &x.ty, t));
         X { ty, ..x }
     }

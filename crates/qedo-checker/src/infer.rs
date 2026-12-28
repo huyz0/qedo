@@ -351,7 +351,6 @@ fn may_be(m: &Model, t: &Ty, v: &Value) -> bool {
         | (Ty::Map(..), Value::Map(_)) => true,
         // `{}` is both the empty set and the empty map.
         (Ty::Map(..), Value::Set(s)) => s.is_empty(),
-        (Ty::Set(_), Value::Map(m)) => m.is_empty(),
         (Ty::Union(xs), Value::Sym(s) | Value::Variant(s, _)) => xs.iter().any(|(x, _)| x == s),
         (Ty::Tuple(ts), Value::Tuple(vs)) => {
             ts.len() == vs.len() && ts.iter().zip(vs.iter()).all(|(t, v)| may_be(m, t, v))
@@ -370,6 +369,7 @@ fn same_kind(m: &Model, a: &Value, b: &Value) -> bool {
         (Value::Variant(x, _), Value::Variant(y, _)) => x == y,
         (Value::Actor(x, _), Value::Actor(y, _)) if x == y => true,
         (Value::Actor(..), Value::Actor(..)) => keyed(a) || keyed(b),
+        (Value::Set(s), Value::Map(_)) | (Value::Map(_), Value::Set(s)) => s.is_empty(),
         _ => keyed(a) || keyed(b) || std::mem::discriminant(a) == std::mem::discriminant(b),
     }
 }

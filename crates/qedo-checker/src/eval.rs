@@ -434,7 +434,6 @@ impl Kind {
     fn fits(&mut self, v: &Value) -> bool {
         let empty = match v {
             Value::Set(s) => s.is_empty(),
-            Value::Map(m) => m.is_empty(),
             _ => false,
         };
         if *v == Value::None || empty && matches!(self, Kind::Set(_) | Kind::Map(_)) {
@@ -615,6 +614,7 @@ impl Choices {
             (Choices::Maps(keys, values), Value::Map(map)) => {
                 map.keys().eq(keys.iter()) && map.values().all(|v| values.has(v))
             }
+            (Choices::Maps(keys, _), Value::Set(map)) => keys.is_empty() && map.is_empty(),
             _ => false,
         }
     }
@@ -656,12 +656,12 @@ impl Choices {
             Choices::Subsets(all) => [Value::Set(all.clone())].into(),
             // The map without a key has no values.
             Choices::Maps(keys, _) if keys.is_empty() => {
-                [Value::Map(Arc::new([].into_iter().collect()))].into()
+                [Value::from_map([].into_iter().collect())].into()
             }
             Choices::Maps(keys, values) => {
                 let all = values.some().into_iter();
                 let same = |v: Value| keys.iter().map(|k| (k.clone(), v.clone())).collect();
-                all.map(|v| Value::Map(Arc::new(same(v)))).collect()
+                all.map(|v| Value::from_map(same(v))).collect()
             }
         }
     }
@@ -744,12 +744,10 @@ fn contains(env: &Env, coll: &Value, x: &Value, span: Span) -> R<bool> {
     }
 }
 
-/// The set a value is, by reference (`{}` is also the empty map).
+/// The set a value is, by reference.
 fn set_ref<'v>(env: &Env, v: &'v Value, span: Span) -> R<&'v BTreeSet<Value>> {
-    static EMPTY: BTreeSet<Value> = BTreeSet::new();
     match v {
         Value::Set(s) => Ok(s),
-        Value::Map(m) if m.is_empty() => Ok(&EMPTY),
         v => err(span, format!("expected a set, got {}", env.show(v))),
     }
 }
@@ -757,7 +755,6 @@ fn set_ref<'v>(env: &Env, v: &'v Value, span: Span) -> R<&'v BTreeSet<Value>> {
 fn set_of(env: &Env, v: Value, span: Span) -> R<Arc<BTreeSet<Value>>> {
     match v {
         Value::Set(s) => Ok(s),
-        Value::Map(m) if m.is_empty() => Ok(Arc::new(BTreeSet::new())),
         v => err(span, format!("expected a set, got {}", env.show(&v))),
     }
 }
@@ -865,6 +862,10 @@ pub fn index(env: &Env, v: &Value, i: &Value, span: Span) -> R<Value> {
             Some(x) => Ok(x.clone()),
             None => err(span, format!("{} is not a key of this map", env.show(i))),
         },
+        // The empty map.
+        Value::Set(s) if s.is_empty() => {
+            err(span, format!("{} is not a key of this map", env.show(i)))
+        }
         Value::List(l) | Value::Tuple(l) => {
             let n = as_int(env, i, span)?;
             if n < 0 || n as usize >= l.len() {
@@ -1305,7 +1306,7 @@ pub fn eval(env: &Env, e: &E, frame: &mut Vec<Value>) -> R<Value> {
                 m.insert(k, x);
             }
             one_kind(env, m.keys(), span)?;
-            Ok(Value::Map(Arc::new(m)))
+            Ok(Value::from_map(m))
         }
         K::Comprehension {
             kind,
@@ -1349,7 +1350,7 @@ pub fn eval(env: &Env, e: &E, frame: &mut Vec<Value>) -> R<Value> {
             Ok(match kind {
                 Comp::List => Value::list(list),
                 Comp::Set => Value::Set(Arc::new(set)),
-                Comp::Map => Value::Map(Arc::new(map)),
+                Comp::Map => Value::from_map(map),
             })
         }
         K::Quant {
@@ -1440,7 +1441,7 @@ pub fn eval(env: &Env, e: &E, frame: &mut Vec<Value>) -> R<Value> {
                 QuantKind::Some => Value::Bool(false),
                 QuantKind::Count => Value::Int(count),
                 QuantKind::Sum => Value::Int(sum),
-                QuantKind::Map => Value::Map(Arc::new(map)),
+                QuantKind::Map => Value::from_map(map),
                 QuantKind::ForEach => unreachable!("for each is expanded when compiling"),
             })
         }
@@ -1902,7 +1903,7 @@ fn builtin(env: &Env, b: Builtin, mut args: Vec<Value>, span: Span) -> R<Value> 
                     rest /= each;
                     (k.clone(), v.clone())
                 });
-                Value::Map(Arc::new(pairs.collect()))
+                Value::from_map(pairs.collect())
             };
             Ok(Value::set((0..count).map(one)))
         }
@@ -1934,7 +1935,7 @@ fn builtin(env: &Env, b: Builtin, mut args: Vec<Value>, span: Span) -> R<Value> 
             // The last one for a key counts.
             let all: BTreeMap<Value, Value> = all.into_iter().collect();
             one_kind(env, all.keys(), span)?;
-            Ok(Value::Map(Arc::new(all)))
+            Ok(Value::from_map(all))
         }
         Closure | Reachable => {
             let rel = set_of(env, a0, span)?;
@@ -2138,7 +2139,7 @@ action A:
         let int = Value::Int;
         let copy = |actor, copy| Value::Actor(actor, copy);
         let record = |field, v| Value::Record(Arc::new(vec![(field, v)]));
-        let map = |k, v| Value::Map(Arc::new([(k, v)].into_iter().collect()));
+        let map = |k, v| Value::from_map([(k, v)].into_iter().collect());
         let variant = |name, v| Value::Variant(name, Arc::new(vec![v]));
         let groups = [
             vec![Value::Bool(true), Value::Bool(false)],
@@ -2194,7 +2195,7 @@ action A:
         for v in [Value::set([int(1)]), map(int(1), int(1))] {
             assert!(same_kind([&none, &v]) && same_kind([&v, &none]));
         }
-        let empty = Value::Map(Arc::new([].into_iter().collect()));
+        let empty = Value::from_map([].into_iter().collect());
         assert!(same_kind([&empty, &none, &Value::set([int(1)])]));
         assert!(!same_kind([&none, &int(1)]));
         assert!(!same_kind([

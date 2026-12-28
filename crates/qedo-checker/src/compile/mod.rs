@@ -1294,7 +1294,7 @@ impl<'a> Compiler<'a> {
             Value::Map(m) => {
                 let (keys, xs): (Vec<_>, Vec<_>) = m.as_ref().clone().into_iter().unzip();
                 let pairs = all(&keys)?.into_iter().zip(all(&xs)?);
-                Value::Map(Arc::new(pairs.collect()))
+                Value::from_map(pairs.collect())
             }
             Value::Actor(a, copy) => {
                 let key = from.m.actors[*a as usize].keys.as_ref();

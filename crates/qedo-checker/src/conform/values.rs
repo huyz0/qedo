@@ -7,47 +7,102 @@ use super::jsonv::Json;
 use crate::ir::Model;
 use crate::sorted::{SortedMap as BTreeMap, SortedSet as BTreeSet};
 use crate::ty::{Misfit, Reach, Ty};
-use crate::value::{Names, Value};
+use crate::value::{Names, Sym, Value};
 use std::sync::Arc;
 
-/// Writes a value as plain JSON.
+/// Writes a value as plain JSON. `{}` is an empty array: see [`encode_as`].
 pub fn encode(m: &Model, v: &Value) -> Json {
+    write(m, None, v)
+}
+
+/// Writes a value of type `t` as plain JSON. An empty map is an empty object,
+/// as other maps are objects.
+pub fn encode_as(m: &Model, t: &Ty, v: &Value) -> Json {
+    write(m, Some(t), v)
+}
+
+fn write(m: &Model, t: Option<&Ty>, v: &Value) -> Json {
+    let t = match t {
+        Some(Ty::Optional(t)) => return write(m, Some(t), v),
+        Some(Ty::Either(e)) => {
+            let first = e.types.iter().find(|t| t.check(v, Reach::ALL).is_ok());
+            return write(m, first, v);
+        }
+        t => t,
+    };
+    let fields =
+        |names: &[Sym], types: Option<&[(Sym, Ty)]>, vals: &mut dyn Iterator<Item = &Value>| {
+            let ty = |i: usize| types.and_then(|ts| ts.get(i)).map(|(_, t)| t);
+            let all = names.iter().zip(vals).enumerate();
+            let all = all.map(|(i, (f, x))| (m.syms.name(*f).to_string(), write(m, ty(i), x)));
+            Json::Obj(all.collect())
+        };
     match v {
         Value::Bool(b) => Json::Bool(*b),
         Value::Int(i) => Json::Int(*i),
         Value::None => Json::Null,
         Value::Sym(s) => Json::Str(m.syms.name(*s).to_string()),
         Value::Variant(name, vals) => {
+            let types = match t {
+                Some(Ty::Union(vs)) => vs.iter().find(|(n, _)| n == name).map(|(_, fs)| &fs[..]),
+                _ => None,
+            };
             let names = m.variant_fields(*name).unwrap_or(&[]);
-            let fields = names
-                .iter()
-                .zip(vals.iter())
-                .map(|(f, x)| (m.syms.name(*f).to_string(), encode(m, x)))
-                .collect();
-            Json::Obj(vec![(m.syms.name(*name).to_string(), Json::Obj(fields))])
+            let fields = fields(names, types, &mut vals.iter());
+            Json::Obj(vec![(m.syms.name(*name).to_string(), fields)])
         }
         Value::Actor(a, c) => Json::Str(m.actor_copy(*a, *c)),
-        Value::Tuple(xs) | Value::List(xs) => Json::Arr(xs.iter().map(|x| encode(m, x)).collect()),
-        Value::Set(xs) => Json::Arr(xs.iter().map(|x| encode(m, x)).collect()),
-        Value::Record(fields) => Json::Obj(
-            fields
-                .iter()
-                .map(|(f, x)| (m.syms.name(*f).to_string(), encode(m, x)))
-                .collect(),
-        ),
-        Value::Map(entries) => Json::Obj(
-            entries
-                .iter()
-                .map(|(k, x)| (key_text(m, k), encode(m, x)))
-                .collect(),
-        ),
+        Value::Set(xs) if xs.is_empty() && matches!(t, Some(Ty::Map(..))) => Json::Obj(vec![]),
+        Value::Tuple(xs) => {
+            let ty = |i: usize| match t {
+                Some(Ty::Tuple(ts)) => ts.get(i),
+                _ => None,
+            };
+            Json::Arr(
+                xs.iter()
+                    .enumerate()
+                    .map(|(i, x)| write(m, ty(i), x))
+                    .collect(),
+            )
+        }
+        Value::List(_) | Value::Set(_) => {
+            let of = match t {
+                Some(Ty::List(of, _) | Ty::Set(of)) => Some(&**of),
+                _ => None,
+            };
+            let all = match v {
+                Value::List(xs) => xs.as_slice(),
+                Value::Set(xs) => xs.as_slice(),
+                _ => unreachable!("a list or a set"),
+            };
+            Json::Arr(all.iter().map(|x| write(m, of, x)).collect())
+        }
+        Value::Record(all) => {
+            let types = match t {
+                Some(Ty::Record(fs)) => Some(&fs[..]),
+                _ => None,
+            };
+            let names: Vec<Sym> = all.iter().map(|(f, _)| *f).collect();
+            fields(&names, types, &mut all.iter().map(|(_, x)| x))
+        }
+        Value::Map(entries) => {
+            let (keys, of) = match t {
+                Some(Ty::Map(k, x)) => (Some(&**k), Some(&**x)),
+                _ => (None, None),
+            };
+            let all = entries.iter();
+            Json::Obj(
+                all.map(|(k, x)| (key_text(m, keys, k), write(m, of, x)))
+                    .collect(),
+            )
+        }
     }
 }
 
 /// A map key as an object key: strings stay as they are, anything else is its
 /// JSON text (`1`, `true`, `[1,2]`).
-fn key_text(m: &Model, k: &Value) -> String {
-    match encode(m, k) {
+fn key_text(m: &Model, t: Option<&Ty>, k: &Value) -> String {
+    match write(m, t, k) {
         Json::Str(s) => s,
         other => other.text(),
     }
@@ -190,6 +245,19 @@ fn same_keys(m: &Model, v: &Value) -> Option<(Value, Value, String)> {
     }
 }
 
+/// The same JSON with an empty array for each empty object, as [`encode`] has it.
+fn empty_arrays(j: Json) -> Json {
+    match j {
+        Json::Obj(fields) if fields.is_empty() => Json::Arr(vec![]),
+        Json::Obj(fields) => {
+            let fields = fields.into_iter().map(|(k, v)| (k, empty_arrays(v)));
+            Json::Obj(fields.collect())
+        }
+        Json::Arr(all) => Json::Arr(all.into_iter().map(empty_arrays).collect()),
+        j => j,
+    }
+}
+
 /// The same JSON with the fields of each object in the order of their names.
 fn in_order(j: Json) -> Json {
     match j {
@@ -311,7 +379,9 @@ fn decode_raw(m: &Model, t: &Ty, j: &Json, unclear: &mut Option<Unclear>) -> Res
         (Ty::Bool, Json::Bool(b)) => Ok(Value::Bool(*b)),
         (Ty::Int | Ty::Range(..), Json::Int(i)) => Ok(Value::Int(*i)),
         (Ty::OneOf(vals), _) => {
-            let mut same = vals.iter().filter(|v| encode(m, v) == *j);
+            // The set does not say whether its `{}` is an array or an object.
+            let logged = empty_arrays(j.clone());
+            let mut same = vals.iter().filter(|v| encode(m, v) == logged);
             let first = same.next().cloned().ok_or_else(bad)?;
             if same.next().is_some() {
                 Unclear::add(unclear, Some(several(m, t, j)));
@@ -386,7 +456,7 @@ fn decode_raw(m: &Model, t: &Ty, j: &Json, unclear: &mut Option<Unclear>) -> Res
                 out.insert(key, decode_raw(m, x, val, unclear)?);
             }
             Unclear::add(unclear, Unclear::of_keys(keys, k, out.len(), fields.len()));
-            Ok(Value::Map(Arc::new(out)))
+            Ok(Value::from_map(out))
         }
         (Ty::Map(k, x), Json::Arr(pairs)) => {
             let mut keys = None;
@@ -400,7 +470,7 @@ fn decode_raw(m: &Model, t: &Ty, j: &Json, unclear: &mut Option<Unclear>) -> Res
                 out.insert(key, decode_raw(m, x, val, unclear)?);
             }
             Unclear::add(unclear, Unclear::of_keys(keys, k, out.len(), pairs.len()));
-            Ok(Value::Map(Arc::new(out)))
+            Ok(Value::from_map(out))
         }
         (Ty::Actor { actor, copies }, Json::Str(s)) => (0..*copies)
             .find(|c| m.actor_copy(*actor, *c) == *s)

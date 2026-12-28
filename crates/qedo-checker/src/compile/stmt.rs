@@ -84,7 +84,7 @@ impl Compiler<'_> {
         match self.constant(e) {
             Some(Ok(Value::Set(s))) => !s.is_empty(),
             Some(Ok(Value::List(l))) => !l.is_empty(),
-            Some(Ok(Value::Map(m))) => !m.is_empty(),
+            Some(Ok(Value::Map(_))) => true,
             _ => false,
         }
     }

@@ -5,17 +5,13 @@
 //! same and hash the same.
 
 use crate::sorted::{SortedMap as BTreeMap, SortedSet as BTreeSet};
-use std::cmp::Ordering;
 use std::fmt::Write as _;
-use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
 /// An interned name: enum constants, variant names, record fields, step labels.
 pub type Sym = u32;
 
-/// `{}` is one value: the empty map and the empty set are equal, also inside
-/// other values. A type stores it in its own form ([`crate::ty::Ty::coerce`]).
-#[derive(Clone, Debug)]
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Value {
     Bool(bool),
     Int(i64),
@@ -31,6 +27,8 @@ pub enum Value {
     Record(Arc<Vec<(Sym, Value)>>),
     Set(Arc<BTreeSet<Value>>),
     List(Arc<Vec<Value>>),
+    /// A map with at least one key. The empty map is the empty set, `{}`:
+    /// [`Value::from_map`] and [`Value::map`] give that.
     Map(Arc<BTreeMap<Value, Value>>),
 }
 
@@ -48,94 +46,7 @@ pub(crate) fn size(value: &Value) -> usize {
     }
 }
 
-impl PartialEq for Value {
-    fn eq(&self, other: &Self) -> bool {
-        use Value::*;
-        match (self, other) {
-            (Bool(a), Bool(b)) => a == b,
-            (Int(a), Int(b)) => a == b,
-            (None, None) => true,
-            (Sym(a), Sym(b)) => a == b,
-            (Variant(a, x), Variant(b, y)) => a == b && x == y,
-            (Actor(a, x), Actor(b, y)) => a == b && x == y,
-            (Tuple(a), Tuple(b)) | (List(a), List(b)) => a == b,
-            (Record(a), Record(b)) => a == b,
-            (Set(a), Set(b)) => a == b,
-            (Map(a), Map(b)) => a == b,
-            (Set(a), Map(b)) | (Map(b), Set(a)) => a.is_empty() && b.is_empty(),
-            _ => false,
-        }
-    }
-}
-
-impl Eq for Value {}
-
-impl PartialOrd for Value {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(self.cmp(other))
-    }
-}
-
-/// By kind, and then by what is inside.
-impl Ord for Value {
-    fn cmp(&self, other: &Self) -> Ordering {
-        use Value::*;
-        match (self, other) {
-            (Bool(a), Bool(b)) => a.cmp(b),
-            (Int(a), Int(b)) => a.cmp(b),
-            (Sym(a), Sym(b)) => a.cmp(b),
-            (Variant(a, x), Variant(b, y)) => a.cmp(b).then_with(|| x.cmp(y)),
-            (Actor(a, x), Actor(b, y)) => (a, x).cmp(&(b, y)),
-            (Tuple(a), Tuple(b)) | (List(a), List(b)) => a.cmp(b),
-            (Record(a), Record(b)) => a.cmp(b),
-            (Set(a), Set(b)) => a.cmp(b),
-            (Map(a), Map(b)) => a.cmp(b),
-            // The empty set comes before all other sets.
-            (Set(a), Map(b)) if b.is_empty() => a.len().cmp(&0),
-            (Map(a), Set(b)) if a.is_empty() => 0.cmp(&b.len()),
-            _ => self.kind().cmp(&other.kind()),
-        }
-    }
-}
-
-impl Hash for Value {
-    fn hash<H: Hasher>(&self, h: &mut H) {
-        self.kind().hash(h);
-        match self {
-            Value::Bool(b) => b.hash(h),
-            Value::Int(i) => i.hash(h),
-            Value::None => {}
-            Value::Sym(s) => s.hash(h),
-            Value::Variant(s, x) => (s, x).hash(h),
-            Value::Actor(a, c) => (a, c).hash(h),
-            Value::Tuple(x) | Value::List(x) => x.hash(h),
-            Value::Record(x) => x.hash(h),
-            Value::Set(x) => x.hash(h),
-            // Without entries, this is the same as a set without values.
-            Value::Map(x) => x.hash(h),
-        }
-    }
-}
-
 impl Value {
-    /// The place of its kind in the order of all values.
-    fn kind(&self) -> isize {
-        match self {
-            Value::Bool(_) => 0,
-            Value::Int(_) => 1,
-            Value::None => 2,
-            Value::Sym(_) => 3,
-            Value::Variant(..) => 4,
-            Value::Actor(..) => 5,
-            Value::Tuple(_) => 6,
-            Value::Record(_) => 7,
-            Value::Set(_) => 8,
-            Value::Map(m) if m.is_empty() => 8,
-            Value::List(_) => 9,
-            Value::Map(_) => 10,
-        }
-    }
-
     pub fn set(items: impl IntoIterator<Item = Value>) -> Value {
         Value::Set(Arc::new(items.into_iter().collect()))
     }
@@ -149,7 +60,15 @@ impl Value {
     }
 
     pub fn map(items: impl IntoIterator<Item = (Value, Value)>) -> Value {
-        Value::Map(Arc::new(items.into_iter().collect()))
+        Value::from_map(items.into_iter().collect())
+    }
+
+    /// The map with these entries, which is `{}` without any.
+    pub fn from_map(entries: BTreeMap<Value, Value>) -> Value {
+        match entries.is_empty() {
+            true => Value::empty_set(),
+            false => Value::Map(Arc::new(entries)),
+        }
     }
 
     pub fn empty_set() -> Value {
@@ -257,80 +176,5 @@ fn write_value(out: &mut String, v: &Value, n: &dyn Names) {
             }
             out.push('}');
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Equal values have the same hash and place in the order, and any three
-    /// values have one order. `{}` is one value.
-    #[test]
-    fn order_and_hash_of_all_kinds() {
-        let int = Value::Int;
-        let mut all = vec![
-            Value::Bool(false),
-            Value::Bool(true),
-            int(-1),
-            int(3),
-            Value::None,
-            Value::Sym(1),
-            Value::Sym(2),
-            Value::Variant(1, Arc::new(vec![int(1)])),
-            Value::Variant(1, Arc::new(vec![int(2)])),
-            Value::Variant(2, Arc::new(vec![int(0)])),
-            Value::Actor(0, 1),
-            Value::Actor(1, 0),
-            Value::Actor(1, 1),
-            Value::tuple(vec![]),
-            Value::tuple(vec![int(1)]),
-            Value::Record(Arc::new(vec![(1, int(1))])),
-            Value::Record(Arc::new(vec![(1, int(2))])),
-            Value::empty_set(),
-            Value::set([int(1)]),
-            Value::set([Value::empty_set()]),
-            Value::list(vec![]),
-            Value::list(vec![int(1)]),
-            Value::list(vec![Value::empty_set()]),
-            Value::map([(int(1), int(1))]),
-            Value::map([(int(1), int(2))]),
-            Value::map([(int(1), Value::empty_set())]),
-        ];
-        let hash = |v: &Value| {
-            let mut h = std::hash::DefaultHasher::new();
-            v.hash(&mut h);
-            h.finish()
-        };
-        for (i, a) in all.iter().enumerate() {
-            for (j, b) in all.iter().enumerate() {
-                assert_eq!(a == b, i == j, "{a:?} {b:?}");
-                assert_eq!(a.cmp(b), i.cmp(&j), "{a:?} {b:?}");
-                assert_eq!(a.partial_cmp(b), Some(i.cmp(&j)));
-                assert_eq!(hash(a) == hash(b), i == j, "{a:?} {b:?}");
-            }
-        }
-        // The empty map stands where the empty set does.
-        let map = || Value::map([]);
-        for (with, v) in [
-            (map(), Value::empty_set()),
-            (Value::set([map()]), Value::set([Value::empty_set()])),
-            (
-                Value::list(vec![map()]),
-                Value::list(vec![Value::empty_set()]),
-            ),
-        ] {
-            assert_eq!((&with, hash(&with)), (&v, hash(&v)));
-            for b in &all {
-                assert_eq!(with.cmp(b), v.cmp(b), "{with:?} {b:?}");
-                assert_eq!(b.cmp(&with), b.cmp(&v), "{with:?} {b:?}");
-                assert_eq!((with == *b, *b == with), (v == *b, *b == v));
-            }
-        }
-        all.push(map());
-        assert_eq!(
-            all.iter().collect::<std::collections::BTreeSet<_>>().len(),
-            26
-        );
     }
 }

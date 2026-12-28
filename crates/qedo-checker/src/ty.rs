@@ -244,7 +244,6 @@ impl Ty {
         };
         match (self, v) {
             // `{}` is both the empty set and the empty map.
-            (Ty::Set(_), Value::Map(m)) if m.is_empty() => Ok(()),
             (Ty::Map(k, _), Value::Set(s)) if s.is_empty() => {
                 ok(k.cardinality().is_none_or(|n| n == 0))
             }
@@ -565,8 +564,7 @@ impl Ty {
         })
     }
 
-    /// Converts a value into the form this type stores: `{}` becomes the empty
-    /// set or the empty map, and a copy of an `actor A in S` becomes its element of `S`
+    /// Converts a value into the form this type stores: a copy of an `actor A in S` becomes its element of `S`
     /// where the type expects plain values. `key` gives that element.
     ///
     /// `mixed` says whether the model has a type like `A or B`. Only then does
@@ -579,10 +577,8 @@ impl Ty {
             (Ty::Optional(_), Value::None) => Value::None,
             (Ty::Optional(t), v) => t.coerce(v, key, mixed),
             // The set itself says whether it holds copies or their elements.
+            (Ty::OneOf(s), v) if s.contains(&v) => v,
             (Ty::OneOf(s), v) => {
-                if let Some(member) = s.get(&v) {
-                    return member.clone();
-                }
                 let member = s.iter().find(|x| stands_for(&v, x, key)).cloned();
                 member.unwrap_or(v)
             }
@@ -591,8 +587,6 @@ impl Ty {
                 Some(k) => k,
                 None => Value::Actor(a, c),
             },
-            (Ty::Map(..), Value::Set(s)) if s.is_empty() => Value::map([]),
-            (Ty::Set(_), Value::Map(m)) if m.is_empty() => Value::empty_set(),
             (Ty::Set(t), Value::Set(s)) => {
                 if s.iter().any(needed) {
                     Value::set(s.iter().map(|x| t.coerce(x.clone(), key, mixed)))
@@ -813,10 +807,10 @@ pub fn needs_coercion(v: &Value, mixed: bool) -> bool {
     let needed = |v: &Value| needs_coercion(v, mixed);
     match v {
         Value::Actor(..) => true,
-        Value::Set(s) => s.is_empty() || s.iter().any(needed),
+        Value::Set(s) => s.iter().any(needed),
         Value::List(l) => l.iter().any(needed),
         Value::Tuple(l) => l.iter().any(needed),
-        Value::Map(m) => m.is_empty() || m.iter().any(|(k, x)| needed(k) || needed(x)),
+        Value::Map(m) => m.iter().any(|(k, x)| needed(k) || needed(x)),
         Value::Record(fs) => mixed && fs.iter().any(|(_, x)| needed(x)),
         Value::Variant(_, l) => mixed && l.iter().any(needed),
         _ => false,
@@ -1046,77 +1040,35 @@ mod tests {
         assert_eq!(wide.values(), Err("is unbounded".into()));
     }
 
-    /// The empty set and the empty map are equal, and a type stores one form.
+    /// `{}` is a value of sets, and of maps without keys.
     #[test]
-    fn an_empty_map_has_one_form() {
-        let one = |t: &Ty| Box::new(t.clone());
-        let (set, only_true) = (Ty::Set(Box::new(Ty::Bool)), Value::Bool(true));
-        let no_keys = Ty::Map(Box::new(Ty::Range(1, 0)), Box::new(Ty::Bool));
-        let row = |t: &Ty| Ty::Record(Arc::new(vec![(1, t.clone())]));
-        let message = |t: &Ty| Ty::Union(Arc::new(vec![(3, vec![(1, t.clone())])]));
-        let constant = |v: Value| Ty::OneOf(Arc::new([v, int(5)].into()));
-        let named = |_: u32, c: u32| Some(int(10 + i64::from(c)));
-        let (map, empty) = (Value::map([]), Value::empty_set());
-        type Wrap<'a> = (&'a dyn Fn(&Ty) -> Ty, &'a dyn Fn(Value) -> Value);
-        let kinds: [Wrap; 8] = [
-            (&|t| t.clone(), &|v| v),
-            (&row, &|v| Value::Record(Arc::new(vec![(1, v)]))),
-            (&message, &|v| Value::Variant(3, Arc::new(vec![v]))),
-            (&|t| Ty::Set(one(t)), &|v| Value::set([v])),
-            (&|t| Ty::List(one(t), 2), &|v| Value::list(vec![v])),
-            (&|t| Ty::Map(Box::new(Ty::Range(0, 0)), one(t)), &|v| {
-                Value::map([(int(0), v)])
-            }),
-            (&|t| Ty::Tuple(vec![Ty::Bool, t.clone()]), &|v| {
-                Value::tuple(vec![only_true.clone(), v])
-            }),
-            (&|t| Ty::Tuple(vec![row(t)]), &|v| {
-                Value::tuple(vec![Value::Record(Arc::new(vec![(1, v)]))])
-            }),
-        ];
-        for (at, (ty, value)) in kinds.iter().enumerate() {
-            let several = [
-                vec![ty(&no_keys), ty(&set)],
-                vec![ty(&set), ty(&no_keys)],
-                vec![ty(&no_keys), Ty::Range(7, 8)],
-                vec![Ty::Range(7, 8), ty(&set)],
-                vec![constant(value(map.clone())), Ty::Bool],
-                vec![Ty::Bool, constant(value(empty.clone()))],
-                vec![constant(value(empty.clone())), ty(&no_keys)],
-            ];
-            for types in several {
-                let several = Ty::either(types);
-                let [a, b] = [&map, &empty].map(|v| several.coerce(value(v.clone()), &named, true));
-                assert_eq!(format!("{a:?}"), format!("{b:?}"), "{at} {several:?}");
-                assert_eq!(several.check(&a, Reach::ALL), Ok(()), "{at} {several:?}");
-                assert_eq!(
-                    several.count(),
-                    Ok(several.values().unwrap().len()),
-                    "{at} {several:?}"
-                );
-            }
+    fn an_empty_map_is_the_empty_set() {
+        let set = Ty::Set(Box::new(Ty::Bool));
+        let map = |keys: Ty| Ty::Map(Box::new(keys), Box::new(Ty::Bool));
+        let no_keys = map(Ty::Range(1, 0));
+        let empty = Value::map([]);
+        assert_eq!(empty, Value::empty_set());
+        for (ty, fits) in [
+            (set.clone(), true),
+            (no_keys.clone(), true),
+            (map(Ty::Bool), false),
+            (Ty::either(vec![map(Ty::Bool), set.clone()]), true),
+            (Ty::either(vec![map(Ty::Bool), Ty::Int]), false),
+        ] {
+            assert_eq!(ty.check(&empty, Reach::ALL).is_ok(), fits, "{ty:?}");
         }
-        for (ty, form) in [(&set, &empty), (&no_keys, &map)] {
-            for v in [&map, &empty] {
-                assert_eq!(ty.check(v, Reach::ALL), Ok(()));
-                let stored = ty.coerce(v.clone(), &named, false);
-                assert_eq!(format!("{stored:?}"), format!("{form:?}"));
-            }
-        }
-        let with_keys = Ty::Map(Box::new(Ty::Bool), Box::new(Ty::Bool));
         let full = Value::map([(int(0), int(0))]);
-        for (ty, v) in [(&with_keys, &map), (&with_keys, &empty), (&set, &full)] {
-            assert_eq!(ty.check(v, Reach::ALL), Err(Misfit::Outside));
+        assert_eq!(set.check(&full, Reach::ALL), Err(Misfit::Outside));
+        let one_of = Ty::OneOf(Arc::new([Value::tuple(vec![empty])].into()));
+        for (types, count) in [
+            (vec![no_keys.clone(), set.clone()], 4),
+            (vec![Ty::Tuple(vec![no_keys]), one_of.clone()], 1),
+            (vec![one_of, Ty::Tuple(vec![set])], 4),
+        ] {
+            let ty = Ty::either(types);
+            assert_eq!(ty.count(), Ok(count), "{ty:?}");
+            assert_eq!(ty.values().unwrap().len(), count, "{ty:?}");
         }
-        // A copy stays one where a type has it, also beside `{}`.
-        let copies = Ty::Actor {
-            actor: 0,
-            copies: 2,
-        };
-        let copy = Value::Actor(0, 1);
-        let ty = Ty::either([Ty::Range(10, 11), copies].map(|t| Ty::Tuple(vec![t, set.clone()])));
-        let v = Value::tuple(vec![copy.clone(), map]);
-        assert_eq!(ty.coerce(v, &named, true), Value::tuple(vec![copy, empty]));
     }
 
     #[test]
@@ -1291,7 +1243,7 @@ mod tests {
     }
 
     #[test]
-    fn coerce_replaces_keyed_copies_and_empty_sets() {
+    fn coerce_replaces_keyed_copies() {
         let key = |a: u32, c: u32| (a == 1).then(|| Value::Sym(10 + c));
         let copy = Value::Actor(1, 0);
         let plain = Value::Actor(0, 0);
@@ -1354,7 +1306,7 @@ mod tests {
             &Value::map([(Value::Int(1), Value::Int(1))]),
             true
         ));
-        assert!(needs_coercion(&Value::empty_set(), true));
+        assert!(!needs_coercion(&Value::empty_set(), true));
         assert!(!needs_coercion(&Value::set([Value::Bool(true)]), true));
     }
 
@@ -1586,10 +1538,6 @@ mod tests {
         let pair = Value::tuple(vec![Value::empty_set(), int(1)]);
         let single = Ty::Tuple(vec![map]);
         assert_eq!(single.coerce(pair.clone(), &key, true), pair);
-        assert!(needs_coercion(
-            &Value::tuple(vec![Value::empty_set()]),
-            true
-        ));
         assert!(!needs_coercion(&Value::tuple(vec![int(1)]), true));
     }
 }
