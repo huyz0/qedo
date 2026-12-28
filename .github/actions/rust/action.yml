@@ -29,11 +29,12 @@ runs:
     - uses: Swatinem/rust-cache@v2
       with:
         key: ${{ inputs.key }}
+    # If its download fails, or GitHub's cache is down so that the server does
+    # not start, rustc runs alone: a problem with sccache never fails a build.
     - uses: mozilla-actions/sccache-action@v0.0.11
+      continue-on-error: true
       with:
         version: v0.23.0
-    # Without GitHub's cache the server does not start. Then rustc runs alone,
-    # so that a problem with the cache never fails a build.
     - shell: bash
       env:
         SCCACHE_GHA_ENABLED: "true"

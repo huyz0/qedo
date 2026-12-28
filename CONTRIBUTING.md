@@ -23,7 +23,7 @@ cargo install sccache --locked
 rustc-wrapper = "sccache"
 ```
 
-`sccache --show-stats` tells what it reused. It is not in the repository's own settings, because then nobody could build Qedo without it. CI uses it through [`.github/actions/rust`](.github/actions/rust/action.yml).
+`sccache --show-stats` tells what it reused. It refuses to run where `CARGO_INCREMENTAL=1` is set, so leave that variable out. It is not in the repository's own settings, because then nobody could build Qedo without it. CI uses it through [`.github/actions/rust`](.github/actions/rust/action.yml).
 
 The other parts have their own instructions: [`web/`](web/README.md), [`web/studio/`](web/studio/README.md), [`libs/go/`](libs/go/README.md) and [`libs/jvm/`](libs/jvm/README.md).
 
