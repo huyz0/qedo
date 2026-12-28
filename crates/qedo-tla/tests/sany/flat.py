@@ -3,7 +3,7 @@
     python3 flat.py tla2tools.jar FOLDER
 
 Each folder in FOLDER has a module `M` with `M.cfg`, and `Flat.tla` with `Flat.cfg`, which the test
-`flat` compares with what Qedo makes. TLC has to print the same values and find the same number of
+`flat` or `time` compares with what Qedo makes. TLC has to print the same values and find the same number of
 states with both, and no mistake.
 """
 
@@ -13,6 +13,12 @@ import shutil
 import subprocess
 import sys
 import tempfile
+
+# What TLC says about definitions with `[]` or `WF` that have parameters.
+UNREADABLE = [
+    "did not specify the initial state predicate",
+    "FormalParamNode cannot be cast",
+]
 
 
 def main():
@@ -26,6 +32,9 @@ def main():
         if "the value of a variable contains" in theirs:
             # TLC 1.7.4 cannot use `F(1) = 2` in a `.cfg` file.
             print(f"{folder.name}: left out, this version of TLC cannot read it")
+            continue
+        if any(problem in theirs for problem in UNREADABLE) and "No error has been found" in ours:
+            print(f"{folder.name}: no mistake, but this version of TLC cannot read the modules")
             continue
         if ours == theirs and "No error has been found" in ours:
             print(f"{folder.name}: the same, {len(ours.splitlines())} lines")
@@ -52,7 +61,9 @@ def result(jar, folder, module):
         r"|  (Estimates of|because two|calculated|based on)"
     )
     kept = [line for line in rest.splitlines() if not varies.match(line)]
-    return "\n".join(kept) + "\n"
+    text = "\n".join(kept) + "\n"
+    # `… distinct states at (2026-12-28 22:23:04)`
+    return re.sub(r" at \([-0-9: ]+\)", "", text)
 
 
 main()
