@@ -553,9 +553,8 @@ impl<'a> Copier<'a> {
         self.spend(cost(&params, &name))?;
         let names = Scope::inside(around);
         params.extend(self.new_locals(&instance.params, &names)?);
-        self.contexts += 1;
         let context = Rc::new(Context {
-            id: self.contexts,
+            id: self.new_context(),
             parent: Some((parent.clone(), id)),
             module: instance.module,
             guest_in: None,
@@ -596,6 +595,11 @@ impl<'a> Copier<'a> {
         }
     }
 
+    fn new_context(&mut self) -> usize {
+        self.contexts += 1;
+        self.contexts
+    }
+
     /// The context for a text of the root module that a replacement brings into `context`.
     fn guest(&mut self, context: &Rc<Context>) -> Result<Rc<Context>> {
         if context.guest_in.is_some() {
@@ -605,9 +609,8 @@ impl<'a> Copier<'a> {
             return Ok(guest.clone());
         }
         self.spend(cost(&context.params, &context.name))?;
-        self.contexts += 1;
         let guest = Rc::new(Context {
-            id: self.contexts,
+            id: self.new_context(),
             parent: context.parent.clone(),
             module: self.root.module,
             guest_in: Some(context.clone()),
