@@ -15,7 +15,7 @@ use std::collections::HashSet;
 mod calls;
 mod real;
 pub use calls::{different_names, parameters};
-use calls::{open, Calls};
+use calls::{different_values, open, Calls};
 use real::{Real, Run};
 
 /// What every test together must reach.
@@ -93,7 +93,8 @@ pub fn generate_cases(
     max: usize,
     negative: bool,
 ) -> Result<Generated, String> {
-    (0..m.units.len()).try_for_each(|u| different_names(m, u))?;
+    (0..m.units.len())
+        .try_for_each(|u| different_names(m, u).and_then(|()| different_values(m, u)))?;
     let hidden = hidden_slots(m);
     let shown = || (m.slots.iter().enumerate()).filter(|(i, _)| !hidden.contains(i));
     if let Some((_, slot)) = shown().find(|(_, slot)| mixes_sets(&slot.ty)) {

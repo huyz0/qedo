@@ -7,6 +7,7 @@ use qedo_checker::conform::testgen::{self, Cover};
 use qedo_checker::conform::values;
 use qedo_checker::conform::verify::{self, Conformance, Options, RunResult};
 use qedo_checker::ir::Model;
+use qedo_checker::Verdict;
 
 pub(crate) fn model(path: &str) -> Model {
     let full = format!("{}/tests/conform/{path}", env!("CARGO_MANIFEST_DIR"));
@@ -490,10 +491,7 @@ fn the_model_must_have_an_initial_state() {
         &Options::default(),
     )
     .unwrap_err();
-    assert!(
-        matches!(&err, verify::Failure::Model(why) if why.contains("is 5")),
-        "{err:?}"
-    );
+    assert!(err.contains("is 5"), "{err}");
     assert!(testgen::generate(&m, Cover::Steps, 10)
         .unwrap_err()
         .contains("is 5"));
@@ -912,7 +910,7 @@ fn a_log_that_can_mean_two_values() {
         let log =
             format!("{ok}\n{{\"qedo\":{{\"step\":\"change\",\"state\":{{\"{var}\":{json}}}}}}}\n");
         let runs = events::runs(events::scan(3, &log).unwrap()).unwrap();
-        verify::verify(&m, runs, &Options::default())
+        verify::verify(&m, runs, &Options::default()).unwrap()
     };
     // In a set, the order makes no difference. In a tuple, there are two.
     let unclear = "(set of 0..1) or (0..1, 0..1)";
@@ -929,16 +927,27 @@ fn a_log_that_can_mean_two_values() {
         ("d", "[[0,1],0]", "[0,1]", unclear),
         ("e", "[0,1]", "[0,1]", both),
         ("f", "{\"red\":[0,1],\"blue\":[1]}", "[0,1]", both),
+        ("g", "[[0,1],0]", "[0,1]", unclear),
+        // Two keys look the same, but both have a value here.
+        ("h", "[[[0,1],true],[[0,1],true],[[1],true]]", "[0,1]", both),
     ] {
         let message = format!(
             "`{var}`: {part} can be more than one value of type {ty}, and a log does not say which"
         );
-        let want = verify::Failure::Unclear {
-            file: 3,
-            line: 2,
-            message,
-        };
-        assert_eq!(read(var, json).unwrap_err(), want);
+        let got = read(var, json);
+        match &got[0].outcome {
+            Conformance::Unclear(d) => {
+                assert_eq!((d.file, d.line, &d.reason), (3, 2, &message));
+            }
+            other => panic!("{var} = {json}: {other:?}"),
+        }
+        let files = vec!["run.log".to_string(); 4];
+        assert_eq!(
+            verify::render(&m, &files, &got).lines().nth(1).unwrap(),
+            format!("  ? the run could not be checked beyond run.log line 2: {message}")
+        );
+        let report = verify::report(&m, &got);
+        assert!(matches!(&report.results[0].verdict, Verdict::Unknown(why) if *why == message));
     }
     // These have one meaning, whether it fits the model or not.
     let log = "{\"qedo\":{\"step\":\"change\",\"state\":{\"d\":[[0,1],\"red\"],\"e\":[1]}}}\n";
@@ -950,15 +959,26 @@ fn a_log_that_can_mean_two_values() {
         ("a", "true", "the model has a = false"),
         ("d", "[[1,0],\"red\"]", "the model has d = ((0, 1), red)"),
         ("d", "[[0,1],\"green\"]", "is not a value of type"),
+        ("d", "[[0,1],5]", "is not a value of type"),
+        ("g", "[[0,1],5]", "[[0,1],5] is not a value of type"),
         ("e", "[0]", "is not a value of type"),
+        // This lacks a key, whichever one `[0,1]` is.
+        ("h", "[[[0,1],true],[[1],true]]", "is not a value of type"),
     ] {
-        let out = verify::render(&m, &vec![String::new(); 4], &read(var, json).unwrap());
+        let out = verify::render(&m, &vec![String::new(); 4], &read(var, json));
         assert!(out.contains(why), "{var} = {json}: {out}");
     }
     let why = testgen::generate(&m, Cover::Steps, 100).err().unwrap();
     let want = "a: its type (set of 0..1) or (0..1, 0..1) or bool mixes a set with other values. \
                 A test cannot tell from a logged array whether its order counts, so give the set \
                 and the other values variables of their own";
+    assert_eq!(why, want);
+    let src = "type T = (list of 1..2 max 2) or (1..2, 1..2)\nvar x: 0..2 = 0\n\
+               action G(p: T):\n    x = 1 if p == (1, 2) else 2\n";
+    let m = qedo_checker::compile::compile(src, &qedo_core::parse(src).model).unwrap();
+    let why = testgen::generate(&m[0], Cover::Steps, 100).err().unwrap();
+    let want = "G: a test writes the values (1, 1) and [1, 1] of `p` the same way, as [1,1]. \
+                Give them actions of their own";
     assert_eq!(why, want);
 }
 

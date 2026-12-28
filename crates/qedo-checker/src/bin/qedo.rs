@@ -548,16 +548,8 @@ fn verify_cmd(rest: &[String]) -> ExitCode {
     let export = args.value("--studio").map(|path| (path, runs.clone()));
     let results = match verify::verify(&m, runs, &opts) {
         Ok(r) => r,
-        Err(verify::Failure::Model(e)) => {
+        Err(e) => {
             eprintln!("{model_path}: {e}");
-            return ExitCode::from(2);
-        }
-        Err(verify::Failure::Unclear {
-            file,
-            line,
-            message,
-        }) => {
-            eprintln!("{} line {line}: {message}", logs[file]);
             return ExitCode::from(2);
         }
     };
@@ -579,14 +571,17 @@ fn verify_cmd(rest: &[String]) -> ExitCode {
     } else {
         print!("{}", verify::render(&m, logs, &results));
     }
-    if results
-        .iter()
-        .all(|r| r.outcome == verify::Conformance::Conforms)
-    {
-        ExitCode::SUCCESS
-    } else {
-        ExitCode::from(1)
-    }
+    let exit = |r: &verify::RunResult| match r.outcome {
+        verify::Conformance::Conforms => 0,
+        // A mistake in the log says nothing about the code.
+        verify::Conformance::Unclear(_) => 2,
+        _ => 1,
+    };
+    let codes: Vec<u8> = results.iter().map(exit).collect();
+    ExitCode::from(match codes.contains(&1) {
+        true => 1,
+        false => codes.into_iter().max().unwrap_or(0),
+    })
 }
 
 fn tests_cmd(rest: &[String]) -> ExitCode {

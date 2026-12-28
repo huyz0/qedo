@@ -146,10 +146,27 @@ pub fn mixes_sets(t: &Ty) -> bool {
 pub fn decode(m: &Model, t: &Ty, j: &Json) -> Result<Value, Unread> {
     let mut unclear = None;
     let v = decode_raw(m, t, j, &mut unclear).map_err(Unread::Other)?;
-    match (unclear, t.check(&v, Reach::ALL)) {
-        (Some(why), _) => Err(Unread::Several(why)),
-        (None, Err(Misfit::Outside)) => Err(Unread::Other(mismatch(m, t, j))),
+    match unclear {
+        Some(two) if two.can_fit(t, &v) => Err(Unread::Several(two.why)),
+        _ if matches!(t.check(&v, Reach::ALL), Err(Misfit::Outside)) => {
+            Err(Unread::Other(mismatch(m, t, j)))
+        }
         _ => Ok(v),
+    }
+}
+
+/// A part of a logged value that can mean two things.
+struct Unclear {
+    why: String,
+    /// Two keys of a map were read as the same one, so the other values that
+    /// they can mean count.
+    merged: bool,
+}
+
+impl Unclear {
+    /// Whether one of the values fits the type, where `v` is the first.
+    fn can_fit(&self, t: &Ty, v: &Value) -> bool {
+        self.merged || t.check(v, Reach::ALL).is_ok()
     }
 }
 
@@ -158,17 +175,18 @@ fn mismatch(m: &Model, t: &Ty, j: &Json) -> String {
 }
 
 /// What is wrong with a value that a log cannot tell from another one.
-fn several(m: &Model, t: &Ty, j: &Json) -> String {
-    format!(
+fn several(m: &Model, t: &Ty, j: &Json) -> Unclear {
+    let why = format!(
         "{} can be more than one value of type {}, and a log does not say which",
         j.text(),
         t.show(m)
-    )
+    );
+    Unclear { why, merged: false }
 }
 
 /// One value that `j` can mean. If there are more, `unclear` says so. It
 /// counts only if the value fits where it stands.
-fn decode_raw(m: &Model, t: &Ty, j: &Json, unclear: &mut Option<String>) -> Result<Value, String> {
+fn decode_raw(m: &Model, t: &Ty, j: &Json, unclear: &mut Option<Unclear>) -> Result<Value, String> {
     let bad = || mismatch(m, t, j);
     match (t, j) {
         (Ty::Optional(_), Json::Null) => Ok(Value::None),
@@ -180,10 +198,14 @@ fn decode_raw(m: &Model, t: &Ty, j: &Json, unclear: &mut Option<String>) -> Resu
                 let Ok(v) = decode_raw(m, part, j, &mut within) else {
                     continue;
                 };
-                if part.check(&v, Reach::ALL).is_err() {
+                let fits = match &within {
+                    Some(two) => two.can_fit(part, &v),
+                    None => part.check(&v, Reach::ALL).is_ok(),
+                };
+                if !fits {
                     continue;
                 }
-                let v = t.coerce(v, &|_, _| None);
+                let v = t.coerce(v, &|_, _| None, true);
                 if found.as_ref().is_some_and(|first| *first != v) {
                     within = Some(several(m, t, j));
                 }
@@ -270,6 +292,9 @@ fn decode_raw(m: &Model, t: &Ty, j: &Json, unclear: &mut Option<String>) -> Resu
                     decode_raw(m, x, val, unclear)?,
                 );
             }
+            if let Some(two) = unclear.as_mut().filter(|_| out.len() < fields.len()) {
+                two.merged = true;
+            }
             Ok(Value::Map(Arc::new(out)))
         }
         (Ty::Map(k, x), Json::Arr(pairs)) => {
@@ -284,6 +309,9 @@ fn decode_raw(m: &Model, t: &Ty, j: &Json, unclear: &mut Option<String>) -> Resu
                     decode_raw(m, x, val, unclear)?,
                 );
             }
+            if let Some(two) = unclear.as_mut().filter(|_| out.len() < pairs.len()) {
+                two.merged = true;
+            }
             Ok(Value::Map(Arc::new(out)))
         }
         (Ty::Actor { actor, copies }, Json::Str(s)) => (0..*copies)
@@ -295,7 +323,12 @@ fn decode_raw(m: &Model, t: &Ty, j: &Json, unclear: &mut Option<String>) -> Resu
 }
 
 /// A map key written as an object key: as a string first, then as JSON text.
-fn decode_key(m: &Model, k: &Ty, key: &str, unclear: &mut Option<String>) -> Result<Value, String> {
+fn decode_key(
+    m: &Model,
+    k: &Ty,
+    key: &str,
+    unclear: &mut Option<Unclear>,
+) -> Result<Value, String> {
     let mut within = None;
     let as_str = decode_raw(m, k, &Json::Str(key.to_string()), &mut within);
     match (as_str, super::jsonv::parse(key)) {

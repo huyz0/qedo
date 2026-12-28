@@ -65,6 +65,26 @@ pub fn different_names(m: &Model, u: usize) -> Result<(), String> {
     }
 }
 
+/// Refuses a parameter with two values that a test writes the same way.
+pub fn different_values(m: &Model, u: usize) -> Result<(), String> {
+    for (name, values) in parameters(m, u) {
+        let mut seen = FxHashMap::default();
+        for v in &values {
+            let text = encode(m, v).text();
+            if let Some(other) = seen.insert(text.clone(), v) {
+                return Err(format!(
+                    "{}: a test writes the values {} and {} of `{name}` the same way, as {text}. \
+                     Give them actions of their own",
+                    m.units[u].name,
+                    m.show(other),
+                    m.show(v)
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 impl<'a> Calls<'a> {
     pub fn new(m: &'a Model, g: &'a Graph) -> Self {
         let args = (0..m.units.len())

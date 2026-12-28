@@ -445,13 +445,21 @@ fn verify_exit_codes() {
         "two-meanings.log",
         "{\"qedo\":{\"init\":true,\"state\":{\"a\":[1,0]}}}\n",
     );
-    let (code, out, err) = qedo(&["verify", "tests/conform/mixed_sets.qed", log.path()]);
-    assert_eq!((code, out.as_str()), (2, ""));
-    let start = format!(
-        "{} line 1: `a`: [1,0] can be more than one value",
-        log.path()
+    let model = "tests/conform/mixed_sets.qed";
+    let (code, out, err) = qedo(&["verify", model, log.path()]);
+    assert_eq!((code, err.as_str()), (2, ""), "{out}");
+    let start = format!("beyond {} line 1: `a`: [1,0] can be more", log.path());
+    assert!(out.contains(&start), "{out}");
+    // Another run that breaks the model still counts.
+    let wrong = "{\"qedo\":{\"init\":true,\"run\":\"b\",\"state\":{\"a\":true}}}\n";
+    let two = std::fs::read_to_string(log.path()).unwrap() + wrong;
+    let both = TempFile::new("two-runs.log", &two);
+    let (code, out, _) = qedo(&["verify", model, both.path()]);
+    assert_eq!(code, 1, "{out}");
+    assert!(
+        out.contains("could not be checked beyond") && out.contains("run \"b\" does not conform"),
+        "{out}"
     );
-    assert!(err.starts_with(&start), "{err}");
 }
 
 #[test]

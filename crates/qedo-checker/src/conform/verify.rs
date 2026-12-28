@@ -49,6 +49,8 @@ pub enum Conformance {
     Breaks(Deviation),
     /// Every event fits the model, but some may be missing.
     Incomplete(String),
+    /// An event has a value that can mean two things.
+    Unclear(Deviation),
     /// Could not be decided (too many matching states).
     Unknown(String),
 }
@@ -76,29 +78,17 @@ pub struct RunResult {
     pub blind: Vec<String>,
 }
 
-/// Why the runs of a log could not be checked.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Failure {
-    /// The model has no initial state.
-    Model(String),
-    /// An event has a value that can mean two things.
-    Unclear {
-        file: usize,
-        line: usize,
-        message: String,
-    },
-}
-
-/// Checks each run of a log.
-pub fn verify(m: &Model, runs: Runs, opts: &Options) -> Result<Vec<RunResult>, Failure> {
-    let init = explore::initial_states(m).map_err(|e| Failure::Model(e.0.message.clone()))?;
+/// Checks each run of a log. Fails only if the model has no initial state.
+pub fn verify(m: &Model, runs: Runs, opts: &Options) -> Result<Vec<RunResult>, String> {
+    let init = explore::initial_states(m).map_err(|e| e.0.message.clone())?;
     // The log says how far a run goes, not the limits of a search. Steps that
     // nobody logs change no value that has such a limit.
     let mut free = m.clone();
     free.settings.reach = Reach::ALL;
-    runs.into_iter()
+    Ok(runs
+        .into_iter()
         .map(|(run, events)| Checker::new(&free, opts).run(run, &init, &events))
-        .collect()
+        .collect())
 }
 
 struct Node {
@@ -156,12 +146,7 @@ impl<'a> Checker<'a> {
         }
     }
 
-    fn run(
-        mut self,
-        run: Option<String>,
-        init: &[Vec<Value>],
-        events: &[Event],
-    ) -> Result<RunResult, Failure> {
+    fn run(mut self, run: Option<String>, init: &[Vec<Value>], events: &[Event]) -> RunResult {
         let mut layer: Vec<usize> = init
             .iter()
             .map(|s| self.push(s.as_slice().into(), None, None, vec![]))
@@ -170,18 +155,7 @@ impl<'a> Checker<'a> {
         let mut outcome = Conformance::Conforms;
         for (i, e) in events.iter().enumerate() {
             checked = i + 1;
-            let target = match self.target(e) {
-                Ok(t) => Ok(t),
-                Err(Unread::Other(why)) => Err(why),
-                Err(Unread::Several(message)) => {
-                    return Err(Failure::Unclear {
-                        file: e.file,
-                        line: e.line,
-                        message,
-                    })
-                }
-            };
-            match self.event(&layer, e, target, i.checked_sub(1).map(|p| &events[p])) {
+            match self.event(&layer, e, i.checked_sub(1).map(|p| &events[p])) {
                 Ok(next) => layer = next,
                 Err(o) => {
                     outcome = o;
@@ -205,13 +179,13 @@ impl<'a> Checker<'a> {
             }
         }
         let trace = self.trace(layer[0], &outcome);
-        Ok(RunResult {
+        RunResult {
             run,
             events: checked,
             outcome,
             trace,
             blind: self.blind,
-        })
+        }
     }
 
     /// Whether the step to a state changed shared variables of the model, and
@@ -266,6 +240,7 @@ impl<'a> Checker<'a> {
                 "the run follows the model, but at {} {}",
                 d.event, d.reason
             )),
+            Conformance::Unclear(d) => Some(d.reason.clone()),
             Conformance::Incomplete(why) | Conformance::Unknown(why) => Some(why.clone()),
         };
         Trace {
@@ -281,7 +256,6 @@ impl<'a> Checker<'a> {
         &mut self,
         layer: &[usize],
         e: &Event,
-        target: Result<Target, String>,
         before: Option<&Event>,
     ) -> Result<Vec<usize>, Conformance> {
         let deviate = |what: &str, reason: String| {
@@ -292,7 +266,15 @@ impl<'a> Checker<'a> {
                 reason,
             })
         };
-        let t = target.map_err(|r| deviate(&describe_event(e), r))?;
+        let t = self.target(e).map_err(|why| match why {
+            Unread::Other(reason) => deviate(&describe_event(e), reason),
+            Unread::Several(reason) => Conformance::Unclear(Deviation {
+                file: e.file,
+                line: e.line,
+                event: describe_event(e),
+                reason,
+            }),
+        })?;
         if before.is_some_and(|b| b.kind == Kind::End) {
             return Err(deviate(
                 &t.what,
@@ -730,6 +712,14 @@ pub fn render(m: &Model, files: &[String], results: &[RunResult]) -> String {
                     r.events
                 );
             }
+            Conformance::Unclear(d) => {
+                let (file, line) = (&files[d.file], d.line);
+                let _ = writeln!(
+                    out,
+                    "  ? {name} could not be checked beyond {file} line {line}: {}",
+                    d.reason
+                );
+            }
             Conformance::Unknown(why) => {
                 let _ = writeln!(
                     out,
@@ -761,6 +751,7 @@ pub fn report(m: &Model, results: &[RunResult]) -> crate::Report {
                     Conformance::Deviates(_) | Conformance::Breaks(_) => {
                         Verdict::Fails(r.trace.clone())
                     }
+                    Conformance::Unclear(d) => Verdict::Unknown(d.reason.clone()),
                     Conformance::Incomplete(why) | Conformance::Unknown(why) => {
                         Verdict::Unknown(why.clone())
                     }

@@ -785,7 +785,7 @@ fn initial_values(m: &Model, a: u32, c: u32, var: u32) -> R<Vec<Value>> {
     match &v.init {
         Init::Value(e) => {
             let x = eval(&env, e, &mut frame)?;
-            Ok(vec![v.ty.coerce(x, &key_fn(m))])
+            Ok(vec![v.ty.coerce(x, &key_fn(m), m.either.is_some())])
         }
         Init::Any => {
             v.ty.values()
@@ -796,7 +796,7 @@ fn initial_values(m: &Model, a: u32, c: u32, var: u32) -> R<Vec<Value>> {
             let all = elements(&env, &x, e.span)?;
             Ok(all
                 .into_iter()
-                .map(|x| v.ty.coerce(x, &key_fn(m)))
+                .map(|x| v.ty.coerce(x, &key_fn(m), m.either.is_some()))
                 .collect())
         }
     }
@@ -1728,7 +1728,7 @@ impl Run<'_> {
             })
         };
         if whole.is_none() {
-            v = ty.coerce(v, &key_fn(self.m));
+            v = ty.coerce(v, &key_fn(self.m), self.m.either.is_some());
             ty.check(&v, self.reach)
                 .map_err(|e| misfit(&v, e, path.len()))?;
         }
@@ -1736,7 +1736,7 @@ impl Run<'_> {
         if let Some(n) = whole {
             let (path, keys) = (&path[..n], &keys[..n]);
             let v = part_at(&env(self, st!(w)), slot, path, keys, span)?;
-            let v = ty.coerce(v, &key_fn(self.m));
+            let v = ty.coerce(v, &key_fn(self.m), self.m.either.is_some());
             ty.check(&v, self.reach).map_err(|e| misfit(&v, e, n))?;
             *self.place(w, slot, path, keys, span)? = v;
         }
@@ -1763,7 +1763,9 @@ impl Run<'_> {
     fn send(&self, w: &mut Work, c: &ChanRef, msg: &E, broadcast: bool, span: Span) -> R<bool> {
         let ch = &self.m.channels[c.chan as usize];
         let v = { eval(&env(self, st!(w)), msg, &mut w.frame)? };
-        let v = ch.msg_ty.coerce(v, &key_fn(self.m));
+        let v = ch
+            .msg_ty
+            .coerce(v, &key_fn(self.m), self.m.either.is_some());
         let misfit = |misfit| {
             EvalError::misfit(span, misfit, || {
                 format!(
@@ -1863,7 +1865,7 @@ impl Run<'_> {
         for (var, e) in args {
             let v = { eval(&env(self, st!(w)), e, &mut w.frame)? };
             let ty = &actor.vars[*var as usize].ty;
-            let v = ty.coerce(v, &key_fn(self.m));
+            let v = ty.coerce(v, &key_fn(self.m), self.m.either.is_some());
             if let Err(misfit) = ty.check(&v, self.reach) {
                 let error = EvalError::misfit(span, misfit, || {
                     format!(

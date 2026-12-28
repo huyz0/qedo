@@ -1224,8 +1224,9 @@ pub fn eval(env: &Env, e: &E, frame: &mut Vec<Value>) -> R<Value> {
             let mut vals = Vec::with_capacity(fields.len());
             for (i, (x, ty)) in fields.iter().enumerate() {
                 let v = eval(env, x, frame)?;
-                let v = if crate::ty::needs_coercion(&v) {
-                    ty.coerce(v, &|a, c| env.key(a, c))
+                let mixed = env.m.either.is_some();
+                let v = if crate::ty::needs_coercion(&v, mixed) {
+                    ty.coerce(v, &|a, c| env.key(a, c), mixed)
                 } else {
                     v
                 };
@@ -1255,8 +1256,9 @@ pub fn eval(env: &Env, e: &E, frame: &mut Vec<Value>) -> R<Value> {
             let mut vals = Vec::with_capacity(fields.len());
             for (f, x, ty) in fields {
                 let v = eval(env, x, frame)?;
-                let v = if crate::ty::needs_coercion(&v) {
-                    ty.coerce(v, &|a, c| env.key(a, c))
+                let mixed = env.m.either.is_some();
+                let v = if crate::ty::needs_coercion(&v, mixed) {
+                    ty.coerce(v, &|a, c| env.key(a, c), mixed)
                 } else {
                     v
                 };

@@ -13,6 +13,8 @@ var c: (list of Unclear max 1) or none = none
 var d: (Unclear, 0..1) or (Pair, Colour) or none = none
 var e: Both = [1]
 var f: map Colour to Both = map k in Colour: [1]
+var g: (Unclear, 0..1) = ({}, 0)
+var h: map Both to bool = map k in Both: false
 
 action change:
     when d == none

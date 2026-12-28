@@ -248,44 +248,55 @@ fn context(parents: &[T], line: &[T]) -> (&'static str, &'static [&'static str])
     )
 }
 
-/// The part of the type that is being written at the end of `line`, if it has
-/// one: `set of Phil or` in `var x: set of Phil or`.
-fn type_so_far(line: &[T]) -> Option<&[T]> {
-    let after = |is: fn(&T) -> bool| Some(&line[line.iter().rposition(is)? + 1..]);
+/// Where the type starts that is being written at the end of `line`, if there is
+/// one: at `set` in `var x: set of Phil or`. `text` has the text of each token.
+fn type_start(line: &[T], text: &[&str]) -> Option<usize> {
+    let after = |is: fn(&T) -> bool| Some(line.iter().rposition(is)? + 1);
     let assigned = line.contains(&T::Assign);
     // `timer` is no keyword.
     let timer = matches!(line, [T::Ident, T::Ident, T::Colon, ..]);
-    match line.first()? {
-        T::Var | T::Channel if !assigned => after(|t| *t == T::Colon),
+    let start = match line.first()? {
+        T::Var | T::Channel | T::Action | T::Def if !assigned => after(|t| *t == T::Colon),
         T::Ident if timer && !assigned => after(|t| *t == T::Colon),
-        // Also the type of a field.
-        T::Type if assigned => after(|t| matches!(t, T::Assign | T::Pipe | T::Colon)),
-        // The type of a parameter. The brackets around it are open.
-        T::Action | T::Def if !assigned => {
-            let part = after(|t| *t == T::Colon)?;
-            let mut open = 0;
-            let ended = part.iter().any(|t| {
-                open += i32::from(opens(t)) - i32::from(closes(t));
-                open < 0 || (open == 0 && *t == T::Comma)
-            });
-            (!ended && left_open(line) > left_open(part)).then_some(part)
-        }
+        // Also the type of a field. After `|`, the name of a variant comes.
+        T::Type if assigned => after(|t| matches!(t, T::Assign | T::Colon)),
         _ => None,
+    }?;
+    // For each bracket that is open, whether it holds a value or fields, as in
+    // `0..len(` and `type T = Ping(`.
+    let mut open = vec![];
+    for (i, t) in line.iter().enumerate().skip(start) {
+        if opens(t) {
+            let called = i > start && line[i - 1] == T::Ident && text[i - 1] != "to";
+            open.push(*t != T::LParen || called);
+        } else if closes(t) {
+            // The end of the parameters or fields.
+            open.pop()?;
+        } else if open.is_empty() && matches!(t, T::Comma | T::Pipe) {
+            return None;
+        }
     }
+    (!open.contains(&true)).then_some(start)
 }
 
-/// The same as [`context`] in a type. `word` is the one before the cursor.
-fn type_context(line: &[T], word: &str) -> Option<(&'static str, &'static [&'static str])> {
-    let part = type_so_far(line)?;
-    Some(match (part.last().or(line.last())?, word) {
+/// The same as [`context`] in a type.
+fn type_context(line: &[T], text: &[&str]) -> Option<(&'static str, &'static [&'static str])> {
+    let start = type_start(line, text)?;
+    let (part, words) = (&line[start..], &text[start..]);
+    // Whether one of these still waits for this word.
+    let waits = |of: T, before: usize, word: &str| {
+        let all = part.iter().filter(|t| **t == of).count() + before;
+        all > words.iter().filter(|w| **w == word).count()
+    };
+    Some(match (line.last()?, *text.last()?) {
         (T::Or, _) => ("type", &["bool", "int", "map", "list", "set", "none"]),
         (T::Colon | T::Of | T::LParen | T::Comma, _) | (T::Ident, "to") => {
             ("type", &["bool", "int", "map", "list", "set"])
         }
         (T::Ident, "max") => ("expression", &[]),
         (T::Ident | T::Int | T::RParen | T::KwNone, _) => {
-            let max = part.contains(&T::List) || line.first() == Some(&T::Channel);
-            match (max, part.contains(&T::Map)) {
+            let channel = usize::from(line[0] == T::Channel);
+            match (waits(T::List, channel, "max"), waits(T::Map, 0, "to")) {
                 (true, true) => ("operator", &["or", "to", "max"]),
                 (true, false) => ("operator", &["or", "max"]),
                 (false, true) => ("operator", &["or", "to"]),
@@ -453,7 +464,7 @@ pub fn complete(src: &str, from: usize, to: usize) -> Option<Completions> {
     }
     let (tokens, _) = lex(&format!("{before}{HOLE}"));
     let mut parents = Vec::new();
-    let mut line = Vec::new();
+    let (mut line, mut text) = (Vec::new(), Vec::new());
     let mut prior = T::Eof;
     let mut closes = Vec::new();
     let mut branch = false;
@@ -482,6 +493,7 @@ pub fn complete(src: &str, from: usize, to: usize) -> Option<Completions> {
             T::Newline => {
                 prior = line.first().copied().unwrap_or(T::Eof);
                 last = std::mem::take(&mut line);
+                text.clear();
             }
             t => {
                 if line.is_empty() {
@@ -497,6 +509,9 @@ pub fn complete(src: &str, from: usize, to: usize) -> Option<Completions> {
                     _ => {}
                 }
                 line.push(t);
+                // An open string also has the added word in it.
+                let written = token.span.start as usize..token.span.end as usize;
+                text.push(before.get(written).unwrap_or_default());
             }
         }
     }
@@ -524,12 +539,7 @@ pub fn complete(src: &str, from: usize, to: usize) -> Option<Completions> {
     let steps = fair && matches!(place, Place::Steps { .. });
     let (mode, words) = match fair {
         true => fair_context(words_of_fair),
-        false => {
-            let is_word = |c: char| c.is_alphanumeric() || c == '_';
-            let word = before.trim_end().rsplit(|c| !is_word(c)).next();
-            type_context(&line, word.unwrap_or_default())
-                .unwrap_or_else(|| context(&parents, &line))
-        }
+        false => type_context(&line, &text).unwrap_or_else(|| context(&parents, &line)),
     };
     let mut words = words.to_vec();
     if let (true, Place::Value(part)) = (fair, &place) {
@@ -809,6 +819,7 @@ mod tests {
             "var x: (",
             "var x: (0..1, ",
             "var x: map Phase to ",
+            "var x: map Phase to (",
             "type T = ",
             "type T = A(x: ",
             "type T = A(x: 0..1 or bool) | B(y: list of ",
@@ -845,13 +856,40 @@ mod tests {
             ("action A(x: Phase ", &["or"]),
             ("var x: list of Phase ", &["or", "max"]),
             ("var x: map Phase ", &["or", "to"]),
-            ("var x: map Phase to list of bool ", &["or", "to", "max"]),
+            ("var x: map Phase to list of bool ", &["or", "max"]),
+            ("var x: map list of bool ", &["or", "to", "max"]),
+            ("var x: list of Phase max 2 ", &["or"]),
+            ("var x: 0..len(Phase) ", &["or"]),
+            ("channel c: list of Phase max 2 ", &["or", "max"]),
+            ("type T = {a: 0..1, b: Phase ", &["or"]),
             ("channel c: Phase ", &["or", "max"]),
         ] {
             let q = query(&format!("{base}{line}"));
             assert_eq!((q.context, &q.keywords[..]), ("operator", words), "{line}");
         }
+        // The name of a field or variant comes next, or nothing of a type.
         for line in [
+            "type T = {",
+            "type T = {a: 0..1, ",
+            "type T = {a: 0..1} ",
+            "type T = A(",
+            "type T = A(x: 0..1, ",
+            "type T = A(x: 0..1) ",
+            "type T = red | ",
+            "type T = red | blue ",
+            "action A(x: 0..1, ",
+            "action A(x: 0..1) ",
+        ] {
+            let q = query(&format!("{base}{line}"));
+            let mut tokens: Vec<T> = lex(line).0.iter().map(|t| t.kind).collect();
+            tokens.retain(|t| !matches!(t, T::Newline | T::Eof));
+            let old = context(&[], &tokens);
+            assert_eq!((q.context, &q.keywords[..]), (old.0, old.1), "{line}");
+        }
+        for line in [
+            "var y: 0..len(",
+            "var y: 0..max(1, ",
+            "var y: map Phase to 0..max(1, ",
             "var x: Phase = ",
             "var x: 0..",
             "var x: list of bool max ",
