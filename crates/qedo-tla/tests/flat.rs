@@ -13,7 +13,7 @@ use golden::{folder, golden};
 use qedo_tla::cfg;
 use qedo_tla::flat::*;
 use qedo_tla::names::*;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::time::Instant;
 
@@ -189,6 +189,81 @@ NEXT Init",
         panic!("this is an operator");
     };
     assert_eq!((op.name, operands.len()), ("\\cup", 2));
+}
+
+/// `x` is `y` in `x <- y`, also where `y` stands for more than a variable of the main module. With
+/// the same variable for two, each has a value of its own in `ENABLED`.
+#[test]
+fn variable_for_a_variable() {
+    let free = |with: &str| {
+        let spec = good(&format!(
+            "EXTENDS Naturals
+CONSTANT N
+VARIABLES v, w
+I == INSTANCE A WITH y <- v + 1, z <- w
+Init == v = I!C!E
+\\* A
+EXTENDS Naturals
+CONSTANT N
+VARIABLES y, z
+C == INSTANCE B WITH {with}
+\\* B
+VARIABLES x, u
+E == ENABLED (x' = 1 /\\ u' = 2)
+\\* cfg
+INIT Init
+NEXT Init
+CONSTANT N = 1"
+        ));
+        let def = spec.defs.iter().find(|def| def.name == "I!C!E").unwrap();
+        let FlatBody::Term(term) = &def.body else {
+            panic!("a definition is a term");
+        };
+        let TermKind::Free { defs, .. } = &*term.kind else {
+            panic!("this has free values");
+        };
+        let names = defs.iter().map(|def| &*spec.defs[def.at()].name);
+        names.collect::<Vec<_>>().join(" ")
+    };
+    assert_eq!(free("x <- y, u <- z"), "I!y");
+    assert_eq!(free("x <- y, u <- y"), "I!C!x I!C!u I!y");
+    assert_eq!(free("x <- z, u <- z"), "I!C!x I!C!u I!y");
+    assert_eq!(free("x <- y + 1, u <- z"), "I!C!x I!y");
+    assert_eq!(free("x <- N, u <- z"), "I!C!x I!y");
+}
+
+/// An action that is an argument means the same new values as the text of the `ENABLED`. TLC takes
+/// two, so its answer is `TRUE` here.
+#[test]
+fn action_as_argument() {
+    let spec = good(
+        "VARIABLE v
+I == INSTANCE A WITH x <- v, y <- v
+Init == v = I!Can
+\\* A
+VARIABLES x, y
+Stay == x' = 1
+E(A) == ENABLED (A /\\ x' = 2)
+Can == E(Stay)
+\\* cfg
+INIT Init
+NEXT Init",
+    );
+    let (module, _) = flat::print(&spec);
+    let can = module.lines().find(|line| line.contains("_ICan_")).unwrap();
+    let free: HashSet<_> = can
+        .match_indices("free_")
+        .map(|(at, _)| &can[at..at + 7])
+        .collect();
+    assert_eq!(free.len(), 1, "{module}");
+    let stay = module
+        .lines()
+        .find(|line| line.contains("_IStay_"))
+        .unwrap();
+    assert!(
+        stay.contains(free.iter().next().unwrap().trim_end()),
+        "{module}"
+    );
 }
 
 /// Definitions that use themselves, also those that only a replacement leads back to.

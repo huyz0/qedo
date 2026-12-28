@@ -9,7 +9,7 @@ use super::*;
 use crate::ast::Name;
 use crate::ops::Op;
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// Terms and other things in the flat model, so that a chain of instances cannot fill the memory.
 const MAX_TERMS: usize = 1_000_000;
@@ -83,8 +83,8 @@ struct Frame {
     contexts: HashMap<(usize, InstanceId), Rc<Context>>,
     copies: HashMap<(usize, DefId), CopyId>,
     stands: HashMap<(usize, SymbolId), Stand>,
-    /// For each context, how many of its variables stand for each variable of the root module.
-    shared: HashMap<usize, Rc<HashMap<SymbolId, usize>>>,
+    /// For each context, how many of its variables stand for each variable around it.
+    shared: HashMap<usize, Rc<HashMap<Variable, usize>>>,
     free: HashMap<usize, Rc<[DefId]>>,
     like_root: HashMap<usize, bool>,
     waiting: Vec<(DefId, Job)>,
@@ -92,8 +92,15 @@ struct Frame {
 }
 
 /// A place in [`Copier::copies`].
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 struct CopyId(usize);
+
+/// A variable of the root module, or the definition that stands for one of an instance.
+#[derive(PartialEq, Eq, Hash)]
+enum Variable {
+    Root(SymbolId),
+    Copy(CopyId),
+}
 
 /// A copy of a definition. Only one that something uses gets into the model, so a name can be
 /// looked up without a change to the model.
@@ -813,12 +820,12 @@ impl<'a> Copier<'a> {
         let (parent, _) = context.parent.as_ref().expect("an instance has a parent");
         let symbol = &self.modules.symbols[id.at()];
         if symbol.variable {
-            if let Some(root) = self.root_variable(value, parent)? {
+            if let Some((variable, stand)) = self.variable(value, parent)? {
                 // `ENABLED` in a module chooses new values for its variables. Those with the same
                 // variable in their place, maybe one that the module sees itself, get one each.
                 let inner = self.modules.modules[context.module.at()].around.is_some();
-                if !inner && self.shared_variables(context)?[&root] == 1 {
-                    return Ok(Stand::Symbol(root));
+                if !inner && self.shared_variables(context)?[&variable] == 1 {
+                    return Ok(stand);
                 }
             }
         } else {
@@ -859,19 +866,25 @@ impl<'a> Copier<'a> {
         })
     }
 
-    /// The variable of the root module that `value` is in `parent`, if it is no more than that.
-    fn root_variable(&mut self, value: &Term, parent: &Rc<Context>) -> Result<Option<SymbolId>> {
-        if let TermKind::Symbol(id, _) = &*value.kind {
-            if self.modules.symbols[id.at()].variable {
-                if let Stand::Symbol(root) = self.stand(*id, parent)? {
-                    return Ok(Some(root));
-                }
-            }
-        }
-        Ok(None)
+    /// The variable that `value` is in `parent`, if it is no more than that.
+    fn variable(
+        &mut self,
+        value: &Term,
+        parent: &Rc<Context>,
+    ) -> Result<Option<(Variable, Stand)>> {
+        let id = match &*value.kind {
+            TermKind::Symbol(id, _) if self.modules.symbols[id.at()].variable => *id,
+            _ => return Ok(None),
+        };
+        let stand = self.stand(id, parent)?;
+        Ok(match stand {
+            Stand::Symbol(root) => Some((Variable::Root(root), stand)),
+            Stand::Def { def, .. } => Some((Variable::Copy(def), stand)),
+            _ => None,
+        })
     }
 
-    fn shared_variables(&mut self, context: &Rc<Context>) -> Result<Rc<HashMap<SymbolId, usize>>> {
+    fn shared_variables(&mut self, context: &Rc<Context>) -> Result<Rc<HashMap<Variable, usize>>> {
         if let Some(counts) = self.frames[context.frame].shared.get(&context.id) {
             return Ok(counts.clone());
         }
@@ -881,8 +894,8 @@ impl<'a> Copier<'a> {
         let mut counts = HashMap::new();
         for (id, value) in &instance.with {
             if self.modules.symbols[id.at()].variable {
-                if let Some(root) = self.root_variable(value, parent)? {
-                    *counts.entry(root).or_default() += 1;
+                if let Some((variable, _)) = self.variable(value, parent)? {
+                    *counts.entry(variable).or_default() += 1;
                 }
             }
         }
@@ -901,6 +914,7 @@ impl<'a> Copier<'a> {
         }
         let modules = self.modules;
         let mut free = Vec::new();
+        let mut known = HashSet::new();
         let mut at = context;
         while let Some((parent, _)) = &at.parent {
             let module = &modules.modules[at.module.at()];
@@ -908,7 +922,10 @@ impl<'a> Copier<'a> {
             for id in &module.symbols {
                 if modules.symbols[id.at()].variable {
                     if let Stand::Def { def, .. } = self.stand(*id, at)? {
-                        free.push(self.used(def));
+                        // `x` and `y` are the same where `x <- y`.
+                        if known.insert(def) {
+                            free.push(self.used(def));
+                        }
                     }
                 }
             }

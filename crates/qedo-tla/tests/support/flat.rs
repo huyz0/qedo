@@ -25,6 +25,11 @@ enum Mode {
 
 type Key = (DefId, Mode);
 
+/// The arguments for the parameters of definitions that are printed in the place of their use,
+/// each with those for the names in it.
+#[derive(Clone, Default)]
+struct Args(Rc<HashMap<LocalId, (Term, Args)>>);
+
 /// The definitions that are printed in one place.
 #[derive(Default)]
 struct Place {
@@ -41,6 +46,7 @@ struct Printer<'a> {
     added: Vec<DefId>,
     models: HashSet<String>,
     mode: Mode,
+    args: Args,
 }
 
 /// The module `Flat` and its `.cfg` file.
@@ -59,6 +65,7 @@ fn print_with(spec: &Spec, added: Vec<DefId>) -> (String, String, Vec<DefId>) {
         added,
         models: HashSet::new(),
         mode: Mode::Plain,
+        args: Args::default(),
     };
     let mut config = String::new();
     let mut constants = String::new();
@@ -294,6 +301,59 @@ impl Printer<'_> {
         format!("D{}_{}_{mode}", id.0, plain(&self.spec.defs[id.at()].name))
     }
 
+    /// `ENABLED` with free values also changes what its parameters stand for. So a definition
+    /// where this matters is printed in the place of its use, with its arguments. This leaves out
+    /// parameters that take arguments, and recursive definitions.
+    fn is_inline(&self, def: &Flat) -> bool {
+        let is_value = |id: &LocalId| self.spec.locals[id.at()].args == 0;
+        if def.params.is_empty() || def.recursive || !def.params.iter().all(is_value) {
+            return false;
+        }
+        match (&self.mode, &def.body) {
+            (Mode::Free(_), FlatBody::Term(body)) => self.has(body, &|kind| match kind {
+                TermKind::Op(op, _) => ["'", "UNCHANGED"].contains(&op.name),
+                TermKind::Action { .. } => true,
+                _ => false,
+            }),
+            (Mode::Plain | Mode::Spec, FlatBody::Term(body)) => {
+                self.has(body, &|kind| matches!(kind, TermKind::Free { .. }))
+            }
+            _ => false,
+        }
+    }
+
+    /// Whether `is_it` for a part of `term`, or of a definition that it gives arguments to.
+    fn has(&self, term: &Term, is_it: &dyn Fn(&TermKind) -> bool) -> bool {
+        let in_def = |id: &DefId| {
+            let def = &self.spec.defs[id.at()];
+            match &def.body {
+                FlatBody::Term(body) if !def.recursive => self.has(body, is_it),
+                _ => false,
+            }
+        };
+        let in_defs = match &*term.kind {
+            TermKind::Use { def, args, .. } => !args.is_empty() && in_def(def),
+            TermKind::Let { defs, .. } => defs.iter().any(in_def),
+            _ => false,
+        };
+        in_defs || is_it(&term.kind) || term.kind.inside().iter().any(|term| self.has(term, is_it))
+    }
+
+    /// `def` with its arguments in the place of its parameters.
+    fn inline(&mut self, def: &Flat, args: &[Term]) -> String {
+        let FlatBody::Term(body) = &def.body else {
+            panic!("only a term can be printed in place");
+        };
+        let mut all = (*self.args.0).clone();
+        for (name, arg) in def.params.iter().zip(args) {
+            all.insert(*name, (arg.clone(), self.args.clone()));
+        }
+        let before = std::mem::replace(&mut self.args, Args(Rc::new(all)));
+        let text = self.term(body);
+        self.args = before;
+        format!("({text})")
+    }
+
     fn define(&mut self, place: usize, name: &str, def: &Flat, body: &Term) {
         let takes = |id: &LocalId| self.spec.locals[id.at()].args;
         let takes: Vec<_> = def.params.iter().map(takes).collect();
@@ -303,7 +363,12 @@ impl Printer<'_> {
         }
         // Outside of a `LET` nothing can see what is in it.
         let inner = self.places.split_off(place + 1);
+        let args = self.args.clone();
+        if place == 0 {
+            self.args = Args::default();
+        }
         let body = self.term(body);
+        self.args = args;
         let with_args =
             |(id, takes): (&LocalId, &usize)| self.local(*id) + &params(&vec![0; *takes]);
         let names: Vec<_> = def.params.iter().zip(&takes).map(with_args).collect();
@@ -423,6 +488,9 @@ impl Printer<'_> {
         });
         let body = self.term(body);
         let place = self.places.pop().unwrap();
+        if place.out.is_empty() {
+            return body;
+        }
         format!("(LET {} IN {body})", place.out.replace('\n', " "))
     }
 
@@ -453,11 +521,25 @@ impl Printer<'_> {
                 }
             }
             TermKind::Local(id, args) => match &args[..] {
-                [] => self.local(*id),
+                [] => match self.args.0.get(id).cloned() {
+                    None => self.local(*id),
+                    Some((term, args)) => {
+                        let before = std::mem::replace(&mut self.args, args);
+                        let text = self.term(&term);
+                        self.args = before;
+                        text
+                    }
+                },
                 _ => format!("{}({})", self.local(*id), self.list(args)),
             },
             TermKind::Use { path, def, args } => {
                 assert!(path.is_empty(), "the flat model has no instances");
+                let spec = self.spec;
+                let flat = &spec.defs[def.at()];
+                let is_free = matches!(&self.mode, Mode::Next(defs) if defs.contains(def));
+                if args.len() == flat.params.len() && !is_free && self.is_inline(flat) {
+                    return self.inline(flat, args);
+                }
                 let args = self.terms(args);
                 self.used(*def, &args)
             }
