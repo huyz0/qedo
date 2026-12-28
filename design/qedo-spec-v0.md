@@ -108,9 +108,10 @@ One model per `.qed` file. Indentation (4 spaces, tabs rejected) groups lines; `
 | `list of T max N` | `[]`, `[a, b]` | ordered, at most N long; without `max` of any length, bounded at check time |
 | `map K to V` | `{a: 0, b: 3}`, `map k in K: expr` | total function from finite `K` |
 | `T or none` | `none` or a `T` | optional |
+| `T or U` | those of `T` and those of `U` | any types; the values keep their kind, and one of different kinds is never equal |
 | `A` (an actor name) | `A[1]`, `me` | a reference to one copy of actor `A` |
 
-A literal `{}` is typed by context (empty set or empty map). Types are structural for records, nominal for enums and unions.
+A literal `{}` is typed by context (empty set or empty map; in `T or U` the empty set, if one of the types has it). `or` binds to the nearest `set of`, `list of` or `map … to`, and `none` comes last. Ranges that touch are one (`0..2 or 3..5` is `0..5`). In `int or 0..100`, only the numbers outside of the range are bounded at check time. Types are structural for records, nominal for enums and unions.
 
 The editor shows the upper bound on state-space size implied by the types, before any checking.
 
@@ -650,7 +651,7 @@ A step event is a JSON object stored under the key `qedo` anywhere inside a JSON
 
 The value under `qedo` may also be a string holding that object, for loggers whose fields are flat strings (Rust `tracing`, SLF4J key-values, OpenTelemetry attributes; the OTLP JSON form `{"key": "qedo", "value": {"stringValue": "…"}}` is recognised). Text that is not JSON, also before the JSON in the same line, and JSON without a `qedo` key are skipped, so `verify` runs on normal application logs. An event in a record that is not valid JSON (it holds `NaN`, or was cut off) is skipped too. If the key `"qedo":` is there (or `'qedo':`, as Python prints it) with the start of an object or of a string that holds one, a note names the line, and with `--complete` this is an error.
 
-Values are plain JSON: numbers for integers, `true`/`false`, `null` for `none`, strings for enum constants and variants without fields (`"Idle"`), `{"Send": {"to": 2}}` for a variant with fields, strings for actor copies (`"Client[2]"`, `"Server"`), objects for records, arrays for lists, tuples and sets (sets in any order), and objects for maps (keys written as strings: `{"1": true}`, `{"Client[2]": 0}`) or arrays of `[key, value]` pairs.
+Values are plain JSON: numbers for integers, `true`/`false`, `null` for `none`, strings for enum constants and variants without fields (`"Idle"`), `{"Send": {"to": 2}}` for a variant with fields, strings for actor copies (`"Client[2]"`, `"Server"`), objects for records, arrays for lists, tuples and sets (sets in any order), and objects for maps (keys written as strings: `{"1": true}`, `{"Client[2]": 0}`) or arrays of `[key, value]` pairs. If a type is one of several, such as `(set of 1..3) or (1..3, 1..3)`, and a value could be read as two different ones, the log is refused.
 
 An event must be numbered in the order the steps happened: emit it after the step's last write and before releasing the lock that protects the state. Emitted later, two events can swap, so a correct run may fail and a step taken too early may pass. Emit it before a message is sent, since the receiver may log first. For a database transaction, raise one counter row, shared by the whole run, as the last statement of the transaction, and log its value as `seq` after the commit. A database sequence does not follow the order of the commits.
 

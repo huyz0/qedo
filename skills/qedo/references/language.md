@@ -32,6 +32,7 @@ One model per `.qed` file. 4-space indentation (tabs rejected), `#` comments. To
 | `list of T max N` | `[]`, `[a, b]` | at most N long; `list of T` has any length, followed up to 1,000 items (then the result is incomplete); in `list of list of T max N`, `max` is for the inner list; `l[0]` is the first item |
 | `map K to V` | `{a: 0, b: 3}`, `map k in K: e`, `{k: 0 for k in K}` | total: every key of K has a value |
 | `T or none` | `none` or a T | optional |
+| `T or U`, `0..3 or Colour or none` | those of each type | one of several types; ask with `x in Colour` or `match`; `none` comes last; `or` binds to the nearest `set of`, `list of` or `map … to`, so write `(set of T) or U`; not yet in `qedo induct`, `qedo export --tla` and the simpler model of `refines` |
 | an actor name, `A` | `A[1]`, `Clerk[ana]`, `me` | a reference to one copy |
 
 A long enum or union may go over several lines. Each line after the first starts with `|`:

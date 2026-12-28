@@ -104,8 +104,8 @@ from `last step is` outside of it, as in
 `last step is A receives Hi(n: k) implies x == k`. A model with a step that has
 no translation is refused, with the line (and the file, for a part of the model
 that comes from another one) or the name of the variable. That happens for a
-variable whose type is a constant set that mixes different kinds of values, as
-in `{0, true}`, and for a monitor that changes a variable of a copy, which is an
+type like `0..3 or bool`, for a variable whose type is a constant set that mixes
+different kinds of values, as in `{0, true}`, and for a monitor that changes a variable of a copy, which is an
 error in Qedo. It also happens when a loop inside one step goes through a
 collection that changes and may hold more than 32 values (which counts for
 ranges up to a `sum`, and for most collections that a definition builds by using

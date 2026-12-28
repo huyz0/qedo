@@ -68,6 +68,7 @@ If you used the repository before this release, these names, results and rules c
 
 ### Mistakes that are now errors
 
+- `qedo verify` refuses a logged tuple with too many values and a logged record or message with a field that its type does not have, such as `[1,0,1]` for `(0..1, 0..1)`. It used to skip what is too much.
 - `qedo verify` refuses an event with more than one of `step`, `init` and `end`. `init` used to win. `end` is new: a record that already had a field of that name in its `qedo` object needs another name for it.
 - `qedo verify` refuses a run in which two events have the same `seq` or only some steps have one (exit 2). It used to guess the order, so a correct run could fail and a wrong one pass. Share one tracer in a run, and name the runs if a log holds several. An `init` event may go without `seq`: it comes before the numbered steps.
 - Comparisons that can never be true (`light == 3`), and patterns that never match (`on Pong` from a channel that only carries `Ping`).
@@ -87,6 +88,8 @@ If you used the repository before this release, these names, results and rules c
 
 ### Added
 
+- A type can be one of several: `var order: Flavour or 1..3 or none`. Any types can stand side by side, also inside sets, lists, maps, messages and parameters. It works in `qedo check`, `verify`, the editor and Studio. `qedo induct`, `qedo export --tla` and the simpler model of `refines` do not support it yet and say so.
+- The editor suggests `or` after a type, and types after `or`, `set of`, `list of` and `to`.
 - A deadlock now says what each one waits for: ``Phil[1] at take_second waits for `free(right(me))` (line 12), but holder[2] = Phil[2] since step 2 (Phil[2])``. If every value in the lines of some copies is about the next one in a circle, a last line names them. In `qedo check --json`, these lines are `waiting` in the trace. `explore` of `qedo mcp`, the Inspector in Studio, the VS Code extension and `QedoViewer` of `@qedo/react` show them too.
 - When a rule with `eventually`, `leads to` or `(progress)` fails, lines below the run name what could happen in the part that repeats but never does, and why nothing forces it: ``Bake could happen while this repeats, but it is `(unfair)`, so nothing forces it``. In `qedo check --json`, they are `waiting` in the trace too.
 - When such a rule holds only because of fairness, a line below it says which one it needs: `relies on fairness: Eat and Bake happen some day if they stay possible`. In `qedo check --json`, it is `relies` in the result, and in Studio it shows after a click on the rule.
