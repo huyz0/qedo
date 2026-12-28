@@ -299,14 +299,15 @@ const skipped =
   /(^|\/)(\.git|\.gradle|\.idea|vendor|node_modules|target|build|dist|out)\//;
 const trial = /(^|\/)(tests?|testdata|fixtures?|cases|bench(marks?)?)(\/|$)/i;
 
-/** Models by folder. Folders of tests come last. */
-export function modelFolders(repo: Repo) {
+/** Models by folder, with others than .qed files. Folders of tests come last. */
+export function modelFolders(repo: Repo, others: string[] = []) {
   const folders = new Map<string, string[]>();
-  for (const path of repo.files.keys()) {
-    if (!/\.qed$/i.test(path) || skipped.test(path)) continue;
+  const models = [...repo.files.keys()].filter((path) => /\.qed$/i.test(path));
+  for (const path of models.concat(others)) {
+    if (skipped.test(path)) continue;
     const folder = path.slice(0, Math.max(0, path.lastIndexOf("/")));
-    const models = folders.get(folder);
-    if (models) models.push(path);
+    const known = folders.get(folder);
+    if (known) known.push(path);
     else folders.set(folder, [path]);
   }
   return [...folders].sort(
