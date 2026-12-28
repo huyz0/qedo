@@ -145,6 +145,35 @@ At the start, no step was the last one, so `last step is …` is false there. [E
 
 You can also ask about [a step of a process or a message](events.md#message-events). A message stands in parentheses: `enabled (Kid[1] sends _)`, where `_` is any message.
 
+If an action has parameters, you can ask about certain values. Write them in brackets after its name, one for each parameter, or `_` for any value:
+
+```qedo
+model "Toy library"
+
+type Name = ana | ben
+
+var books: map Name to 0..2 = {ana: 0, ben: 0}
+
+action Borrow(kid: Name, count: 1..2):
+    when books[kid] + count <= 2
+    books[kid] += count
+
+action GiveBack(kid: Name):
+    when books[kid] > 0
+    books[kid] = 0
+
+expect "two at once only with empty hands": always (books[ana] == 1 implies not enabled Borrow(ana, 2))
+```
+
+| Rule                                                                | Result  | In words                                       |
+| ------------------------------------------------------------------- | ------- | ---------------------------------------------- |
+| `always (books[ana] < 2 implies enabled Borrow(ana, _))`            | ✓ holds | with fewer than two books, Ana can borrow      |
+| `always all kid in Name: enabled GiveBack(kid) == (books[kid] > 0)` | ✓ holds | only a kid with a book can give something back |
+| `always not enabled Borrow(ana, 3)`                                 | ✓ holds | nobody can ever borrow three at once           |
+| `always enabled Borrow(_, 1)`                                       | ✗ fails | when both have two books, nobody can borrow    |
+
+Without brackets, any values will do: `enabled Borrow` means the same as `enabled Borrow(_, _)`. For an action of a copy, write `enabled kid.Eat(1)`, or `enabled Kid.Eat(1)` for any of the copies.
+
 An action can’t ask `last step is` or `enabled`. They are only for rules.
 
 ### An amount that stays the same: `conserved` {#conserved}

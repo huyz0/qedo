@@ -82,7 +82,11 @@ pub fn walk(e: &E, f: &mut dyn FnMut(&E)) {
             }
             walk(body, f);
         }
-        K::LastStep(p) | K::Enabled(p) => event_pat(p, &mut |x| walk(x, f)),
+        K::LastStep(p) => event_pat(p, &mut |x| walk(x, f)),
+        K::Enabled(p, values) => {
+            event_pat(p, &mut |x| walk(x, f));
+            values.iter().flatten().for_each(|x| walk(x, f));
+        }
     }
 }
 
@@ -262,7 +266,7 @@ pub fn asked(m: &Model, s: Slot) -> bool {
     model(m, &mut |e, _| {
         walk(e, &mut |x| {
             read |= matches!(x.k, K::Global(g) if g == s);
-            asked |= matches!(x.k, K::Enabled(_));
+            asked |= matches!(x.k, K::Enabled(..));
         });
     });
     // `x += 1` and `x[i] = 1` read `x` without an expression for it.

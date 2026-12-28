@@ -6,10 +6,10 @@
 //! second time, as a condition on one state (see [`Asks`]). A rule about a
 //! message hands over a test, which each message of the step may pass.
 
-use super::expr::{sure, Cx, AND, COMPARE, OPEN, OPERATOR, TIGHT, X};
+use super::expr::{element_text, sure, Cx, AND, COMPARE, OPEN, OPERATOR, TIGHT, X};
 use super::step::{print, Asks};
 use super::types::present;
-use super::{Changes, Reads, Src, Why, Writer, R};
+use super::{Changes, Reads, Src, View, Why, Writer, R};
 use crate::ir::*;
 use crate::ty::Ty;
 use qedo_core::ast::AssignOp;
@@ -38,8 +38,12 @@ pub(super) struct Asked {
     part: Part,
     kind: Kind,
     src: Src,
+    /// The types of the values that the first parameters are given.
+    given: Vec<Option<Ty>>,
     /// `None`: the step has no such message.
     pub name: Option<String>,
+    /// What it says.
+    text: String,
     /// How many definitions there are with it.
     pub definitions: usize,
 }
@@ -194,8 +198,15 @@ impl Writer<'_> {
         out.vars.extend(reads.vars);
     }
 
-    /// Whether a step that fits `pat` can happen.
-    pub(super) fn enabled(&mut self, pat: &EventPat, cx: &mut Cx, span: Span) -> R<X> {
+    /// Whether a step that fits `pat` can happen, with these values of its
+    /// parameters.
+    pub(super) fn enabled(
+        &mut self,
+        pat: &EventPat,
+        values: &[Option<E>],
+        cx: &mut Cx,
+        span: Span,
+    ) -> R<X> {
         let refuse = |why: &str| Err(Why::new(span, why));
         // Monitors are a part of the steps, which come first.
         let (Some((kind, mut actor)), true) = (about(pat), self.settled) else {
@@ -204,6 +215,24 @@ impl Writer<'_> {
         let src = cx.view.cur;
         let depth = cx.bound.len();
         let locals = cx.locals.clone();
+        // Computed even if the step is not possible, as TLC would not do.
+        let mut before = String::new();
+        let mut given = vec![];
+        for value in values {
+            given.push(match value {
+                None => None,
+                Some(e) => {
+                    let mut x = self.expr(e, cx, None)?;
+                    if !sure(e, &x.s) {
+                        let v = self.binder(cx, "v");
+                        before += &format!("\\E {v} \\in {{{}}}: ", element_text(&x.s));
+                        x = X::tight(v, x.ty);
+                    }
+                    Some(x)
+                }
+            });
+        }
+        let types: Vec<Option<Ty>> = given.iter().map(|x| Some(x.as_ref()?.ty.clone())).collect();
         let mut who = None;
         // Whether there is such a copy, which else matters only once some copy
         // can take the step.
@@ -226,7 +255,11 @@ impl Writer<'_> {
         let mut test = None;
         let mut any = vec![];
         for part in self.parts(pat, actor) {
-            let Some(name) = self.asked(part, kind, src)? else {
+            let unit = &self.m.units[part.unit];
+            if !values.is_empty() && !self.m.takes(unit, values.len()) {
+                continue;
+            }
+            let Some(name) = self.asked(part, kind, src, &types)? else {
                 continue;
             };
             let each = self.whose(&self.m.units[part.unit]).1;
@@ -248,6 +281,7 @@ impl Writer<'_> {
                 }
                 (None, _) => {}
             }
+            args.extend(given.iter().flatten().map(|x| x.s.clone()));
             if kind != Kind::Step {
                 if test.is_none() {
                     let e = self.binder(cx, "e");
@@ -270,19 +304,29 @@ impl Writer<'_> {
         }
         cx.locals = locals;
         cx.bound.truncate(depth);
-        Ok(match any.len() {
+        let any = match any.len() {
             0 => X::tight("FALSE", Ty::Bool),
             1 => any.remove(0),
             _ => {
                 let any: Vec<String> = any.iter().map(|x| x.at(COMPARE)).collect();
                 X::tight(format!("({})", any.join(" \\/ ")), Ty::Bool)
             }
+        };
+        Ok(match before.is_empty() {
+            true => any,
+            false => X::new(format!("{before}{}", any.s), OPEN, Ty::Bool),
         })
     }
 
     /// The definition that says whether `part` is possible in the state `src`,
     /// written on first use. `None`: it never is.
-    fn asked(&mut self, part: Part, kind: Kind, src: Src) -> R<Option<String>> {
+    fn asked(
+        &mut self,
+        part: Part,
+        kind: Kind,
+        src: Src,
+        given: &[Option<Ty>],
+    ) -> R<Option<String>> {
         // Nothing is known about what a process keeps at any other place.
         let owner = self.m.units[part.unit].owner.map(|o| o.0);
         if let (Some(a), Some(at)) = (owner, part.at) {
@@ -290,7 +334,7 @@ impl Writer<'_> {
                 return Ok(None);
             }
         }
-        let same = |a: &&Asked| (a.part, a.kind, a.src) == (part, kind, src);
+        let same = |a: &&Asked| (a.part, a.kind, a.src) == (part, kind, src) && a.given == given;
         if let Some(a) = self.asked.iter().find(same) {
             return Ok(a.name.clone());
         }
@@ -307,7 +351,28 @@ impl Writer<'_> {
             }
         }
         let unit = &self.m.units[part.unit];
-        let items = self.possible(unit, part.at, Asks { kind, state })?;
+        let mut cx = Cx::new(View::now(), None, &["self".into()]);
+        let names = match &unit.kind {
+            UnitKind::Program { prog, .. } => &self.m.programs[*prog as usize].names[..],
+            _ => &[],
+        };
+        // Parameters are the first locals.
+        let values = given.iter().zip(names).map(|(ty, name)| {
+            let ty = ty.clone()?;
+            Some(X::tight(self.binder(&mut cx, name), ty))
+        });
+        let values: Vec<Option<X>> = values.collect();
+        let mut params = vec![];
+        params.extend(self.whose(unit).1.map(|_| "self".to_string()));
+        params.extend(values.iter().flatten().map(|x| x.s.clone()));
+        let asks = Asks {
+            kind,
+            state,
+            given: values,
+        };
+        let items = self.possible(unit, part.at, asks)?;
+        let mut says = String::new();
+        let mut definitions = None;
         let name = match items {
             None => None,
             Some(items) => {
@@ -317,30 +382,38 @@ impl Writer<'_> {
                     let why = "`was enabled` needs a variable that is not remembered";
                     return Err(Why::new(Span::default(), why));
                 }
-                let name = self.asked_name(part, kind, src);
-                let mut params = vec![];
-                params.extend(self.whose(unit).1.map(|_| "self"));
                 if kind != Kind::Step {
-                    params.push("Fits(_)");
+                    params.push("Fits(_)".into());
                 }
                 let params = match params.is_empty() {
                     true => String::new(),
                     false => format!("({})", params.join(", ")),
                 };
-                if text.contains("\\/") || self.splits.iter().any(|n| text.contains(n)) {
-                    self.splits.push(name.clone());
+                says = format!("{params} ==\n    {text}");
+                // Values of other types often make no difference.
+                let same = |a: &&Asked| (a.part, a.kind, a.src) == (part, kind, src);
+                let same = |a: &&Asked| same(a) && a.text == says;
+                if let Some(a) = self.asked.iter().find(same) {
+                    definitions = Some(a.definitions);
+                    a.name.clone()
+                } else {
+                    let name = self.asked_name(part, kind, src);
+                    if text.contains("\\/") || self.splits.iter().any(|n| text.contains(n)) {
+                        self.splits.push(name.clone());
+                    }
+                    self.definitions.push(format!("{name}{says}"));
+                    Some(name)
                 }
-                let text = format!("{name}{params} ==\n    {text}");
-                self.definitions.push(text);
-                Some(name)
             }
         };
         self.asked.push(Asked {
             part,
             kind,
             src,
+            given: given.to_vec(),
             name: name.clone(),
-            definitions: self.definitions.len(),
+            text: says,
+            definitions: definitions.unwrap_or(self.definitions.len()),
         });
         Ok(name)
     }

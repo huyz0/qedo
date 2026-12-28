@@ -1,0 +1,36 @@
+# The copy in `enabled p.left.Take(1)` stands in a variable of another copy, or
+# is found in another way that does not say which actor it is of.
+model "Forks"
+actor Fork count 2:
+    var held: bool = false
+    action Take(n: 1..2):
+        when not held or n == 2
+        held = true
+    action Drop:
+        when held
+        held = false
+actor Spoon count 2:
+    var held: bool = false
+    action Take(m: 0..1, n: 1..2):
+        when m == 1
+        held = true
+type Pair = { left: Fork, right: Fork or none }
+actor Tag in Fork
+actor Phil count 2:
+    var left: Fork = Fork[1]
+    var right: Fork or none = Fork[2]
+    var both: set of Fork = {Fork[1], Fork[2]}
+    var pair: Pair = Pair { left: Fork[1], right: none }
+    action Swap:
+        left = Fork[2]
+        right = none
+expect "all": always all p in Phil: enabled p.left.Take(1) != p.left.held
+expect "for each": for each p in Phil: always enabled p.left.Take(1) != p.left.held
+expect "maybe": always all p in Phil: p.right == none or enabled p.right.Take(1) != p.right.held
+expect "by name": always enabled Phil[1].left.Take(_)
+expect "a set": always all p in Phil: all f in p.both: enabled f.Take(1) != f.held
+expect "a record": always all p in Phil: enabled p.pair.left.Take(1) != p.pair.left.held
+expect "an id": always all t in Tag: enabled t.id.Take(1) != t.id.held
+expect "a written set": always all f in {Fork[1], Fork[2]}: enabled f.Take(1) != f.held
+expect "another actor": always all s in {Spoon[1], Spoon[2]}: enabled s.Take(1, _) and not enabled s.Take(0, _)
+expect "other values": always all s in {Spoon[1], Spoon[2]}: not enabled s.Take(1)

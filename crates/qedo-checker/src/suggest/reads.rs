@@ -87,7 +87,7 @@ impl Reader<'_> {
                 let args = args.filter_map(|(i, arg)| Some((i, arg?)));
                 calls.push((*def as usize, args.collect::<BTreeMap<_, _>>()));
             }
-            K::Own { .. } | K::Me | K::Was(_) | K::LastStep(_) | K::Enabled(_) => {
+            K::Own { .. } | K::Me | K::Was(_) | K::LastStep(_) | K::Enabled(..) => {
                 self.found.extend(0..m.slots.len());
             }
             _ => {}

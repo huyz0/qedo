@@ -1,0 +1,13 @@
+# A value after `enabled` that goes wrong, where the action is not possible.
+model "A value goes wrong"
+var x: 0..2 = 0
+var l: list of 0..2 max 2 = [1]
+action Take(n: 0..2):
+    when x > 5
+    x = n
+action Next:
+    x = (x + 1) mod 3
+    l = [] if x == 0 else [x]
+expect "it is worked out all the same": always not enabled Take(l[0])
+expect "unless nobody asks": always (l == [] or not enabled Take(l[0]))
+expect "nor here": always (x == 1 or not enabled Take(2 / (x - 1)))

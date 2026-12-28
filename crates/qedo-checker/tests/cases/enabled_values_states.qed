@@ -1,0 +1,37 @@
+# `enabled` with values for the parameters.
+model "Possible with values"
+const Names = {ana, ben}
+actor P count 2:
+    var v: 0..2 = 0
+    action Up(n: 1..2, given: bool):
+        when given or n == 1
+        when v + n <= 2
+        v = v + n
+actor K in Names:
+    var got: 0..1 = 0
+var x: 0..2 = 0
+var l: list of 0..2 max 2 = [1]
+action Take(n: Names, x_1: 0..2):
+    let given = x_1
+    when given != x
+    K[n].got = 1 - K[n].got
+    x = given
+action Pop(n: 0..2 or none):
+    when n == none or l == [n]
+    l = [] if l != [] else [x]
+var pairs: set of (0..2, 0..2) = {(1, 1)}
+action Mark(b: bool):
+    when b
+    pairs = pairs | {(x, 1)}
+def can(n: Names) = enabled Take(n, x) or enabled Take(n, 0)
+expect "a": always all p in P: enabled p.Up(2, true) == (p.v == 0)
+expect "b": always enabled P.Up(_, false) == (P[1].v < 2 or P[2].v < 2)
+expect "c": always (can(ana) == (x != 0) and can(K[ben]) == can(ben))
+expect "d": always (l == [] or enabled Pop(first(l)))
+expect "f": always enabled Pop(none)
+expect "g": always (last step is Pop implies was enabled Pop(none) and not was enabled Pop(l[0] if l != [] else none))
+expect "h": eventually enabled Take(K[ana], 1)
+expect "i": always not enabled Take(ana, x + 7)
+expect "j": always (x == 0 or enabled Take(ana, 2 / x))
+expect "k": always enabled Mark((x, 1) in pairs) == ((x, 1) in pairs)
+expect "l": always enabled Mark(x in {1, 2}) == (x > 0)

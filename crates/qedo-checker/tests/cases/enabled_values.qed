@@ -1,0 +1,61 @@
+# `enabled Take(1, _)`: whether an action can happen with these values.
+model "Can it happen with these?"
+
+const Names = {ana, ben}
+type Ask = Of(who: Names) | Stop
+
+actor Kid in Names:
+    var eaten: 0..2 = 0
+    action Eat(n: 1..2, fast: bool):
+        when eaten + n <= 2
+        when fast implies n == 1
+        eaten += n
+
+var held: map Names to 0..2 = map n in Names: 0
+var next: Names or none = none
+var guest: Kid or none = none
+
+action Take(n: Names, much: 1..2):
+    when held[n] == 0
+    assert much < 2 or n == ben, "too much"
+    held[n] = much
+action Give(k: Kid or none, all_: bool):
+    when k != none
+    when held[k] > 0
+    held[k] = 0 if all_ else held[k] - 1
+action Next(who: set of Names):
+    pick n from who
+    when n != next
+    next = n
+action Clear:
+    when next != none
+    next = none
+action Invite(k: Kid or none):
+    guest = k
+action Say(ask: Ask):
+    when ask == Stop or ask == Of(ana)
+    next = none
+
+def free(n: Names) = enabled Take(n, _)
+
+expect "empty brackets": always enabled Clear() == (next != none)
+expect "one value": always all n in Names: enabled Take(n, 1) == (held[n] == 0)
+expect "any value": always all n in Names: free(n) == (held[n] == 0) and enabled Take == enabled Take(_, _)
+expect "a step that goes wrong does not count": always not enabled Take(ana, 2)
+expect "a value that it never has": always all i in 0..5: enabled Take(ben, i) implies i in 1..2
+expect "of each copy": always all k in Kid: enabled k.Eat(2, _) == (k.eaten == 0)
+expect "of any copy": always enabled Kid.Eat(1, _) == (some k in Kid: k.eaten < 2)
+expect "both values": always not enabled Kid[ana].Eat(2, true)
+expect "a copy is its name": always all k in Kid: enabled Take(k, 1) == enabled Take(k.id, 1)
+expect "a name is its copy": always all n in Names: enabled Give(n, _) == (held[n] > 0)
+expect "none": always not enabled Give(none, true)
+expect "maybe none": always (next == none or enabled Give(next, _) == (held[next] > 0))
+expect "a copy, or none": always (guest == none or enabled guest.Eat(2, false) == (guest.eaten == 0))
+expect "a copy, but none": always enabled guest.Eat(1, _) == (guest.eaten < 2)
+expect "a set": always enabled Next({ana}) == (next != ana) and not enabled Next({})
+expect "a variant": always (enabled Say(Of(ana)) and not enabled Say(Of(ben)) and enabled Say(Stop))
+expect "before the step": always (last step is Kid[ana].Eat implies was enabled Kid[ana].Eat(_, _))
+expect "before, with a value of now": always (last step is Next implies was enabled Next({ana, ben}))
+expect "for each": for each n in Names: always eventually (enabled Take(n, _) or enabled Give(n, _))
+expect "it can happen": possible enabled Take(ana, _) and not enabled Take(ben, _)
+expect "a wrong rule": always enabled Take(ana, 1)

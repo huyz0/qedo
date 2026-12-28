@@ -83,6 +83,8 @@ class Model:
         self.pools = []
         self.defs = []
         self.events = []
+        # The type of the parameter of each action, or `None`.
+        self.takes = {}
         self.actions = []
         self.settings = []
         # Definitions with parameters, of the model and of the current actor.
@@ -777,12 +779,17 @@ class Model:
         """Whether a step of the model is possible."""
         if self.events and (self.often(60) or not self.actors):
             event = self.one(self.events)
+            if self.often(50):
+                event = self.one([e for e in self.events if self.takes.get(e)] or [event])
+            t, value = self.takes.get(event), ""
+            if t and self.often(80):
+                value = "(_)" if self.often(15) else f"({self.expr(t, scope, 1)})"
             if "[" in event and self.often(40):
                 # Any copy, or some copy with a name.
                 actor, step = event.split("[")[0], event.split("].")[-1]
                 c = self.local("c", scope)
-                return self.one([f"(enabled {actor}.{step})", f"(some {c} in {actor}: enabled {c}.{step})"])
-            return f"(enabled {event})"
+                return self.one([f"(enabled {actor}.{step}{value})", f"(some {c} in {actor}: enabled {c}.{step}{value})"])
+            return f"(enabled {event}{value})"
         if not self.actors:
             return "true"
         a = self.one(self.actors)
@@ -850,6 +857,7 @@ class Model:
         self.guard(i + 1, scope)
         self.block(i + 1, scope, self.one([1, 2, 2, 3]))
         self.events.append(prefix + name)
+        self.takes[prefix + name] = ty
         self.actions.append((self.current, name, ty))
         if good and self.often(40):
             # The same step again, but not marked.
