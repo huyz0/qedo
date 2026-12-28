@@ -433,6 +433,8 @@ Note: symmetry: the copies of `Kid` are interchangeable, so states that differ o
 
 With `symmetry off`, the same model has 35 states. The answers are the same. Switch it off if you want to count all states.
 
+If there are several such groups, or one with more than 6 copies, the note says `were not all checked`: Qedo can meet some of these states more than once. Then it can count more steps to the farthest state than there are, and so reach a [`max depth`](#max-depth) sooner.
+
 Qedo finds out by itself when it can do this. It can’t, for example, if a rule is about [what must happen in the end](properties.md#temporal-liveness-over-fair-runs) or about [events](events.md).
 
 #### Names that are alike {#symmetry-names}
@@ -717,18 +719,18 @@ Each line with `means` explains a word of the simple model in the words of this 
 
 `qedo check --json cookie-jar.qed` prints the answer as **JSON**, a form that programs can read easily. Below `models`, there is one entry for each size. These are the parts that you will need most:
 
-| Part of the JSON          | What is in it                                                                                                                                                                           |
-| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `name`, `sweep`           | the name of the model, and the size                                                                                                                                                     |
-| `check.all_hold`          | `true` if every rule holds, in what Qedo looked at                                                                                                                                      |
-| `check.incomplete`        | why Qedo couldn’t look at everything. If it could, this list is empty.                                                                                                                  |
-| `check.results`           | for each rule its `name`, its `verdict`, and the story as `trace`. The verdict is `holds`, `fails`, `witnessed` for a `possible` with a story, or `unknown`.                            |
-| `relies`, in a result     | the [promises](properties.md#relies) that a rule which holds relies on, if there are any                                                                                                |
-| `check.coverage`          | for each action whether it `happened`, on which lines it stands, and `why` it never happened, if Qedo can say                                                                           |
-| `check.states`            | the number of states                                                                                                                                                                    |
-| `check.graph`             | all states and steps, if there are at most 64 states and no orders were skipped. If states count as the same (`symmetry`, `ignore`), each step of a story says `at` which of them it is |
-| `check.error`             | why the model could not start                                                                                                                                                           |
-| `errors`, beside `models` | the mistakes in the text of the model. Then there are no models.                                                                                                                        |
+| Part of the JSON          | What is in it                                                                                                                                                |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `name`, `sweep`           | the name of the model, and the size                                                                                                                          |
+| `check.all_hold`          | `true` if every rule holds, in what Qedo looked at                                                                                                           |
+| `check.incomplete`        | why Qedo couldn’t look at everything. If it could, this list is empty.                                                                                       |
+| `check.results`           | for each rule its `name`, its `verdict`, and the story as `trace`. The verdict is `holds`, `fails`, `witnessed` for a `possible` with a story, or `unknown`. |
+| `relies`, in a result     | the [promises](properties.md#relies) that a rule which holds relies on, if there are any                                                                     |
+| `check.coverage`          | for each action whether it `happened`, on which lines it stands, and `why` it never happened, if Qedo can say                                                |
+| `check.states`            | the number of states                                                                                                                                         |
+| `check.graph`             | all states and steps, if there are at most 64 states and no orders were skipped. Each step of a story says `at` which of them it is, counted from 0          |
+| `check.error`             | why the model could not start                                                                                                                                |
+| `errors`, beside `models` | the mistakes in the text of the model. Then there are no models.                                                                                             |
 
 To get a picture, open the model in [Studio](generated/studio-guide.md). To save one as a file, use the program `qedo-render` in the Qedo repository:
 

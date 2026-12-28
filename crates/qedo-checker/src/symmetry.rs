@@ -194,9 +194,20 @@ pub fn detect(m: &Model, init: &[Vec<Value>]) -> Found {
         (true, true) => "name",
         (true, false) => "one",
     };
+    // With more, `canon` can keep more than one state of a class.
+    let few = |g: &Group| {
+        let members: Vec<_> = (0..g.size).map(|c| vec![c]).collect();
+        orders_of(&members) <= MAX_CANDIDATES
+    };
+    let once = sym.groups.len() == 1 && few(&sym.groups[0]);
+    let checked = if once {
+        "were checked once"
+    } else {
+        "were not all checked"
+    };
     Found {
         note: Some(format!(
-            "symmetry: {names} are interchangeable, so states that differ only in which {one} is which were checked once (`symmetry off` checks every one)."
+            "symmetry: {names} are interchangeable, so states that differ only in which {one} is which {checked} (`symmetry off` checks every one)."
         )),
         symmetry: Some(sym),
     }

@@ -4,4 +4,4 @@ Checking "Memory"
   ✓ no runtime errors
   ✓ no deadlock
 All 4 properties hold in all 602 reachable states.
-Note: symmetry: the names `v1` and `v2`, and the names `a1`, `a2` and `a3` are interchangeable, so states that differ only in which name is which were checked once (`symmetry off` checks every one).
+Note: symmetry: the names `v1` and `v2`, and the names `a1`, `a2` and `a3` are interchangeable, so states that differ only in which name is which were not all checked (`symmetry off` checks every one).

@@ -23,4 +23,4 @@ Checking "Names alike"
   ✓ no runtime errors
   ✓ no deadlock
 74 reachable states, 179 steps, longest shortest path 10.
-Note: symmetry: the names `soup` and `cake`, and the names `guest` and `waiter`, and the names `ana`, `ben`, `cleo` and 2 more are interchangeable, so states that differ only in which name is which were checked once (`symmetry off` checks every one).
+Note: symmetry: the names `soup` and `cake`, and the names `guest` and `waiter`, and the names `ana`, `ben`, `cleo` and 2 more are interchangeable, so states that differ only in which name is which were not all checked (`symmetry off` checks every one).

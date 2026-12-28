@@ -101,7 +101,7 @@ export interface Trace {
   steps: {
     state: State;
     text: string;
-    /** Its number in the graph, where that can have another one in its place. */
+    /** Its number in the graph, which can show it with other names. */
     at?: number;
     action?: string;
     unit?: number | null;

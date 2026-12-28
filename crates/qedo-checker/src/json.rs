@@ -782,7 +782,7 @@ fn check(w: &mut W, src: &str, lines: &LineIndex, m: &Model, roles: &[Role], r: 
         }
         w.key("trace");
         match trace {
-            Some(t) => self::trace(w, m, roles, t),
+            Some(t) => self::trace(w, m, roles, t, r.graph.is_some()),
             None => w.raw("null"),
         }
         w.close('}');
@@ -827,7 +827,7 @@ fn check(w: &mut W, src: &str, lines: &LineIndex, m: &Model, roles: &[Role], r: 
     w.close('}');
 }
 
-fn trace(w: &mut W, m: &Model, roles: &[Role], t: &Trace) {
+fn trace(w: &mut W, m: &Model, roles: &[Role], t: &Trace, graph: bool) {
     w.open('{');
     w.key("loop_start");
     match t.loop_start {
@@ -865,9 +865,9 @@ fn trace(w: &mut W, m: &Model, roles: &[Role], t: &Trace) {
         w.close(']');
         w.key("state");
         state(w, m, roles, &step.state);
-        // Else the graph has this very state.
-        let others = m.symmetry.is_some() || !m.settings.ignored().is_empty();
-        if let Some(at) = step.at.filter(|_| others) {
+        // The graph can show it with other names or ignored values, and more
+        // than one state that looks the same: a loop's counter is not shown.
+        if let Some(at) = step.at.filter(|_| graph) {
             w.key("at");
             w.num(at);
         }

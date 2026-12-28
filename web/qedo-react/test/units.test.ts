@@ -289,10 +289,12 @@ describe("state graph helpers", () => {
     expect(path[0]).toBe(g.init[0]);
     expect(path.every((i) => i >= 0)).toBe(true);
     expect(tracePath(g, null)).toEqual([]);
-    expect(tracePath({ ...g, states: [] }, res.trace)).toEqual([-1, -1, -1]);
-    // A state that the graph has with other names says where.
-    const steps = res.trace!.steps.map((s, i) => (i === 1 ? { ...s, at: 7 } : s));
-    expect(tracePath({ ...g, states: [] }, { ...res.trace!, steps })).toEqual([-1, 7, -1]);
+    // The states can have other names there.
+    expect(tracePath({ ...g, states: [] }, res.trace)).toEqual(path);
+    // A run without the numbers is found by its states.
+    const steps = res.trace!.steps.map(({ at: _, ...s }) => s);
+    expect(tracePath(g, { ...res.trace!, steps })).toEqual(path);
+    expect(tracePath({ ...g, states: [] }, { ...res.trace!, steps })).toEqual([-1, -1, -1]);
   });
   it("labels process edges with the copy and step", () => {
     const t = model("transfer");

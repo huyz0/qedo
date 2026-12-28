@@ -294,12 +294,18 @@ action Up:
     x = (x + 1) mod 3
 expect \"ends\": eventually always x == 0
 ";
-    for (src, says) in [
-        (names, true),
-        (copies, true),
-        (ignored, true),
-        (plain, false),
-    ] {
+    // The counter of the loop is not shown, so some states look the same.
+    let counted = "var x: 0..1 = 0
+actor P:
+    process:
+        for i in 1..3:
+            then a
+            x = 0
+        then b
+        x = 1
+expect \"x\": always x == 0
+";
+    for src in [names, copies, ignored, plain, counted] {
         let report = &qedo_checker::check(src).unwrap()[0];
         let graph = report.graph.as_ref().expect("a small graph");
         let (Verdict::Fails(run) | Verdict::Witnessed(run)) = &report.results[0].verdict else {
@@ -314,6 +320,12 @@ expect \"ends\": eventually always x == 0
         let moved = |(s, at): (&TraceStep, &u32)| graph.states[*at as usize] != s.state;
         let others = src == names || src == copies;
         assert_eq!(run.steps.iter().zip(&at).any(moved), others, "{src}");
-        assert_eq!(doc(src).contains("},\"at\":"), says, "{src}");
+        let text = doc(src);
+        for at in &at {
+            assert!(text.contains(&format!("}},\"at\":{at}}}")), "{src}");
+        }
     }
+    let large =
+        "var x: 0..99 = 0\naction Up:\n    x = (x + 1) mod 100\nexpect \"few\": always x < 5\n";
+    assert!(doc(large).contains("\"graph\":null") && !doc(large).contains("},\"at\":"));
 }

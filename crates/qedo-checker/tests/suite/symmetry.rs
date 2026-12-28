@@ -1404,6 +1404,7 @@ fn the_note_says_what_is_alike() {
     let copies = "actor K count 2:\n    var n: 0..1 = 0\nactor L count 2:\n    var n: 0..1 = 0\n";
     let one = "are interchangeable, so states that differ only in which";
     let end = "is which were checked once";
+    let some = "is which were not all checked";
     assert_eq!(
         note(names),
         format!("the names `a` and `b` {one} name {end}")
@@ -1412,11 +1413,15 @@ fn the_note_says_what_is_alike() {
         note(&format!("{names}{four}{copies}")),
         format!(
             "the copies of `K`, `L`, and the names `a` and `b`, and the names \
-             `c`, `d`, `e` and `f` {one} one {end}"
+             `c`, `d`, `e` and `f` {one} one {some}"
         )
     );
     assert_eq!(
         note(copies),
-        format!("the copies of `K`, `L` {one} copy {end}")
+        format!("the copies of `K`, `L` {one} copy {some}")
     );
+    // Not every order of more than 6 is tried.
+    let of = |n: u32| note(&format!("actor K count {n}:\n    var n: 0..1 = 0\n"));
+    assert_eq!(of(6), format!("the copies of `K` {one} copy {end}"));
+    assert_eq!(of(7), format!("the copies of `K` {one} copy {some}"));
 }
