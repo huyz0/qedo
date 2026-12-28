@@ -1,4 +1,4 @@
-error: `enabled` is only allowed in properties and definitions
+error: `enabled` is only allowed in properties, definitions and steps
  --> 5:11
   |
 5 | const D = enabled Go
@@ -9,16 +9,6 @@ error: constants, types and sizes cannot use the definition `ready`
 8 | const Ready = ready
   |               ^^^^^
   = help: write the value out here
-error: `enabled` is only allowed in properties and definitions
-  --> 15:10
-   |
-15 |     when enabled P.Go2
-   |          ^^^^^^^^^^^^^
-error: `enabled` is only allowed in properties, not in a step
-  --> 18:10
-   |
-18 |     when not ready
-   |          ^^^^^^^^^
 error: expected an event: an action like `Go`, a step like `A[1].Send`, or a message like `(A sends M)`
   --> 21:38
    |

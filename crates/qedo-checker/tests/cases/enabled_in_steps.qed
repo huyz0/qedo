@@ -1,0 +1,39 @@
+# `enabled` in the steps themselves: Ana walks only when no lift takes her.
+model "Lifts"
+var floor: 0..2 = 0
+var open: map 1..2 to bool = {1: false, 2: true}
+var walked: bool = false
+
+actor Lift count 2:
+    var full: bool = false
+    action Enter(n: 1..2):
+        when not full and open[n]
+        full = true
+    action Leave:
+        when full
+        full = false
+    action Open:
+        # Not even one of the other copies.
+        when not enabled me.Enter(_) and not enabled Lift.Enter(2)
+        open[2] = true
+
+def free(n: 1..2) = some lift in Lift: enabled lift.Enter(n)
+
+action Walk(n: 1..2):
+    when n != floor and not free(n)
+    floor = n
+    walked = true
+action Swap:
+    # Asked before the first change, or about the state before the step.
+    let could = free(2)
+    open[1] = open[2]
+    open[2] = false
+    if could and was enabled Lift[1].Enter(2):
+        floor = 0
+    if was free(1):
+        walked = false
+
+expect "nobody walks past a free lift": always (last step is Walk implies not was free(floor))
+expect "swapping brings her down": always (last step is Swap and was enabled Lift[1].Enter(2) implies floor == 0)
+expect "she never has to walk": never walked
+expect "a lift for each floor": always (free(1) or free(2) or (some lift in Lift: lift.full) or enabled Lift.Open)

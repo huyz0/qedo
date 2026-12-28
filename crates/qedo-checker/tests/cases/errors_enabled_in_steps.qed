@@ -1,0 +1,62 @@
+# Questions of a step that have no clear answer.
+model "Errors"
+type M = Ping | Pong
+channel net: M max 1
+var x: 0..1 = 0
+var y: 0..1 = 0
+def go = enabled Go
+def back(k: A) = enabled k.One
+def early = was enabled Go
+
+action Go:
+    when go
+    x = 1
+action Late:
+    y = 0
+    x = 1 if enabled Go else 0
+action Fine:
+    x = 0
+    y = 1 if early and was go else 0
+action Branch(n: 0..1):
+    if n == 0:
+        x = 1
+    else:
+        when enabled Go
+    assert go
+
+actor A count 2:
+    action One:
+        when not enabled A[1].Two
+        x = 0
+    action Two:
+        when some k in A: enabled k.Three
+        x = 0
+    action Three:
+        when back(me)
+        x = 0
+    on Ping from net:
+        x = 1 if enabled me.One else 0
+
+actor B:
+    action One:
+        when enabled A[2].One and enabled (C receives _)
+        x = 1
+    process:
+        loop:
+            when enabled B.next
+            x = 1
+            then next
+            assert go
+            for i in 1..2:
+                assert go
+                y = 1
+            then
+actor C:
+    on Pong from net:
+        when was enabled B.One
+        x = 1
+
+monitor "watch":
+    var n: 0..1 = 0
+    on Go:
+        n = 1 if go else 0

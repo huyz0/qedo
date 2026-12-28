@@ -140,6 +140,11 @@ var x: 0..3 = 0
 type S = Star(n: 0..1)
 action A:
     when Star(1) == Star(1)
+-----
+var x: 0..3 = 0
+action Go:
+    when not enabled Go
+    x = 1
 =====
 var x: 0..3 = 0
 var t: (0..1, 0..1) = (0, 0)
@@ -337,6 +342,12 @@ error: simple.qed, line 3: `own` is not declared
   |         ^^^^^^^^^^^^
 -----
 error: simple.qed, line 4: this model needs the same declaration of `Star`
+ --> 5:9
+  |
+5 | refines "simple.qed"
+  |         ^^^^^^^^^^^^
+-----
+error: simple.qed, line 3: `refines` does not support `enabled`
  --> 5:9
   |
 5 | refines "simple.qed"

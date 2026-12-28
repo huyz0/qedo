@@ -46,6 +46,7 @@ impl Workers {
             // Narrow searches may finish without ever needing a thread.
             if self.pool.is_none() {
                 self.pool = rayon_core::ThreadPoolBuilder::new()
+                    .stack_size(crate::explore::STACK)
                     .num_threads(self.count)
                     .build()
                     .ok();

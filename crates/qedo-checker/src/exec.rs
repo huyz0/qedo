@@ -252,6 +252,8 @@ struct Run<'a> {
     /// The events of the step, for monitor handlers (`last step is`).
     events: &'a [Event],
     reach: Reach,
+    /// See [`Bounds::depth`].
+    depth: u32,
     /// See [`Bounds::given`].
     given: &'a [Option<Value>],
     only: Option<Only<'a>>,
@@ -348,6 +350,8 @@ pub(crate) fn halts(m: &Model, state: &[Value], u: usize) -> Halts {
 #[derive(Clone, Copy)]
 struct Bounds<'a> {
     reach: Reach,
+    /// How many definitions and questions the one is in that asks for the step.
+    depth: u32,
     /// An action runs this code instead of its own, from these locals.
     program: Option<(&'a Program, &'a [Value])>,
     /// An action takes these for its parameters, or every choice of them if
@@ -364,6 +368,7 @@ impl Bounds<'_> {
     fn new(m: &Model) -> Self {
         Bounds {
             reach: m.settings.reach,
+            depth: 0,
             program: None,
             args: &[],
             given: &[],
@@ -383,6 +388,8 @@ fn env<'a>(r: &'a Run<'a>, state: St<'a>) -> Env<'a> {
         state,
         me: r.me,
         events: r.events,
+        depth: Cell::new(r.depth),
+        patience: r.patience,
         ..Env::new(r.m, r.start)
     }
 }
@@ -529,15 +536,18 @@ pub(crate) fn can_step(
     given: &[Option<Value>],
     frame: &mut Vec<Value>,
 ) -> R<bool> {
+    let m = env.m;
     let state = env.state.to_vec();
     let mut out = Vec::new();
     let bounds = Bounds {
         reach: Reach::ALL,
+        depth: env.depth.get() + 1,
         given,
-        ..Bounds::new(env.m)
+        patience: env.patience,
+        ..Bounds::new(m)
     };
     let env = &Env {
-        m: env.m,
+        m,
         state: env.state,
         prev: env.prev,
         me: env.me,
@@ -546,21 +556,48 @@ pub(crate) fn can_step(
         start: false,
         depth: Cell::new(env.depth.get()),
         reads: None,
+        patience: env.patience,
     };
-    for (u, unit) in env.m.units.iter().enumerate() {
-        if !given.is_empty() && !env.m.takes(unit, given.len()) {
+    // A step may ask about others itself, so only those of the right copy are
+    // tried: no other has to have an answer.
+    let copy = match pat.who() {
+        Some(Who::Expr(e)) => Some(eval(env, e, frame)?),
+        _ => None,
+    };
+    let whose = |owner: Option<(u32, u32)>| match (pat.who(), owner) {
+        (Some(Who::Top), owner) => owner.is_none(),
+        (Some(Who::AnyCopy(a) | Who::Bind(a, _)), Some((b, _))) => *a == b,
+        (Some(Who::Expr(_)), Some(owner)) => {
+            let copy = copy.as_ref().expect("worked out above");
+            eval::is_copy(env, copy, owner)
+        }
+        _ => false,
+    };
+    // Whether a step is possible that is nested too deeply is not known. This
+    // counts only if no other is possible, whatever comes first.
+    let mut deep = None;
+    for (u, unit) in m.units.iter().enumerate() {
+        if !m.asks_about(pat, given.len(), unit) || !whose(unit.owner) {
             continue;
         }
-        // Most units have one action, which says enough to pass them over.
-        if let (EventPat::Step { name, .. }, UnitKind::Program { event, .. }) = (pat, &unit.kind) {
-            if *event != Some(*name) {
+        // These steps may ask about others in turn, without any choice of theirs.
+        if env.patience.is_some_and(Patience::ends) {
+            break;
+        }
+        if let (EventPat::Step { name, .. }, UnitKind::Process) = (pat, &unit.kind) {
+            if label(m, &state, unit) != Some(*name) {
                 continue;
             }
         }
-        unit_steps(env.m, &state, u, bounds, &mut out);
+        unit_steps(m, &state, u, bounds, &mut out);
         for step in out.drain(..) {
-            let Step::Next { events, .. } = step else {
-                continue;
+            let events = match step {
+                Step::Next { events, .. } => events,
+                Step::Error(e) if e.deep => {
+                    deep.get_or_insert(e);
+                    continue;
+                }
+                Step::Error(_) | Step::Beyond(_) => continue,
             };
             for event in events.as_slice() {
                 if match_event(env, pat, event, frame)? {
@@ -569,7 +606,18 @@ pub(crate) fn can_step(
             }
         }
     }
-    Ok(false)
+    deep.map_or(Ok(false), Err)
+}
+
+/// The label of the step that the process `unit` takes next.
+fn label(m: &Model, state: &[Value], unit: &Unit) -> Option<Sym> {
+    let (a, c) = unit.owner?;
+    let actor = &m.actors[a as usize];
+    let Value::Int(pc) = state[actor.slot(c, actor.pc?)] else {
+        return None;
+    };
+    let labels = &actor.process.as_ref()?.label_at;
+    labels.get(&usize::try_from(pc).ok()?).copied()
 }
 
 /// [`successors`], as changes to `state`, appended to `out`, unless the
@@ -640,6 +688,7 @@ fn unit_steps(m: &Model, state: &[Value], u: usize, bounds: Bounds, out: &mut Ve
                 monitor: false,
                 events: &[],
                 reach: bounds.reach,
+                depth: bounds.depth,
                 given: bounds.given,
                 only: bounds.only,
                 patience: bounds.patience,
@@ -896,6 +945,7 @@ fn process_step(m: &Model, state: &[Value], unit: &Unit, bounds: Bounds, out: &m
         monitor: false,
         events: &[],
         reach: bounds.reach,
+        depth: bounds.depth,
         given: &[],
         only: bounds.only,
         patience: bounds.patience,
@@ -1007,6 +1057,7 @@ fn run_handler(
         start,
         me: None,
         prog,
+        depth: 0,
         out: vec![],
         step: None,
         progress: false,

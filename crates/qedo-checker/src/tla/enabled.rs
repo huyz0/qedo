@@ -76,13 +76,12 @@ impl Writer<'_> {
             if actor.is_some_and(|a| a != owner) {
                 continue;
             }
+            if !m.asks_about(pat, 0, u) {
+                continue;
+            }
             match (&u.kind, owner) {
-                (UnitKind::Program { prog, event, .. }, _) => {
-                    let named = match pat {
-                        EventPat::Step { name, .. } => *event == Some(*name),
-                        _ => true,
-                    };
-                    if named && seen.insert((owner, Some(*prog))) {
+                (UnitKind::Program { prog, .. }, _) => {
+                    if seen.insert((owner, Some(*prog))) {
                         out.push(Part { unit, at: None });
                     }
                 }
@@ -104,32 +103,32 @@ impl Writer<'_> {
         out
     }
 
-    /// Every expression in the steps that `pat` may be about.
-    pub(super) fn asked_about(&self, pat: &EventPat, f: &mut dyn FnMut(&E)) {
-        for code in self.programs(pat) {
-            for ins in code {
-                crate::visit::instruction(&ins.i, &mut |e, _| f(e));
-            }
+    /// Every expression in the steps that `pat` may be about, apart from those
+    /// of the programs in `seen`.
+    pub(super) fn asked_about(
+        &self,
+        pat: &EventPat,
+        seen: &mut HashSet<u32>,
+        f: &mut dyn FnMut(&E),
+    ) {
+        for ins in self.programs(pat, seen).into_iter().flatten() {
+            crate::visit::instruction(&ins.i, &mut |e, _| f(e));
         }
     }
 
-    fn programs(&self, pat: &EventPat) -> Vec<&[Ins]> {
+    /// The code of these steps. One can also ask about others, or, as far as is
+    /// known here, about itself.
+    fn programs(&self, pat: &EventPat, seen: &mut HashSet<u32>) -> Vec<&[Ins]> {
         let Some((_, actor)) = about(pat) else {
             return vec![];
         };
         let parts = self.parts(pat, actor);
-        let program = |p: &Part| {
-            let unit = &self.m.units[p.unit];
-            let prog = match (&unit.kind, unit.owner) {
-                (UnitKind::Program { prog, .. }, _) => *prog,
-                (_, owner) => {
-                    let actor = &self.m.actors[owner.expect("an actor").0 as usize];
-                    actor.process.as_ref().expect("a process").prog
-                }
-            };
-            self.m.programs[prog as usize].code.as_slice()
-        };
-        parts.iter().map(program).collect()
+        let programs = parts.iter().filter_map(|p| {
+            let prog = self.m.program(&self.m.units[p.unit])?;
+            let code = &self.m.programs[prog as usize].code;
+            seen.insert(prog).then_some(code.as_slice())
+        });
+        programs.collect()
     }
 
     /// The variables that decide whether a step like `pat` is possible.
@@ -137,11 +136,15 @@ impl Writer<'_> {
         let Some((_, actor)) = about(pat) else {
             return;
         };
-        let mut reads = Reads::default();
-        let mut exprs = vec![];
-        self.asked_about(pat, &mut |e| exprs.push(e.clone()));
-        for e in &exprs {
-            self.reads_of(e, &mut HashSet::new(), &mut reads);
+        let mut reads = Reads {
+            asked: std::mem::take(&mut out.asked),
+            ..Reads::default()
+        };
+        let programs = self.programs(pat, &mut reads.asked);
+        for ins in programs.iter().copied().flatten() {
+            crate::visit::instruction(&ins.i, &mut |e, _| {
+                self.reads_of(e, &mut HashSet::new(), &mut reads);
+            });
         }
         // A field may be one of a copy of any actor.
         let field = |f: u32, reads: &mut Reads| {
@@ -152,7 +155,7 @@ impl Writer<'_> {
             }
         };
         let chan = |c: u32| self.slots[self.m.channels[c as usize].base as usize].0;
-        for ins in self.programs(pat).into_iter().flatten() {
+        for ins in programs.into_iter().flatten() {
             match &ins.i {
                 I::Assign { target, op, .. } if *op != AssignOp::Set || !target.path.is_empty() => {
                     // The place itself decides, not what was there before a
@@ -196,6 +199,7 @@ impl Writer<'_> {
                 .extend(self.frames[a as usize].iter().map(|f| f.1));
         }
         out.vars.extend(reads.vars);
+        out.asked = reads.asked;
     }
 
     /// Whether a step that fits `pat` can happen, with these values of its
@@ -208,29 +212,25 @@ impl Writer<'_> {
         span: Span,
     ) -> R<X> {
         let refuse = |why: &str| Err(Why::new(span, why));
-        // Monitors are a part of the steps, which come first.
-        let (Some((kind, mut actor)), true) = (about(pat), self.settled) else {
+        let (Some((kind, mut actor)), false) = (about(pat), self.watching) else {
             return refuse("a monitor that asks what is `enabled` has no translation");
         };
-        let src = cx.view.cur;
+        if !self.settled {
+            return Ok(X::tight(UNKNOWN, Ty::Bool));
+        }
+        // A step that is asked about starts from the state in question.
+        let src = match &self.asks {
+            Some(asks) => asks.src,
+            None => cx.view.cur,
+        };
         let depth = cx.bound.len();
         let locals = cx.locals.clone();
         // Computed even if the step is not possible, as TLC would not do.
         let mut before = String::new();
         let mut given = vec![];
         for value in values {
-            given.push(match value {
-                None => None,
-                Some(e) => {
-                    let mut x = self.expr(e, cx, None)?;
-                    if !sure(e, &x.s) {
-                        let v = self.binder(cx, "v");
-                        before += &format!("\\E {v} \\in {{{}}}: ", element_text(&x.s));
-                        x = X::tight(v, x.ty);
-                    }
-                    Some(x)
-                }
-            });
+            let value = value.as_ref().map(|e| self.computed(e, cx, &mut before));
+            given.push(value.transpose()?);
         }
         let types: Vec<Option<Ty>> = given.iter().map(|x| Some(x.as_ref()?.ty.clone())).collect();
         let mut who = None;
@@ -242,13 +242,14 @@ impl Writer<'_> {
         | EventPat::Receive { who: w, .. } = pat
         {
             if let Who::Expr(e) = w {
-                let x = self.expr(e, cx, None)?;
+                let written = before.len();
+                let x = self.computed(e, cx, &mut before)?;
                 let x = self.with_copies(x);
                 let Ty::Actor { actor: a, .. } = *present(&x.ty) else {
                     return refuse("it is not clear which actor this is");
                 };
                 actor = Some(Some(a));
-                known = sure(e, &x.s) && !matches!(x.ty, Ty::Optional(_));
+                known = before.len() == written && !matches!(x.ty, Ty::Optional(_));
                 who = Some(x);
             }
         }
@@ -318,6 +319,18 @@ impl Writer<'_> {
         })
     }
 
+    /// The value of `e`. If it may go wrong, `before` makes TLC compute it, also
+    /// where nothing uses it.
+    fn computed(&mut self, e: &E, cx: &mut Cx, before: &mut String) -> R<X> {
+        let x = self.expr(e, cx, None)?;
+        if sure(e, &x.s) {
+            return Ok(x);
+        }
+        let v = self.binder(cx, "v");
+        *before += &format!("\\E {v} \\in {{{}}}: ", element_text(&x.s));
+        Ok(X::tight(v, x.ty))
+    }
+
     /// The definition that says whether `part` is possible in the state `src`,
     /// written on first use. `None`: it never is.
     fn asked(
@@ -367,6 +380,7 @@ impl Writer<'_> {
         params.extend(values.iter().flatten().map(|x| x.s.clone()));
         let asks = Asks {
             kind,
+            src,
             state,
             given: values,
         };
@@ -446,3 +460,6 @@ impl Writer<'_> {
 
 /// Stands for a variable whose value before the last step nobody remembers.
 const FORGOTTEN: &str = "forgotten__";
+
+/// Stands for the answer while the steps are written for the first time.
+const UNKNOWN: &str = "unknown__";

@@ -227,6 +227,22 @@ pub fn present(t: Ty) -> Ty {
     }
 }
 
+/// The actor of which all values of a type are copies.
+pub fn copies_of(t: Ty) -> Option<u32> {
+    match t {
+        Ty::Actor { actor, .. } => Some(actor),
+        Ty::OneOf(s) => {
+            let mut copies = s.iter().map(|v| match v {
+                Value::Actor(a, _) => Some(*a),
+                _ => None,
+            });
+            let first = copies.next()??;
+            copies.all(|a| a == Some(first)).then_some(first)
+        }
+        _ => None,
+    }
+}
+
 /// The value of a type that has just one.
 pub fn only(t: &Ty) -> Option<Value> {
     match t {

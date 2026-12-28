@@ -6,7 +6,17 @@ use qedo_core::ast::AssignOp;
 
 /// Every subexpression of `e`, `e` first.
 pub fn walk(e: &E, f: &mut dyn FnMut(&E)) {
-    f(e);
+    parts(e, &mut |x| {
+        f(x);
+        true
+    });
+}
+
+/// `e` and its subexpressions, except those inside of one for which `f` says no.
+pub fn parts(e: &E, f: &mut dyn FnMut(&E) -> bool) {
+    if !f(e) {
+        return;
+    }
     match &e.k {
         K::Lit(_) | K::Global(_) | K::Own { .. } | K::Local(_) | K::Me => {}
         K::Field(a, _)
@@ -16,29 +26,29 @@ pub fn walk(e: &E, f: &mut dyn FnMut(&E)) {
         | K::IsDone(a)
         | K::Expired(a)
         | K::Was(a)
-        | K::ActorIndex(_, a) => walk(a, f),
+        | K::ActorIndex(_, a) => parts(a, f),
         K::Index(a, b) | K::Binary(_, a, b) => {
-            walk(a, f);
-            walk(b, f);
+            parts(a, f);
+            parts(b, f);
         }
         K::Queue(_, copy) => {
             if let Some(copy) = copy {
-                walk(copy, f);
+                parts(copy, f);
             }
         }
         K::Cond(a, b, c) => {
-            walk(a, f);
-            walk(b, f);
-            walk(c, f);
+            parts(a, f);
+            parts(b, f);
+            parts(c, f);
         }
         K::Call(_, xs) | K::Builtin(_, xs) | K::Tuple(xs) | K::List(xs) | K::Set(xs) => {
-            xs.iter().for_each(|x| walk(x, f))
+            xs.iter().for_each(|x| parts(x, f))
         }
-        K::Variant(_, xs) => xs.iter().for_each(|(x, _)| walk(x, f)),
-        K::Record(xs) => xs.iter().for_each(|(_, x, _)| walk(x, f)),
+        K::Variant(_, xs) => xs.iter().for_each(|(x, _)| parts(x, f)),
+        K::Record(xs) => xs.iter().for_each(|(_, x, _)| parts(x, f)),
         K::MapLit(kvs) => kvs.iter().for_each(|(k, v)| {
-            walk(k, f);
-            walk(v, f);
+            parts(k, f);
+            parts(v, f);
         }),
         K::Comprehension {
             element,
@@ -47,13 +57,13 @@ pub fn walk(e: &E, f: &mut dyn FnMut(&E)) {
             filter,
             ..
         } => {
-            walk(element, f);
+            parts(element, f);
             if let Some(v) = value {
-                walk(v, f);
+                parts(v, f);
             }
-            walk(domain, f);
+            parts(domain, f);
             if let Some(x) = filter {
-                walk(x, f);
+                parts(x, f);
             }
         }
         K::Quant {
@@ -62,11 +72,11 @@ pub fn walk(e: &E, f: &mut dyn FnMut(&E)) {
             body,
             ..
         } => {
-            walk(domain, f);
+            parts(domain, f);
             if let Some(x) = filter {
-                walk(x, f);
+                parts(x, f);
             }
-            walk(body, f);
+            parts(body, f);
         }
         K::Fold {
             first,
@@ -75,17 +85,17 @@ pub fn walk(e: &E, f: &mut dyn FnMut(&E)) {
             body,
             ..
         } => {
-            walk(first, f);
-            walk(domain, f);
+            parts(first, f);
+            parts(domain, f);
             if let Some(x) = filter {
-                walk(x, f);
+                parts(x, f);
             }
-            walk(body, f);
+            parts(body, f);
         }
-        K::LastStep(p) => event_pat(p, &mut |x| walk(x, f)),
+        K::LastStep(p) => event_pat(p, &mut |x| parts(x, f)),
         K::Enabled(p, values) => {
-            event_pat(p, &mut |x| walk(x, f));
-            values.iter().flatten().for_each(|x| walk(x, f));
+            event_pat(p, &mut |x| parts(x, f));
+            values.iter().flatten().for_each(|x| parts(x, f));
         }
     }
 }

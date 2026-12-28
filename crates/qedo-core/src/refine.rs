@@ -3178,6 +3178,10 @@ impl Simple<'_> {
                     body: self.boxed(body, &inner)?,
                 }
             }
+            ExprKind::Unary {
+                op: UnaryOp::Enabled,
+                ..
+            } => return self.unsupported(e.span, "`enabled`"),
             _ => return self.unsupported(e.span, "this expression"),
         };
         Ok(self.mk(kind))
