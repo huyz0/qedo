@@ -23,7 +23,7 @@ If you used the repository before this release, these names, results and rules c
 - With symmetry reduction, a rule about steps, such as one with `was`, is checked at every step. It could hold or miss a step where an action chooses a copy, as in `action Assign(to: Client)`: a step to another copy could count as one to the same copy. A failing run now always ends with a step that breaks the rule.
 - A run shown with symmetry reduction could have an impossible step with three or more copies that are keys of a map, two actors that refer to each other, or many copies. With `ignore history`, a run could show values of `history` that it never had.
 - `conserved` of a value that names an actor copy no longer holds just because symmetry reduction treats the copies as one, and the order of `A - {me}` is no longer lost to it.
-- A rule that goes through a variable whose type is a constant set of sets or lists, such as `some z in k: first(A - z) == x`, no longer holds just because symmetry reduction treats the copies of `A` as one.
+- A rule that goes through a variable whose type is a constant set of sets or lists, such as `some z in k: first(A - z) == x`, no longer holds just because symmetry reduction treats the copies of `A` as one. Nor does one that takes a constant tuple apart, if the constant has tuples of different lengths.
 - `h.x = …` where `h` is a variable, list element or field that holds an actor copy now changes that copy. It used to report that `h.x` has the wrong type.
 - A model whose `assume` conditions rule out every initial state is an error. All its properties used to hold.
 - `on M from inbox` for a channel with a queue per copy is an error that asks which queue. It used to read the first copy's.

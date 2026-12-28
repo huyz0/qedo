@@ -1348,6 +1348,9 @@ fn members_of_constant_collections() {
             assert_eq!(results(&src), (true, false), "{src}");
         }
     }
+    // Tuples of different lengths: the last part of the first one is a set.
+    let src = "type V = a | b\nvar x: V = any\nconst K = {(1, 2, {}), (1, 3), (1, 4, 5)}\nvar k: K = (1, 2, {})\nvar bad: bool = false\naction Go:\n    when k == (1, 2, {})\n    let (p, q, z) = k\n    bad = first(V - z) != x\n    k = (1, 3)\nexpect \"r\": always not bad\ndone when true\n";
+    assert_eq!(results(src), (true, false));
     // Numbers in such a set can be compared, and tell nothing apart.
     let src = "type V = a | b\nvar x: V = any\nconst K = {{}, {1}, {1, 2}}\nvar k: K = any of K\nexpect \"r\": always (all z in k: z < 3)\ndone when true\n";
     assert_eq!(results(src), (false, true));

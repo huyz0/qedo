@@ -269,7 +269,8 @@ pub fn part_types(t: Ty) -> Option<Vec<Ty>> {
             let mut parts: Vec<Vec<Value>> = vec![];
             for v in all.iter() {
                 let Value::Tuple(vs) = v else { return None };
-                parts.resize(vs.len(), vec![]);
+                // Another one may be longer: `(1, 2)` beside `(1, 2, 3)`.
+                parts.resize(parts.len().max(vs.len()), vec![]);
                 parts.iter_mut().zip(vs.iter()).for_each(|(p, v)| {
                     p.push(v.clone());
                 });
