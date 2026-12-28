@@ -690,13 +690,6 @@ error: `#` belongs to TLA+ itself and is no definition
   |                ^
   = help: a comment starts with `\*`
 
-error: expected a value, found `INIT`
- --> 1:15
-  |
-1 | CONSTANTS N = INIT
-  |               ^^^^
-  = help: `INIT` is a keyword of this file
-
 error: expected a value, found `UNION`
  --> 1:15
   |
@@ -815,12 +808,11 @@ error: expected a value, found `SUBSET`
   |               ^^^^^^
   = help: a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name
 
-error: expected a value, found `UNION`
- --> 1:15
+error: expected `=` or `<-` after `M`, but the file ends here
+ --> 3:1
   |
-1 | CONSTANTS N = UNION
-  |               ^^^^^
-  = help: a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name
+3 | 
+  | ^
 
 error: expected the name of a constant, found `+`
  --> 1:11
@@ -828,10 +820,146 @@ error: expected the name of a constant, found `+`
 1 | CONSTANTS + (1) 2
   |           ^
 
+error: expected the name of a constant, found `)`
+ --> 1:21
+  |
+1 | CONSTANTS N = UNION )
+  |                     ^
+  = help: a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name
+
+error: expected `=` or `<-` after `M`, found `==`
+ --> 2:3
+  |
+2 | M == 3
+  |   ^^
+  = help: in this file, a single `=` gives a value
+
+error: expected the name of a constant, found `,`
+ --> 1:18
+  |
+1 | CONSTANTS N = NEW, M = 3
+  |                  ^
+  = help: this file has no commas between its entries
+
+error: expected the name of a constant, found `#`
+ --> 2:1
+  |
+2 | # why
+  | ^
+  = help: a comment starts with `\*`
+
+error: expected the name of a constant, found `#`
+ --> 1:21
+  |
+1 | CONSTANTS N = UNION # why
+  |                     ^
+  = help: a comment starts with `\*`
+
+error: expected `,` or `}` after a member of a set, found `OLD`
+ --> 1:20
+  |
+1 | CONSTANTS S = {NEW OLD}
+  |                    ^^^
+
+error: expected a value, found `UNION`
+ --> 1:16
+  |
+1 | CONSTANTS S = {UNION OLD}
+  |                ^^^^^
+  = help: a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name
+
 error: expected a value, found `UNION`
  --> 1:15
   |
-1 | CONSTANTS N = UNION )
+1 | CONSTANTS N = UNION UNION {a}
   |               ^^^^^
+  = help: a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name
+
+error: expected `=` or `<-` after `M`, found `3`
+ --> 2:3
+  |
+2 | M 3
+  |   ^
+
+error: expected `=` or `<-` after `Invariants`, found `Inv`
+ --> 2:12
+  |
+2 | Invariants Inv
+  |            ^^^
+  = help: keywords have only capitals: `INVARIANTS`
+
+error: this string does not end on its line
+ --> 1:22
+  |
+1 | CONSTANTS N = CHOOSE "a
+  |                      ^
+
+error: TLA+ has no sign `;`
+ --> 1:22
+  |
+1 | CONSTANTS N = CHOOSE ;
+  |                      ^
+
+error: expected the name of a constant, found `{`
+ --> 2:3
+  |
+2 |   {a}
+  |   ^
+  = help: a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name
+
+error: expected a value, found `INIT`
+ --> 2:1
+  |
+2 | INIT
+  | ^^^^
+  = help: `INIT` is a keyword of this file
+
+error: expected the name of a definition, found `INIT`
+ --> 2:1
+  |
+2 | INIT
+  | ^^^^
+  = help: `INIT` is a keyword of this file
+
+error: expected a value, found `INIT`
+ --> 1:15
+  |
+1 | CONSTANTS N = INIT Init
+  |               ^^^^
+  = help: `INIT` is a keyword of this file
+
+error: expected a value, found `SUBSET`
+ --> 1:15
+  |
+1 | CONSTANTS N = SUBSET 3
+  |               ^^^^^^
+  = help: a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name
+
+error: expected a value, found `SUBSET`
+ --> 1:15
+  |
+1 | CONSTANTS N = SUBSET "a"
+  |               ^^^^^^
+  = help: a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name
+
+error: expected a value, found `SUBSET`
+ --> 1:15
+  |
+1 | CONSTANTS N = SUBSET <<1>>
+  |               ^^^^^^
+  = help: a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name
+
+error: expected a value, found `SUBSET`
+ --> 1:15
+  |
+1 | CONSTANTS N = SUBSET [a -> b]
+  |               ^^^^^^
+  = help: a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name
+
+error: expected a value, found `SUBSET`
+ --> 1:13
+  |
+1 | CONSTANTS F(SUBSET S) = 1
+  |             ^^^^^^
   = help: a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name
 

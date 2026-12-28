@@ -457,7 +457,7 @@ impl Parser<'_> {
     /// The definition after `name <-`.
     fn replacement(&mut self, name: &Name) -> Result<Name> {
         let what = "the name of a definition";
-        if self.keyword(0).is_some() {
+        if self.starts_part() {
             return Err(self.expected(what));
         }
         let start = self.at;
@@ -516,15 +516,15 @@ impl Parser<'_> {
         let starts_with_letter = text.starts_with(|c: char| c.is_ascii_alphabetic());
         let value = match self.tok() {
             // Inside brackets a keyword can only be a value.
-            _ if depth == 0 && self.keyword(0).is_some() => return Err(self.expected("a value")),
+            _ if depth == 0 && self.starts_part() => return Err(self.expected("a value")),
             Tok::Number => Value::Int(self.number()?),
             Tok::Text(string) => Value::String(string.clone()),
             Tok::Word("{") => return self.set(depth),
             Tok::Name if text == "TRUE" => Value::Bool(true),
             Tok::Name if text == "FALSE" => Value::Bool(false),
             Tok::Name if text.is_ascii() && text != "@" => Value::Model(text.to_string()),
-            // To TLC, reserved words are names here: `{UNION, JOIN}`, but not `{UNION S}`.
-            Tok::Word(_) | Tok::Op(_) if starts_with_letter && self.ends_value(depth) => {
+            // To TLC, a reserved word is a name here.
+            Tok::Word(_) | Tok::Op(_) if starts_with_letter && !self.starts_formula() => {
                 Value::Model(text.to_string())
             }
             _ => return Err(self.unfinished("a value")),
@@ -533,13 +533,41 @@ impl Parser<'_> {
         Ok(value)
     }
 
-    /// Whether a value inside `depth` brackets can end after the next token.
-    fn ends_value(&self, depth: usize) -> bool {
-        match self.tokens[self.at + 1].tok {
-            Tok::End => true,
-            Tok::Word("," | "}" | ")") => depth > 0,
-            _ => depth == 0 && (self.keyword(1).is_some() || self.starts_entry(1)),
-        }
+    /// Whether the token `ahead` of the next one is on the line of the one before it.
+    fn same_line(&self, ahead: usize) -> bool {
+        let at = self.at + ahead;
+        let between = self.tokens[at - 1].span.range().end..self.tokens[at].span.range().start;
+        !self.src[between].contains('\n')
+    }
+
+    /// Whether the keyword here starts a part, so that the value or name before it is missing.
+    /// TLC takes `N = INIT` as a value. So does this, if it stands on one line.
+    fn starts_part(&self) -> bool {
+        let is_value = || {
+            let ends = self.tokens[self.at + 1].tok == Tok::End;
+            self.same_line(0) && (ends || self.keyword(1).is_some() || self.starts_entry(1))
+        };
+        self.keyword(0).is_some() && !is_value()
+    }
+
+    /// Whether the reserved word here starts a formula such as `SUBSET S`. TLC refuses the token
+    /// after it, but that would be a confusing place for the error.
+    fn starts_formula(&self) -> bool {
+        let takes_more = match self.tok() {
+            Tok::Op(_) => true,
+            Tok::Word(word) => {
+                ["IF", "CASE", "LET", "CHOOSE", "LAMBDA", "WF_", "SF_"].contains(word)
+            }
+            _ => false,
+        };
+        let continues = match &self.tokens[self.at + 1].tok {
+            Tok::Name | Tok::Number | Tok::Text(_) | Tok::Word("{" | "(" | "[" | "<<") => true,
+            Tok::Word(_) | Tok::Op(_) => self.src[self.tokens[self.at + 1].span.range()]
+                .starts_with(|c: char| c.is_ascii_alphabetic()),
+            _ => false,
+        };
+        let ends = self.keyword(1).is_some() || self.starts_entry(1);
+        takes_more && continues && self.same_line(1) && !ends
     }
 
     /// The error inside of a value, which may be meant as a formula.

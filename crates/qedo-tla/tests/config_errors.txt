@@ -222,8 +222,6 @@ CONSTANTS
 =====
 CONSTANTS N <- # why
 =====
-CONSTANTS N = INIT
-=====
 CONSTANTS N = UNION {a}
 =====
 ﻿INIT Init
@@ -270,3 +268,53 @@ CONSTANTS N = UNION
 CONSTANTS + (1) 2
 =====
 CONSTANTS N = UNION )
+=====
+CONSTANTS N = OTHER
+M == 3
+=====
+CONSTANTS N = NEW, M = 3
+=====
+CONSTANTS N = UNION
+# why
+M = 3
+=====
+CONSTANTS N = UNION # why
+=====
+CONSTANTS S = {NEW OLD}
+=====
+CONSTANTS S = {UNION OLD}
+=====
+CONSTANTS N = UNION UNION {a}
+=====
+CONSTANTS N = UNION
+M 3
+=====
+CONSTANTS N = LET
+Invariants Inv
+=====
+CONSTANTS N = CHOOSE "a
+=====
+CONSTANTS N = CHOOSE ;
+=====
+CONSTANTS N = SUBSET
+  {a}
+=====
+CONSTANTS N =
+INIT
+NEXT Next
+=====
+CONSTANTS N <-
+INIT
+NEXT Next
+=====
+CONSTANTS N = INIT Init
+=====
+CONSTANTS N = SUBSET 3
+=====
+CONSTANTS N = SUBSET "a"
+=====
+CONSTANTS N = SUBSET <<1>>
+=====
+CONSTANTS N = SUBSET [a -> b]
+=====
+CONSTANTS F(SUBSET S) = 1
