@@ -266,6 +266,53 @@ NEXT Init",
     );
 }
 
+/// `ENABLED` in a replacement chooses values for the variables that its own text can name. That does
+/// not depend on what the constants of the instance are.
+#[test]
+fn enabled_in_a_replacement() {
+    let has_free = |constant: &str, y: &str| {
+        let spec = good(&format!(
+            "EXTENDS Naturals, V
+I == INSTANCE B WITH y <- {y}, c <- {constant}
+D(a) == ENABLED (y' = 0 /\\ a)
+Init == v = I!J!E
+\\* V
+VARIABLES v, y
+CONSTANT c
+\\* B
+EXTENDS Naturals, V
+J == INSTANCE A WITH x <- v + 1
+\\* A
+VARIABLE x
+K(a) == a
+E == K(x' = 5)
+\\* cfg
+INIT Init
+NEXT Init
+CONSTANTS c = 1 K <- [A]D"
+        ));
+        let def = spec
+            .defs
+            .iter()
+            .find(|def| def.name.ends_with('D'))
+            .unwrap();
+        let FlatBody::Term(term) = &def.body else {
+            panic!("a definition is a term");
+        };
+        match &*term.kind {
+            TermKind::Free { defs, .. } => {
+                let names = defs.iter().map(|def| &*spec.defs[def.at()].name);
+                names.collect::<Vec<_>>().join(" ")
+            }
+            _ => String::new(),
+        }
+    };
+    assert_eq!(has_free("c", "y"), "");
+    assert_eq!(has_free("5", "y"), "");
+    assert_eq!(has_free("c", "v + 2"), "I!y");
+    assert_eq!(has_free("5", "v + 2"), "I!y");
+}
+
 /// Definitions that use themselves, also those that only a replacement leads back to.
 #[test]
 fn recursive() {

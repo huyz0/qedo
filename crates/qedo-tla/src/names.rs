@@ -545,11 +545,14 @@ pub enum TermKind {
         action: Term,
     },
     /// Only in [`crate::flat`]: `ENABLED` or fairness in an instance. These definitions stand for
-    /// variables of the instance, and for each there is a new value that `ENABLED` may choose. Its
-    /// arguments, if any, are the parameters of the instance, which have the same names here. With
-    /// these arguments, its primed value is the new one in all that `body` means: also in the
-    /// definitions that `body` uses, and in what a parameter stands for. So `E(Stay)` with
+    /// variables of the instances around it, and for each there is a new value that `ENABLED` may
+    /// choose. Its arguments, if any, are the parameters of the instance, which have the same names
+    /// here. With these arguments, its primed value is the new one in all that `body` means: also
+    /// in the definitions that `body` uses, and in what a parameter stands for. So `E(Stay)` with
     /// `E(A) == ENABLED (A /\ …)` is the same as `ENABLED (Stay /\ …)`.
+    ///
+    /// Where the `.cfg` file puts a definition of the main module into an instance, there are new
+    /// values only for the variables of the main module, as in TLC.
     ///
     /// Where `x <- y` is the only one with `y`, there is no definition for `x`: it is `y`, and
     /// `x'` is `y'`, also in an action that comes from outside of the instance.

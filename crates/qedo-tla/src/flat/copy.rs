@@ -30,7 +30,11 @@ struct Context {
     id: usize,
     /// The way without its last instance. `None` for the root module.
     parent: Option<(Rc<Context>, InstanceId)>,
+    /// The module that the text here is from.
     module: ModuleId,
+    /// Where a replacement brings a text of the root module into an instance, the context there.
+    /// Names mean the same as in that one.
+    guest_in: Option<Rc<Context>>,
     /// The parameters of the instances on the way. Definitions get them first. Those of instances
     /// around a `LET` are not here if the way goes through an instance of the `LET`: there they are
     /// visible anyway.
@@ -87,6 +91,7 @@ struct Frame {
     shared: HashMap<usize, Rc<HashMap<Variable, usize>>>,
     free: HashMap<usize, Rc<[DefId]>>,
     like_root: HashMap<usize, bool>,
+    guests: HashMap<usize, Rc<Context>>,
     waiting: Vec<(DefId, Job)>,
     defs: Vec<DefId>,
 }
@@ -194,6 +199,7 @@ pub fn spec(
         id: 0,
         parent: None,
         module: root,
+        guest_in: None,
         params: Vec::new(),
         names: Rc::default(),
         frame: 0,
@@ -552,6 +558,7 @@ impl<'a> Copier<'a> {
             id: self.contexts,
             parent: Some((parent.clone(), id)),
             module: instance.module,
+            guest_in: None,
             params,
             names,
             frame,
@@ -581,10 +588,39 @@ impl<'a> Copier<'a> {
             // variables that both modules know, that of the instance.
             Some(Instead::Node((path, def))) => match self.is_like_root(context)? {
                 true => self.plain(&path, def, &self.root.clone(), 0),
-                false => self.plain(&path, def, context, limit),
+                false => {
+                    let context = self.guest(context)?;
+                    self.plain(&path, def, &context, limit)
+                }
             },
             Some(Instead::Symbol(id)) => self.stand(id, context),
         }
+    }
+
+    /// The context for a text of the root module that a replacement brings into `context`.
+    fn guest(&mut self, context: &Rc<Context>) -> Result<Rc<Context>> {
+        if context.guest_in.is_some() {
+            return Ok(context.clone());
+        }
+        if let Some(guest) = self.frames[context.frame].guests.get(&context.id) {
+            return Ok(guest.clone());
+        }
+        self.spend(cost(&context.params, &context.name))?;
+        self.contexts += 1;
+        let guest = Rc::new(Context {
+            id: self.contexts,
+            parent: context.parent.clone(),
+            module: self.root.module,
+            guest_in: Some(context.clone()),
+            params: context.params.clone(),
+            names: context.names.clone(),
+            frame: context.frame,
+            depth: context.depth,
+            name: context.name.clone(),
+        });
+        let guests = &mut self.frames[context.frame].guests;
+        guests.insert(context.id, guest.clone());
+        Ok(guest)
     }
 
     /// Whether a line with `[M]` in the `.cfg` file says what stands for `node`.
@@ -771,6 +807,7 @@ impl<'a> Copier<'a> {
         let mut context = context;
         let mut asked = Vec::new();
         let stand = loop {
+            context = context.guest_in.as_ref().unwrap_or(context);
             let module = &self.modules.modules[context.module.at()];
             let id = module.same.get(&id).copied().unwrap_or(id);
             let key = (context.id, id);
@@ -905,9 +942,10 @@ impl<'a> Copier<'a> {
         Ok(counts)
     }
 
-    /// The definitions that stand for variables which the text in `context` can name. A
-    /// text that comes from the main module through a replacement can name those of all instances
-    /// around it.
+    /// The definitions that stand for variables which the text in `context` can name, or can get in
+    /// an argument from the instances around it. In a replacement these are only the variables of
+    /// the main module: its copy for the main module itself, which [`Copier::is_like_root`] shares,
+    /// has no others.
     fn free(&mut self, context: &Rc<Context>) -> Result<Rc<[DefId]>> {
         if let Some(free) = self.frames[context.frame].free.get(&context.id) {
             return Ok(free.clone());
@@ -928,6 +966,9 @@ impl<'a> Copier<'a> {
                         }
                     }
                 }
+            }
+            if at.guest_in.is_some() {
+                break;
             }
             at = parent;
         }
