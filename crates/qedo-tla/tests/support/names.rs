@@ -88,11 +88,17 @@ impl Printer<'_> {
     fn def(&self, path: &[(InstanceId, Vec<Term>)], id: DefId) -> String {
         let def = &self.modules.defs[id.at()];
         let copy = if path.is_empty() { "" } else { " copy" };
+        // With the instances that have a name: `I!J!F`.
+        let instances = path
+            .iter()
+            .map(|(id, _)| &self.modules.instances[id.at()].name);
+        let mut name: String = instances.flatten().map(|name| format!("{name}!")).collect();
+        name += &def.name;
         let to = match def.place {
-            Some(place) => self.place(&def.name, place),
+            Some(place) => self.place(&name, place),
             None => {
                 let module = &self.modules.modules[def.module.at()].name;
-                format!("{} -> {module}", def.name)
+                format!("{name} -> {module}")
             }
         };
         to + copy
@@ -123,7 +129,14 @@ impl Printer<'_> {
                 self.terms(args);
             }
             TermKind::Local(id, args) => {
-                if self.modules.locals[id.at()].name != "@" {
+                let local = &self.modules.locals[id.at()];
+                if local.name == "@" {
+                    let (line, column) = self.line_col(local.place.span.start);
+                    // SANY has no place for a value that is only `@`.
+                    if local.place.span != term.span {
+                        self.write(&format!("@ of {line}:{column}"));
+                    }
+                } else {
                     self.used(term, &self.local(*id));
                 }
                 self.terms(args);

@@ -6,7 +6,7 @@ Inner 14:30 k -> Inner 7
 Inner 19:12 Uses -> Inner 9
 Inner 19:18 k -> Inner 7
 Inner 19:21 K -> Inner 3
-Inner 19:24 Deepest -> Inner 12 copy
+Inner 19:24 D!Deepest -> Inner 12 copy
 Inner 22 with k <- After -> Inner 21
 Inner 22 with t <- s -> Inner 4
 Inner 22:29 After -> Inner 21
@@ -15,10 +15,10 @@ Inner 23 with k <- p -> Inner 23
 Inner 23 with t <- s -> Inner 4
 Inner 23:32 p -> Inner 23
 Inner 23:40 s -> Inner 4
-Inner 24:13 Uses -> Inner 9 copy
-Inner 24:21 Uses -> Inner 9 copy
-Inner 24:32 Again -> Inner 19 copy
-Inner 24:44 Deepest -> Inner 12 copy
+Inner 24:13 I!Uses -> Inner 9 copy
+Inner 24:21 J!Uses -> Inner 9 copy
+Inner 24:32 J!Again -> Inner 19 copy
+Inner 24:44 I!D!Deepest -> Inner 12 copy
 Inner 5:11 K -> Inner 3
 Inner 9:11 k -> Inner 7
 Inner 9:14 t -> Inner 8
@@ -28,7 +28,7 @@ Inner 9:23 Before -> Inner 5
 Reach 5 with k <- null
 Reach 5 with t <- t2 -> Reach 4
 Reach 5:37 t2 -> Reach 4
-Reach 6:12 Uses -> Inner 9 copy
+Reach 6:12 O!Uses -> Inner 9 copy
 Reach 6:20 Uses -> Inner 9
 Reach 6:26 k -> Inner 7
 Smaller 4:10 n -> Smaller 4

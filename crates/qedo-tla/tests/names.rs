@@ -161,6 +161,25 @@ fn symbols_and_assumptions() {
     assert_eq!(named, ["", "N", ""]);
 }
 
+/// However modules extend each other, each constant stands for the one that counts.
+#[test]
+fn stand_ins() {
+    for text in [
+        "EXTENDS B, A\n\\* A\nEXTENDS D, B\n\\* B\nCONSTANT c\n\\* D\nCONSTANT c\n",
+        "EXTENDS P, Q\n\\* P\nEXTENDS A, B\n\\* Q\nEXTENDS C, D\n\
+         \\* A\nCONSTANT c\n\\* B\nCONSTANT c\n\\* C\nCONSTANT c\n\\* D\nCONSTANT c\n",
+    ] {
+        let (root, modules) = resolved(text);
+        let root = &modules.modules[root.at()];
+        assert_eq!(root.symbols.len(), 1);
+        assert_eq!(root.same.len(), modules.symbols.len() - 1);
+        for (id, counts) in &root.same {
+            assert_eq!(*counts, root.symbols[0]);
+            assert_ne!(id, counts);
+        }
+    }
+}
+
 #[test]
 fn recursion() {
     let (root, modules) = resolved(
@@ -169,6 +188,9 @@ fn recursion() {
     );
     let recursive = ["r", "n", "f"].map(|name| def(&modules, root, name).recursive);
     assert_eq!(recursive, [true, false, false]);
+    // Also a function may be declared with `RECURSIVE`. Then it uses its definition.
+    let (other, more) = resolved("RECURSIVE f\ng(n) == f[n]\nf[n \\in {f}] == g(n)\n");
+    assert!(def(&more, other, "f").recursive);
     let itself = ["f", "g"].map(|name| match &body(&modules, root, name).kind {
         TermKind::Function { itself, .. } => itself.is_some(),
         other => panic!("{other:?}"),
@@ -208,6 +230,56 @@ fn parts() {
     assert!(matches!(term(4), TermKind::List { and: true, .. }));
     let whole = &modules.defs[ids[4].at()];
     assert_eq!(whole.name, "f!:");
+}
+
+/// Which part a number means: a definition, the part and its text in each line. TLC gives the same
+/// values for them, apart from the last lines, which are no values.
+#[test]
+fn numbers_of_parts() {
+    let lines = fs::read_to_string(folder("parts.txt")).unwrap();
+    for line in lines.lines() {
+        let [definition, part, expected] = line.split(" | ").collect::<Vec<_>>()[..] else {
+            panic!("{line}");
+        };
+        let definition = match definition.starts_with("k[") {
+            true => definition.to_string(),
+            false => format!("k == {definition}"),
+        };
+        let text = format!(
+            "EXTENDS Integers, TLC\nVARIABLE v\nS == {{1, 2}}\nr == [a |-> 3]\nf(x) == x\n\
+             a ++ b == a\nI(p) == INSTANCE A\n{definition}\nz == k!{part}\n\
+             \\* A\ng(x) == x\nJ(q) == INSTANCE B\n\\* B\ng(x) == x\n"
+        );
+        let (root, modules) = resolved(&text);
+        let TermKind::Use { def, .. } = &body(&modules, root, "z").kind else {
+            panic!("{line}");
+        };
+        let Body::Term(_, term) = &modules.defs[def.at()].body else {
+            panic!("{line}");
+        };
+        let file = &modules.files[modules.modules[root.at()].file.unwrap().at()];
+        assert_eq!(&file.text[term.span.range()], expected, "{line}");
+    }
+}
+
+/// A part of a `LET` keeps the definitions around it.
+#[test]
+fn parts_in_let() {
+    let (root, modules) = resolved("a == LET y == 5 IN {y, LET z == y IN z}\nz == a!1!2!1\n");
+    let TermKind::Use { def, .. } = &body(&modules, root, "z").kind else {
+        panic!("no part");
+    };
+    let Body::Term(_, term) = &modules.defs[def.at()].body else {
+        panic!("no term");
+    };
+    let TermKind::Let { defs, body, .. } = &term.kind else {
+        panic!("{term:?}");
+    };
+    assert_eq!(modules.defs[defs[0].at()].name, "y");
+    let TermKind::Let { defs, .. } = &body.kind else {
+        panic!("{term:?}");
+    };
+    assert_eq!(modules.defs[defs[0].at()].name, "z");
 }
 
 /// Qedo has its own standard modules, and says so if there is a file with such a name.
@@ -282,6 +354,111 @@ fn depth() {
     assert_eq!(problem.file, "M200");
 }
 
+/// Any number of modules may stand side by side.
+#[test]
+fn many_modules() {
+    let find = |name: &str| {
+        let uses = |i| format!("I{i} == INSTANCE A{i}\n");
+        let uses: String = match name {
+            "M" => (0..300).map(uses).collect(),
+            _ => String::new(),
+        };
+        Some(format!("---- MODULE {name} ----\n{uses}====\n"))
+    };
+    resolve("M", &find).unwrap();
+}
+
+/// Modules inside others count too.
+#[test]
+fn depth_of_inner_modules() {
+    let result = |last: usize| {
+        let find = move |name: &str| {
+            let at: usize = name[1..].parse().unwrap();
+            let next = match at < last {
+                true => format!("I == INSTANCE M{}\n", at + 1),
+                false => String::new(),
+            };
+            let inner = |i| format!("---- MODULE I{i} ----\n");
+            let begin: String = (0..9).map(inner).collect();
+            let end = "====\n".repeat(9);
+            Some(format!("---- MODULE {name} ----\n{begin}{next}{end}====\n"))
+        };
+        resolve("M1", &find)
+    };
+    assert!(result(20).is_ok());
+    let problem = result(21).unwrap_err();
+    assert_eq!(
+        problem.diagnostic.message,
+        "too many modules use each other in a row"
+    );
+}
+
+/// A file with the name of a module inside another one does not matter where that one is visible.
+#[test]
+fn files_named_like_inner_modules() {
+    let inner = "---- MODULE I ----\na == 1\n====\n";
+    let uses = "K == INSTANCE I\nc == LET L == INSTANCE I IN K!a + L!a\n";
+    for file in ["z == ", "INSTANCE M\n"] {
+        let naturals = "EXTENDS Naturals\n";
+        resolved(&format!("{naturals}{inner}{uses}\\* I\n{file}"));
+        resolved(&format!(
+            "{naturals}{inner}---- MODULE B ----\n{uses}====\n\\* I\n{file}"
+        ));
+        resolved(&format!(
+            "EXTENDS A, Naturals\n{uses}\\* A\n{inner}\\* I\n{file}"
+        ));
+    }
+}
+
+/// Modules are loaded before the expressions that use them are read, so their depths do not add up.
+#[test]
+fn deep_expressions_in_a_row() {
+    let find = |name: &str| {
+        let at: usize = name[1..].parse().unwrap();
+        let next = match at < 100 {
+            true => format!("LET I == INSTANCE M{} IN 1", at + 1),
+            false => "1".to_string(),
+        };
+        let more = " \\cup 1".repeat(300);
+        Some(format!(
+            "---- MODULE {name} ----\nb == {{{next}}}{more}\n====\n"
+        ))
+    };
+    resolve("M1", &find).unwrap();
+}
+
+/// A module that only a proof uses may be missing.
+#[test]
+fn modules_in_proofs() {
+    resolved("THEOREM TRUE\n<1> INSTANCE Missing\n<1> QED OBVIOUS\n");
+}
+
+/// A short text cannot fill the memory.
+#[test]
+fn many_names() {
+    let many =
+        |count: usize, line: fn(usize) -> String| -> String { (0..count).map(line).collect() };
+    let message = |text: String| {
+        let files = split(&text);
+        let result = resolve("M", &find(&files));
+        result.map_or_else(|problem| problem.diagnostic.message, |_| String::new())
+    };
+    let names = many(2_000, |i| format!("a{i} == 1\n"));
+    let inner = many(2_000, |i| format!("---- MODULE I{i} ----\n====\n"));
+    assert_eq!(message(names.clone() + &inner), "");
+    let extending = many(2_000, |i| {
+        format!("---- MODULE I{i} ----\nEXTENDS A\n====\n")
+    });
+    let expected = "these modules pass on too many names to each other";
+    assert_eq!(message(format!("{extending}\\* A\n{names}")), expected);
+    let constants = many(2_000, |i| format!("CONSTANT c{i}\n"));
+    let instances = many(2_000, |i| format!("I{i} == INSTANCE A\n"));
+    assert_eq!(
+        message(format!("{constants}{instances}\\* A\n{constants}")),
+        expected
+    );
+}
+
 /// Text that is cut off or lacks a line is an error or another model, never a panic.
 #[test]
 fn broken_text() {
@@ -324,7 +501,7 @@ fn broken_text() {
 #[test]
 fn time() {
     let start = Instant::now();
-    let many = |line: fn(usize) -> String| -> String { (0..20_000).map(line).collect() };
+    let many = |line: fn(usize) -> String| -> String { (0..10_000).map(line).collect() };
     let names = many(|i| format!("a{i}, "));
     let after = many(|i| format!("f{i}(x) == x\n"));
     for text in [

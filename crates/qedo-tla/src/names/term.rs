@@ -63,9 +63,11 @@ impl Resolver<'_> {
                     "`LAMBDA` can only stand for an operator, as an argument",
                 );
             }
-            ExprKind::Prefix(op, a) => self.operator(op, &[a])?,
-            ExprKind::Infix(op, a, b) => self.operator(op, &[a, b])?,
-            ExprKind::Postfix(op, a) => self.operator(op, &[a])?,
+            ExprKind::Infix(..) => return self.row(expr),
+            ExprKind::Prefix(op, a) | ExprKind::Postfix(op, a) => {
+                let args = vec![self.term(a)?];
+                self.operator(op, args)?
+            }
             ExprKind::Product(sets) => TermKind::Product(self.terms(sets)?),
             ExprKind::List { and, items } => TermKind::List {
                 and: *and,
@@ -213,8 +215,7 @@ impl Resolver<'_> {
     }
 
     fn change(&mut self, change: &ast::Change) -> Result<Change> {
-        // `@` has a meaning in the value only.
-        self.scope.old.push(None);
+        // Here `@` is the one of an `EXCEPT` around this one.
         let mut path = Vec::new();
         for step in &change.path {
             path.push(match step {
@@ -222,14 +223,13 @@ impl Resolver<'_> {
                 ast::Step::Field(name) => Step::Field(name.text.clone()),
             });
         }
-        self.scope.old.pop();
         let old = Local {
             name: "@".to_string(),
             args: 0,
             place: self.place(change.value.span),
         };
         let old = add!(self.locals, LocalId, old);
-        self.scope.old.push(Some(old));
+        self.scope.old.push(old);
         let value = self.term(&change.value)?;
         self.scope.old.pop();
         Ok(Change { path, old, value })
@@ -269,12 +269,25 @@ impl Resolver<'_> {
 
     // --- uses of names ---
 
-    /// `a + b` and the like, also where a module defines `+`.
-    fn operator(&mut self, symbol: &ast::Symbol, operands: &[&Expr]) -> Result<TermKind> {
-        let mut args = Vec::new();
-        for operand in operands {
-            args.push(self.term(operand)?);
+    /// `a + b + c`, which may be a long row. So this takes no stack for each operator.
+    fn row(&mut self, expr: &Expr) -> Result<Term> {
+        let mut first = expr;
+        let mut row = Vec::new();
+        while let ExprKind::Infix(symbol, left, right) = &first.kind {
+            row.push((symbol, right, first.span));
+            first = left;
         }
+        let mut term = self.term(first)?;
+        for (symbol, right, span) in row.into_iter().rev() {
+            let args = vec![term, self.term(right)?];
+            let kind = self.operator(symbol, args)?;
+            term = Term { kind, span };
+        }
+        Ok(term)
+    }
+
+    /// `a + b` and the like, also where a module defines `+`.
+    fn operator(&mut self, symbol: &ast::Symbol, args: Vec<Term>) -> Result<TermKind> {
         if ops::of_language(symbol.op) {
             return Ok(TermKind::Op(symbol.op, args));
         }
@@ -346,12 +359,12 @@ impl Resolver<'_> {
             let name = match &part.kind {
                 PartKind::Name(name) => name,
                 PartKind::OldValue => match self.scope.old.last() {
-                    Some(Some(old)) if parts.len() == 1 => {
+                    Some(old) if parts.len() == 1 => {
                         let kind = TermKind::Local(*old, Vec::new());
                         return self.fits(Term { kind, span }, args);
                     }
-                    Some(Some(_)) => return error(part.span, "no part of `@` has a name"),
-                    _ => {
+                    Some(_) => return error(part.span, "no part of `@` has a name"),
+                    None => {
                         return error(
                             part.span,
                             "`@` has a meaning only in the new value of an `EXCEPT`",
@@ -558,18 +571,19 @@ impl Resolver<'_> {
                         format!("this definition has no parts, so there is no `{name}`"),
                     );
                 };
-                let mut term = Some(term);
-                for step in &steps {
-                    term = term.and_then(|term| operand(term, *step));
-                }
-                let Some(term) = term else {
-                    return error(span, format!("there is no `{name}`"));
+                let term = match self.part(term, &steps) {
+                    Ok(term) => term,
+                    Err(true) => return error(span, format!("there is no `{name}`")),
+                    Err(false) => {
+                        return error(span, format!("Qedo cannot take the part `{name}`"));
+                    }
                 };
                 let part = Def {
                     name: name.clone(),
-                    body: Body::Term(params.clone(), term.clone()),
+                    body: Body::Term(params.clone(), term),
                     module: def.module,
                     recursive: false,
+                    fact: false,
                     place: def.place,
                 };
                 let part = add!(self.defs, DefId, part);
@@ -584,6 +598,111 @@ impl Resolver<'_> {
         })
     }
 
+    /// What `!2!1` takes from `term`, numbered as in SANY. Otherwise, whether there is no such part.
+    fn part(&self, term: &Term, steps: &[u32]) -> std::result::Result<Term, bool> {
+        let mut term = term;
+        // The definitions around the part, which it can use.
+        let mut around = Vec::new();
+        let mut steps = steps.iter();
+        while let Some(step) = steps.next() {
+            let Some(at) = step.checked_sub(1) else {
+                // `!:`
+                continue;
+            };
+            let at = at as usize;
+            let next = match &term.kind {
+                TermKind::Let {
+                    defs,
+                    instances,
+                    body,
+                } => {
+                    around.push((defs, instances));
+                    [&**body].get(at).copied()
+                }
+                TermKind::Case { arms, other } => {
+                    let arm = match (arms.get(at), other) {
+                        (Some((test, value)), _) => [Some(test), Some(value)],
+                        (None, Some(other)) if at == arms.len() => [None, Some(&**other)],
+                        _ => return Err(true),
+                    };
+                    match steps.next() {
+                        Some(1) => arm[0],
+                        Some(2) => arm[1],
+                        Some(0) | None => return Err(false),
+                        _ => None,
+                    }
+                }
+                TermKind::Use { path, def, args } => {
+                    let mut operands = Vec::new();
+                    for (instance, args) in path {
+                        let params = &self.out.instances[instance.at()].params;
+                        operands.extend(args.iter().zip(self.takes(params)));
+                    }
+                    operands.extend(args.iter().zip(self.params(*def).unwrap_or_default()));
+                    match operands.get(at) {
+                        // An operator is no part.
+                        Some((_, 1..)) => return Err(false),
+                        operand => operand.map(|(term, _)| *term),
+                    }
+                }
+                TermKind::List { items: args, .. }
+                | TermKind::Tuple(args)
+                | TermKind::Set(args)
+                | TermKind::Product(args)
+                | TermKind::Op(_, args)
+                | TermKind::Symbol(_, args)
+                | TermKind::Local(_, args) => args.get(at),
+                TermKind::If(parts) => parts.get(at),
+                TermKind::Quantified { bounds, .. }
+                | TermKind::Each { bounds, .. }
+                | TermKind::Function { bounds, .. } => bounds.get(at).map(|bound| &bound.set),
+                TermKind::Choose { set, .. } => set.as_deref().filter(|_| at == 0),
+                TermKind::Filter { set, .. } => (at == 0).then_some(&**set),
+                TermKind::Functions(a, b)
+                | TermKind::Action {
+                    action: a, sub: b, ..
+                }
+                | TermKind::Fair {
+                    sub: a, action: b, ..
+                } => [&**a, &**b].get(at).copied(),
+                TermKind::Record(fields) | TermKind::Records(fields) => {
+                    fields.get(at).map(|(_, value)| value)
+                }
+                TermKind::Except { base, .. } => match at {
+                    0 => Some(&**base),
+                    _ => return Err(false),
+                },
+                TermKind::Index(base, args) => match at {
+                    0 => Some(&**base),
+                    _ if args.len() > 1 => return Err(false),
+                    _ => args.get(at - 1),
+                },
+                TermKind::Field(base, _) => match at {
+                    0 => Some(&**base),
+                    _ => return Err(false),
+                },
+                TermKind::Number(_)
+                | TermKind::String(_)
+                | TermKind::Word(_)
+                | TermKind::Lambda(..)
+                | TermKind::Unbounded { .. } => None,
+            };
+            term = next.ok_or(true)?;
+        }
+        let mut term = term.clone();
+        for (defs, instances) in around.into_iter().rev() {
+            term = Term {
+                span: term.span,
+                kind: TermKind::Let {
+                    defs: defs.clone(),
+                    instances: instances.clone(),
+                    body: Box::new(term),
+                },
+            };
+        }
+        Ok(term)
+    }
+
     /// The arguments after a name, one for each of `params`.
     fn arguments(&mut self, part: &Part, name: &str, params: &[usize]) -> Result<Vec<Term>> {
         if part.args.len() != params.len() {
@@ -596,25 +715,6 @@ impl Resolver<'_> {
         }
         let pairs = part.args.iter().zip(params);
         pairs.map(|(arg, args)| self.argument(arg, *args)).collect()
-    }
-}
-
-/// What `!step` takes from `term`: an item of a list or an operand. 0 is all of it.
-fn operand(term: &Term, step: u32) -> Option<&Term> {
-    let at = match step.checked_sub(1) {
-        None => return Some(term),
-        Some(at) => at as usize,
-    };
-    match &term.kind {
-        TermKind::List { items, .. } | TermKind::Tuple(items) | TermKind::Set(items) => {
-            items.get(at)
-        }
-        TermKind::Op(_, args)
-        | TermKind::Use { args, .. }
-        | TermKind::Symbol(_, args)
-        | TermKind::Local(_, args) => args.get(at),
-        TermKind::If(parts) => parts.get(at),
-        _ => None,
     }
 }
 

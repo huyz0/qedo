@@ -106,8 +106,19 @@ f(x, y) == 1
 RECURSIVE f(_)
 f == 1
 =====
-RECURSIVE f
-f[x \in {}] == f
+RECURSIVE f(_)
+f[x \in {}] == f(1)
+=====
+a == f[1]
+f[x \in {}] == x
+=====
+a == f(1, 2)
+f(x, y) == x
+=====
+a == I!b
+I == INSTANCE A
+\* A
+b == 1
 =====
 RECURSIVE I
 I == INSTANCE A
@@ -192,7 +203,7 @@ a == @
 =====
 a == [{} EXCEPT ![1] = @!1]
 =====
-a == [{} EXCEPT ![1] = [@ EXCEPT ![@] = 1]]
+a == [{} EXCEPT ![1].b = 1, ![@] = 1]
 =====
 I == INSTANCE A
 a == I
@@ -244,6 +255,55 @@ b == a!1
 =====
 a == 1
 b == a!0
+=====
+a == 1
+THEOREM a == TRUE
+=====
+a == 1
+ASSUME a == TRUE
+=====
+THEOREM a == TRUE
+a == 1
+=====
+THEOREM a == TRUE
+INSTANCE A
+\* A
+a == TRUE
+=====
+f(g(_), x) == g(x)
+h(x) == x
+a == f(h, 2)
+b == a!1
+=====
+a == CASE TRUE -> 1 [] OTHER -> 2
+b == a!1
+=====
+a == CASE TRUE -> 1 [] OTHER -> 2
+b == a!2!1
+=====
+a == CASE TRUE -> 1 [] FALSE -> 2
+b == a!3!1
+=====
+a == CASE TRUE -> 1 [] OTHER -> 2
+b == a!3!1
+=====
+a == CASE TRUE -> 1
+b == a!1!3
+=====
+a == \A x : TRUE
+b == a!1
+=====
+a == [b |-> 1].b
+b == a!2
+=====
+a == [{} EXCEPT ![1] = 2]
+b == a!2
+=====
+a == [{} EXCEPT ![1] = 2]
+b == a!3
+=====
+a == {}[1, 2]
+b == a!2
 =====
 a == /\ TRUE
      /\ FALSE

@@ -802,6 +802,12 @@ impl Parser<'_> {
                 None => return Err(self.expected("one action in `(` … `)`")),
             }
         };
+        if let ExprKind::Ref(parts) = &sub.kind {
+            // Without the action.
+            if let (Some(first), Some(last)) = (parts.first(), parts.last()) {
+                sub.span = first.span.to(last.span);
+            }
+        }
         Ok(ExprKind::Fair {
             strong,
             sub: boxed(sub),

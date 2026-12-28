@@ -19,7 +19,7 @@ pub use scope::resolve;
 macro_rules! ids {
     ($($(#[$doc:meta])* $name:ident,)*) => {$(
         $(#[$doc])*
-        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+        #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
         pub struct $name(pub u32);
 
         impl $name {
@@ -92,8 +92,8 @@ pub struct Module {
     pub around: Option<ModuleId>,
     /// The constants and variables, in the order of their declarations.
     pub symbols: Vec<SymbolId>,
-    /// Two extended modules may declare the same constant or variable. Then the second one, on the
-    /// left, stands for the first.
+    /// Extended modules may declare the same constant or variable. For each one that is not in
+    /// `symbols`, the one that it stands for, which is.
     pub same: HashMap<SymbolId, SymbolId>,
     /// The assumptions of this module and of all that it extends.
     pub assumes: Vec<DefId>,
@@ -150,6 +150,8 @@ pub struct Def {
     pub module: ModuleId,
     /// Declared with `RECURSIVE`.
     pub recursive: bool,
+    /// An assumption or a theorem.
+    pub fact: bool,
     /// `None` for a definition of a standard module.
     pub place: Option<Place>,
 }

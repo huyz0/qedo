@@ -6,45 +6,45 @@ Instances 10:55 F2 -> Instances 10
 Instances 11 with c <- p -> Instances 11
 Instances 11:42 p -> Instances 11
 Instances 13 with c <- c -> Instances 12
-Instances 16:16 Next -> Small 4 copy
-Instances 16:28 Plus -> Small 5 copy
-Instances 16:43 Plus -> Small 5 copy
-Instances 16:5 Next -> Small 4 copy
+Instances 16:16 Given!Next -> Small 4 copy
+Instances 16:28 Given!Plus -> Small 5 copy
+Instances 16:43 Param!Plus -> Small 5 copy
+Instances 16:5 Same!Next -> Small 4 copy
 Instances 16:52 F -> Instances 5
-Instances 16:64 Init -> Small 8 copy
+Instances 16:64 Param!Init -> Small 8 copy
 Instances 16:84 n -> Instances 16
 Instances 17:13 Set -> Instances 3
-Instances 17:26 Sum -> Smaller 5 copy
-Instances 17:41 Id -> Smaller 4 copy
-Instances 17:5 Sum -> Smaller 5 copy
-Instances 17:60 Sum -> Smaller 5 copy
+Instances 17:26 ByName!Sum -> Smaller 5 copy
+Instances 17:41 Given!Local!Id -> Smaller 4 copy
+Instances 17:5 Implied!Sum -> Smaller 5 copy
+Instances 17:60 Param!Local!Sum -> Smaller 5 copy
 Instances 17:69 F -> Instances 5
 Instances 17:82 x -> Instances 4
 Instances 18:19 F -> Instances 5
-Instances 18:23 Chosen -> Smaller 6 copy
-Instances 18:5 Chosen -> Smaller 6 copy
+Instances 18:23 Implied!Chosen -> Smaller 6 copy
+Instances 18:5 ByName!Chosen -> Smaller 6 copy
 Instances 18:52 + -> Naturals
 Instances 18:52 n -> Instances 18
 Instances 18:56 x -> Instances 4
-Instances 19:14 Chosen -> Smaller 6 copy
-Instances 19:28 Plus -> Small 5 copy
+Instances 19:14 ByName!Chosen -> Smaller 6 copy
+Instances 19:28 Same!Plus -> Small 5 copy
 Instances 25:11 Max -> Tools 4
 Instances 25:22 Len -> Sequences
 Instances 25:33 Cardinality -> FiniteSets copy
 Instances 25:45 Set -> Instances 3
-Instances 25:51 EmptyBag -> Bags copy
-Instances 25:63 + -> Naturals copy
-Instances 25:78 Nat -> Naturals copy
+Instances 25:51 B!EmptyBag -> Bags copy
+Instances 25:63 Named!+ -> Naturals copy
+Instances 25:78 Named!Nat -> Naturals copy
 Instances 28 with c <- q -> Instances 27
 Instances 28:39 q -> Instances 27
 Instances 29 with c <- + -> Naturals
 Instances 29:42 + -> Naturals
 Instances 29:42 q -> Instances 27
 Instances 29:46 r -> Instances 29
-Instances 30:18 Sum -> Smaller 5 copy
+Instances 30:18 J!Sum -> Smaller 5 copy
 Instances 30:20 q -> Instances 27
 Instances 30:7 + -> Naturals
-Instances 30:7 Sum -> Smaller 5 copy
+Instances 30:7 I!Sum -> Smaller 5 copy
 Instances 5:9 + -> Naturals
 Instances 5:9 n -> Instances 5
 Instances 7 with C <- C -> Instances 3

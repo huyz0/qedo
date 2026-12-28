@@ -12,6 +12,7 @@ import tla2sany.drivers.SANY;
 import tla2sany.modanalyzer.SpecObj;
 import tla2sany.semantic.ASTConstants;
 import tla2sany.semantic.AssumeNode;
+import tla2sany.semantic.AtNode;
 import tla2sany.semantic.ExprOrOpArgNode;
 import tla2sany.semantic.FormalParamNode;
 import tla2sany.semantic.InstanceNode;
@@ -142,6 +143,14 @@ public class Names {
       } else {
         use(node, op);
       }
+    } else if (node instanceof AtNode) {
+      // The new value of an `EXCEPT` that `@` belongs to. SANY does not know where `@` itself is.
+      SemanticNode value = ((AtNode) node).getExceptComponentRef().getArgs()[1];
+      if (!(value instanceof AtNode)) {
+        Location at = value.getLocation();
+        line(at.source(), "@ of " + at.beginLine() + ":" + at.beginColumn());
+      }
+      return;
     } else if (node instanceof LetInNode) {
       for (OpDefNode def : ((LetInNode) node).getLets()) {
         definition(def);
@@ -188,7 +197,7 @@ public class Names {
       SymbolNode source = (SymbolNode) ((ThmOrAssumpDefNode) symbol).getSource();
       Location at = source.getLocation();
       String copy = source == symbol ? "" : " copy";
-      return last(source) + " -> " + at.source() + " " + at.beginLine() + copy;
+      return name(symbol) + " -> " + at.source() + " " + at.beginLine() + copy;
     }
     if (symbol.getName().toString().equals("LAMBDA")) {
       return null;
@@ -201,16 +210,17 @@ public class Names {
     OpDefNode source = def.getSource();
     String module = source.getOriginallyDefinedInModuleNode().getName().toString();
     if (isStandard(module)) {
-      return last(source) + " -> " + module + copy;
+      return name(symbol) + " -> " + module + copy;
     }
     Location at = source.getLocation();
-    return last(source) + " -> " + at.source() + " " + at.beginLine() + copy;
+    return name(symbol) + " -> " + at.source() + " " + at.beginLine() + copy;
   }
 
-  static String last(SymbolNode symbol) {
+  /** The name with its instances, such as `I!J!F`. */
+  static String name(SymbolNode symbol) {
     String name = symbol.getName().toString();
-    int at = name.lastIndexOf('!');
-    name = at > 0 ? name.substring(at + 1) : name;
-    return NAMES.getOrDefault(name, name);
+    int at = name.lastIndexOf('!') + 1;
+    String last = name.substring(at);
+    return name.substring(0, at) + NAMES.getOrDefault(last, last);
   }
 }

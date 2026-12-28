@@ -4,9 +4,9 @@ Nameless 7 with e <- D -> Nameless 3
 Nameless 7:37 D -> Nameless 3
 Nameless 8:11 Id -> Smaller 4 copy
 Nameless 8:18 Sum -> Smaller 5 copy
-Nameless 8:26 Sum -> Smaller 5 copy
-Nameless 8:40 Id -> Smaller 4 copy
-Nameless 8:53 Mine -> Through 4 copy
+Nameless 8:26 Outer!Sum -> Smaller 5 copy
+Nameless 8:40 Outer!Id -> Smaller 4 copy
+Nameless 8:53 Outer!Mine -> Through 4 copy
 Smaller 4:10 n -> Smaller 4
 Smaller 5:11 + -> Naturals
 Smaller 5:11 n -> Smaller 5
