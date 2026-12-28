@@ -959,9 +959,10 @@ A.tla: error: Qedo cannot tell what `ENABLED` or fairness means in the instance 
 =====
 EXTENDS A
 D == 2
+E == 3
 \* cfg
 CONSTANT N = 1
-CONSTANTS F <- [A] D F <- [B] D
+CONSTANTS F <- [A] D F <- [B] E
 \* A
 CONSTANT N
 INSTANCE B
@@ -972,7 +973,7 @@ F == 1
 M.cfg: error: this file says already what `F` is
  --> 2:22
   |
-2 | CONSTANTS F <- [A] D F <- [B] D
+2 | CONSTANTS F <- [A] D F <- [B] E
   |                      ^^^^^^^^^^
   = help: another module in `[…]` has the same definition
 =====
@@ -992,5 +993,35 @@ M.cfg: error: this file says already what `F` is
   |
 2 | CONSTANTS F = [A] 2 F = [B] 3
   |                     ^^^^^^^^^
+  = help: another module in `[…]` has the same definition
+=====
+EXTENDS A
+\* cfg
+CONSTANTS F(1) = [A] 2 F = [B] 2
+\* A
+INSTANCE B
+\* B
+F(x) == x
+-----
+M.cfg: error: this file says already what `F` is
+ --> 1:24
+  |
+1 | CONSTANTS F(1) = [A] 2 F = [B] 2
+  |                        ^^^^^^^^^
+  = help: another module in `[…]` has the same definition
+=====
+EXTENDS A
+\* cfg
+CONSTANTS F = [A] 2 F(1) = [B] 2
+\* A
+INSTANCE B
+\* B
+F(x) == x
+-----
+M.cfg: error: this file says already what `F` is
+ --> 1:21
+  |
+1 | CONSTANTS F = [A] 2 F(1) = [B] 2
+  |                     ^^^^^^^^^^^^
   = help: another module in `[…]` has the same definition
 =====

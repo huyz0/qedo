@@ -197,6 +197,8 @@ pub struct Instance {
     pub name: Option<String>,
     pub params: Vec<LocalId>,
     pub module: ModuleId,
+    /// The module with this instance.
+    pub home: ModuleId,
     /// What stands for each constant and variable of the module, also where the text does not say
     /// it because the names are the same.
     pub with: Vec<(SymbolId, Term)>,

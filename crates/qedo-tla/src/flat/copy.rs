@@ -602,6 +602,7 @@ impl<'a> Copier<'a> {
         context: &Rc<Context>,
         limit: usize,
     ) -> Result<Stand> {
+        self.spend(path.len())?;
         let node = (path.to_vec(), def);
         let instead = self.given.instead(self.modules, &node);
         match instead.map(|(instead, _)| instead).cloned() {

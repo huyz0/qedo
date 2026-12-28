@@ -496,9 +496,10 @@ T == WF_x(x' = K)
 =====
 EXTENDS A
 D == 2
+E == 3
 \* cfg
 CONSTANT N = 1
-CONSTANTS F <- [A] D F <- [B] D
+CONSTANTS F <- [A] D F <- [B] E
 \* A
 CONSTANT N
 INSTANCE B
@@ -516,3 +517,19 @@ INSTANCE B
 K == F
 \* B
 F == 1
+=====
+EXTENDS A
+\* cfg
+CONSTANTS F(1) = [A] 2 F = [B] 2
+\* A
+INSTANCE B
+\* B
+F(x) == x
+=====
+EXTENDS A
+\* cfg
+CONSTANTS F = [A] 2 F(1) = [B] 2
+\* A
+INSTANCE B
+\* B
+F(x) == x

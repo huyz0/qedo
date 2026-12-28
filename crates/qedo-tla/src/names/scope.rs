@@ -854,6 +854,7 @@ impl Resolver<'_> {
             name: name.map(|name| name.text.clone()),
             params: locals,
             module,
+            home: self.scope.module,
             with,
             place: self.place(span),
         };
