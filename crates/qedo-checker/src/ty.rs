@@ -710,28 +710,23 @@ impl Ty {
 }
 
 impl Either {
-    /// The form in which a value is stored: that of the first type that it fits.
+    /// The form in which a value is stored: as it is, if it fits one of the
+    /// types, or else that of the first type that it fits.
     fn coerce(&self, v: Value, key: &dyn Fn(u32, u32) -> Option<Value>, mixed: bool) -> Value {
-        if !needs_coercion(&v, true) {
+        let fits = |t: &Ty, v: &Value| t.check(v, Reach::ALL).is_ok();
+        if !needs_coercion(&v, true) || self.types.iter().any(|t| fits(t, &v)) {
             return v;
         }
-        let first = |key: &dyn Fn(u32, u32) -> Option<Value>| {
-            self.types.iter().find_map(|t| {
-                let v = t.coerce(v.clone(), key, mixed);
-                t.check(&v, Reach::ALL).is_ok().then_some(v)
-            })
-        };
-        // A copy stays one if a type has it.
-        first(&|_, _| None).or_else(|| first(key)).unwrap_or(v)
+        let mut all = (self.types.iter()).map(|t| (t, t.coerce(v.clone(), key, mixed)));
+        let fit = all.find(|(t, v)| fits(t, v));
+        fit.map_or(v, |(_, v)| v)
     }
 
-    /// Every value of one of the types, as it is stored, in order.
+    /// Every value of one of the types, in order.
     fn values(&self) -> Result<Vec<Value>, String> {
         let mut out = Vec::new();
         for t in &self.types {
-            // An empty map may be the empty set.
-            let stored = |v| self.coerce(v, &|_, _| None, true);
-            out.extend(t.values()?.into_iter().map(stored));
+            out.extend(t.values()?);
             out.sort();
             out.dedup();
             if out.len() > MAX_ENUMERATION {
