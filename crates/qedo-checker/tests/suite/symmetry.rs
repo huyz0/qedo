@@ -1377,7 +1377,7 @@ fn members_of_constant_collections() {
         "{[], [1], [1, 2]}",
         "{{1: 5}, {1: 5, 2: 5}}",
     ] {
-        let src = format!("type V = a | b\nvar x: V = any\nconst K = {of}\nvar k: K = any of K\nexpect \"r\": always (all z in k: z < 3)\ndone when true\n");
+        let src = format!("type V = a | b\nvar x: V = any\nconst K = {of}\nvar k: K = any of K\nexpect \"r\": always (all z, w in k: z < w or w <= z)\ndone when true\n");
         assert_eq!(results(&src), (false, true), "{src}");
     }
 }
@@ -1385,8 +1385,8 @@ fn members_of_constant_collections() {
 /// Numbers count as one kind of argument, however many there are.
 #[test]
 fn definitions_called_with_many_numbers() {
-    let head = "type V = a | b | c\nvar x: V = any\ndef low(p: int) = p < 5\n";
-    let numbers: Vec<String> = (0..12).map(|i| format!("low({i})")).collect();
+    let head = "type V = a | b | c\nvar x: V = any\ndef low(p: int, q: int) = p < q\n";
+    let numbers: Vec<String> = (0..12).map(|i| format!("low({i}, {i})")).collect();
     let numbers = format!(
         "{head}expect \"x\": always {} or true\n",
         numbers.join(" or ")
@@ -1395,7 +1395,7 @@ fn definitions_called_with_many_numbers() {
     let vars: String = (0..12)
         .map(|i| format!("var n{i}: 0..{} = 0\n", i + 1))
         .collect();
-    let calls: Vec<String> = (0..12).map(|i| format!("low(n{i})")).collect();
+    let calls: Vec<String> = (0..12).map(|i| format!("low(n{i}, n{i})")).collect();
     let vars = format!(
         "{head}{vars}expect \"x\": always {} or true\n",
         calls.join(" or ")
