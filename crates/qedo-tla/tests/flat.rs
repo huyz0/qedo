@@ -266,16 +266,17 @@ NEXT Init",
     );
 }
 
-/// What `ENABLED` in a replacement means does not depend on the constants of the instance. (Where the
-/// variables have another meaning, it is refused, see `flat_errors.txt`.)
+/// What `ENABLED` in a replacement means does not depend on the constants of the instance. (Where a
+/// variable has another name, it is refused, see `flat_errors.txt`.)
 #[test]
 fn enabled_in_a_replacement() {
     for constant in ["c", "5"] {
         let spec = good(&format!(
             "EXTENDS Naturals, V
-I == INSTANCE A WITH x <- v + 1, c <- {constant}
+VARIABLE x
+I == INSTANCE A WITH c <- {constant}
 D(a) == ENABLED (v' = 0 /\\ a)
-Init == v = I!E
+Init == v = I!E /\\ x = 1
 \\* V
 VARIABLE v
 CONSTANT c

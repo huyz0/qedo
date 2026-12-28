@@ -353,3 +353,36 @@ E == K
 \* Fair
 VARIABLE y
 Keeps == WF_y(y' = 1)
+=====
+EXTENDS Clock
+VARIABLE h
+MCNext == Tick /\ h' = x
+MCSpec == x = 0 /\ h = 0 /\ [][MCNext]_<<x, h>>
+I == INSTANCE Clock WITH x <- h
+P == I!Live
+\* cfg
+SPECIFICATION MCSpec
+PROPERTY P
+CONSTANT Next <- MCNext
+\* Clock
+EXTENDS Naturals
+VARIABLE x
+Tick == x' = (x + 1) % 3
+Next == Tick
+Live == WF_x(Next)
+=====
+VARIABLE v
+I == INSTANCE A WITH x <- v
+D == LET step == UNCHANGED v IN step
+Init == v = 1 /\ I!J!E
+\* cfg
+INIT Init
+NEXT Init
+CONSTANT K <- [B] D
+\* A
+VARIABLE x
+J == INSTANCE B WITH y <- x
+\* B
+VARIABLE y
+K == TRUE
+E == ENABLED (y' = 1 /\ K)

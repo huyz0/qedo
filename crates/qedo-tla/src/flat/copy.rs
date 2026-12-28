@@ -30,11 +30,7 @@ struct Context {
     id: usize,
     /// The way without its last instance. `None` for the root module.
     parent: Option<(Rc<Context>, InstanceId)>,
-    /// The module that the text here is from.
     module: ModuleId,
-    /// Where a replacement brings a text of the root module into an instance, the context there.
-    /// Names mean the same as in that one.
-    guest_in: Option<Rc<Context>>,
     /// The parameters of the instances on the way. Definitions get them first. Those of instances
     /// around a `LET` are not here if the way goes through an instance of the `LET`: there they are
     /// visible anyway.
@@ -91,7 +87,7 @@ struct Frame {
     shared: HashMap<usize, Rc<HashMap<Variable, usize>>>,
     free: HashMap<usize, Rc<[DefId]>>,
     like_root: HashMap<usize, bool>,
-    guests: HashMap<usize, Rc<Context>>,
+    renamed: HashMap<usize, Option<SymbolId>>,
     waiting: Vec<(DefId, Job)>,
     defs: Vec<DefId>,
 }
@@ -178,6 +174,9 @@ struct Copier<'a> {
     values: HashMap<*const Given, CopyId>,
     with: HashMap<InstanceId, Rc<HashMap<SymbolId, &'a Term>>>,
     contexts: usize,
+    /// What replacements put into instances with a variable that is not the one with the same name
+    /// of the root module: the instance and the variable.
+    placed: HashMap<CopyId, (Rc<str>, SymbolId)>,
     left: usize,
     depth: usize,
     notes: Vec<Problem>,
@@ -199,7 +198,6 @@ pub fn spec(
         id: 0,
         parent: None,
         module: root,
-        guest_in: None,
         params: Vec::new(),
         names: Rc::default(),
         frame: 0,
@@ -223,6 +221,7 @@ pub fn spec(
         values: HashMap::new(),
         with: HashMap::new(),
         contexts: 1,
+        placed: HashMap::new(),
         left: MAX_TERMS,
         depth: 0,
         notes,
@@ -242,6 +241,7 @@ pub fn spec(
         }
     }
     copier.work()?;
+    copier.steps_in_replacements()?;
     for id in &root.symbols {
         if modules.symbols[id.at()].variable {
             spec.variables.push(*id);
@@ -483,7 +483,17 @@ impl<'a> Copier<'a> {
 
     /// `span` is in the file of [`Copier::place`].
     fn problem<T>(&self, span: Span, message: impl Into<String>, help: &str) -> Result<T> {
-        let file = &self.modules.files[self.place.file.at()];
+        self.problem_in(self.place.file, span, message, help)
+    }
+
+    fn problem_in<T>(
+        &self,
+        file: FileId,
+        span: Span,
+        message: impl Into<String>,
+        help: &str,
+    ) -> Result<T> {
+        let file = &self.modules.files[file.at()];
         Err(Box::new(Problem {
             file: format!("{}.tla", file.name),
             text: file.text.clone(),
@@ -557,7 +567,6 @@ impl<'a> Copier<'a> {
             id: self.new_context(),
             parent: Some((parent.clone(), id)),
             module: instance.module,
-            guest_in: None,
             params,
             names,
             frame,
@@ -585,13 +594,18 @@ impl<'a> Copier<'a> {
             Some(Instead::Given(given)) => Ok(self.value(def, given)),
             // As in TLC, this has the meaning that it has where the name stands: for constants and
             // variables that both modules know, that of the instance.
-            Some(Instead::Node((path, def))) => match self.is_like_root(context)? {
-                true => self.plain(&path, def, &self.root.clone(), 0),
-                false => {
-                    let context = self.guest(context)?;
-                    self.plain(&path, def, &context, limit)
+            Some(Instead::Node((path, def))) => {
+                let stand = match self.is_like_root(context)? {
+                    true => self.plain(&path, def, &self.root.clone(), 0)?,
+                    false => self.plain(&path, def, context, limit)?,
+                };
+                if let (Stand::Def { def, .. }, Some(id)) = (&stand, self.renamed(context)?) {
+                    self.placed
+                        .entry(*def)
+                        .or_insert((context.name.clone(), id));
                 }
-            },
+                Ok(stand)
+            }
         }
     }
 
@@ -600,29 +614,82 @@ impl<'a> Copier<'a> {
         self.contexts
     }
 
-    /// The context for a text of the root module that a replacement brings into `context`.
-    fn guest(&mut self, context: &Rc<Context>) -> Result<Rc<Context>> {
-        if context.guest_in.is_some() {
-            return Ok(context.clone());
+    /// The first variable of the instances around a text that is not the variable of the root
+    /// module with the same name.
+    fn renamed(&mut self, context: &Rc<Context>) -> Result<Option<SymbolId>> {
+        let Some((parent, _)) = &context.parent else {
+            return Ok(None);
+        };
+        if let Some(known) = self.frames[context.frame].renamed.get(&context.id) {
+            return Ok(*known);
         }
-        if let Some(guest) = self.frames[context.frame].guests.get(&context.id) {
-            return Ok(guest.clone());
+        let mut renamed = self.renamed(parent)?;
+        let symbols = &self.modules.symbols;
+        let ids = self.modules.modules[context.module.at()].declared();
+        self.spend(ids.len())?;
+        for id in ids {
+            if renamed.is_none() && symbols[id.at()].variable {
+                let name = &symbols[id.at()].name;
+                let stand = self.stand(id, context)?;
+                if !matches!(stand, Stand::Symbol(root) if symbols[root.at()].name == *name) {
+                    renamed = Some(id);
+                }
+            }
         }
-        self.spend(cost(&context.params, &context.name))?;
-        let guest = Rc::new(Context {
-            id: self.new_context(),
-            parent: context.parent.clone(),
-            module: self.root.module,
-            guest_in: Some(context.clone()),
-            params: context.params.clone(),
-            names: context.names.clone(),
-            frame: context.frame,
-            depth: context.depth,
-            name: context.name.clone(),
-        });
-        let guests = &mut self.frames[context.frame].guests;
-        guests.insert(context.id, guest.clone());
-        Ok(guest)
+        let known = &mut self.frames[context.frame].renamed;
+        known.insert(context.id, renamed);
+        Ok(renamed)
+    }
+
+    /// `ENABLED` in an instance has new values for the variables of the instance. In a text of the
+    /// main module, a primed variable can be another one than in the text around it, or the same
+    /// one with another name. So a replacement with steps can be in an instance only where each
+    /// variable has the same name.
+    fn steps_in_replacements(&self) -> Result<()> {
+        let mut placed: Vec<_> = self.placed.iter().collect();
+        placed.sort_by_key(|(copy, _)| copy.0);
+        let mut seen = HashSet::new();
+        for (copy, (instance, variable)) in placed {
+            let Copy::Used(def) = self.copies[copy.0] else {
+                continue;
+            };
+            let mut waiting = vec![def];
+            while let Some(def) = waiting.pop() {
+                let flat = self.defs[def.at()].as_ref().expect("all copies are done");
+                let (FlatBody::Term(term), true) = (&flat.body, seen.insert(def)) else {
+                    continue;
+                };
+                let mut terms = vec![term];
+                while let Some(term) = terms.pop() {
+                    match &*term.kind {
+                        TermKind::Use { def, .. } => waiting.push(*def),
+                        TermKind::Op(
+                            Op {
+                                name: "'" | "UNCHANGED" | "ENABLED",
+                                ..
+                            },
+                            _,
+                        )
+                        | TermKind::Action { .. }
+                        | TermKind::Fair { .. } => {
+                            let variable = &self.modules.symbols[variable.at()].name;
+                            let instance = instance.trim_end_matches('!');
+                            let message = format!(
+                                "a replacement in `{instance}` cannot have steps, because `{variable}` \
+                                 there is not a variable `{variable}` of the main module"
+                            );
+                            let help = "a line with `<-` in the `.cfg` file puts this into the \
+                                        instance";
+                            let place = flat.place.as_ref().map_or(self.place.file, |p| p.file);
+                            return self.problem_in(place, term.span, message, help);
+                        }
+                        _ => {}
+                    }
+                    terms.extend(term.kind.inside());
+                }
+            }
+        }
+        Ok(())
     }
 
     /// Whether a line with `[M]` in the `.cfg` file says what stands for `node`.
@@ -636,27 +703,20 @@ impl<'a> Copier<'a> {
         if let Some(known) = self.frames[context.frame].like_root.get(&context.id) {
             return Ok(*known);
         }
-        let is_like = self.differs(context, false)?.is_none();
-        let known = &mut self.frames[context.frame].like_root;
-        known.insert(context.id, is_like);
-        Ok(is_like)
-    }
-
-    /// The first constant or variable of the root module that means something else in `context`.
-    fn differs(&mut self, context: &Rc<Context>, only_variables: bool) -> Result<Option<SymbolId>> {
         let modules = self.modules;
         let ids = modules.modules[self.root.module.at()].declared();
         self.spend(ids.len())?;
+        let mut is_like = true;
         for id in ids {
-            if only_variables && !modules.symbols[id.at()].variable {
-                continue;
-            }
             let here = self.stand(id, context)?;
             if !here.is_same(&self.stand(id, &self.root.clone())?) {
-                return Ok(Some(id));
+                is_like = false;
+                break;
             }
         }
-        Ok(None)
+        let known = &mut self.frames[context.frame].like_root;
+        known.insert(context.id, is_like);
+        Ok(is_like)
     }
 
     fn value(&mut self, def: DefId, given: Rc<Given>) -> Stand {
@@ -814,7 +874,6 @@ impl<'a> Copier<'a> {
         let mut context = context;
         let mut asked = Vec::new();
         let stand = loop {
-            context = context.guest_in.as_ref().unwrap_or(context);
             let module = &self.modules.modules[context.module.at()];
             let id = module.same.get(&id).copied().unwrap_or(id);
             let key = (context.id, id);
@@ -949,8 +1008,8 @@ impl<'a> Copier<'a> {
     }
 
     /// The definitions that stand for variables which the text in `context` can name, or can get in
-    /// an argument from the instances around it. `span` is the part that asks for them.
-    fn free(&mut self, context: &Rc<Context>, span: Span) -> Result<Rc<[DefId]>> {
+    /// an argument from the instances around it.
+    fn free(&mut self, context: &Rc<Context>) -> Result<Rc<[DefId]>> {
         if let Some(free) = self.frames[context.frame].free.get(&context.id) {
             return Ok(free.clone());
         }
@@ -959,20 +1018,6 @@ impl<'a> Copier<'a> {
         let mut known = HashSet::new();
         let mut at = context;
         while let Some((parent, _)) = &at.parent {
-            // A replacement brings this text from the main module. Its `ENABLED` is that of the
-            // main module, which is clear only while the variables are those of the main module.
-            if at.guest_in.is_some() {
-                let Some(id) = self.differs(at, true)? else {
-                    break;
-                };
-                let message = format!(
-                    "`ENABLED` or fairness cannot be in a replacement where `{}` has another meaning",
-                    modules.symbols[id.at()].name
-                );
-                let help = "a line with `<-` in the `.cfg` file puts this into an instance that \
-                            replaces the variable";
-                return self.problem(span, message, help);
-            }
             let ids = &modules.modules[at.module.at()].symbols;
             self.spend(ids.len())?;
             for id in ids {
@@ -1073,7 +1118,7 @@ impl<'a> Copier<'a> {
 
     /// `term` has an `ENABLED` in it, which chooses new values for the variables of its module.
     fn with_free(&mut self, body: Term) -> Result<Term> {
-        let defs = self.free(&self.context.clone(), body.span)?;
+        let defs = self.free(&self.context.clone())?;
         if defs.is_empty() {
             return Ok(body);
         }

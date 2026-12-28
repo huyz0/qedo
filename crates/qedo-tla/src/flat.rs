@@ -27,7 +27,8 @@ pub struct Spec {
     pub locals: Vec<Local>,
     /// The definitions that the model needs.
     pub defs: Vec<Flat>,
-    /// The constants that have a value, and which. One that `K <- D` replaces is not here.
+    /// The constants that have a value, and which. One that `K <- D` replaces is here only if `D` has a
+    /// value from the `.cfg` file itself.
     pub constants: Vec<(SymbolId, Rc<Given>)>,
     pub variables: Vec<SymbolId>,
     pub assumes: Vec<DefId>,
