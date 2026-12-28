@@ -151,7 +151,7 @@ export function positionGraph(
     const placed: G.Box[] = [];
     for (const item of items.slice().sort((a, b) => b.priority - a.priority)) {
       const free = (p: G.Box) =>
-        placed.every((b: G.Box) => !overlaps(p, b, 22));
+        placed.every((b) => !overlaps(p, b, 22));
       if (!free(item)) {
         const choices = placed.flatMap((b) =>
           [-1, 1].flatMap((sign) => [

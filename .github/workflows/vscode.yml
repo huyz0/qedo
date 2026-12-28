@@ -58,12 +58,12 @@ jobs:
         shell: bash
         working-directory: web/vscode
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/rust
         with:
           targets: ${{ matrix.rust }}
           key: ${{ matrix.rust }}
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -113,7 +113,7 @@ jobs:
       - name: Test in the oldest VS Code
         if: matrix.target == 'linux-x64'
         run: VSCODE_VERSION=1.101.0 xvfb-run -a npm test -- qedo-linux-x64.vsix
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: qedo-${{ matrix.target }}.vsix
           path: web/vscode/qedo-${{ matrix.target }}.vsix

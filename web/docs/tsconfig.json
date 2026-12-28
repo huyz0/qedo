@@ -1,7 +1,9 @@
 {
   "extends": "@docusaurus/tsconfig",
   "compilerOptions": {
-    "baseUrl": ".",
+    // TypeScript 7 has no baseUrl, which Docusaurus still sets.
+    "baseUrl": null,
+    "paths": { "@site/*": ["./*"] },
     "strict": true,
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "noUncheckedIndexedAccess": true,

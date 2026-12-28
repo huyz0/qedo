@@ -1380,14 +1380,14 @@ function setGrouping(key: string) {
       ? explorer(
           m,
           worker,
-          (changed: boolean) => {
+          (changed) => {
             if (changed) {
               if (!layoutFor(m, key).positions.size) zoom = null;
               stop();
             }
             render();
           },
-          (id: number) => {
+          (id) => {
             stop();
             trace = null;
             selected = id;
@@ -1867,13 +1867,13 @@ function render(modelSnapshot = model) {
         canvas,
         model,
         grouping,
-        (key: string) => {
+        (key) => {
           stop();
           zoom = null;
           setGrouping(key);
           render();
         },
-        (key: string) => {
+        (key) => {
           building(true);
           $("appearanceMode").click();
           const section = $("groupRules");
@@ -1990,9 +1990,9 @@ function render(modelSnapshot = model) {
       view,
       esc,
       (
-        scale: number,
-        before: DOMMatrix,
-        committed: boolean,
+        scale,
+        before,
+        committed,
         rename?: { ref: string; next: string },
       ) => {
         stop();

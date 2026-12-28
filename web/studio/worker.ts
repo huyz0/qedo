@@ -116,7 +116,7 @@ function check(source: string, files: Files = {}) {
   session = explorer(files);
   activeIndex = undefined;
   const response = readCheck(session.check(source));
-  response.models.forEach((model: T.Model, i: number) => {
+  response.models.forEach((model, i) => {
     const initial = session.initial(i);
     if (initial == null) return;
     model.check.explorer = { initial, index: i };

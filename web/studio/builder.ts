@@ -346,7 +346,7 @@ export function createBuilder({
   const error = (msg: string) => ($("problem").textContent = msg);
   const valid = (s: string) => /^[a-zA-Z_]\w*$/.test(s);
   const used = (name: string) =>
-    doc.lines.some((s: string) => replaceName(s, name, "") !== s);
+    doc.lines.some((s) => replaceName(s, name, "") !== s);
   function unique(base: string) {
     let name = base,
       i = 2;

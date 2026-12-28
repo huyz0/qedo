@@ -21,7 +21,7 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/rust
         with:
           components: rustfmt, clippy, llvm-tools-preview
@@ -42,7 +42,7 @@ jobs:
         run: cargo test --release -p qedo-checker --test suite golden
       - name: Build for the browser
         run: cargo build -p qedo-core -p qedo-checker -p qedo-wasm-viz --lib --target wasm32-unknown-unknown --release
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -89,8 +89,8 @@ jobs:
       run:
         working-directory: web/studio
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
       - run: node local-test.ts --site
@@ -101,18 +101,19 @@ jobs:
   lower:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/rust
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version: "1.27"
           cache-dependency-path: tools/lower/go/go.sum
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 17
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
         with:
+          cache-provider: basic
           gradle-version: "8.14.3"
       - name: Install proof solver
         run: sudo apt-get update && sudo apt-get install -y z3
@@ -120,7 +121,7 @@ jobs:
         run: cargo build --release -p qedo-checker
       - name: Vet
         run: go -C tools/lower/go vet ./...
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -153,9 +154,9 @@ jobs:
       run:
         working-directory: web
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/rust
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -188,7 +189,7 @@ jobs:
             QEDO=../target/release/qedo node qedo-render/dist/bin.js "$m" --all --format png --out-dir images
           done
           ls images
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: example-images
           path: web/images
@@ -206,8 +207,8 @@ jobs:
       run:
         working-directory: web
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -216,7 +217,7 @@ jobs:
       - run: npm run build -w qedo-react
       - name: Mutation testing
         run: npm run mutants -w ${{ matrix.package }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: stryker-${{ matrix.package }}
@@ -226,9 +227,9 @@ jobs:
   docs:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/rust
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -265,7 +266,7 @@ jobs:
   release-readiness:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@1.90.0
       - uses: Swatinem/rust-cache@v2
       - name: Build with the oldest supported Rust
@@ -273,7 +274,7 @@ jobs:
       - uses: taiki-e/install-action@cargo-deny
       - name: Known vulnerabilities and licences of Rust dependencies
         run: cargo deny check advisories licenses sources
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: Known vulnerabilities of npm dependencies
@@ -285,9 +286,9 @@ jobs:
   tlc:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/rust
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 17
@@ -301,7 +302,7 @@ jobs:
       - name: Compare with TLC
         run: python3 crates/qedo-checker/tests/tlc/cross_check.py tla2tools.jar target/release/qedo
       - name: Fetch the official TLA+ examples
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: tlaplus/Examples
           ref: 59fd4c8af32d7e4d6787a5547a8955a0e0aa893e
@@ -339,7 +340,7 @@ jobs:
       matrix:
         shard: [0, 1, 2, 3, 4, 5, 6, 7]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       # Without sccache: every mutant is new code in a new folder, so the cache
@@ -374,7 +375,7 @@ jobs:
           if [ -s mutants.out/missed.txt ]; then
             echo "Surviving mutants:"; cat mutants.out/missed.txt; exit 2
           fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: mutants.out-${{ matrix.shard }}
@@ -390,9 +391,9 @@ jobs:
     env:
       QEDO: ${{ github.workspace }}/target/release/qedo
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/rust
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version: "1.24"
           cache-dependency-path: libs/go/go.mod
@@ -433,14 +434,15 @@ jobs:
     env:
       QEDO: ${{ github.workspace }}/target/release/qedo
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/rust
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: ${{ matrix.java }}
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
         with:
+          cache-provider: basic
           gradle-version: ${{ matrix.gradle }}
       - name: Build the checker
         run: cargo build --release -p qedo-checker
@@ -467,7 +469,7 @@ jobs:
       - name: Mutation testing
         if: github.event_name == 'pull_request'
         run: gradle :qedo-trace:pitest
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: jvm-reports-java-${{ matrix.java }}
