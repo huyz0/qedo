@@ -689,6 +689,8 @@ var r: R = R {b: 1, a: 0}
 var s: set of 0..2 = {0, 2}
 var m: map Color to 0..1 = {red: 0, green: 1}
 var l: list of 0..2 max 3 = [2, 0]
+const Nobody = {}
+var e: map Nobody to 0..1 = {}
 ";
 
     fn compiled(src: &str) -> Model {
@@ -766,7 +768,12 @@ var l: list of 0..2 max 3 = [2, 0]
             (
                 "s",
                 vec![set(&[2, 0])],
-                vec![set(&[2]), set(&[0, 1, 2]), set(&[0, 1])],
+                vec![set(&[2]), set(&[0, 1, 2]), set(&[0, 1]), map(&[], Some(0))],
+            ),
+            (
+                "e",
+                vec![map(&[], None), map(&[], Some(1))],
+                vec![list(&[], 0)],
             ),
             (
                 "m",

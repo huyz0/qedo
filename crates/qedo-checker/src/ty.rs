@@ -741,7 +741,7 @@ impl Either {
         let mut sum = 0usize;
         while let [t, more @ ..] = rest {
             let n = t.count()?;
-            if !more.iter().all(|other| t.apart(other)) {
+            if more.iter().any(|other| !t.apart(other)) {
                 return Ok(self.values()?.len());
             }
             sum = sum.saturating_add(n);
@@ -1308,6 +1308,16 @@ mod tests {
             true
         ));
         assert!(!needs_coercion(&Value::empty_set(), true));
+        // The parts of records and messages matter only next to `A or B`.
+        for part in [copy.clone(), int(1)] {
+            let is_copy = part == copy;
+            let record = Value::Record(Arc::new(vec![(3, int(1)), (4, part.clone())]));
+            let message = Value::Variant(5, Arc::new(vec![int(1), part]));
+            for v in [record, message] {
+                assert_eq!(needs_coercion(&v, true), is_copy, "{v:?}");
+                assert!(!needs_coercion(&v, false), "{v:?}");
+            }
+        }
         assert!(!needs_coercion(&Value::set([Value::Bool(true)]), true));
     }
 
@@ -1416,6 +1426,8 @@ mod tests {
             let others = few[..i].iter().chain([&Ty::Int]);
             all.extend(others.map(|b| Ty::either(vec![a.clone(), b.clone()])));
         }
+        // As many as there may be, and one more.
+        all.extend([2, 1].map(|less| Ty::either(vec![Ty::Range(1, limit - less), Ty::Bool])));
         for ty in &all {
             let listed = ty.values().map(|values| values.len());
             assert_eq!(ty.count(), listed, "{ty:?}");
