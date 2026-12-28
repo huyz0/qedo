@@ -182,6 +182,24 @@ impl Unclear {
     fn can_fit(&self, t: &Ty, v: &Value) -> bool {
         self.merged || t.check(v, Reach::ALL).is_ok()
     }
+
+    /// What is unclear about the keys of a map: `read` different ones from the
+    /// `logged` ones, of type `ty`.
+    fn of_keys(keys: Option<Unclear>, ty: &Ty, read: usize, logged: usize) -> Option<Unclear> {
+        let merged = read < logged && ty.count() == Ok(logged);
+        keys.map(|two| Unclear {
+            merged: two.merged || merged,
+            ..two
+        })
+    }
+
+    /// Adds another part of the same value to what is unclear.
+    fn add(all: &mut Option<Unclear>, more: Option<Unclear>) {
+        match (all, more) {
+            (Some(first), Some(more)) => first.merged |= more.merged,
+            (all, more) => *all = all.take().or(more),
+        }
+    }
 }
 
 fn mismatch(m: &Model, t: &Ty, j: &Json) -> String {
@@ -221,9 +239,13 @@ fn decode_raw(m: &Model, t: &Ty, j: &Json, unclear: &mut Option<Unclear>) -> Res
                 }
                 let v = t.coerce(v, &|_, _| None, true);
                 if found.as_ref().is_some_and(|first| *first != v) {
-                    within = Some(several(m, t, j));
+                    let merged = within.is_some_and(|two| two.merged);
+                    within = Some(Unclear {
+                        merged,
+                        ..several(m, t, j)
+                    });
                 }
-                *unclear = unclear.take().or(within);
+                Unclear::add(unclear, within);
                 found = Some(v);
             }
             found.ok_or_else(bad)
@@ -234,7 +256,7 @@ fn decode_raw(m: &Model, t: &Ty, j: &Json, unclear: &mut Option<Unclear>) -> Res
             let mut same = vals.iter().filter(|v| encode(m, v) == *j);
             let first = same.next().cloned().ok_or_else(bad)?;
             if same.next().is_some() {
-                *unclear = Some(several(m, t, j));
+                Unclear::add(unclear, Some(several(m, t, j)));
             }
             Ok(first)
         }
@@ -299,33 +321,27 @@ fn decode_raw(m: &Model, t: &Ty, j: &Json, unclear: &mut Option<Unclear>) -> Res
                 .collect::<Result<BTreeSet<_>, _>>()?,
         ))),
         (Ty::Map(k, x), Json::Obj(fields)) => {
+            let mut keys = None;
             let mut out = BTreeMap::new();
             for (key, val) in fields {
-                out.insert(
-                    decode_key(m, k, key, unclear)?,
-                    decode_raw(m, x, val, unclear)?,
-                );
+                let key = decode_key(m, k, key, &mut keys)?;
+                out.insert(key, decode_raw(m, x, val, unclear)?);
             }
-            if let Some(two) = unclear.as_mut().filter(|_| out.len() < fields.len()) {
-                two.merged = k.count() == Ok(fields.len());
-            }
+            Unclear::add(unclear, Unclear::of_keys(keys, k, out.len(), fields.len()));
             Ok(Value::Map(Arc::new(out)))
         }
         (Ty::Map(k, x), Json::Arr(pairs)) => {
+            let mut keys = None;
             let mut out = BTreeMap::new();
             for p in pairs {
                 let Json::Arr(kv) = p else { return Err(bad()) };
                 let [key, val] = kv.as_slice() else {
                     return Err(bad());
                 };
-                out.insert(
-                    decode_raw(m, k, key, unclear)?,
-                    decode_raw(m, x, val, unclear)?,
-                );
+                let key = decode_raw(m, k, key, &mut keys)?;
+                out.insert(key, decode_raw(m, x, val, unclear)?);
             }
-            if let Some(two) = unclear.as_mut().filter(|_| out.len() < pairs.len()) {
-                two.merged = k.count() == Ok(pairs.len());
-            }
+            Unclear::add(unclear, Unclear::of_keys(keys, k, out.len(), pairs.len()));
             Ok(Value::Map(Arc::new(out)))
         }
         (Ty::Actor { actor, copies }, Json::Str(s)) => (0..*copies)
@@ -348,7 +364,7 @@ fn decode_key(
     match (as_str, super::jsonv::parse(key)) {
         (Err(_), Ok(j)) => decode_raw(m, k, &j, unclear),
         (read, _) => {
-            *unclear = unclear.take().or(within);
+            Unclear::add(unclear, within);
             read
         }
     }

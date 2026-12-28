@@ -222,9 +222,7 @@ impl Ty {
             (Ty::Actor { actor: a, .. }, Ty::Actor { actor: b, .. }) => a != b,
             // `{}` is a set, and a map from no keys.
             (Ty::Set(_), Ty::Map(k, _)) | (Ty::Map(k, _), Ty::Set(_)) => k.cardinality() != Some(0),
-            (Ty::Optional(a), b) | (b, Ty::Optional(a)) => {
-                !matches!(b, Ty::Optional(_)) && a.apart(b)
-            }
+            (Ty::Optional(a), b) | (b, Ty::Optional(a)) => !fits(b, &Value::None) && a.apart(b),
             (Ty::Either(e), t) | (t, Ty::Either(e)) => e.types.iter().all(|x| x.apart(t)),
             (Ty::Int | Ty::Range(..), Ty::Int | Ty::Range(..)) => false,
             (a, b) => std::mem::discriminant(a) != std::mem::discriminant(b),
@@ -329,8 +327,7 @@ impl Ty {
                     match t.check(v, reach) {
                         Ok(()) => return Ok(()),
                         Err(Misfit::Outside) => {}
-                        beyond if best == Err(Misfit::Outside) => best = beyond,
-                        _ => {}
+                        beyond => best = beyond,
                     }
                 }
                 best
@@ -348,7 +345,10 @@ impl Ty {
             } else {
                 (i128::from(*hi) - i128::from(*lo)) as u128 + 1
             }),
-            Ty::Optional(t) => t.cardinality().map(|n| n + 1),
+            Ty::Optional(t) => {
+                let more = t.check(&Value::None, Reach::ALL).is_err();
+                t.cardinality().map(|n| n + u128::from(more))
+            }
             _ => self.count().ok().map(|n| n as u128),
         }
     }
@@ -409,7 +409,11 @@ impl Ty {
                 let (keys, n) = (k.count()?, t.count());
                 product(&mut std::iter::repeat_n(n, keys))?
             }
-            Ty::Optional(t) => t.count()?.saturating_add(1),
+            // A constant set can have `none` already.
+            Ty::Optional(t) => {
+                let more = t.check(&Value::None, Reach::ALL).is_err();
+                t.count()?.saturating_add(usize::from(more))
+            }
             Ty::Actor { copies, .. } => *copies as usize,
             Ty::Either(e) => return e.count.get_or_init(|| e.count()).clone(),
         })
@@ -548,7 +552,7 @@ impl Ty {
             }
             Ty::Optional(t) => {
                 let mut out = vec![Value::None];
-                out.extend(t.values()?);
+                out.extend(t.values()?.into_iter().filter(|v| *v != Value::None));
                 out
             }
             Ty::Actor { actor, copies } => (0..*copies).map(|c| Value::Actor(*actor, c)).collect(),
@@ -1031,10 +1035,63 @@ mod tests {
         assert_eq!(wide.check(&int(50), Reach::default()), Ok(()));
         let beyond = Err(Misfit::Beyond(Beyond::Int));
         assert_eq!(wide.check(&int(-50), Reach::default()), beyond);
+        assert_eq!(bool_int.check(&int(-50), Reach::default()), beyond);
+        let int_bool = two(Ty::Int, Ty::Bool);
+        assert_eq!(int_bool.check(&int(-50), Reach::default()), beyond);
         let bad = wide.check(&Value::None, Reach::default());
         assert_eq!(bad, Err(Misfit::Outside));
         assert_eq!(bool_int.check(&int(1), Reach::ALL), Ok(()));
         assert_eq!(wide.values(), Err("is unbounded".into()));
+    }
+
+    #[test]
+    fn types_without_a_common_value() {
+        let range = Ty::Range;
+        let optional = |t| Ty::Optional(Box::new(t));
+        let record = |fs: &[(Sym, Ty)]| Ty::Record(Arc::new(fs.to_vec()));
+        let union =
+            |names: &[Sym]| Ty::Union(Arc::new(names.iter().map(|n| (*n, vec![])).collect()));
+        let only = |v| Ty::OneOf(Arc::new([v].into()));
+        let tuple = Ty::Tuple;
+        for (a, b, apart) in [
+            (Ty::Bool, Ty::Int, true),
+            (Ty::Int, range(0, 1), false),
+            (only(int(3)), range(0, 2), true),
+            (only(int(2)), range(0, 2), false),
+            (record(&[(1, Ty::Bool)]), record(&[(1, Ty::Int)]), true),
+            (record(&[(1, Ty::Bool)]), record(&[(2, Ty::Bool)]), true),
+            (
+                record(&[(1, Ty::Bool)]),
+                record(&[(1, Ty::Bool), (2, Ty::Bool)]),
+                true,
+            ),
+            (
+                record(&[(1, Ty::Bool), (2, Ty::Int)]),
+                record(&[(1, Ty::Bool), (2, Ty::Int)]),
+                false,
+            ),
+            (tuple(vec![Ty::Bool]), tuple(vec![Ty::Bool, Ty::Bool]), true),
+            (
+                tuple(vec![Ty::Bool, Ty::Int]),
+                tuple(vec![Ty::Bool, Ty::Bool]),
+                true,
+            ),
+            (tuple(vec![Ty::Bool]), tuple(vec![Ty::Bool]), false),
+            (union(&[1, 2]), union(&[3]), true),
+            (union(&[1, 2]), union(&[2, 3]), false),
+            (optional(Ty::Bool), Ty::Int, true),
+            (optional(Ty::Bool), Ty::Bool, false),
+            (optional(Ty::Bool), optional(Ty::Int), false),
+            (
+                optional(Ty::Bool),
+                Ty::either(vec![Ty::Int, only(Value::None)]),
+                false,
+            ),
+            (Ty::either(vec![Ty::Int, Ty::Bool]), union(&[1]), true),
+            (Ty::either(vec![Ty::Int, Ty::Bool]), Ty::Bool, false),
+        ] {
+            assert_eq!((a.apart(&b), b.apart(&a)), (apart, apart), "{a:?} {b:?}");
+        }
     }
 
     #[test]
@@ -1044,6 +1101,9 @@ mod tests {
         let bool_or = |t| Ty::either(vec![Ty::Bool, t]);
         let set = |t| Ty::Set(Box::new(t));
         let no_keys = Ty::Map(Box::new(Ty::Range(1, 0)), Box::new(Ty::Bool));
+        let one_or_none = Ty::OneOf(Arc::new([int(1), Value::None].into()));
+        let maybe_bool = Ty::Optional(Box::new(Ty::Bool));
+        let pair = |t| Ty::Tuple(vec![t, Ty::Range(0, 0)]);
         for (types, count) in [
             (vec![one_of(&[1, 5]), Ty::Range(0, 2)], 4),
             (vec![one_of(&[1, 5]), one_of(&[5, 6]), Ty::Bool], 5),
@@ -1054,6 +1114,14 @@ mod tests {
             (vec![set(Ty::Bool), no_keys.clone()], 4),
             (vec![no_keys, Ty::Bool], 3),
             (vec![bool_or(Ty::Range(0, 1)), Ty::Range(7, 8)], 6),
+            (
+                vec![pair(Ty::Optional(Box::new(one_or_none.clone()))), Ty::Bool],
+                4,
+            ),
+            (
+                vec![pair(maybe_bool.clone()), pair(bool_or(one_or_none))],
+                4,
+            ),
         ] {
             let ty = Ty::either(types);
             let values = ty.values().unwrap();
@@ -1097,6 +1165,31 @@ mod tests {
         for v in [no_map.clone(), Value::empty_set()] {
             assert_eq!(ty.coerce(v, &named, true), no_map);
         }
+        // A record or variant that has its form is not built again.
+        let rows = Ty::Record(Arc::new(vec![(1, Ty::Bool), (2, copies(0))]));
+        let messages = Ty::Union(Arc::new(vec![(3, vec![(1, copies(0))])]));
+        let kept = Arc::new(vec![(1, Value::Bool(true)), (2, Value::None)]);
+        let Value::Record(same) = rows.coerce(Value::Record(kept.clone()), &named, true) else {
+            panic!("a record stays one")
+        };
+        assert!(Arc::ptr_eq(&same, &kept));
+        let sent = Arc::new(vec![Value::None]);
+        let Value::Variant(_, same) =
+            messages.coerce(Value::Variant(3, sent.clone()), &named, true)
+        else {
+            panic!("a variant stays one")
+        };
+        assert!(Arc::ptr_eq(&same, &sent));
+        // Without a type of several, one is taken as it is, and so is one with
+        // other fields.
+        let bools = Ty::Record(Arc::new(vec![(1, Ty::Bool)]));
+        let to_bools = Ty::Union(Arc::new(vec![(3, vec![(1, Ty::Bool)])]));
+        let row = Value::Record(Arc::new(vec![(1, copy.clone())]));
+        let message = Value::Variant(3, Arc::new(vec![copy.clone()]));
+        assert_eq!(bools.coerce(row.clone(), &named, false), row);
+        assert_eq!(to_bools.coerce(message.clone(), &named, false), message);
+        assert_ne!(bools.coerce(row.clone(), &named, true), row);
+        assert_eq!(rows.coerce(row.clone(), &named, true), row);
         // In the fields of records and variants too.
         let field = Ty::Range(10, 11);
         let record = Ty::Record(Arc::new(vec![(3, field.clone())]));
@@ -1335,6 +1428,14 @@ mod tests {
                 .remove(0);
             assert_eq!(m.slots[0].ty.show(&m), ty);
         }
+        let src = "type One = Hi(n: 0..1)\ntype Two = Ho(n: 0..1) | Bye(n: 0..1)\n\
+                   var x: One or bool = true\nvar y: Two or bool = true\n";
+        let m = &crate::compile::compile(src, &qedo_core::parse(src).model).unwrap()[0];
+        assert_eq!(m.slots[0].ty.show(m), "Hi(n: 0..1) or bool");
+        assert_eq!(
+            m.slots[1].ty.show(m),
+            "(Ho(n: 0..1) | Bye(n: 0..1)) or bool"
+        );
     }
 
     #[test]

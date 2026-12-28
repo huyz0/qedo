@@ -314,12 +314,10 @@ fn type_context(line: &[T], text: &[&str]) -> Option<(&'static str, &'static [&'
         (T::Ident, "max") => ("expression", &[]),
         (T::Ident | T::Int | T::RParen | T::KwNone, _) => {
             // The key of a map ends before anything around the map goes on.
-            let last_of = |of: T| part.iter().rposition(|(t, _)| *t == of);
             let key = maps > tos;
-            let max = match key {
-                true => lists > limits && last_of(T::List) > last_of(T::Map),
-                false => channel || lists > limits,
-            };
+            let mut nearest = part.iter().rev().map(|(t, _)| *t);
+            let in_list = nearest.find(|t| matches!(t, T::List | T::Map)) == Some(T::List);
+            let max = lists > limits && (in_list || !key) || channel && !key;
             match (max, key) {
                 (true, true) => ("operator", &["or", "to", "max"]),
                 (true, false) => ("operator", &["or", "max"]),
@@ -886,6 +884,7 @@ mod tests {
             ("var x: map Phase to list of bool ", &["or", "max"]),
             ("var x: map list of bool ", &["or", "to", "max"]),
             ("var x: list of map Phase ", &["or", "to"]),
+            ("var x: map list of Phase max 2 ", &["or", "to"]),
             ("channel c: map Phase ", &["or", "to"]),
             ("var x: list of Phase max 2 ", &["or"]),
             ("var x: (list of Phase) ", &["or"]),

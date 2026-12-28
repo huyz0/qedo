@@ -949,6 +949,43 @@ fn a_log_that_can_mean_two_values() {
         let report = verify::report(&m, &got);
         assert!(matches!(&report.results[0].verdict, Verdict::Unknown(why) if *why == message));
     }
+    // More than one part is unclear, or a clear key is there twice.
+    let src = "type A = (set of 0..1) or (0..1, 0..1)\n\
+               type U = (list of 0..0 max 1) or (0..0, 0..0) or (set of 0..0)\n\
+               const Both = {(0, 1), [0, 1], [1]}\n\
+               var v: (U, (map U to bool) or 0..1) = ([], 0)\n\
+               var w: (map Both to bool, Both) = (map k in Both: true, [1])\n\
+               var p: (A, map 0..1 to 0..1) = ((0, 1), {0: 0, 1: 1})\n";
+    let parts = qedo_checker::compile::compile(src, &qedo_core::parse(src).model).unwrap();
+    let decoded = |var: &str, json: &str| {
+        let slot = parts[0].slots.iter().find(|s| s.name == var).unwrap();
+        values::decode(&parts[0], &slot.ty, &jsonv::parse(json).unwrap())
+    };
+    let u = "[[[],true],[[0],true],[[0,0],true],[[],true],[[0],true]]";
+    for (var, json) in [
+        ("v", format!("[[0],{u}]")),
+        ("v", format!("[[0,0],{u}]")),
+        ("w", "[[[[0,1],true],[[0,1],true],[[1],true]],[0,1]]".into()),
+        ("w", "[[[[0,1],true],[[0,1],true],[[1],true]],[1]]".into()),
+        ("p", "[[0,1],[[0,0],[1,0]]]".into()),
+    ] {
+        let got = decoded(var, &json);
+        assert!(
+            matches!(got, Err(values::Unread::Several(_))),
+            "{var} = {json}: {got:?}"
+        );
+    }
+    for (var, json) in [
+        ("p", "[[0,1],[[0,0],[0,0]]]"),
+        ("v", "[[0,0],[[[],true]]]"),
+        ("w", "[[[[0,1],true],[[1],true]],[0,1]]"),
+    ] {
+        let got = decoded(var, json);
+        assert!(
+            matches!(got, Err(values::Unread::Other(_))),
+            "{var} = {json}: {got:?}"
+        );
+    }
     // What is wrong for sure counts first, in any order.
     let set = "\"step\":\"change\",";
     for (event, why) in [
