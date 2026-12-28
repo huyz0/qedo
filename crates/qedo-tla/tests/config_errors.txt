@@ -236,3 +236,35 @@ CONSTANTS N = SUBSET S
 CONSTANTS N = {SUBSET S}
 =====
 CONSTANTS N = 7 % 2
+=====
+% why
+INIT Init
+=====
+CONSTANTS
+  % why
+  N = 3
+=====
+CONSTANTS N = 2 * (3)
+  M = 4
+=====
+CONSTANTS N = 10 - (3)
+=====
+CONSTANTS N = 3
+Invariants Inv
+=====
+CONSTANTS N <- UNION {a}
+=====
+CONSTANTS N = IF x = 1 THEN 2 ELSE 3
+=====
+CONSTANTS N = IF a THEN 2 ELSE 3
+=====
+CONSTANTS N = LET x == 1 IN x
+=====
+CONSTANTS N = {CHOOSE x \in S : TRUE}
+=====
+CONSTANTS N = SUBSET (S)
+=====
+CONSTANTS N = UNION
+  M
+=====
+CONSTANTS + (1) 2

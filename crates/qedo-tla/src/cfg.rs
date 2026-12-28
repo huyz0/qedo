@@ -181,7 +181,10 @@ impl Parser<'_> {
     /// Whether the sign at `span` starts a comment or a line between two parts elsewhere.
     fn is_comment(&self, span: Span) -> bool {
         let text = &self.src[span.range()];
+        let line = self.src[..span.range().start].rsplit('\n').next();
         matches!(text, "#" | "//" | "--" | "%%")
+            // Elsewhere, `7 % 2` is a formula.
+            || text == "%" && line.is_some_and(|before| before.trim().is_empty())
             || text.starts_with("----")
             || text.starts_with("====")
             || self.src[span.range().start..].starts_with("/*")
@@ -261,9 +264,7 @@ impl Parser<'_> {
         if *self.tok() != Tok::Name {
             return self.expected_name(what, Some(FORMULA));
         }
-        let capitals = self.text().to_ascii_uppercase();
-        if KEYWORDS.iter().any(|(word, _)| *word == capitals) {
-            let help = format!("keywords have only capitals: `{capitals}`");
+        if let Some(help) = needs_capitals(self.text()) {
             return self.expected_name(what, Some(&help));
         }
         let help = if self.at == 0 {
@@ -380,12 +381,7 @@ impl Parser<'_> {
                 }
             }
             if !self.eat(")") {
-                let mut error = self.unfinished("`,` or `)` after an argument");
-                if self.is_comment(name.span) {
-                    // `// (the constants)`
-                    error.help = Some(COMMENT.to_string());
-                }
-                return Err(error);
+                return Err(self.unfinished("`,` or `)` after an argument"));
             }
         }
         // Not `←`, which TLC does not take here.
@@ -404,6 +400,8 @@ impl Parser<'_> {
             let error = self.expected(&format!("{signs} after `{}`", name.text));
             return Err(if self.is("==") {
                 error.with_help("in this file, a single `=` gives a value")
+            } else if let Some(help) = needs_capitals(&name.text) {
+                error.with_help(help)
             } else {
                 error
             });
@@ -420,11 +418,6 @@ impl Parser<'_> {
     /// The name at the start of an entry. Also finds text that goes on after the last entry.
     fn assigned_name(&mut self, previous: Option<&Assign>) -> Result<Name> {
         let what = "the name of a constant";
-        let starts = |tok: &Tok| match tok {
-            Tok::Word("!" | "(" | "<-") => true,
-            Tok::Op(op) => op.name == "=",
-            _ => false,
-        };
         if let Some(previous) = previous.filter(|_| self.is("<-") || self.is_equals()) {
             // `N =` at the end of a line, and `M = 4` on the next one.
             let before = &previous.name.text;
@@ -437,11 +430,28 @@ impl Parser<'_> {
         }
         // `N = 1 .. 3`
         let help = previous.map(|_| NO_FORMULA);
-        let next = self.tokens.get(self.at + 1);
-        if matches!(self.tok(), Tok::Op(_)) && !next.is_some_and(|next| starts(&next.tok)) {
+        if matches!(self.tok(), Tok::Op(_)) && !self.starts_entry(0) {
             return Err(self.expected_name(what, help));
         }
         self.name(what, help)
+    }
+
+    /// Whether the token `ahead` of the next one is the name at the start of an entry.
+    fn starts_entry(&self, ahead: usize) -> bool {
+        let rest = &self.tokens[self.at + ahead..];
+        if !matches!(rest[0].tok, Tok::Name | Tok::Op(_)) {
+            return false;
+        }
+        let is_equals = |token: &Token| matches!(&token.tok, Tok::Op(op) if op.name == "=");
+        match rest.get(1) {
+            Some(next) if next.tok == Tok::Word("(") => {
+                // `F(1) = 2`, but not `(3)` after a sign.
+                let close = rest.iter().position(|token| token.tok == Tok::Word(")"));
+                close.is_some_and(|close| rest.get(close + 1).is_some_and(is_equals))
+            }
+            Some(next) => matches!(next.tok, Tok::Word("!" | "<-")) || is_equals(next),
+            None => false,
+        }
     }
 
     /// The definition after `name <-`.
@@ -469,7 +479,14 @@ impl Parser<'_> {
                 return Err(self.expected_name(what, Some(NO_FORMULA)));
             }
         }
-        let to = self.name(what, Some(NO_FORMULA))?;
+        let of_language = matches!(self.tok(), Tok::Op(op) if ops::of_language(op));
+        let to = self.name(what, Some(NO_FORMULA)).map_err(|mut error| {
+            if of_language {
+                // `N <- SUBSET S`
+                error.help.get_or_insert(NO_FORMULA.to_string());
+            }
+            error
+        })?;
         self.no_bang(&to)?;
         Ok(to)
     }
@@ -506,13 +523,8 @@ impl Parser<'_> {
             Tok::Name if text == "TRUE" => Value::Bool(true),
             Tok::Name if text == "FALSE" => Value::Bool(false),
             Tok::Name if text.is_ascii() && text != "@" => Value::Model(text.to_string()),
-            // To TLC, a reserved word such as `NEW` is a name here. These start a formula.
-            Tok::Word("IF" | "CASE" | "LET" | "CHOOSE" | "LAMBDA" | "WF_" | "SF_") => {
-                return Err(self.unfinished("a value"))
-            }
-            Tok::Word(_) if starts_with_letter => Value::Model(text.to_string()),
-            // `{UNION, JOIN}`, but not `{UNION S}`
-            Tok::Op(_) if starts_with_letter && self.ends_member(1) => {
+            // To TLC, reserved words are names here: `{UNION, JOIN}`, but not `{UNION S}`.
+            Tok::Word(_) | Tok::Op(_) if starts_with_letter && self.ends_value(depth) => {
                 Value::Model(text.to_string())
             }
             _ => return Err(self.unfinished("a value")),
@@ -521,10 +533,13 @@ impl Parser<'_> {
         Ok(value)
     }
 
-    /// Whether the token `ahead` of the next one ends a member of a set or an argument.
-    fn ends_member(&self, ahead: usize) -> bool {
-        let token = self.tokens.get(self.at + ahead);
-        token.is_some_and(|token| matches!(token.tok, Tok::Word("," | "}" | ")")))
+    /// Whether a value inside `depth` brackets can end after the next token.
+    fn ends_value(&self, depth: usize) -> bool {
+        match self.tokens[self.at + 1].tok {
+            Tok::End => true,
+            Tok::Word("," | "}" | ")") => depth > 0,
+            _ => depth == 0 && (self.keyword(1).is_some() || self.starts_entry(1)),
+        }
     }
 
     /// The error inside of a value, which may be meant as a formula.
@@ -619,6 +634,13 @@ const COMMENT: &str = "a comment starts with `\\*`";
 
 const FORMULA: &str =
     "only names can stand here; write a definition in the module, and its name in this file";
+
+/// What to say about a name that is a keyword in small letters.
+fn needs_capitals(name: &str) -> Option<String> {
+    let capitals = name.to_ascii_uppercase();
+    let known = KEYWORDS.iter().any(|(word, _)| *word == capitals);
+    known.then(|| format!("keywords have only capitals: `{capitals}`"))
+}
 
 impl Value {
     /// The same value, with each member of a set once and in a fixed order.

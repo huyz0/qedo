@@ -14,14 +14,17 @@ action constraint Slow
 action constraint Slower
 action constraint Slowest
 deadlock false
-+ <- Plus
++(number 1) = name SUBSET
 ++ <- +
+- <- Plus
 1a = name x
 Empty = {}
 F(number 1) = number 2
 F(number 2) = number 3
 F2(name NEXT) = number 1
 F2(name UNION) = number 2
+F3(number 1) = name IF
+F3(number 2) = name CASE
 G({name a, name b}, {}) = string g
 G({name a}, {}) = string h
 I!++ <- Def
@@ -32,7 +35,7 @@ K = [Nano] name KVal
 K = name KVal
 L <- [Nano] Def
 Largest = number 2147483647
-Last = number 1
+Last = name UNION
 M = number 7
 N = number 3
 Nested = {{}, {number 1, {bool true, string x}}, name a_1}
@@ -41,8 +44,13 @@ NoText = string
 Op <- OpDef
 Phil = {name p1, name p2, name p1}
 Text = string a b
+W1 = name UNION
+W2 = [Nano] name DOMAIN
+W3 = name ENABLED
+W4 <- W5
+W6 = name LET
 Word = name NEW
-Words = {name STATE, name INIT, name INVARIANTS, name UNION, name DOMAIN}
+Words = {name STATE, name INIT, name INVARIANTS, name UNION, name IF, name LET}
 Yes = bool true
 \geq <- \o
 \leq = number 1

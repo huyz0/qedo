@@ -10,6 +10,7 @@ import java.util.Hashtable;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
+import tla2sany.parser.TLAplusParserTokenManager;
 import tlc2.tool.impl.ModelConfig;
 import tlc2.util.Vect;
 import tlc2.value.impl.BoolValue;
@@ -39,6 +40,10 @@ public class Config {
         OUT.println("too new");
         continue;
       }
+      // TLC counts open comments for all files together.
+      Field comments = TLAplusParserTokenManager.class.getDeclaredField("bracketCount");
+      comments.setAccessible(true);
+      comments.setInt(null, 0);
       try {
         ModelConfig config = new ModelConfig(file, new SimpleFilenameToStream());
         config.parse();

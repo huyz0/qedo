@@ -594,6 +594,7 @@ error: `\land` belongs to TLA+ itself and is no definition
   |
 1 | CONSTANTS And <- \land
   |                  ^^^^^
+  = help: a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name
 
 error: expected `=` or `<-` after `N`, found `←`
  --> 1:13
@@ -668,18 +669,18 @@ error: a string in this file cannot have a `\`
 1 | CONSTANTS N = "a\x"
   |                 ^
 
-error: `#` belongs to TLA+ itself and is no definition
+error: expected the name of a constant, found `#`
  --> 2:1
   |
 2 | # (the constants)
   | ^
   = help: a comment starts with `\*`
 
-error: expected `,` or `)` after an argument, found `constants`
- --> 2:9
+error: expected the name of a constant, found `//`
+ --> 2:1
   |
 2 | // (the constants)
-  |         ^^^^^^^^^
+  | ^^
   = help: a comment starts with `\*`
 
 error: `#` belongs to TLA+ itself and is no definition
@@ -714,6 +715,7 @@ error: `SUBSET` belongs to TLA+ itself and is no definition
   |
 1 | CONSTANTS N <- SUBSET S
   |                ^^^^^^
+  = help: a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name
 
 error: expected a value, found `SUBSET`
  --> 1:15
@@ -735,4 +737,94 @@ error: expected the name of a constant, found `%`
 1 | CONSTANTS N = 7 % 2
   |                 ^
   = help: a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name
+
+error: expected a keyword such as `CONSTANTS` or `INVARIANTS`, found `%`
+ --> 1:1
+  |
+1 | % why
+  | ^
+  = help: a comment starts with `\*`
+
+error: expected the name of a constant, found `%`
+ --> 2:3
+  |
+2 |   % why
+  |   ^
+  = help: a comment starts with `\*`
+
+error: expected the name of a constant, found `*`
+ --> 1:17
+  |
+1 | CONSTANTS N = 2 * (3)
+  |                 ^
+  = help: a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name
+
+error: expected the name of a constant, found `-`
+ --> 1:18
+  |
+1 | CONSTANTS N = 10 - (3)
+  |                  ^
+  = help: a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name
+
+error: expected `=` or `<-` after `Invariants`, found `Inv`
+ --> 2:12
+  |
+2 | Invariants Inv
+  |            ^^^
+  = help: keywords have only capitals: `INVARIANTS`
+
+error: expected the name of a definition, found `UNION`
+ --> 1:16
+  |
+1 | CONSTANTS N <- UNION {a}
+  |                ^^^^^
+  = help: a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name
+
+error: expected the name of a constant, found `THEN`
+ --> 1:24
+  |
+1 | CONSTANTS N = IF x = 1 THEN 2 ELSE 3
+  |                        ^^^^
+  = help: a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name
+
+error: expected a value, found `IF`
+ --> 1:15
+  |
+1 | CONSTANTS N = IF a THEN 2 ELSE 3
+  |               ^^
+  = help: a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name
+
+error: expected a value, found `LET`
+ --> 1:15
+  |
+1 | CONSTANTS N = LET x == 1 IN x
+  |               ^^^
+  = help: a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name
+
+error: expected a value, found `CHOOSE`
+ --> 1:16
+  |
+1 | CONSTANTS N = {CHOOSE x \in S : TRUE}
+  |                ^^^^^^
+  = help: a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name
+
+error: expected a value, found `SUBSET`
+ --> 1:15
+  |
+1 | CONSTANTS N = SUBSET (S)
+  |               ^^^^^^
+  = help: a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name
+
+error: expected a value, found `UNION`
+ --> 1:15
+  |
+1 | CONSTANTS N = UNION
+  |               ^^^^^
+  = help: a value is a number without a sign, a string, `TRUE`, `FALSE`, a name or a set of these; for anything else, write a definition in the module, and here `<-` with its name
+
+error: expected the name of a constant, found `+`
+ --> 1:11
+  |
+1 | CONSTANTS + (1) 2
+  |           ^
 
