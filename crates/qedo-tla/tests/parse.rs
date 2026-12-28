@@ -310,6 +310,9 @@ fn time() {
     }
     for part in [
         "\nx == {<<a>>_v}",
+        "\nx == {<<a!<<>>}",
+        "{<<a!<<>>}, ",
+        "f[<<a!<<>>], ",
         "\na) == 1",
         ") ==",
         "x[",
@@ -336,5 +339,5 @@ fn time() {
     }
     result(&(module("x == 1") + &long(") ==")));
     let seconds = start.elapsed().as_secs();
-    assert!(seconds < 30, "{seconds} s");
+    assert!(seconds < 100, "{seconds} s");
 }

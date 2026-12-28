@@ -79,3 +79,31 @@ module 1:1
   M 10:17
   with a 10:24
    ref b 10:28
+ operator 11:1
+  Olds 11:1
+  except 11:8
+   ref f 11:9
+   change
+   index
+   number 1 11:20
+   to
+   set 11:25
+    infix \in 11:26
+     tuple 11:26
+      ref a 11:28
+      tuple 11:31
+       ref @ 11:33
+      ref b 11:38
+     ref S 11:46
+    tuple 11:49
+     ref @ 11:51
+   change
+   index
+   number 2 11:59
+   to
+   set 11:64
+    infix \in 11:65
+     tuple 11:65
+      ref a 11:67
+     ref S 11:75
+    ref @ 11:78

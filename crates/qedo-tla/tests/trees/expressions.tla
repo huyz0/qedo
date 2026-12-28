@@ -16,6 +16,8 @@ Spelled == \forall a \in S : \exists b : a
 Choose == CHOOSE a \in S : CHOOSE <<b, c>> \in T : CHOOSE d : a
 Sets == <<{}, {1}, {1, 2}, {x \in S}, {x \in S, 2}, {<<a, b>> \in S}, {x}, {x, y},
           {1 \in S}, {x, 1 \in S}, {<< <<1>> \in S >>}, [f EXCEPT ![1] = {<<@, a>> \in S, @ \in S}]>>
+Angles == <<{<<b, <<A>>_v>> \in S}, {<<<<A>>_v, 1>> \in S}, [<<b, <<A>>_v>> \in S -> T],
+            f[<<b, <<A>>_v>> \in S], {<<a!<<, b>> \in S}, {<<A>>_v}>>
 Filters == <<{x \in S : x > 1}, {<<x, y>> \in S : x > y}>>
 Each == <<{x + 1 : x \in S}, {<<x, y>> : x \in S, y \in T}, {(x \in S) : x \in T}>>
 Tuples == << <<>>, <<1>>, <<1, <<2>>>> >>

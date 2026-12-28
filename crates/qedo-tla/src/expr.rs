@@ -571,17 +571,10 @@ impl Parser<'_> {
         let is_name = |at| *self.ahead(at) == Tok::Name && !self.is_old_value(at);
         let mut at = 1;
         if self.is("<<") {
-            let mut depth = 1;
-            while depth > 0 {
-                match self.ahead(at) {
-                    Tok::Word("<<") => depth += 1,
-                    Tok::Word(">>" | ">>_") => depth -= 1,
-                    Tok::Name if self.is_old_value(at) => return false,
-                    Tok::End | Tok::Bad(_) => return false,
-                    _ => {}
-                }
-                at += 1;
-            }
+            let Some(length) = self.tuple_length() else {
+                return false;
+            };
+            at = length;
         } else {
             if !is_name(0) {
                 return false;

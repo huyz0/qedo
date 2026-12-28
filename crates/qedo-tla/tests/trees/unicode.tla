@@ -8,4 +8,5 @@ Arrows ≜ ⟨[S → T], [x ∈ S ↦ 1], a ⇒ b, a ⇔ b, a ↝ b⟩
 Actions ≜ □[A]_x ∧ ◇⟨A⟩_x
 Labels ≜ l ∷ a
 Copy ≜ INSTANCE M WITH a ← b
+Olds ≜ [f EXCEPT ![1] = {<<a, <<@>>, b>> \in S, <<@>>}, ![2] = {<<a>> \in S, @}]
 ====

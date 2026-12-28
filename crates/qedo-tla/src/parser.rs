@@ -91,6 +91,11 @@ impl Parser<'_> {
         self.token(ahead).defines
     }
 
+    /// How many tokens the `<<…>>` that starts here has, `None` if it cannot bind names.
+    pub fn tuple_length(&self) -> Option<usize> {
+        self.token(0).closed.map(|end| end + 1 - self.at)
+    }
+
     pub fn is_old_value(&self, ahead: usize) -> bool {
         &self.src[self.token(ahead).span.range()] == "@"
     }

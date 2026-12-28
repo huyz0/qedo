@@ -46,6 +46,8 @@ pub(crate) struct Token {
     pub column: u32,
     /// A definition starts here, so the expression before it ends.
     pub defines: bool,
+    /// For `<<`, where its `>>` stands, if there is no `@` between them.
+    pub closed: Option<usize>,
 }
 
 /// Reserved words, with the word that stands for all its forms.
@@ -177,12 +179,14 @@ pub(crate) fn lex(src: &str) -> Option<Vec<Token>> {
             span: Span::new(start, start + len),
             column,
             defines: false,
+            closed: None,
         });
         if last {
             break;
         }
     }
     mark_definitions(&mut tokens);
+    pair_angles(src, &mut tokens);
     Some(tokens)
 }
 
@@ -463,6 +467,33 @@ fn mark_definitions(tokens: &mut [Token]) {
         // After anything else, such as `1 ==`, the `==` is a mistake, and not what ends here.
         let begins = matches!(tokens[start].tok, Tok::Name | Tok::Op(_));
         tokens[start].defines = begins && !named;
+    }
+}
+
+/// Finds the `>>` of each `<<`. As in SANY, `>>_` closes nothing here, and the `<<` of `a!<<`
+/// counts, so some have none. Names that are bound cannot hold `@`.
+fn pair_angles(src: &str, tokens: &mut [Token]) {
+    // The `<<` that are open here, and whether an `@` follows them.
+    let mut open: Vec<(usize, bool)> = Vec::new();
+    for at in 0..tokens.len() {
+        match &tokens[at].tok {
+            Tok::Word("<<") => open.push((at, false)),
+            Tok::Word(">>") => {
+                let Some((start, old)) = open.pop() else {
+                    continue;
+                };
+                tokens[start].closed = (!old).then_some(at);
+                if let Some((_, around)) = open.last_mut() {
+                    *around |= old;
+                }
+            }
+            Tok::Name if &src[tokens[at].span.range()] == "@" => {
+                if let Some((_, old)) = open.last_mut() {
+                    *old = true;
+                }
+            }
+            _ => {}
+        }
     }
 }
 
