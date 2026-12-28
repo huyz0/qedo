@@ -8,9 +8,10 @@ use crate::column::{Column, Plain};
 use crate::eval::{self, as_bool, eval, Env, EvalError};
 use crate::exec::{Patience, Step};
 use crate::fxhash::{FxHashMap, FxHashSet};
+use crate::ignored::key;
 use crate::ir::*;
 use crate::reduce::Plan;
-use crate::store::StateStore;
+use crate::store::{put_key, StateStore};
 use crate::ty::{Beyond, Misfit};
 use crate::value::Value;
 use std::cell::Cell;
@@ -508,7 +509,12 @@ pub fn initial_states(m: &Model) -> Result<Vec<Vec<Value>>, InitError> {
                 ));
             }
             match state? {
-                Some(state) if assumed(m, &state).map_err(InitError)? => out.push(state),
+                Some(state) if assumed(m, &state).map_err(InitError)? => {
+                    if let Some(kept) = crate::ignored::kept(m, (&state).into()) {
+                        kept.map_err(InitError)?;
+                    }
+                    out.push(state)
+                }
                 _ => {}
             }
         }
@@ -1267,7 +1273,7 @@ fn expand_run(
         ends.clear();
         let mut previous = None;
         for i in range {
-            let bytes = g.states.bytes(i as u32);
+            let bytes = cx.layout.slots_of(g.states.bytes(i as u32));
             if let Some(prev) = previous {
                 crate::store::decode_next(prev, bytes, cx.layout, &mut s, ends);
             } else {
@@ -1460,12 +1466,20 @@ fn add_step(
             for (slot, v) in changes.drain(..) {
                 full[slot as usize] = v;
             }
-            let full = sym.canon(full);
-            let view = parent.encode_next(&full, &mut b.bytes);
+            let full = sym.canon(m, full);
+            let key = put_key(key(m, (&full).into()).as_ref(), &mut b.bytes);
+            let view = key + parent.encode_next(&full, &mut b.bytes);
             crate::exec::pool::give(full);
             view
         }
-        None => parent.encode_changes(&mut changes, &mut b.bytes),
+        None => {
+            let after = eval::St {
+                base: s,
+                over: &changes,
+            };
+            let key = put_key(key(m, after).as_ref(), &mut b.bytes);
+            key + parent.encode_changes(&mut changes, &mut b.bytes)
+        }
     };
     let end = b.bytes.len();
     crate::exec::pool::give_changes(changes);
@@ -1608,7 +1622,8 @@ impl<'m> Builder<'m> {
                 });
             }
         }
-        let layout = crate::store::Layout::new(m.slots.len(), m.settings.ignored());
+        let layout = crate::store::Layout::new(m.slots.len(), m.settings.ignored())
+            .with_key(m.settings.view().is_some());
         let keep_steps = needs_steps(m, &init);
         let mut b = Builder {
             m,
@@ -1653,11 +1668,12 @@ impl<'m> Builder<'m> {
         let mut buf = Vec::new();
         for s in init {
             let s = match &m.symmetry {
-                Some(sym) => sym.canon(s),
+                Some(sym) => sym.canon(m, s),
                 None => s,
             };
             buf.clear();
-            let view = crate::store::encode(&s, b.g.states.layout(), &mut buf);
+            let key = put_key(key(m, (&s).into()).as_ref(), &mut buf);
+            let view = key + crate::store::encode(&s, b.g.states.layout(), &mut buf);
             let (id, new) =
                 b.g.states
                     .insert(&buf, view, crate::store::hash(&buf[..view]));
@@ -2446,7 +2462,7 @@ fn walk(m: &Model, init: &[State], cx: &Ctx, seed: u64, r: usize, depth: usize) 
     // The same representative as `Builder::new` stored. That of a
     // representative can be another one, so `init` may hold others.
     if let Some(sym) = &m.symmetry {
-        s = sym.canon(s);
+        s = sym.canon(m, s);
     }
     let mut out = Vec::new();
     for d in 0..=depth {

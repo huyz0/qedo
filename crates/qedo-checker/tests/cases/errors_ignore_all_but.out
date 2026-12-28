@@ -1,0 +1,17 @@
+error: `ignore all but` is about one state, so it cannot use `was` or `last step is`
+  --> 11:20
+   |
+11 |     ignore all but was x
+   |                    ^^^^^
+error: only one `ignore all but` is allowed
+  --> 12:20
+   |
+12 |     ignore all but x
+   |                    ^
+   = help: list what counts, like `ignore all but (x, y mod 2)`
+error: `ignore all but` already leaves out all other variables
+  --> 13:12
+   |
+13 |     ignore x
+   |            ^
+   = help: use either `ignore x` lines or one `ignore all but`

@@ -1,0 +1,14 @@
+# A step after which the expression has no value is an error.
+model "No value"
+
+var x: 0..3 = 3
+
+action Down:
+    when x > 0
+    x -= 1
+
+expect "small": always x <= 3
+done when x == 0
+
+check:
+    ignore all but 6 / x

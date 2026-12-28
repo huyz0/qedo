@@ -4,6 +4,7 @@
 //! and keeps the values that it met first. So a path through its graph can join
 //! steps that never follow each other. Here all real runs that take the steps
 //! of such a path are followed at once, and one of them is shown.
+use crate::eval::{self, Env, EvalError, St};
 use crate::exec::{successors, Outcome};
 use crate::explore::{initial_states, State, Trace, TraceStep};
 use crate::ir::*;
@@ -286,10 +287,67 @@ pub(crate) fn same(m: &Model, a: &[Value], b: &[Value]) -> bool {
     let ignored = m.settings.ignored();
     let mut both = (0..).zip(a.iter().zip(b));
     both.all(|(i, (x, y))| x == y || ignored.contains(&i))
+        && (a == b || key(m, a.into()) == key(m, b.into()))
+}
+
+/// The value that `ignore all but` keeps of a state, if the model has that
+/// setting.
+pub(crate) fn kept(m: &Model, state: St) -> Option<Result<Value, EvalError>> {
+    let e = m.settings.all_but.as_ref()?;
+    let env = Env {
+        state,
+        ..Env::new(m, state.base)
+    };
+    let value = eval::eval(&env, e, &mut Vec::new());
+    Some(value.map_err(|err| EvalError {
+        message: format!("{}, in `ignore all but`", err.message),
+        ..err
+    }))
+}
+
+/// What tells states apart that have the same values in all other places,
+/// with `ignore all but`. A state outside of `explore only where` is never the
+/// same as one inside, as nothing is explored from there.
+pub(crate) fn key(m: &Model, state: St) -> Option<Value> {
+    m.settings.view()?;
+    // The step to a state without a value is an error, so nobody asks.
+    let kept = kept(m, state)?.unwrap_or(Value::None);
+    Some(match &m.settings.constraint {
+        None => kept,
+        Some(c) => {
+            let inside = crate::explore::holds(m, c, 0, state.base, state, &[], false);
+            Value::Tuple(vec![kept, Value::Bool(matches!(inside, Ok(true)))].into())
+        }
+    })
 }
 
 #[cfg(test)]
 mod tests {
+    use crate::value::Value;
+
+    /// The value that `ignore all but` keeps decides.
+    #[test]
+    fn states_that_are_the_same() {
+        let model = |setting: &str| {
+            let src = format!("var x: 0..3 = 0\nvar y: 0..3 = 0\ncheck:\n    {setting}\n");
+            crate::compile::compile(&src, &qedo_core::parse(&src).model)
+                .expect("compiles")
+                .remove(0)
+        };
+        let state = |x, y| [Value::Int(x), Value::Int(y)];
+        let same = |setting: &str, to: &[Value]| super::same(&model(setting), &state(1, 1), to);
+        for (to, by_part, by_name) in [
+            (state(1, 1), true, true),
+            (state(3, 1), true, false),
+            (state(3, 2), true, false),
+            (state(2, 1), false, false),
+            (state(1, 2), true, true),
+        ] {
+            assert_eq!(same("ignore all but x mod 2", &to), by_part);
+            assert_eq!(same("ignore y", &to), by_name);
+        }
+    }
+
     /// With a clock, the time limits the work and not a guess of it.
     #[test]
     fn work_is_timed() {

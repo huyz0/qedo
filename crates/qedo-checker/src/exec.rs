@@ -440,7 +440,27 @@ pub fn some_successors(m: &Model, state: &[Value], u: usize, only: Option<Only>)
         ..Bounds::new(m)
     };
     bounded_steps(m, state, u, bounds, &mut out);
+    keep(m, state, &mut out);
     outcomes(state, out)
+}
+
+/// Makes an error of each step after which `ignore all but` has no value.
+fn keep(m: &Model, state: &[Value], steps: &mut [Step]) {
+    if m.settings.all_but.is_none() {
+        return;
+    }
+    for step in steps {
+        let Step::Next { changes, .. } = step else {
+            continue;
+        };
+        let after = St {
+            base: state,
+            over: changes,
+        };
+        if let Some(Err(e)) = crate::ignored::kept(m, after) {
+            *step = Step::Error(e);
+        }
+    }
 }
 
 /// Every outcome of the action `u` as `only` narrows it, after monitors have
@@ -470,6 +490,7 @@ pub(crate) fn narrowed_successors(
     };
     let mut out = Vec::new();
     bounded_steps(m, state, u, bounds, &mut out);
+    keep(m, state, &mut out);
     Ok(outcomes(state, out))
 }
 
@@ -483,6 +504,7 @@ pub fn call(m: &Model, state: &[Value], u: usize, args: &[Value]) -> Vec<Outcome
         ..Bounds::new(m)
     };
     bounded_steps(m, state, u, bounds, &mut out);
+    keep(m, state, &mut out);
     outcomes(state, out)
 }
 
@@ -585,7 +607,9 @@ pub(crate) fn steps(
         patience: Some(patience),
         ..Bounds::new(m)
     };
+    let first = out.len();
     bounded_steps(m, state, u, bounds, out);
+    keep(m, state, &mut out[first..]);
 }
 
 fn bounded_steps(m: &Model, state: &[Value], u: usize, bounds: Bounds, out: &mut Vec<Step>) {

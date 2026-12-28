@@ -305,7 +305,8 @@ actor P:
         x = 1
 expect \"x\": always x == 0
 ";
-    for src in [names, copies, ignored, plain, counted] {
+    let kept = &ignored.replace("ignore y", "ignore all but (x, 0)");
+    for src in [names, copies, ignored, kept, plain, counted] {
         let report = &qedo_checker::check(src).unwrap()[0];
         let graph = report.graph.as_ref().expect("a small graph");
         let (Verdict::Fails(run) | Verdict::Witnessed(run)) = &report.results[0].verdict else {
