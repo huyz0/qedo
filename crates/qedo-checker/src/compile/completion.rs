@@ -283,11 +283,17 @@ fn type_start(line: &[T], text: &[&str]) -> Option<usize> {
 fn type_context(line: &[T], text: &[&str]) -> Option<(&'static str, &'static [&'static str])> {
     let start = type_start(line, text)?;
     let (part, words) = (&line[start..], &text[start..]);
-    // Whether one of these still waits for this word.
-    let waits = |of: T, before: usize, word: &str| {
-        let all = part.iter().filter(|t| **t == of).count() + before;
-        all > words.iter().filter(|w| **w == word).count()
+    // How many of these there are, and how many of the words that belong to them.
+    let count = |of: T, word: &str| {
+        let words = words.iter().filter(|w| **w == word).count();
+        (part.iter().filter(|t| **t == of).count(), words)
     };
+    let ((lists, limits), (maps, tos)) = (count(T::List, "max"), count(T::Map, "to"));
+    let channel = line[0] == T::Channel;
+    // The type ends before the capacity of the channel.
+    if channel && limits > lists && text.last() != Some(&"max") {
+        return None;
+    }
     Some(match (line.last()?, *text.last()?) {
         (T::Or, _) => ("type", &["bool", "int", "map", "list", "set", "none"]),
         (T::Colon | T::Of | T::LParen | T::Comma, _) | (T::Ident, "to") => {
@@ -295,8 +301,7 @@ fn type_context(line: &[T], text: &[&str]) -> Option<(&'static str, &'static [&'
         }
         (T::Ident, "max") => ("expression", &[]),
         (T::Ident | T::Int | T::RParen | T::KwNone, _) => {
-            let channel = usize::from(line[0] == T::Channel);
-            match (waits(T::List, channel, "max"), waits(T::Map, 0, "to")) {
+            match (channel || lists > limits, maps > tos) {
                 (true, true) => ("operator", &["or", "to", "max"]),
                 (true, false) => ("operator", &["or", "max"]),
                 (false, true) => ("operator", &["or", "to"]),
@@ -879,6 +884,10 @@ mod tests {
             "type T = red | blue ",
             "action A(x: 0..1, ",
             "action A(x: 0..1) ",
+            "channel c: Phase max 2 ",
+            "channel c: list of Phase max 2 max 2 (",
+            "channel c: Phase max 2 (reorder, ",
+            "channel c: Phase max 2 (reorder, drop ",
         ] {
             let q = query(&format!("{base}{line}"));
             let mut tokens: Vec<T> = lex(line).0.iter().map(|t| t.kind).collect();
