@@ -377,7 +377,8 @@ actor Client count 3:
         "expect \"x\": always {c.v: c for c in Client}[0].v <= 3\n",
         "expect \"x\": always ((holder if n > 1 else none) < holder or true)\n",
         "expect \"x\": always (map c, d in Client: d) != {}\n",
-        "actor Q count 2:\n    var w: 0..1 = 0\ndef low(q: Q or none) = q < holder\nexpect \"x\": always low(none) or true\n",
+        "actor Q count 2:\n    var w: 0..1 = 0\ndef low(q: Q or none) = q < holder\nexpect \"x\": always low(Q[1] if n == 0 else none) or true\n",
+        "def low(p: Client or none) = p < holder\nexpect \"x\": always low(holder) or true\n",
     ];
     for extra in cases {
         let src = format!("{base}{extra}");
@@ -1298,7 +1299,7 @@ action Set(v: V):
         ("expect \"x\": always {0: v for v in V}[0] in V", of_u()),
         ("expect \"x\": always (map v, w in V: w) != {}", of_u()),
         ("expect \"x\": always (map v in V: v) != {}", all()),
-        ("def two(d: set of V) = some v, w in d: v < w\nexpect \"x\": always two(s) or true", vec![]),
+        ("def two(d: set of V) = some v, w in d: v < w\nexpect \"x\": always two(s) or true", of_u()),
         ("expect \"x\": always (all v, w in {1, a, b, c}: v < w) or true", of_u()),
         ("expect \"x\": always {v: 0 for v in V} == m or true", all()),
         ("expect \"x\": always (fold t from none for v in V: v) != none", of_u()),
@@ -1306,8 +1307,27 @@ action Set(v: V):
         ("action T:\n    for i in 1..3:\n        n = i", all()),
         ("expect \"x\": conserved x", of_u()),
         ("expect \"x\": conserved len(s)", all()),
-        ("def low(p: V or none, q: V or none) = p < q\nexpect \"x\": always low(x, x) or true", vec![]),
-        ("def low(p: V or none) = p < x\nexpect \"x\": always low(none) or true", vec![]),
+        ("def low(p: V or none, q: V or none) = p < q\nexpect \"x\": always low(x, x) or true", of_u()),
+        ("def low(p: V or none) = p < x\nexpect \"x\": always low(none) or true", all()),
+        // A definition counts for the values that it is called with.
+        ("def low(p: V or none) = p < x\nexpect \"x\": always low(x) or true", of_u()),
+        ("def low(p: int, q: int) = p < q\nexpect \"x\": always low(n, 3) or true", all()),
+        ("def low(p: int, q: int) = p < q", all()),
+        ("def is_a(p: V or none) = p == a", all()),
+        ("def is_a(p: V or none) = p == a\nexpect \"x\": always is_a(x) or true", without("a")),
+        ("def is_a(p: V or none) = p == a\ndef by(p: V or none) = is_a(p)\naction T:\n    when by(x)\n    n = 1", without("a")),
+        ("def one(p: V or none) = if_any(p)\ndef if_any(p: V or none) = p in s\nexpect \"x\": always one(x) or true", all()),
+        ("def head(q: list of V) = q[0]\nexpect \"x\": always len(l) == 0 or head(l) in V", all()),
+        ("def count(p: int, q: set of V) = 0 if q == {} else p + count(p, q - {first(q)})\nexpect \"x\": always count(1, s) >= 0", of_u()),
+        ("def down(p: int) = 0 if p < 1 else down(p - 1)\nexpect \"x\": always down(n) == 0", all()),
+        ("def deep(p: int, k: int) = 0 if k < 1 else deep((p, p), k - 1)\nexpect \"x\": always deep(n, n) == 0", all()),
+        ("def deep(p: V, k: int) = 0 if k < 1 else deep((p, p), k - 1)\nexpect \"x\": always deep(a, n) == 0", without("a")),
+        ("def deep(p: set of V, k: int) = 0 if k < 1 else deep([p, p], k - 1)\nexpect \"x\": always deep({a, b}, n) == 0", without("c")),
+        // An empty set or list, and other values that are no names, are not numbers.
+        ("def next_of(p: set of V, q: set of V) = first(p - q)\nexpect \"x\": always next_of(V, {}) != x or true", of_u()),
+        ("def next_of(p: set of V, q: V) = first(p - {q})\nexpect \"x\": always next_of(V, none) != x or true", of_u()),
+        ("def join(p: list of V, q: list of V) = first({p + q})\nexpect \"x\": always join([], l) != l or true", vec![]),
+        ("def low(p: V or none) = p < 3\nexpect \"x\": always low(true) or true", all()),
         ("expect \"x\": always [v for v in {}] == []", all()),
         ("expect \"x\": always len([v for v in {1, true}]) == 2", all()),
     ];

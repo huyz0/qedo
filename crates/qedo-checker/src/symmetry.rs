@@ -406,6 +406,58 @@ struct Scan<'a> {
     all: bool,
     /// The types of locals, where they are plain to see.
     types: HashMap<Local, Ty>,
+    /// The calls of each definition, by the types of their arguments. A body is
+    /// looked at once for each.
+    calls: Vec<Vec<Vec<Option<Ty>>>>,
+    /// Those that wait for that.
+    waiting: Vec<(u32, Vec<Option<Ty>>)>,
+}
+
+/// After this many different calls of one definition, nothing is known of its
+/// arguments. One that calls itself could go on forever.
+const MOST_CALLS: usize = 8;
+
+/// Nor of an argument or a `let` whose type has more parts: `f((x, x))` in
+/// `f(x)` doubles them each time, and so does `let b = (a, a)` after `let a = (x, x)`.
+const MOST_PARTS: usize = 200;
+
+/// Whether `t` has at most `left` parts, which it takes away from there.
+fn few_parts(t: &Ty, left: &mut usize) -> bool {
+    let Some(rest) = left.checked_sub(1) else {
+        return false;
+    };
+    *left = rest;
+    match t {
+        Ty::Bool | Ty::Int | Ty::Range(..) | Ty::Actor { .. } => true,
+        Ty::OneOf(all) => all.iter().all(|v| few_values(v, left)),
+        Ty::Set(t) | Ty::List(t, _) | Ty::Optional(t) => few_parts(t, left),
+        Ty::Map(k, v) => few_parts(k, left) && few_parts(v, left),
+        Ty::Tuple(ts) => ts.iter().all(|t| few_parts(t, left)),
+        Ty::Record(fs) => fs.iter().all(|(_, t)| few_parts(t, left)),
+        Ty::Union(vs) => {
+            let mut fields = vs.iter().flat_map(|(_, fs)| fs.iter());
+            fields.all(|(_, t)| few_parts(t, left))
+        }
+    }
+}
+
+/// The same for the parts of a value.
+fn few_values(v: &Value, left: &mut usize) -> bool {
+    let Some(rest) = left.checked_sub(1) else {
+        return false;
+    };
+    *left = rest;
+    match v {
+        Value::Variant(_, xs) | Value::Tuple(xs) | Value::List(xs) => {
+            xs.iter().all(|x| few_values(x, left))
+        }
+        Value::Record(fs) => fs.iter().all(|(_, x)| few_values(x, left)),
+        Value::Set(s) => s.iter().all(|x| few_values(x, left)),
+        Value::Map(m) => m
+            .iter()
+            .all(|(k, x)| few_values(k, left) && few_values(x, left)),
+        Value::Bool(_) | Value::Int(_) | Value::None | Value::Sym(_) | Value::Actor(..) => true,
+    }
 }
 
 impl<'a> Scan<'a> {
@@ -416,6 +468,40 @@ impl<'a> Scan<'a> {
             names: NameUse::default(),
             all: false,
             types: HashMap::new(),
+            calls: vec![vec![]; m.defs.len()],
+            waiting: vec![],
+        }
+    }
+
+    /// Notes a call of definition `id`. Which numbers they are makes no
+    /// difference.
+    fn call(&mut self, id: u32, args: &[E]) {
+        let ty = |e: &E| {
+            let ty = self.small_ty_of(e)?;
+            let number = match &ty {
+                Ty::OneOf(all) => all.iter().all(|v| matches!(v, Value::Int(_))),
+                Ty::Range(..) => true,
+                _ => false,
+            };
+            Some(if number { Ty::Int } else { ty })
+        };
+        let mut types: Vec<_> = args.iter().map(ty).collect();
+        let known = &mut self.calls[id as usize];
+        if known.len() >= MOST_CALLS {
+            types.fill(None);
+        }
+        if !known.contains(&types) {
+            known.push(types.clone());
+            self.waiting.push((id, types));
+        }
+    }
+
+    /// Looks at the bodies of the definitions that something calls.
+    fn bodies(&mut self) {
+        while let Some((id, types)) = self.waiting.pop() {
+            let types = (0..).zip(types);
+            self.types = types.filter_map(|(l, t)| Some((l, t?))).collect();
+            self.expr(&self.m.defs[id as usize].body);
         }
     }
 
@@ -454,10 +540,6 @@ impl<'a> Scan<'a> {
                 self.binds(&ins.i);
                 crate::visit::instruction(&ins.i, &mut |e, _| self.expr(e));
             }
-        }
-        for d in &m.defs {
-            self.types.clear();
-            self.expr(&d.body);
         }
         // Each expression from here on counts its locals from 0.
         self.types.clear();
@@ -498,6 +580,7 @@ impl<'a> Scan<'a> {
                 }
             }
         }
+        self.bodies();
     }
 
     fn event(&mut self, p: &EventPat) {
@@ -626,6 +709,12 @@ impl<'a> Scan<'a> {
         held
     }
 
+    /// The same, unless it has very many parts.
+    fn small_ty_of(&self, e: &E) -> Option<Ty> {
+        let few = |t: &Ty| few_parts(t, &mut MOST_PARTS.clone());
+        self.ty_of(e).filter(few)
+    }
+
     /// The type of `e`, where it is plain to see.
     fn ty_of(&self, e: &E) -> Option<Ty> {
         infer::wide_ty_of(self.m, e, &|l| self.types.get(&l).cloned())
@@ -636,7 +725,7 @@ impl<'a> Scan<'a> {
     /// apart, by its order.
     fn binds(&mut self, i: &I) {
         let (local, ty) = match i {
-            I::Let(l, e) => (*l, self.ty_of(e)),
+            I::Let(l, e) => (*l, self.small_ty_of(e)),
             I::Pick(l, e, _) => (*l, self.ty_of(e).and_then(members)),
             I::LetTuple(vars, e) => {
                 let parts = self.ty_of(e).and_then(infer::part_types);
@@ -777,6 +866,7 @@ impl<'a> Scan<'a> {
                 ..
             } if binds.len() > 1 => self.order(domain),
             K::LastStep(p) | K::Enabled(p) => self.event(p),
+            K::Call(id, args) => self.call(*id, args),
             _ => {}
         }
         let scoped = match &e.k {
@@ -1537,6 +1627,7 @@ actor Client count 3:
         });
         let bin = |op, x: K, y: K| K::Binary(op, b(x), b(y));
         let lit = |i| K::Lit(Value::Int(i));
+        let list_of = |n| Value::list(vec![Value::Int(n)]);
         let cases: Vec<(K, Option<Ty>)> = vec![
             (n(), range.clone()),
             (K::Own { actor: 0, var: 0 }, range.clone()),
@@ -1640,6 +1731,14 @@ actor Client count 3:
                     body: b(holder()),
                 },
                 int.clone(),
+            ),
+            // Lists that are written out make a list, not a set.
+            (
+                K::Binary(BinaryOp::Add, b(K::Lit(list_of(1))), b(K::Lit(list_of(2)))),
+                Some(Ty::List(
+                    Box::new(Ty::OneOf(Arc::new([Value::Int(1), Value::Int(2)].into()))),
+                    usize::MAX,
+                )),
             ),
         ];
         for (k, want) in cases {
