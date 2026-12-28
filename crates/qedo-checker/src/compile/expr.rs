@@ -171,12 +171,12 @@ impl Compiler<'_> {
                     let ev = self.event(cx, event);
                     cx.asks = asks;
                     let sound = self.diags.len() == errors;
-                    let values = match args {
+                    let given = match args {
                         Some(args) if sound => self.asked_values(cx, &ev, event, args),
-                        _ => vec![],
+                        _ => None,
                     };
                     cx.pattern = pattern;
-                    K::Enabled(Box::new(ev), values)
+                    K::Enabled(Box::new(ev), given.map(Box::new))
                 }
                 UnaryOp::Conserved => {
                     return self.bad(e, "`conserved` must be the whole property: `expect \"…\": conserved e`")
@@ -825,9 +825,12 @@ impl Compiler<'_> {
         let known = self.static_actor(cx, base);
         let known = known.or_else(|| copies_of(infer::present(self.loose_ty_of(cx, who)?)));
         known.or_else(|| {
-            // Only the copies of one actor may take such a step.
-            let all = 0..self.m.actors.len() as u32;
-            let mut some = all.filter(|a| self.action_named(Some(*a), &field.name).is_some());
+            // Only the copies of one actor may have such a step.
+            let has = |a: &u32| {
+                let scope = &self.actor_scopes[*a as usize];
+                scope.actions.contains(&field.name) || scope.labels.contains(&field.name)
+            };
+            let mut some = (0..self.m.actors.len() as u32).filter(has);
             let first = some.next()?;
             some.next().is_none().then_some(first)
         })
@@ -942,6 +945,9 @@ impl Compiler<'_> {
             ExprKind::Set(items) | ExprKind::List(items) | ExprKind::Tuple(items) => {
                 items.iter().any(|i| self.is_const(cx, i))
             }
+            ExprKind::Cond {
+                then, otherwise, ..
+            } => self.is_const(cx, then) || self.is_const(cx, otherwise),
             _ => false,
         }
     }
@@ -1308,7 +1314,7 @@ impl Compiler<'_> {
         step: &EventPat,
         event: &ast::Expr,
         args: &[ast::Arg],
-    ) -> Vec<Option<E>> {
+    ) -> Option<Given> {
         let EventPat::Step { who, name } = step else {
             unreachable!("a name is an action or a step")
         };
@@ -1320,9 +1326,10 @@ impl Compiler<'_> {
                 Some(a) => Some(a),
                 None => {
                     let what = "it is not clear which actor this is, so the types of its values are not known";
-                    let help = "name the actor, like `Phil[1].Take(1)`";
+                    let help =
+                        "name it, as in `Phil[1].Take(1)` or `all p in Phil: enabled p.Take(1)`";
                     self.error_help(event.span, what, help);
-                    return vec![];
+                    return None;
                 }
             },
         };
@@ -1334,7 +1341,7 @@ impl Compiler<'_> {
         let Some(action) = action else {
             let what = format!("`{shown}` is a step of a process, which takes no values");
             self.error_help(event.span, what, "leave the brackets out");
-            return vec![];
+            return None;
         };
         let (takes, not) = (action.params.len(), args.len());
         if takes != not {
@@ -1362,7 +1369,7 @@ impl Compiler<'_> {
             }
             values.push(Some(value));
         }
-        values
+        Some(Given { actor, values })
     }
 
     /// Reports a value that the parameter `param` of `action` never has.
@@ -1387,10 +1394,10 @@ impl Compiler<'_> {
             }
         }
         // With a name of `all` or `for each` it is one value of several.
-        let plain = match &arg.kind {
-            ExprKind::Unary { operand, .. } => operand,
-            _ => arg,
-        };
+        let mut plain = arg;
+        while let ExprKind::Unary { operand, .. } = &plain.kind {
+            plain = operand;
+        }
         let bound = matches!(&plain.kind, ExprKind::Name(n) if cx.lookup(&n.name).is_some());
         if bound || !matches!(value.k, K::Lit(_) | K::Neg(_)) {
             return;

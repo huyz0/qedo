@@ -540,7 +540,9 @@ impl<'a> Scan<'a, '_> {
         match &e.k {
             K::Lit(_) | K::Global(_) | K::Own { .. } | K::Local(_) | K::Me => {}
             K::LastStep(_) => {}
-            K::Enabled(_, values) => subs.extend(values.iter().flatten()),
+            K::Enabled(_, given) => {
+                subs.extend(given.iter().flat_map(|g| g.values.iter().flatten()));
+            }
             K::Field(a, _)
             | K::Neg(a)
             | K::Not(a)
@@ -1358,11 +1360,16 @@ actor Client count 3:
             who: Who::Top,
             pat: Pat::Eq(e(K::ActorIndex(0, b(K::Lit(Value::Int(1)))))),
         };
-        assert_eq!(breaks(K::Enabled(Box::new(named.clone()), vec![])), client);
+        assert_eq!(breaks(K::Enabled(Box::new(named.clone()), None)), client);
         let take = |value: K| {
             let who = Who::Top;
             let step = EventPat::Step { who, name: 0 };
-            breaks(K::Enabled(Box::new(step), vec![None, Some(e(value))]))
+            let values = vec![None, Some(e(value))];
+            let given = Given {
+                actor: None,
+                values,
+            };
+            breaks(K::Enabled(Box::new(step), Some(Box::new(given))))
         };
         let first = K::ActorIndex(0, b(K::Lit(Value::Int(1))));
         assert_eq!((take(first), take(n())), (client.clone(), none.clone()));

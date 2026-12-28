@@ -801,7 +801,7 @@ impl Writer<'_> {
                 filter,
                 body,
             } => self.fold(*result, first, (binds, domain, filter.as_deref()), body, cx)?,
-            K::Enabled(p, values) => self.enabled(p, values, cx, span)?,
+            K::Enabled(p, values) => self.enabled(p, values.as_deref(), cx, span)?,
             K::Queue(..) => {
                 let queue = self.queue_of(e, cx)?;
                 match (self.is_bag(e), queue.ty.clone()) {

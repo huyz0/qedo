@@ -521,18 +521,19 @@ fn one_change(slot: usize, v: Value) -> Step {
 }
 
 /// Whether some step from the state of `env` fits `pat`, whose expressions
-/// speak of that state, with the `given` values of its first parameters.
+/// speak of that state. With `given`, it is an action of this actor with these
+/// values of its parameters.
 pub(crate) fn can_step(
     env: &Env,
     pat: &EventPat,
-    given: &[Option<Value>],
+    given: Option<(Option<u32>, &[Option<Value>])>,
     frame: &mut Vec<Value>,
 ) -> R<bool> {
     let state = env.state.to_vec();
     let mut out = Vec::new();
     let bounds = Bounds {
         reach: Reach::ALL,
-        given,
+        given: given.map_or(&[], |(_, values)| values),
         ..Bounds::new(env.m)
     };
     let env = &Env {
@@ -547,14 +548,13 @@ pub(crate) fn can_step(
         reads: None,
     };
     for (u, unit) in env.m.units.iter().enumerate() {
+        let action = matches!(unit.kind, UnitKind::Program { .. });
+        if given.is_some_and(|(actor, _)| !action || unit.owner.map(|o| o.0) != actor) {
+            continue;
+        }
         // Most units have one action, which says enough to pass them over.
-        if let (EventPat::Step { name, .. }, UnitKind::Program { event, prog, .. }) =
-            (pat, &unit.kind)
-        {
-            // An argument of a definition can be a copy of any actor, so also
-            // of one whose action takes other values.
-            let params = env.m.programs[*prog as usize].params;
-            if *event != Some(*name) || !given.is_empty() && given.len() != params {
+        if let (EventPat::Step { name, .. }, UnitKind::Program { event, .. }) = (pat, &unit.kind) {
+            if *event != Some(*name) {
                 continue;
             }
         }

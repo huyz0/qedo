@@ -37,7 +37,7 @@ If you used the repository before this release, these names, results and rules c
 - For `actor Client in Ids`, `me in m` finds the key `me.id` of a map, as `m[me]` and `me in ids` do.
 - `values(m)` is `[]` for an empty map that was written `{}`. It used to be an error.
 - A message with a name that has a value, as in `for each v in …: never (A receives Hi(n: v))`, is now one with that value. The name can come from `for each`, `all`, `some`, a set, a `for`, a parameter of a `def`, or `A[p]` in `A[p] receives Hi(n: p)`, where it is the number (or key) of the copy. It used to be any message, so rules could wrongly fail, and `possible` rules wrongly hold.
-- `last step is b.Go`, `enabled b.Go`, `(b sends M)` and `(b receives M)` look only at copy `b`. With `actor B in A`, they also counted what the copy of `A` did that `b` is for.
+- `last step is b.Go`, `enabled b.Go`, `(b sends M)` and `(b receives M)` look only at copy `b`. With `actor B in A`, they also counted what the copy of `A` did that `b` is for, and the other way round.
 - Studio no longer marks a property as holding when the check stopped early. It says that no failure was found so far.
 - Symmetry reduction no longer treats copies as one when a step sends to the queue of a numbered copy, like `inbox[1]`.
 - A model with `may pause` no longer gets a note that its copies are still fair. They were already unfair, as the option asks. The note about lossy channels no longer suggests `process (strongly fair)` for such an actor, where it has no effect.

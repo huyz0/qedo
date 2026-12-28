@@ -69,7 +69,7 @@ error: it is not clear which actor this is, so the types of its values are not k
    |
 40 | expect "one of two actors": always all c in {P[1], P[2]}: enabled c.Take(1, _)
    |                                                                   ^^^^^^
-   = help: name the actor, like `Phil[1].Take(1)`
+   = help: name it, as in `Phil[1].Take(1)` or `all p in Phil: enabled p.Take(1)`
 error: `Q.Put` takes 1 value(s), not 2
   --> 41:65
    |

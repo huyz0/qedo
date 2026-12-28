@@ -198,12 +198,12 @@ impl Writer<'_> {
         out.vars.extend(reads.vars);
     }
 
-    /// Whether a step that fits `pat`, with these values of its first
-    /// parameters, can happen.
+    /// Whether a step that fits `pat` can happen, with these values of its
+    /// parameters.
     pub(super) fn enabled(
         &mut self,
         pat: &EventPat,
-        values: &[Option<E>],
+        values: Option<&Given>,
         cx: &mut Cx,
         span: Span,
     ) -> R<X> {
@@ -218,7 +218,7 @@ impl Writer<'_> {
         // Computed even if the step is not possible, as TLC would not do.
         let mut before = String::new();
         let mut given = vec![];
-        for value in values {
+        for value in values.iter().flat_map(|g| &g.values) {
             given.push(match value {
                 None => None,
                 Some(e) => {
@@ -255,6 +255,11 @@ impl Writer<'_> {
         let mut test = None;
         let mut any = vec![];
         for part in self.parts(pat, actor) {
+            // Only an action of this actor has these values.
+            let owner = self.m.units[part.unit].owner.map(|o| o.0);
+            if values.is_some_and(|g| part.at.is_some() || g.actor != owner) {
+                continue;
+            }
             let Some(name) = self.asked(part, kind, src, &types)? else {
                 continue;
             };
