@@ -1592,9 +1592,13 @@ actor Client count 3:
 ";
 
     fn base() -> Model {
-        let parsed = qedo_core::parse(BASE);
+        model(BASE)
+    }
+
+    fn model(src: &str) -> Model {
+        let parsed = qedo_core::parse(src);
         assert!(!parsed.has_errors(), "{:?}", parsed.diagnostics);
-        crate::compile::compile(BASE, &parsed.model)
+        crate::compile::compile(src, &parsed.model)
             .expect("compiles")
             .remove(0)
     }
@@ -1764,6 +1768,81 @@ actor Client count 3:
         // Nothing above names a copy.
         scan.expr(&e(n()));
         assert!(!scan.all && scan.broken.is_empty());
+    }
+
+    /// Every part counts, of types and of values.
+    #[test]
+    fn parts_are_counted() {
+        let parts = |t: &Ty| (1..50).find(|n| few_parts(t, &mut { *n }));
+        let int = || Box::new(Ty::Int);
+        let one = |v| Ty::OneOf(Arc::new([v].into()));
+        let number = || Value::Int(1);
+        let actor = Ty::Actor {
+            actor: 0,
+            copies: 2,
+        };
+        for (t, want) in [
+            (Ty::Int, 1),
+            (actor, 1),
+            (Ty::Set(int()), 2),
+            (Ty::List(int(), 3), 2),
+            (Ty::Optional(int()), 2),
+            (Ty::Map(int(), Box::new(Ty::Set(int()))), 4),
+            (Ty::Tuple(vec![Ty::Int, Ty::Bool, Ty::Int]), 4),
+            (
+                Ty::Record(Arc::new(vec![(1, Ty::Int), (2, Ty::Set(int()))])),
+                4,
+            ),
+            (
+                Ty::Union(Arc::new(vec![
+                    (1, vec![(2, Ty::Int)]),
+                    (3, vec![(4, Ty::Set(int()))]),
+                ])),
+                4,
+            ),
+            (one(Value::None), 2),
+            (one(Value::set([number(), Value::Int(2)])), 4),
+            (one(Value::list(vec![number(), number()])), 4),
+            (one(Value::tuple(vec![number(), number()])), 4),
+            (
+                one(Value::Map(Arc::new(
+                    [(number(), number())].into_iter().collect(),
+                ))),
+                4,
+            ),
+            (one(Value::Record(Arc::new(vec![(1, number())]))), 3),
+        ] {
+            assert_eq!(parts(&t), Some(want), "{t:?}");
+        }
+    }
+
+    /// A value of unknown type may be a name or a copy, on either side.
+    #[test]
+    fn comparisons_with_an_unknown_value() {
+        let m =
+            model("actor P count 2:\n    var x: 0..1 = 0\nactor Q count 2:\n    var x: 0..1 = 0\n");
+        let unknown = || e(K::Local(9));
+        let compared = |a: &E, b: &E| {
+            let mut scan = Scan::new(&m);
+            scan.compared(a, b);
+            (scan.names.all, scan.names.apart, scan.broken.len())
+        };
+        let copy = e(K::Lit(Value::Actor(0, 1)));
+        let name = e(K::Lit(Value::Sym(4)));
+        let named = (true, HashSet::from([4]), 0);
+        assert_eq!(compared(&unknown(), &name), named);
+        assert_eq!(compared(&name, &unknown()), named);
+        assert_eq!(compared(&name, &name), (false, HashSet::from([4]), 0));
+        let copied = (false, HashSet::new(), 2);
+        assert_eq!(compared(&unknown(), &copy), copied);
+        assert_eq!(compared(&copy, &unknown()), copied);
+        assert_eq!(compared(&copy, &copy), (false, HashSet::new(), 1));
+        assert_eq!(compared(&copy, &name), (false, HashSet::new(), 0));
+        // What is known stays so when more is compared.
+        let mut scan = Scan::new(&m);
+        scan.compared(&unknown(), &name);
+        scan.compared(&name, &name);
+        assert!(scan.names.all);
     }
 
     /// Runs the analysis on one expression of the base model.

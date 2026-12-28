@@ -1371,9 +1371,36 @@ fn members_of_constant_collections() {
     // Tuples of different lengths: the last part of the first one is a set.
     let src = "type V = a | b\nvar x: V = any\nconst K = {(1, 2, {}), (1, 3), (1, 4, 5)}\nvar k: K = (1, 2, {})\nvar bad: bool = false\naction Go:\n    when k == (1, 2, {})\n    let (p, q, z) = k\n    bad = first(V - z) != x\n    k = (1, 3)\nexpect \"r\": always not bad\ndone when true\n";
     assert_eq!(results(src), (true, false));
-    // Numbers in such a set can be compared, and tell nothing apart.
-    let src = "type V = a | b\nvar x: V = any\nconst K = {{}, {1}, {1, 2}}\nvar k: K = any of K\nexpect \"r\": always (all z in k: z < 3)\ndone when true\n";
-    assert_eq!(results(src), (false, true));
+    // Numbers in such a collection can be compared, and tell nothing apart.
+    for of in [
+        "{{}, {1}, {1, 2}}",
+        "{[], [1], [1, 2]}",
+        "{{1: 5}, {1: 5, 2: 5}}",
+    ] {
+        let src = format!("type V = a | b\nvar x: V = any\nconst K = {of}\nvar k: K = any of K\nexpect \"r\": always (all z in k: z < 3)\ndone when true\n");
+        assert_eq!(results(&src), (false, true), "{src}");
+    }
+}
+
+/// Numbers count as one kind of argument, however many there are.
+#[test]
+fn definitions_called_with_many_numbers() {
+    let head = "type V = a | b | c\nvar x: V = any\ndef low(p: int) = p < 5\n";
+    let numbers: Vec<String> = (0..12).map(|i| format!("low({i})")).collect();
+    let numbers = format!(
+        "{head}expect \"x\": always {} or true\n",
+        numbers.join(" or ")
+    );
+    assert_eq!(names_alike(&numbers), [["a", "b", "c"]]);
+    let vars: String = (0..12)
+        .map(|i| format!("var n{i}: 0..{} = 0\n", i + 1))
+        .collect();
+    let calls: Vec<String> = (0..12).map(|i| format!("low(n{i})")).collect();
+    let vars = format!(
+        "{head}{vars}expect \"x\": always {} or true\n",
+        calls.join(" or ")
+    );
+    assert_eq!(names_alike(&vars), [["a", "b", "c"]]);
 }
 
 /// In a random run, names that are taken more often are special.
