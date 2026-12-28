@@ -67,6 +67,9 @@ fn spans() {
     assert_eq!(text(config.invariants[0].span), "Inv");
     // The name of the operator, not how it is written.
     assert_eq!(config.constants[3].name.text, "<=");
+
+    let src = r#"CONSTANT N = "a\n""#;
+    assert_eq!(&src[cfg::parse(src).unwrap_err().span.range()], "\\");
 }
 
 #[test]
