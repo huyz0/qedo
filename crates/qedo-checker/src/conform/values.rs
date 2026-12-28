@@ -107,7 +107,8 @@ pub fn describe(m: &Model, t: &Ty) -> Json {
         Ty::Map(k, v) => one("map", Json::Arr(vec![describe(m, k), describe(m, v)])),
         Ty::Optional(x) => one("optional", describe(m, x)),
         Ty::Actor { .. } => s("actor"),
-        // Without a set in it, only equal values are written the same way.
+        // There is no set in it, so runners compare it as it is. `same_text`
+        // finds other values that are written the same way.
         Ty::Either(_) => s("value"),
     }
 }
@@ -121,28 +122,55 @@ pub enum Unread {
     Several(String),
 }
 
+/// Whether `test` holds for the type or one inside it.
+fn within(t: &Ty, test: &dyn Fn(&Ty) -> bool) -> bool {
+    let any = |mut ts: &mut dyn Iterator<Item = &Ty>| (&mut ts).any(|t| within(t, test));
+    test(t)
+        || match t {
+            Ty::Bool | Ty::Int | Ty::Range(..) | Ty::OneOf(_) | Ty::Actor { .. } => false,
+            Ty::Union(vs) => any(&mut vs.iter().flat_map(|(_, fs)| fs.iter().map(|(_, t)| t))),
+            Ty::Record(fs) => any(&mut fs.iter().map(|(_, t)| t)),
+            Ty::Tuple(ts) => any(&mut ts.iter()),
+            Ty::Either(e) => any(&mut e.types.iter()),
+            Ty::Set(t) | Ty::List(t, _) | Ty::Optional(t) => within(t, test),
+            Ty::Map(k, v) => within(k, test) || within(v, test),
+        }
+}
+
 /// Whether a value of a type like `A or B` may have a set in it. A test cannot
 /// tell from a logged array whether its order counts.
 pub fn mixes_sets(t: &Ty) -> bool {
-    fn within(t: &Ty, test: &dyn Fn(&Ty) -> bool) -> bool {
-        let any = |mut ts: &mut dyn Iterator<Item = &Ty>| (&mut ts).any(|t| within(t, test));
-        test(t)
-            || match t {
-                Ty::Bool | Ty::Int | Ty::Range(..) | Ty::OneOf(_) | Ty::Actor { .. } => false,
-                Ty::Union(vs) => any(&mut vs.iter().flat_map(|(_, fs)| fs.iter().map(|(_, t)| t))),
-                Ty::Record(fs) => any(&mut fs.iter().map(|(_, t)| t)),
-                Ty::Tuple(ts) => any(&mut ts.iter()),
-                Ty::Either(e) => any(&mut e.types.iter()),
-                Ty::Set(t) | Ty::List(t, _) | Ty::Optional(t) => within(t, test),
-                Ty::Map(k, v) => within(k, test) || within(v, test),
-            }
-    }
     let of_sets = |t: &Ty| match t {
         Ty::Set(_) => true,
         Ty::OneOf(all) => all.iter().any(holds_a_set),
         _ => false,
     };
     within(t, &|t| matches!(t, Ty::Either(_)) && within(t, &of_sets))
+}
+
+/// Whether two values of the type may be written the same way: a list and a
+/// tuple, or a map and a record.
+pub fn may_look_alike(t: &Ty) -> bool {
+    within(t, &|t| match t {
+        Ty::Either(_) => true,
+        Ty::OneOf(all) => !all
+            .iter()
+            .all(|v| matches!(v, Value::Int(_) | Value::Sym(_))),
+        _ => false,
+    })
+}
+
+/// The first two of `values` that are written the same way, and how.
+pub fn same_text(
+    m: &Model,
+    values: impl IntoIterator<Item = Value>,
+) -> Option<(Value, Value, String)> {
+    let mut seen = std::collections::HashMap::new();
+    values.into_iter().find_map(|v| {
+        let text = encode(m, &v).text();
+        let first = seen.entry(text.clone()).or_insert_with(|| v.clone());
+        (*first != v).then(|| (first.clone(), v, text))
+    })
 }
 
 fn holds_a_set(v: &Value) -> bool {

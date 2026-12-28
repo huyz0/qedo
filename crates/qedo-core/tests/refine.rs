@@ -889,7 +889,7 @@ fn types_of_several_kinds() {
             "type R = {{a: {}}}\ntype U = Go(b: {}) | Stop\ntype T = map 0..1 to {}\n\
              var x: {} = 0\nvar s: set of ({}, bool) = {{}}\nactor P count 2:\n    \
              var y: {} = 0\n    action Act(n: {}):\n        y = 1\naction Set(n: {}):\n    \
-             x = 1\n{more}",
+             x = 1\ndef low(n: {}) = n == 0\n{more}",
             ty(0),
             ty(1),
             ty(2),
@@ -898,6 +898,7 @@ fn types_of_several_kinds() {
             ty(5),
             ty(6),
             ty(7),
+            ty(8),
         )
     };
     let found = |simple: usize, detailed: usize| {
@@ -909,7 +910,7 @@ fn types_of_several_kinds() {
     };
     let none = 9;
     assert_eq!(found(none, none), (String::new(), 0));
-    for (at, line) in [1, 2, 3, 4, 5, 7, 8, 10].into_iter().enumerate() {
+    for (at, line) in [1, 2, 3, 4, 5, 7, 8, 10, 12].into_iter().enumerate() {
         let why = format!(
             "simple.qed, line {line}: `refines` does not support a type like `A or B` in the \
              simpler model yet"

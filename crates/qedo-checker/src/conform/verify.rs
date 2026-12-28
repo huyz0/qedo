@@ -673,21 +673,29 @@ pub fn blind_steps(results: &[RunResult]) -> Option<String> {
 pub fn render(m: &Model, files: &[String], results: &[RunResult]) -> String {
     use std::fmt::Write as _;
     let mut out = String::new();
-    let bad = results
-        .iter()
-        .filter(|r| r.outcome != Conformance::Conforms)
-        .count();
+    let (mut failed, mut open) = (0, 0);
+    for r in results {
+        match r.outcome {
+            Conformance::Conforms => {}
+            Conformance::Unclear(_) | Conformance::Unknown(_) => open += 1,
+            Conformance::Deviates(_) | Conformance::Breaks(_) | Conformance::Incomplete(_) => {
+                failed += 1;
+            }
+        }
+    }
+    let says = match (failed, open) {
+        (0, 0) => "all conform to the model".to_string(),
+        (_, 0) => format!("{failed} failed"),
+        (0, _) => format!("{open} not to the end"),
+        _ => format!("{failed} failed, {open} not to the end"),
+    };
     let runs = if results.len() == 1 { "run" } else { "runs" };
     let _ = writeln!(
         out,
         "{}: {} {runs} checked, {}",
         m.name,
         results.len(),
-        if bad == 0 {
-            "all conform to the model".to_string()
-        } else {
-            format!("{bad} failed")
-        }
+        says
     );
     for r in results {
         let name = match &r.run {

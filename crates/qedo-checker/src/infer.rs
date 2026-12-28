@@ -538,6 +538,13 @@ mod tests {
     }
 
     #[test]
+    fn numbers_of_several_types() {
+        let two = Ty::either(vec![Ty::Range(0, 1), Ty::Range(5, 6)]);
+        assert!(numeric(&two));
+        assert!(!numeric(&Ty::either(vec![two, Ty::Bool])));
+    }
+
+    #[test]
     fn patterns_that_always_match() {
         let m = model();
         let Ty::Union(all) = &m.channels[0].msg_ty else {

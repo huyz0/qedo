@@ -450,12 +450,15 @@ fn verify_exit_codes() {
     assert_eq!((code, err.as_str()), (2, ""), "{out}");
     let start = format!("beyond {} line 1: `a`: [1,0] can be more", log.path());
     assert!(out.contains(&start), "{out}");
+    assert!(out.contains("1 run checked, 1 not to the end\n"), "{out}");
     // Another run that breaks the model still counts.
     let wrong = "{\"qedo\":{\"init\":true,\"run\":\"b\",\"state\":{\"a\":true}}}\n";
     let two = std::fs::read_to_string(log.path()).unwrap() + wrong;
     let both = TempFile::new("two-runs.log", &two);
     let (code, out, _) = qedo(&["verify", model, both.path()]);
     assert_eq!(code, 1, "{out}");
+    let head = "2 runs checked, 1 failed, 1 not to the end\n";
+    assert!(out.contains(head), "{out}");
     assert!(
         out.contains("could not be checked beyond") && out.contains("run \"b\" does not conform"),
         "{out}"

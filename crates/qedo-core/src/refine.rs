@@ -1151,6 +1151,7 @@ impl Simple<'_> {
                     self.types.insert(name.name.clone(), def.clone());
                 }
                 ItemKind::Def(d) => {
+                    d.params.iter().try_for_each(|p| self.one_kind(&p.ty))?;
                     self.defs.insert(d.name.name.clone(), d.clone());
                 }
                 ItemKind::Channel(_) => return self.unsupported(item.span, "a channel"),

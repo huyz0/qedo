@@ -1083,6 +1083,23 @@ fn a_log_that_can_mean_two_values() {
         let m = qedo_checker::compile::compile(&src, &qedo_core::parse(&src).model).unwrap();
         assert_eq!(values::mixes_sets(&m[0].slots[0].ty), sets, "{value}");
     }
+    // Two values of a variable with one text: a test cannot say which it needs.
+    let tests = |src: &str| {
+        let m = qedo_checker::compile::compile(src, &qedo_core::parse(src).model).unwrap();
+        qedo_checker::conform::testgen::generate(&m[0], Cover::Transitions, 100).map(|_| ())
+    };
+    let either = "type T = (list of 1..2 max 2) or (1..2, 1..2) or none\n";
+    let set = "const T = {none, [1, 2], (1, 2)}\n";
+    let body = "var x: T = none\naction A:\n    x = (1, 2)\n";
+    for ty in [either, set] {
+        assert_eq!(tests(&format!("{ty}{body}")), Ok(()));
+        let why = tests(&format!("{ty}{body}action B:\n    x = [1, 2]\n")).unwrap_err();
+        assert_eq!(
+            why,
+            "x: a test writes its values (1, 2) and [1, 2] the same way, as [1,2]. Give them \
+             variables of their own"
+        );
+    }
     let src = "type T = (list of 1..2 max 2) or (1..2, 1..2)\nvar x: 0..2 = 0\n\
                action G(p: T):\n    x = 1 if p == (1, 2) else 2\n";
     let m = qedo_checker::compile::compile(src, &qedo_core::parse(src).model).unwrap();

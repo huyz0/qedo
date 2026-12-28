@@ -2,7 +2,9 @@
 //! with the same values.
 
 use super::compile_errors::first_error;
+use qedo_checker::compile::compile;
 use qedo_checker::explore::Options;
+use qedo_checker::ir::I;
 use qedo_checker::{check_with, render};
 
 const HEAD: &str = "\
@@ -179,6 +181,38 @@ expect \"dot\": possible x == Dot {a: 1, b: 0}
     let text = same("Dot or P", values, body);
     assert!(text.contains("✓ \"up\" holds"), "{text}");
     assert!(text.contains("✓ \"dot\" holds"), "{text}");
+}
+
+/// Only the running step shows whether `x.v` is a variable of a copy.
+#[test]
+fn a_field_that_may_be_a_variable() {
+    let open = |ty: &str, field: &str| {
+        let src = format!("{HEAD}type T = {ty}\nvar x: T = P[1]\naction Up:\n    x.{field} = 1\n");
+        let m = compile(&src, &qedo_core::parse(&src).model)
+            .unwrap()
+            .remove(0);
+        let mut code = m.programs.iter().flat_map(|p| &p.code);
+        code.any(|ins| matches!(&ins.i, I::Assign { target, .. } if target.open))
+    };
+    assert!(open("Dot or P", "v"));
+    assert!(!open("Dot or P", "a"));
+}
+
+/// `{}` inside a value is stored in one form, whichever type it is for.
+#[test]
+fn an_empty_map_inside_a_value() {
+    for ty in [
+        "((set of 0..1) or (map K to bool), 0..1) or bool",
+        "((map K to bool), 0..1) or ((set of 0..1), 0..1) or bool",
+    ] {
+        let src = format!(
+            "const K = {{}}\ntype T = {ty}\nvar x: T = true\naction A:\n    x = ({{}}, 0)\n\
+             action B:\n    x = (map k in K: true, 0)\n\
+             expect \"r\": always x == true or x == ({{}}, 0)\n"
+        );
+        let report = &check_with(&src, &Options::default()).unwrap()[0];
+        assert!(render(report).contains("all 2 reachable states"), "{ty}");
+    }
 }
 
 #[test]

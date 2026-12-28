@@ -3,7 +3,7 @@
 //! implementation would log (§8.5 of the spec).
 
 use super::jsonv::Json;
-use super::values::{describe, encode, mixes_sets};
+use super::values::{describe, encode, may_look_alike, mixes_sets, same_text};
 use super::verify::short_name;
 use crate::exec::{call, Outcome};
 use crate::explore::{self, Graph, STUTTER};
@@ -108,6 +108,18 @@ pub fn generate_cases(
     let init = explore::initial_states(m).map_err(|e| e.0.message.clone())?;
     let (ex, _) = explore::explore(m, init);
     let g = &ex.graph;
+    for (i, slot) in shown().filter(|(_, slot)| may_look_alike(&slot.ty)) {
+        let values = (0..g.states.len() as u32).map(|s| g.state(s)[i].clone());
+        if let Some((a, b, text)) = same_text(m, values) {
+            return Err(format!(
+                "{}: a test writes its values {} and {} the same way, as {text}. Give them \
+                 variables of their own",
+                slot.name,
+                m.show(&a),
+                m.show(&b)
+            ));
+        }
+    }
     let calls = &Calls::new(m, g);
     let real = &Real::new(calls);
     let mut runs = match cover {

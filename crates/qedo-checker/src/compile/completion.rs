@@ -261,7 +261,7 @@ fn type_so_far<'a>(line: &[T], text: &[&'a str]) -> Option<(Vec<(T, &'a str)>, b
         T::Var | T::Channel | T::Action | T::Def if !assigned => after(|t| *t == T::Colon),
         T::Ident if timer && !assigned => after(|t| *t == T::Colon),
         // Also the type of a field. After `|`, the name of a variant comes.
-        T::Type if assigned => after(|t| matches!(t, T::Assign | T::Colon)),
+        T::Type => after(|t| matches!(t, T::Assign | T::Colon)),
         // A union that goes over several lines.
         T::Pipe => after(|t| *t == T::Colon),
         _ => None,
@@ -898,6 +898,7 @@ mod tests {
             ("channel c: list of Phase max 2 ", &["or", "max"]),
             ("type T = {a: 0..1, b: Phase ", &["or"]),
             ("channel c: Phase ", &["or", "max"]),
+            ("actor A:\n    timer t: 0..3 ", &["or"]),
         ] {
             let q = query(&format!("{base}{line}"));
             assert_eq!((q.context, &q.keywords[..]), ("operator", words), "{line}");
@@ -934,6 +935,9 @@ mod tests {
             "var x: 0..",
             "var x: list of bool max ",
             "def d(x: Phase or bool) = ",
+            "actor A:\n    timer t: 0..3 = ",
+            "action A:\n    x = {a: ",
+            "action A:\n    f(a: ",
         ] {
             assert_eq!(
                 query(&format!("{base}{line}")).context,
