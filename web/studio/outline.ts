@@ -213,7 +213,7 @@ export function createOutline(
             else folded.add(key);
           };
           entry.expand(!folded.has(key));
-          toggle.onclick = () => entry.expand?.(nested.hidden);
+          toggle.onclick = () => entry.expand?.(Boolean(nested.hidden));
           row.append(toggle);
           item.append(nested);
           entry.nested = nested;

@@ -1,7 +1,7 @@
 // The bank example in Kotlin: three implementations of examples/bank.qed,
 // checked with generated tests and with trace checking.
 plugins {
-    kotlin("jvm") version "2.3.21"
+    kotlin("jvm") version "2.4.21"
 }
 
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
@@ -13,7 +13,7 @@ tasks.withType<JavaCompile> {
 
 dependencies {
     implementation(project(":qedo-trace"))
-    testImplementation(platform("org.junit:junit-bom:5.11.3"))
+    testImplementation(platform("org.junit:junit-bom:5.14.5"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }

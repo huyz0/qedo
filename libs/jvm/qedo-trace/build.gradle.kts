@@ -13,14 +13,14 @@ tasks.withType<JavaCompile> {
 
 dependencies {
     // Optional: the SLF4J sink and the JUnit helper need these only if used.
-    compileOnly("org.slf4j:slf4j-api:2.0.16")
-    compileOnly("org.junit.jupiter:junit-jupiter-api:5.11.3")
+    compileOnly("org.slf4j:slf4j-api:2.0.20")
+    compileOnly("org.junit.jupiter:junit-jupiter-api:5.14.5")
 
-    testImplementation(platform("org.junit:junit-bom:5.11.3"))
+    testImplementation(platform("org.junit:junit-bom:5.14.5"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
-    testImplementation("org.slf4j:slf4j-api:2.0.16")
-    testImplementation("ch.qos.logback:logback-classic:1.5.12")
+    testImplementation("org.slf4j:slf4j-api:2.0.20")
+    testImplementation("ch.qos.logback:logback-classic:1.6.10")
 }
 
 tasks.test {

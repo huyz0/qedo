@@ -9,7 +9,7 @@ impl Database {
     pub fn start() -> Database {
         let mut server = PostgreSQL::new(Settings {
             releases_url: "https://github.com/zonkyio/embedded-postgres-binaries".into(),
-            version: VersionReq::parse("=18.3.0").unwrap(),
+            version: VersionReq::parse("=18.7.0").unwrap(),
             timeout: Some(Duration::from_secs(60)),
             ..Settings::default()
         });

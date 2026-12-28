@@ -115,7 +115,7 @@ You don’t need a busy day. Set the size of the pool to **1** in your tests. Th
 
 You don’t need a database server either. The test can start one of its own, and stop it at the end. That is called an **embedded** database. This one is a real PostgreSQL. `show` reads an order, and a helper writes into the history that somebody has looked.
 
-You find the code in the folder `examples/database-cases`. [Get the example](../connect/bind.mdx#get-the-example) tells you what you need for your language. Do what it says, but write `database-cases` wherever it says `cookie-jar`. This test needs no model, and nothing else from Qedo: in TypeScript, `npm install --no-package-lock` is enough. In Go you need version 1.23 or newer, and in Rust 1.94.
+You find the code in the folder `examples/database-cases`. [Get the example](../connect/bind.mdx#get-the-example) tells you what you need for your language. Do what it says, but write `database-cases` wherever it says `cookie-jar`. This test needs no model, and nothing else from Qedo: in TypeScript, `npm install --no-package-lock` is enough. In Go you need version 1.25 or newer, and in Rust 1.94.
 
 <Tabs groupId="language">
 <TabItem value="go" label="Go">
