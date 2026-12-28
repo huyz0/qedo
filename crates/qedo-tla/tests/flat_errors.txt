@@ -317,3 +317,39 @@ CONSTANT N = 1 F <- D
 CONSTANT N
 F(x) == x
 H(x) == F(x)
+=====
+EXTENDS A
+VARIABLE v
+I == INSTANCE A WITH x <- v
+D == ENABLED (x' = 1 /\ v' = 2)
+Init == x = 1 /\ v = 2 /\ I!E
+\* cfg
+INIT Init
+NEXT Init
+CONSTANT K <- [A] D
+\* A
+VARIABLE x
+K == TRUE
+E == K
+=====
+EXTENDS P, Q
+VARIABLE v
+I == INSTANCE A WITH x <- v
+B == INSTANCE Fair WITH y <- v
+D == B!Keeps
+Init == x = 1 /\ v = 2 /\ I!E
+\* cfg
+INIT Init
+NEXT Init
+CONSTANT K <- [A] D
+\* P
+VARIABLE x
+\* Q
+VARIABLE x
+\* A
+EXTENDS Q
+K == TRUE
+E == K
+\* Fair
+VARIABLE y
+Keeps == WF_y(y' = 1)

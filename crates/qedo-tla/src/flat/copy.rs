@@ -593,7 +593,6 @@ impl<'a> Copier<'a> {
                     self.plain(&path, def, &context, limit)
                 }
             },
-            Some(Instead::Symbol(id)) => self.stand(id, context),
         }
     }
 
@@ -634,20 +633,27 @@ impl<'a> Copier<'a> {
         if let Some(known) = self.frames[context.frame].like_root.get(&context.id) {
             return Ok(*known);
         }
-        let modules = self.modules;
-        let ids = modules.modules[self.root.module.at()].declared();
-        self.spend(ids.len())?;
-        let mut is_like = true;
-        for id in ids {
-            let here = self.stand(id, context)?;
-            if !here.is_same(&self.stand(id, &self.root.clone())?) {
-                is_like = false;
-                break;
-            }
-        }
+        let is_like = self.differs(context, false)?.is_none();
         let known = &mut self.frames[context.frame].like_root;
         known.insert(context.id, is_like);
         Ok(is_like)
+    }
+
+    /// The first constant or variable of the root module that means something else in `context`.
+    fn differs(&mut self, context: &Rc<Context>, only_variables: bool) -> Result<Option<SymbolId>> {
+        let modules = self.modules;
+        let ids = modules.modules[self.root.module.at()].declared();
+        self.spend(ids.len())?;
+        for id in ids {
+            if only_variables && !modules.symbols[id.at()].variable {
+                continue;
+            }
+            let here = self.stand(id, context)?;
+            if !here.is_same(&self.stand(id, &self.root.clone())?) {
+                return Ok(Some(id));
+            }
+        }
+        Ok(None)
     }
 
     fn value(&mut self, def: DefId, given: Rc<Given>) -> Stand {
@@ -839,7 +845,6 @@ impl<'a> Copier<'a> {
     fn at_root(&mut self, id: SymbolId) -> Result<Stand> {
         match self.given.symbols.get(&id).cloned() {
             Some(Instead::Node((path, def))) => self.plain(&path, def, &self.root.clone(), 0),
-            Some(Instead::Symbol(id)) => Ok(Stand::Symbol(id)),
             Some(Instead::Given(_)) | None => Ok(Stand::Symbol(id)),
         }
     }
@@ -941,10 +946,8 @@ impl<'a> Copier<'a> {
     }
 
     /// The definitions that stand for variables which the text in `context` can name, or can get in
-    /// an argument from the instances around it. In a replacement these are only the variables of
-    /// the main module: its copy for the main module itself, which [`Copier::is_like_root`] shares,
-    /// has no others.
-    fn free(&mut self, context: &Rc<Context>) -> Result<Rc<[DefId]>> {
+    /// an argument from the instances around it. `span` is the part that asks for them.
+    fn free(&mut self, context: &Rc<Context>, span: Span) -> Result<Rc<[DefId]>> {
         if let Some(free) = self.frames[context.frame].free.get(&context.id) {
             return Ok(free.clone());
         }
@@ -953,23 +956,31 @@ impl<'a> Copier<'a> {
         let mut known = HashSet::new();
         let mut at = context;
         while let Some((parent, _)) = &at.parent {
-            let module = &modules.modules[at.module.at()];
-            // In a replacement, two declarations of the main module for the same variable can stand
-            // for different things.
-            let ids = module.declared();
+            // A replacement brings this text from the main module. Its `ENABLED` is that of the
+            // main module, which is clear only while the variables are those of the main module.
+            if at.guest_in.is_some() {
+                let Some(id) = self.differs(at, true)? else {
+                    break;
+                };
+                let message = format!(
+                    "`ENABLED` or fairness cannot be in a replacement where `{}` has another meaning",
+                    modules.symbols[id.at()].name
+                );
+                let help = "a line with `<-` in the `.cfg` file puts this into an instance that \
+                            replaces the variable";
+                return self.problem(span, message, help);
+            }
+            let ids = &modules.modules[at.module.at()].symbols;
             self.spend(ids.len())?;
             for id in ids {
                 if modules.symbols[id.at()].variable {
-                    if let Stand::Def { def, .. } = self.stand(id, at)? {
+                    if let Stand::Def { def, .. } = self.stand(*id, at)? {
                         // `x` and `y` are the same where `x <- y`.
                         if known.insert(def) {
                             free.push(self.used(def));
                         }
                     }
                 }
-            }
-            if at.guest_in.is_some() {
-                break;
             }
             at = parent;
         }
@@ -1059,7 +1070,7 @@ impl<'a> Copier<'a> {
 
     /// `term` has an `ENABLED` in it, which chooses new values for the variables of its module.
     fn with_free(&mut self, body: Term) -> Result<Term> {
-        let defs = self.free(&self.context.clone())?;
+        let defs = self.free(&self.context.clone(), body.span)?;
         if defs.is_empty() {
             return Ok(body);
         }

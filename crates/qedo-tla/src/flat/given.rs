@@ -15,7 +15,6 @@ pub enum Instead {
     Given(Rc<Given>),
     /// `K <- D`
     Node(Node),
-    Symbol(SymbolId),
 }
 
 #[derive(Default)]
@@ -274,7 +273,10 @@ impl Reader<'_> {
             Found::Symbol(id) if !self.modules.symbols[id.at()].variable => {
                 self.is_not_replaced(to, &Target::Symbol(id))?;
                 let takes = vec![0; self.modules.symbols[id.at()].args];
-                (Instead::Symbol(id), takes)
+                let Some(Instead::Given(given)) = self.out.symbols.get(&id) else {
+                    return Err(self.no_value(id));
+                };
+                (Instead::Given(given.clone()), takes)
             }
             Found::Node(node) => {
                 let takes = params(self.modules, &node);
@@ -323,20 +325,24 @@ impl Reader<'_> {
     /// Whether every constant has a value.
     fn all_constants(&self) -> Result<()> {
         for id in &self.modules.modules[self.root.at()].symbols {
-            let symbol = &self.modules.symbols[id.at()];
-            if !symbol.variable && !self.out.symbols.contains_key(id) {
-                let file = &self.modules.files[symbol.place.file.at()];
-                let message = format!("the constant `{}` has no value", symbol.name);
-                let config = &self.file.name;
-                let help = format!("write `CONSTANT {} = …` in `{config}`", symbol.name);
-                return Err(Box::new(Problem {
-                    file: format!("{}.tla", file.name),
-                    text: file.text.clone(),
-                    diagnostic: Diagnostic::error(symbol.place.span, message).with_help(help),
-                }));
+            if !self.modules.symbols[id.at()].variable && !self.out.symbols.contains_key(id) {
+                return Err(self.no_value(*id));
             }
         }
         Ok(())
+    }
+
+    fn no_value(&self, id: SymbolId) -> Box<Problem> {
+        let symbol = &self.modules.symbols[id.at()];
+        let file = &self.modules.files[symbol.place.file.at()];
+        let config = &self.file.name;
+        let help = format!("write `CONSTANT {} = …` in `{config}`", symbol.name);
+        let message = format!("the constant `{}` has no value", symbol.name);
+        Box::new(Problem {
+            file: format!("{}.tla", file.name),
+            text: file.text.clone(),
+            diagnostic: Diagnostic::error(symbol.place.span, message).with_help(help),
+        })
     }
 }
 

@@ -1,6 +1,7 @@
 ---- MODULE Flat ----
 EXTENDS Naturals, Integers, Sequences, FiniteSets, Bags, TLC
 CONSTANT One_0
+CONSTANT Same_1
 CONSTANT Given_3
 CONSTANT Whole_4
 VARIABLES v_6
@@ -38,7 +39,7 @@ D29_ThroughC_0 == D20_ParamGet_0(40)
 D26_ThroughGet_0 == D29_ThroughC_0
 D27_InsideGet_0 == D6_NumberGet_0
 D28_InsideUse_0(lx_21, ly_22) == D14_TextUse_0(lx_21, ly_22)
-D1_Next_0 == (((((v_6)') = (((1) - (v_6))))) /\ (PrintT(<<"values", D6_NumberGet_0, D7_TextGet_0, D8_ConstantGet_0, D9_AppliedGet_0, D10_NameGet_0, D11_SumGet_0>>)) /\ (PrintT(<<"used", D13_NumberUse_0(1, 2), D14_TextUse_0(1, 2), D15_ConstantUse_0(1, 2), D16_NameUse_0(1, 2), D17_SumUse_0(1, 2)>>)) /\ (PrintT(<<"lists", D18_AppliedUse_0(<<1>>, <<2>>)>>)) /\ (PrintT(<<"language", D19_UnionGet_0>>)) /\ (PrintT(<<"with", D20_ParamGet_0(3), D21_ParamUse_0(3, 1, 2), D23_ItemGet_0(4, D22_Next3_0), D24_CallGet_0(5), D25_CallUse_0(5, 1, 2)>>)) /\ (PrintT(<<"through", D26_ThroughGet_0, D27_InsideGet_0, D28_InsideUse_0(1, 2)>>)) /\ (PrintT(<<"given", One_0, Given_3, Whole_4>>)))
+D1_Next_0 == (((((v_6)') = (((1) - (v_6))))) /\ (PrintT(<<"values", D6_NumberGet_0, D7_TextGet_0, D8_ConstantGet_0, D9_AppliedGet_0, D10_NameGet_0, D11_SumGet_0>>)) /\ (PrintT(<<"used", D13_NumberUse_0(1, 2), D14_TextUse_0(1, 2), D15_ConstantUse_0(1, 2), D16_NameUse_0(1, 2), D17_SumUse_0(1, 2)>>)) /\ (PrintT(<<"lists", D18_AppliedUse_0(<<1>>, <<2>>)>>)) /\ (PrintT(<<"language", D19_UnionGet_0>>)) /\ (PrintT(<<"with", D20_ParamGet_0(3), D21_ParamUse_0(3, 1, 2), D23_ItemGet_0(4, D22_Next3_0), D24_CallGet_0(5), D25_CallUse_0(5, 1, 2)>>)) /\ (PrintT(<<"through", D26_ThroughGet_0, D27_InsideGet_0, D28_InsideUse_0(1, 2)>>)) /\ (PrintT(<<"given", Same_1, Given_3, Whole_4>>)))
 R_130_NEXT == D1_Next_0
 D2_Is_0 == ((D3_Two_0) < (3))
 R_145_INVARIANT == D2_Is_0

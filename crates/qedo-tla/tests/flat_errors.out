@@ -704,3 +704,53 @@ M.tla: error: Qedo cannot make so many copies inside each other
   |                                                                     ^
   = help: a replacement in the `.cfg` file may lead back to the `LET` around this
 =====
+EXTENDS A
+VARIABLE v
+I == INSTANCE A WITH x <- v
+D == ENABLED (x' = 1 /\ v' = 2)
+Init == x = 1 /\ v = 2 /\ I!E
+\* cfg
+INIT Init
+NEXT Init
+CONSTANT K <- [A] D
+\* A
+VARIABLE x
+K == TRUE
+E == K
+-----
+M.tla: error: `ENABLED` or fairness cannot be in a replacement where `x` has another meaning
+ --> 5:6
+  |
+5 | D == ENABLED (x' = 1 /\ v' = 2)
+  |      ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  = help: a line with `<-` in the `.cfg` file puts this into an instance that replaces the variable
+=====
+EXTENDS P, Q
+VARIABLE v
+I == INSTANCE A WITH x <- v
+B == INSTANCE Fair WITH y <- v
+D == B!Keeps
+Init == x = 1 /\ v = 2 /\ I!E
+\* cfg
+INIT Init
+NEXT Init
+CONSTANT K <- [A] D
+\* P
+VARIABLE x
+\* Q
+VARIABLE x
+\* A
+EXTENDS Q
+K == TRUE
+E == K
+\* Fair
+VARIABLE y
+Keeps == WF_y(y' = 1)
+-----
+Fair.tla: error: `ENABLED` or fairness cannot be in a replacement where `x` has another meaning
+ --> 3:10
+  |
+3 | Keeps == WF_y(y' = 1)
+  |          ^^^^^^^^^^^^
+  = help: a line with `<-` in the `.cfg` file puts this into an instance that replaces the variable
+=====

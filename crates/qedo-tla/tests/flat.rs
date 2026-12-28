@@ -266,23 +266,21 @@ NEXT Init",
     );
 }
 
-/// `ENABLED` in a replacement chooses values for the variables that its own text can name. That does
-/// not depend on what the constants of the instance are.
+/// What `ENABLED` in a replacement means does not depend on the constants of the instance. (Where the
+/// variables have another meaning, it is refused, see `flat_errors.txt`.)
 #[test]
 fn enabled_in_a_replacement() {
-    let has_free = |constant: &str, y: &str| {
+    for constant in ["c", "5"] {
         let spec = good(&format!(
             "EXTENDS Naturals, V
-I == INSTANCE B WITH y <- {y}, c <- {constant}
-D(a) == ENABLED (y' = 0 /\\ a)
-Init == v = I!J!E
+I == INSTANCE A WITH x <- v + 1, c <- {constant}
+D(a) == ENABLED (v' = 0 /\\ a)
+Init == v = I!E
 \\* V
-VARIABLES v, y
+VARIABLE v
 CONSTANT c
-\\* B
-EXTENDS Naturals, V
-J == INSTANCE A WITH x <- v + 1
 \\* A
+EXTENDS Naturals, V
 VARIABLE x
 K(a) == a
 E == K(x' = 5)
@@ -291,65 +289,37 @@ INIT Init
 NEXT Init
 CONSTANTS c = 1 K <- [A]D"
         ));
-        let def = spec
-            .defs
-            .iter()
-            .find(|def| def.name.ends_with('D'))
-            .unwrap();
-        let FlatBody::Term(term) = &def.body else {
-            panic!("a definition is a term");
-        };
-        match &*term.kind {
-            TermKind::Free { defs, .. } => {
-                let names = defs.iter().map(|def| &*spec.defs[def.at()].name);
-                names.collect::<Vec<_>>().join(" ")
+        for def in &spec.defs {
+            if let FlatBody::Term(term) = &def.body {
+                assert!(!matches!(&*term.kind, TermKind::Free { .. }), "{constant}");
             }
-            _ => String::new(),
         }
-    };
-    assert_eq!(has_free("c", "y"), "");
-    assert_eq!(has_free("5", "y"), "");
-    assert_eq!(has_free("c", "v + 2"), "I!y");
-    assert_eq!(has_free("5", "v + 2"), "I!y");
+    }
 }
 
-/// Two modules that the main module extends declare `x`, and the instance knows only the second.
+/// A constant after `<-` is its value in the `.cfg` file, also where the instance has another one.
 #[test]
-fn enabled_in_a_replacement_from_a_second_declaration() {
-    for order in ["P, Q", "Q, P"] {
-        let spec = good(&format!(
-            "EXTENDS Naturals, {order}
-I == INSTANCE A WITH x <- v + 1
-D(a) == E(a)
-Init == v = 0 /\\ x = 0 /\\ I!J
-\\* P
-VARIABLE x
-\\* Q
-EXTENDS Naturals, V
-VARIABLE x
-E(a) == ENABLED (x' = 0 /\\ a)
-\\* V
-VARIABLE v
+fn constant_for_a_definition() {
+    let spec = good(
+        "EXTENDS A
+I == INSTANCE A WITH C <- 5
+Init == I!Out = 3
 \\* A
-EXTENDS Naturals, Q
-K(a) == a
-J == K(TRUE)
+CONSTANT C
+Max == 10
+Out == Max
 \\* cfg
 INIT Init
 NEXT Init
-CONSTANT K <- [A] D"
-        ));
-        let is_free = |def: &Flat| match &def.body {
-            FlatBody::Term(term) => matches!(&*term.kind, TermKind::Free { defs, .. }
-                if defs.iter().map(|def| &*spec.defs[def.at()].name).eq(["I!x"])),
-            _ => false,
-        };
-        assert_eq!(
-            spec.defs.iter().filter(|def| is_free(def)).count(),
-            1,
-            "{order}"
-        );
-    }
+CONSTANTS C = 3 Max <- [A] C",
+    );
+    let values = spec
+        .defs
+        .iter()
+        .filter(|def| matches!(def.body, FlatBody::Given(_)));
+    assert_eq!(values.count(), 1);
+    let names: Vec<_> = spec.defs.iter().map(|def| &*def.name).collect();
+    assert_eq!(names, ["Init", "I!Out", "Max"]);
 }
 
 /// Definitions that use themselves, also those that only a replacement leads back to.
