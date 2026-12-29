@@ -39,9 +39,17 @@ VARIABLES x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14,
     x29, x30, x31, x32, x33, x34, x35, x36, x37, x38, x39, x40, x41, x42,
     x43, x44, x45, x46, x47, x48, x49, x50, x51, x52, x53, x54, x55, x56,
     x57, x58, x59, x60, x61, x62, x63, x64, x65, x66, x67, x68, x69, x70,
-    x71, x72, x73, x74, x75, x76, x77, x78, x79, x80
+    x71, x72, x73, x74, x75, x76, x77, x78, x79, x80, x81, x82, x83, x84
 
 \* The operator has another `v` in each round.
+\* What is computed twice at the end of each round has a name.
+RECURSIVE Args(_), Below(_), Above(_), Twice(_), Arms(_)
+Args(n) == IF n = 0 THEN 1 ELSE LET h == Args(n - 1)  F(a) == a * a + h IN (F(Args(n - 1)) + h) % 7
+Below(n) == IF n = 0 THEN {0} ELSE {n} \cup Below(n - 1)
+Above(n) == IF n = 0 THEN {5} ELSE LET h == Above(n - 1) IN {i \in Below(n) : i > 1 /\ h # {i} /\ i \notin h}
+Twice(n) == IF n = 0 THEN 1 ELSE LET F(a) == Twice(n - 1) + a IN F(1) * F(1) + F(2)
+\* Only one of the arms computes the value.
+Arms(n) == IF n = 0 THEN 1 ELSE LET h == Arms(n - 1) IN IF n > 2 THEN h * 3 ELSE h + 1
 RECURSIVE First(_, _)
 First(v, n) ==
     LET Then(F(_)) == F("c") \o First("b", n - 1)
@@ -127,10 +135,14 @@ Init ==
     /\ x78 = (LET f[i \in 1..3, j \in 1..2] == IF i = 1 THEN 10 * j ELSE f[i - 1, j] + i IN <<f[<<3, 2>>], f[2, 1]>>)
     /\ x79 = (LET f[p \in (1..3) \X (1..2)] == IF p[1] = 1 THEN 10 * p[2] ELSE f[p[1] - 1, p[2]] + p[1] IN <<f[<<3, 2>>], f[<<2, 1>>]>>)
     /\ x80 = (LET r == First("a", 2) IN <<r[3] = "b", r[1] = "b">>)
+    /\ x81 = (Args(4))
+    /\ x82 = (Above(3))
+    /\ x83 = (Twice(3))
+    /\ x84 = (Arms(4))
 Next == UNCHANGED <<x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14,
     x15, x16, x17, x18, x19, x20, x21, x22, x23, x24, x25, x26, x27, x28,
     x29, x30, x31, x32, x33, x34, x35, x36, x37, x38, x39, x40, x41, x42,
     x43, x44, x45, x46, x47, x48, x49, x50, x51, x52, x53, x54, x55, x56,
     x57, x58, x59, x60, x61, x62, x63, x64, x65, x66, x67, x68, x69, x70,
-    x71, x72, x73, x74, x75, x76, x77, x78, x79, x80>>
+    x71, x72, x73, x74, x75, x76, x77, x78, x79, x80, x81, x82, x83, x84>>
 ====

@@ -256,7 +256,7 @@ impl Share<'_, '_> {
         }
         let calls = counts.into_iter().filter(|(_, count)| *count > 1);
         let calls = calls.map(|(call, _)| call).filter(|call| !is_known(call));
-        let mut calls: Vec<_> = calls.filter(|call| self.is_value(call)).collect();
+        let mut calls: Vec<_> = calls.collect();
         // Those that others use come first.
         calls.sort_by_key(|call| self.below(call).len());
         calls.into_iter().find_map(|call| {
@@ -289,10 +289,6 @@ impl Share<'_, '_> {
     fn is_costly(&self, code: &Code) -> bool {
         let is_one = matches!(&**code, Node::Def(Callee::Def(def), _) if self.is_costly[*def]);
         is_one || code.inside().into_iter().any(|inner| self.is_costly(inner))
-    }
-
-    fn is_value(&self, call: &Code) -> bool {
-        matches!(&**call, Node::Def(Callee::Def(def), _) if self.writer.defs[*def].is_value)
     }
 
     fn has_open(&self, code: &Code) -> bool {

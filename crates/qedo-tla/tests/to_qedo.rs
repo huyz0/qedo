@@ -179,7 +179,7 @@ fn loops() {
 /// Values that TLC computes once, or not at all.
 #[test]
 fn shared() {
-    compare("types/shared", 80);
+    compare("types/shared", 84);
 }
 
 /// Strings and names that the import would like to give loops and helpers.
@@ -302,6 +302,22 @@ fn levels() {
     assert!(text.contains("5 >= 0"), "{text}");
     let text = all(20);
     assert!(text.contains(message), "{text}");
+}
+
+/// A text with 1,200 parts is still written with names for its values, and a longer one is not.
+#[test]
+fn long_texts() {
+    let all = |count: usize| {
+        let many = (0..count).map(|i| format!(", {i}")).collect::<String>();
+        let defs = format!(
+            "RECURSIVE R(_)\nR(n) == IF n = 0 THEN 1 ELSE LET h == R(n - 1) IN IF h \\in {{n{many}}} THEN h + 1 ELSE h"
+        );
+        start_with(&defs, "R(2)")
+    };
+    let last = (1170..1190)
+        .rev()
+        .find(|count| all(*count).contains("[R(n - 1)]"));
+    assert_eq!(last, Some(1178));
 }
 
 /// Everything that could take the square of the time, use up the stack, or never end.

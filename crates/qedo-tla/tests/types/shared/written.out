@@ -588,3 +588,36 @@ var x80: (bool, bool) = [(r[2] == b, r[0] == b) for r in [First(a, 2)]][0]
 def First(v: Names, n: int) = [] if n == 0 else Then(v, n)
 def Then(v: Names, n: int) = [v, c] + First(b, n - 1)
 
+(Args(4))
+const N = 3
+var x81: int = Args(4)
+def Args(n: int) = (
+    1 if n == 0
+    else [(a_2 * a_2 + h + h) mod 7 for h in [Args(n - 1)] for a_2 in [Args(n - 1)]][0]
+)
+
+(Above(3))
+const N = 3
+var x82: set of int = Above(3)
+def Above(n: int) = (
+    {5} if n == 0
+    else [
+        {i for i in s if i > 1 and h[0] != {i} and i not in h[0]}
+        for s in [Below(n)]
+        for h in [[Above(n - 1)] if (some i in s: i > 1) else []]
+    ][0]
+)
+def Below(n: int) = {0} if n == 0 else {n} | Below(n - 1)
+
+(Twice(3))
+const N = 3
+var x83: int = Twice(3)
+def Twice(n: int) = 1 if n == 0 else [F * F + F_2(2, n) for F in [Twice(n - 1) + 1]][0]
+def F_2(a_2: int, n: int) = Twice(n - 1) + a_2
+
+(Arms(4))
+const N = 3
+var x84: int = Arms(4)
+def Arms(n: int) = 1 if n == 0 else h(n) * 3 if n > 2 else h(n) + 1
+def h(n: int) = Arms(n - 1)
+

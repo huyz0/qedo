@@ -289,6 +289,18 @@ State of x8:
 State of x80:
 /\ x80 = <<TRUE, FALSE>>
 
+State of x81:
+/\ x81 = 1
+
+State of x82:
+/\ x82 = {3}
+
+State of x83:
+/\ x83 = 5551
+
+State of x84:
+/\ x84 = 27
+
 State of x9:
 /\ x9 = 524289
 
