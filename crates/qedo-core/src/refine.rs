@@ -12,6 +12,7 @@
 //!     money -= n                    alice + bob == was (alice + bob) - n
 //! ```
 
+mod fair;
 mod loops;
 mod possible;
 mod process;
@@ -1136,6 +1137,23 @@ impl Simple<'_> {
         all.unwrap_or_else(|| self.mk(ExprKind::Bool(true)))
     }
 
+    /// One of these holds. A long row does not become a deep expression.
+    fn any_of(&self, mut parts: Vec<Expr>) -> Expr {
+        while parts.len() > 1 {
+            let mut pairs = parts.into_iter();
+            parts = vec![];
+            while let Some(a) = pairs.next() {
+                parts.push(match pairs.next() {
+                    Some(b) => self.binary(BinaryOp::Or, a, b),
+                    None => a,
+                });
+            }
+        }
+        parts
+            .pop()
+            .unwrap_or_else(|| self.mk(ExprKind::Bool(false)))
+    }
+
     fn index(&self, base: Expr, index: Expr) -> Expr {
         let (base, index) = (Box::new(base), Box::new(index));
         self.mk(ExprKind::Index { base, index })
@@ -1771,8 +1789,7 @@ impl Simple<'_> {
                 _ => {}
             }
         }
-        let either = |a, b| self.binary(BinaryOp::Or, a, b);
-        Ok(any.into_iter().reduce(either).expect("one part"))
+        Ok(self.any_of(any))
     }
 
     /// The conditions for a step of an action or process of an actor.

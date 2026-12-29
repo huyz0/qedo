@@ -67,7 +67,7 @@ Checking "Two transfers"
 
 For an actor of the simpler model, give a map from the copies: `Client.paid means map c in Client: …`, `Client is at waiting means map c in Client: …`, `Client is done means …`. A variable or step that the detailed actor also has needs no meaning. `Client means Server` names another actor for the copies. Name every step of the simpler process.
 
-This says what the detailed model may do, not that it does anything. `refines "critical.qed" (progress) where …` also checks that each fair action and process of the simpler model happens, and its rules with `eventually` and `leads to`.
+This says what the detailed model may do, not that it does anything. `refines "critical.qed" (progress) where …` also checks that each fair action and process of the simpler model happens, that each of its `fair` lines is kept, and its rules with `eventually` and `leads to`.
 
 Built-in simpler models: `patterns/lock`, `read_write_lock`, `semaphore`, `lease` (fencing tokens), `once` (idempotency), `retry`, `saga` and `permission`. `qedo patterns lock` prints one. Prefer them to writing the rules yourself:
 

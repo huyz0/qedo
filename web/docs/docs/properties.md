@@ -636,7 +636,7 @@ For an action of an actor, the line has to name the actor: `Kid.Take`, `Kid[1].T
 
 These lines say all that is promised about an action that they name. So `fair: Take or Give` no longer promises that `Take` happens, and no `(unfair)` or `(strongly fair)` may stand at the action. An action can be in several lines. Only actions can be in them, not a process or an `on`, and not the actions of an actor that [`may pause`](messaging.md#pause).
 
-What [`ignore`](checking.md#ignore) leaves out and what a [monitor](events.md#monitors) remembers don’t count as a change. The simpler model of [`refines … (progress)`](generated/refinement.md) can’t have such a line yet.
+What [`ignore`](checking.md#ignore) leaves out and what a [monitor](events.md#monitors) remembers don’t count as a change. The simpler model of [`refines … (progress)`](generated/refinement.md) can have such lines too, and there every variable counts.
 
 If you know TLA+: `fair: A or B` is `WF_vars(A \/ B)`, and `strongly fair` is `SF_vars`.
 

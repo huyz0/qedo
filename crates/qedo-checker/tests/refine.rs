@@ -878,6 +878,216 @@ fn progress_follows_the_fairness_of_the_simpler_model() {
     assert_eq!(failures(&simple, &detailed), [wrong]);
 }
 
+/// The `fair` lines of a simpler model, against those of a detailed one.
+#[test]
+fn progress_follows_the_fair_lines_of_the_simpler_model() {
+    // An action that no line names owes nothing.
+    let model = |lines: &str| {
+        let mut text = "
+type Fork = ana | bo
+var held: map Fork to 0..1 = {ana: 0, bo: 0}
+var last: Fork or none = none
+action Take(f: Fork):
+    when held[f] == 0
+    held[f] = 1
+    last = f
+action Give(f: Fork):
+    if held[f] == 0:
+        stop
+    held[f] = 0
+action Same(f: Fork):
+    last = last
+"
+        .to_owned();
+        for name in ["Take", "Give", "Same"] {
+            if !lines.contains(name) {
+                let head = format!("action {name}(f: Fork)");
+                text = text.replace(&head, &format!("{head} (unfair)"));
+            }
+        }
+        text + lines + "\n"
+    };
+    let first = "fair: Take(ana) or Give(ana)";
+    let cases = [
+        // The same line, a stronger one, a weaker one, and none.
+        ("fair: Take", "fair: Take", true),
+        ("fair: Take", "strongly fair: Take", true),
+        (
+            "strongly fair: Take(ana) when held[bo] == 1",
+            "fair: Take(ana) when held[bo] == 1\nfair: Take(bo)\nfair: Give(bo)",
+            false,
+        ),
+        (
+            "strongly fair: Take(ana) when held[bo] == 1",
+            "strongly fair: Take(ana) when held[bo] == 1",
+            true,
+        ),
+        ("fair: Take", "", false),
+        // One of several is enough, also if another one never happens.
+        ("fair: Take or Give", "fair: Take\nfair: Give", true),
+        ("fair: Take or Give", "fair: Take", false),
+        (
+            "fair: Take(ana)\nfair: Take(bo)",
+            "fair: Take or Give",
+            false,
+        ),
+        // For each value, or for some value.
+        ("fair for each f in Fork: Take(f) or Give(f)", first, false),
+        ("fair: some f in Fork: Take(f) or Give(f)", first, true),
+        (
+            "fair for each f in Fork where f != bo: Take(f) or Give(f)",
+            first,
+            true,
+        ),
+        // Both values of `f` and `g`, but not the same one twice.
+        (
+            "fair for each f, g in Fork where f != g: Take(f) or Give(g)",
+            "fair: Take(ana) or Give(bo)\nfair: Take(bo) or Give(ana)",
+            true,
+        ),
+        // The condition is about the state before the step.
+        (
+            "strongly fair: Take(ana) when last == bo",
+            "strongly fair: Take(ana)\nfair: Take(bo)\nfair: Give",
+            true,
+        ),
+        (
+            "fair: Take(last) when last != none",
+            "fair: Take(ana)",
+            false,
+        ),
+        (
+            "fair: Take(last) when last != none",
+            "fair: Take(ana)\nfair: Take(bo)",
+            true,
+        ),
+        // Steps that change nothing are no steps of these lines.
+        ("fair: Same", "", true),
+        ("fair: Same or Take", "fair: Same", false),
+        ("fair: Give", "", false),
+        ("fair: Take or Give(bo) or Give(ana)", "fair: Give", false),
+    ];
+    for (simple, detailed, holds) in cases {
+        let more = "refines \"simple.qed\" (progress)\n";
+        let failed = failures(&model(simple), &(model(detailed) + more));
+        let right = failed.is_empty() == holds;
+        assert!(right, "{simple} against {detailed}: {failed:?}");
+        let fair = |name: &String| name.starts_with("`fair` in line 1");
+        assert!(failed.iter().all(fair), "{failed:?}");
+    }
+    // Copies that the detailed model has as values.
+    let simple = "
+var turn: P or none = none
+actor P in {1, 2}:
+    var n: 0..1 = 0
+    action Go(next: P):
+        n = 1 - n
+        turn = next
+strongly fair for each p in P: p.Go(_) when turn == p
+fair: some p in P where p != P[1]: P.Go(p)
+";
+    let detailed = |second: &str| {
+        format!(
+            "
+var turn: 0..2 = 0
+var n: map 1..2 to 0..1 = {{1: 0, 2: 0}}
+var hops: 0..1 = 0
+action Go(me: 1..2, next: 1..2):
+    n[me] = 1 - n[me]
+    turn = next
+action Hop:
+    hops = 1 - hops
+strongly fair: Go(1, _) when turn == 1
+strongly fair: Go(2, _) when turn == {second}
+fair: Go(1, 2)
+refines \"simple.qed\" (progress) where:
+    P.n means n
+    turn means none if turn == 0 else turn
+"
+        )
+    };
+    assert_eq!(failures(simple, &detailed("2")), [""; 0]);
+    let wrong = ["`fair` in line 8 happens as in simple.qed"];
+    assert_eq!(failures(simple, &detailed("1")), wrong);
+}
+
+/// A `fair` line of the simpler model means what it means there.
+#[test]
+fn fair_lines_mean_the_same_in_the_simpler_model() {
+    // With `==`, a copy is its id, but not inside a collection. There the
+    // line promises nothing, and the checker says so.
+    let model = |ty: &str, line: &str| {
+        format!(
+            "
+const Ids = {{ana, bo}}
+actor P in Ids
+var n: 0..1 = 0
+action Go(s: {ty}):
+    n = 1 - n
+{line}
+"
+        )
+    };
+    let cases = [
+        ("Ids", "p", true),
+        ("P", "p.id", true),
+        ("P", "p", true),
+        ("set of Ids", "{p}", false),
+        ("set of Ids", "{p.id}", true),
+        ("set of P", "{p.id}", false),
+        ("set of P", "{p}", true),
+        ("(Ids, 0..1)", "(p, 1)", false),
+        ("(P, 0..1)", "(p, 1)", true),
+        ("list of Ids max 1", "[p]", false),
+        ("list of P max 1", "[p]", true),
+        ("map 1..1 to Ids", "{1: p}", false),
+        ("map 1..1 to P", "{1: p}", true),
+    ];
+    for (ty, value, promises) in cases {
+        let simple = model(ty, &format!("strongly fair for each p in P: Go({value})"));
+        let itself = simple.clone() + "refines \"simple.qed\" (progress)\n";
+        assert_eq!(failures(&simple, &itself), [""; 0], "{ty} {value}");
+        let (go, unfair) = (format!("Go(s: {ty})"), format!("Go(s: {ty}) (unfair)"));
+        let lazy = model(ty, "").replace(&go, &unfair);
+        let failed = failures(&simple, &(lazy + "refines \"simple.qed\" (progress)\n"));
+        assert_eq!(!failed.is_empty(), promises, "{ty} {value}");
+    }
+    // Values and conditions are worked out only where the action is possible.
+    let simple = "
+type Name = ana | bo
+var next: Name or none = ana
+var wish: map Name to 0..1 = {ana: 1, bo: 0}
+var got: 0..1 = 0
+action Take(k: 0..1):
+    when next != none
+    got = k
+    next = none
+action Skip:
+    when next != none
+    next = none
+fair: Take(wish[next])
+strongly fair: Skip when wish[next] == 1
+done when true
+";
+    let reports = reports(
+        simple,
+        &format!("{simple}refines \"simple.qed\" (progress)\n"),
+    );
+    for result in &reports.unwrap()[0].results {
+        assert!(matches!(result.verdict, Verdict::Holds), "{}", result.name);
+    }
+}
+
+/// Many actions and alternatives give a long row, not a deep one.
+#[test]
+fn rules_with_many_alternatives() {
+    let mut simple = String::from("var x: 0..2 = 0\naction Go(k: 0..200):\n    x = k mod 3\n");
+    let all: Vec<_> = (0..200).map(|k| format!("Go({k})")).collect();
+    simple += &format!("fair: {}\n", all.join(" or "));
+    let detailed = simple.clone() + "refines \"simple.qed\" (progress)\n";
+    assert_eq!(failures(&simple, &detailed), [""; 0]);
+}
+
 /// The clients of the simpler model are not actors in the detailed one.
 #[test]
 fn copies_can_be_values_or_copies_of_another_actor() {

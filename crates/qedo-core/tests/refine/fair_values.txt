@@ -1,0 +1,33 @@
+type Fork = ana | bo
+var f: Fork = ana
+var n: 0..2 = 0
+action Set(g: Fork, k: 0..2):
+    when k != n
+    f = g
+    if k == 0:
+        stop
+    n = k
+action Down:
+    n = 0
+action Alone:
+    n = 1
+fair for each g, h in Fork where g != h: Set(g, _) when f == h
+strongly fair: some k in 1..2 where k != 1: (Set(f, k) or Down) when n < k
+fair for each k in 0..1: for each n in 0..k: Set(ana, n)
+fair for each Fork, g in Fork where g != Fork: some Fork, g in 0..1 where g > Fork: Set(_, g)
+=====
+type Fork = ana | bo
+var f: Fork = ana
+var n: 0..2 = 0
+refines "simple.qed" (progress)
+=====
+type Fork = ana | bo
+var f: Fork = ana
+var n: 0..2 = 0
+expect "starts like simple.qed": (and (== f ana) (== n 0))
+expect "each step is a step of simple.qed": (always (or (or (or (and (== f (was f)) (== n (was n))) (some [g'1 in Fork] (some [k'2 in (.. 0 2)] (and (!= k'2 (was n)) (and (== k'2 0) (and (== f g'1) (== n (was n)))))))) (or (some [g'1 in Fork] (some [k'2 in (.. 0 2)] (and (!= k'2 (was n)) (and (not (== k'2 0)) (and (in k'2 (.. 0 2)) (and (== f g'1) (== n k'2))))))) (and (in 0 (.. 0 2)) (and (== f (was f)) (== n 0))))) (and (in 1 (.. 0 2)) (and (== f (was f)) (== n 1)))))
+expect "Alone happens as in simple.qed": (always (eventually (or (not (and (in 1 (.. 0 2)) true)) (and (in 1 (.. 0 2)) (and (== f (was f)) (== n 1))))))
+expect "`fair` in line 14 happens as in simple.qed": (for-each [g'3 in Fork] (for-each [h'5 in (set-for h'4 [h'4 in Fork] if (!= g'3 h'4))] (always (eventually (or (not (or (some [g'6 in Fork] (and (== g'6 g'3) (some [k'7 in (.. 0 2)] (and (!= k'7 n) (and (== k'7 0) (and (not (and (== f g'6) (== n n))) (== f h'5))))))) (some [g'6 in Fork] (and (== g'6 g'3) (some [k'7 in (.. 0 2)] (and (!= k'7 n) (and (not (== k'7 0)) (and (in k'7 (.. 0 2)) (and (not (and (== f g'6) (== n k'7))) (== f h'5)))))))))) (or (some [g'8 in Fork] (and (== g'8 g'3) (some [k'9 in (.. 0 2)] (and (!= k'9 (was n)) (and (== k'9 0) (and (and (and (== f g'8) (== n (was n))) (not (and (== f (was f)) (== n (was n))))) (== (was f) h'5))))))) (some [g'8 in Fork] (and (== g'8 g'3) (some [k'9 in (.. 0 2)] (and (!= k'9 (was n)) (and (not (== k'9 0)) (and (in k'9 (.. 0 2)) (and (and (and (== f g'8) (== n k'9)) (not (and (== f (was f)) (== n (was n))))) (== (was f) h'5))))))))))))))
+expect "`fair` in line 15 happens as in simple.qed": (or (eventually (always (not (or (or (some [k'10 in (.. 1 2)] (and (!= k'10 1) (some [g'11 in Fork] (and (== g'11 f) (some [k'12 in (.. 0 2)] (and (== k'12 k'10) (and (!= k'12 n) (and (== k'12 0) (and (not (and (== f g'11) (== n n))) (< n k'10)))))))))) (some [k'10 in (.. 1 2)] (and (!= k'10 1) (some [g'11 in Fork] (and (== g'11 f) (some [k'12 in (.. 0 2)] (and (== k'12 k'10) (and (!= k'12 n) (and (not (== k'12 0)) (and (in k'12 (.. 0 2)) (and (not (and (== f g'11) (== n k'12))) (< n k'10)))))))))))) (some [k'10 in (.. 1 2)] (and (!= k'10 1) (and (in 0 (.. 0 2)) (and (not (and (== f f) (== n 0))) (< n k'10))))))))) (always (eventually (or (or (some [k'13 in (.. 1 2)] (and (!= k'13 1) (some [g'14 in Fork] (and (== g'14 (was f)) (some [k'15 in (.. 0 2)] (and (== k'15 k'13) (and (!= k'15 (was n)) (and (== k'15 0) (and (and (and (== f g'14) (== n (was n))) (not (and (== f (was f)) (== n (was n))))) (< (was n) k'13)))))))))) (some [k'13 in (.. 1 2)] (and (!= k'13 1) (some [g'14 in Fork] (and (== g'14 (was f)) (some [k'15 in (.. 0 2)] (and (== k'15 k'13) (and (!= k'15 (was n)) (and (not (== k'15 0)) (and (in k'15 (.. 0 2)) (and (and (and (== f g'14) (== n k'15)) (not (and (== f (was f)) (== n (was n))))) (< (was n) k'13)))))))))))) (some [k'13 in (.. 1 2)] (and (!= k'13 1) (and (in 0 (.. 0 2)) (and (and (and (== f (was f)) (== n 0)) (not (and (== f (was f)) (== n (was n))))) (< (was n) k'13)))))))))
+expect "`fair` in line 16 happens as in simple.qed": (for-each [k'16 in (.. 0 1)] (for-each [n'17 in (.. 0 k'16)] (always (eventually (or (not (or (some [g'18 in Fork] (and (== g'18 ana) (some [k'19 in (.. 0 2)] (and (== k'19 n'17) (and (!= k'19 n) (and (== k'19 0) (not (and (== f g'18) (== n n))))))))) (some [g'18 in Fork] (and (== g'18 ana) (some [k'19 in (.. 0 2)] (and (== k'19 n'17) (and (!= k'19 n) (and (not (== k'19 0)) (and (in k'19 (.. 0 2)) (not (and (== f g'18) (== n k'19)))))))))))) (or (some [g'20 in Fork] (and (== g'20 ana) (some [k'21 in (.. 0 2)] (and (== k'21 n'17) (and (!= k'21 (was n)) (and (== k'21 0) (and (and (== f g'20) (== n (was n))) (not (and (== f (was f)) (== n (was n))))))))))) (some [g'20 in Fork] (and (== g'20 ana) (some [k'21 in (.. 0 2)] (and (== k'21 n'17) (and (!= k'21 (was n)) (and (not (== k'21 0)) (and (in k'21 (.. 0 2)) (and (and (== f g'20) (== n k'21)) (not (and (== f (was f)) (== n (was n))))))))))))))))))
+expect "`fair` in line 17 happens as in simple.qed": (for-each [Fork'22 in Fork] (for-each [g'24 in (set-for g'23 [g'23 in Fork] if (!= g'23 Fork'22))] (always (eventually (or (not (or (some [Fork'25 in (.. 0 1)] (some [g'26 in (.. 0 1)] (and (> g'26 Fork'25) (some [g'27 in Fork] (some [k'28 in (.. 0 2)] (and (== k'28 g'26) (and (!= k'28 n) (and (== k'28 0) (not (and (== f g'27) (== n n))))))))))) (some [Fork'25 in (.. 0 1)] (some [g'26 in (.. 0 1)] (and (> g'26 Fork'25) (some [g'27 in Fork] (some [k'28 in (.. 0 2)] (and (== k'28 g'26) (and (!= k'28 n) (and (not (== k'28 0)) (and (in k'28 (.. 0 2)) (not (and (== f g'27) (== n k'28)))))))))))))) (or (some [Fork'29 in (.. 0 1)] (some [g'30 in (.. 0 1)] (and (> g'30 Fork'29) (some [g'31 in Fork] (some [k'32 in (.. 0 2)] (and (== k'32 g'30) (and (!= k'32 (was n)) (and (== k'32 0) (and (and (== f g'31) (== n (was n))) (not (and (== f (was f)) (== n (was n))))))))))))) (some [Fork'29 in (.. 0 1)] (some [g'30 in (.. 0 1)] (and (> g'30 Fork'29) (some [g'31 in Fork] (some [k'32 in (.. 0 2)] (and (== k'32 g'30) (and (!= k'32 (was n)) (and (not (== k'32 0)) (and (in k'32 (.. 0 2)) (and (and (== f g'31) (== n k'32)) (not (and (== f (was f)) (== n (was n))))))))))))))))))))
