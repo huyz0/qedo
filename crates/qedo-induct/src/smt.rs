@@ -1,11 +1,30 @@
 //! SMT terms as text, folded where both sides are known.
 
+use std::time::Duration;
+
 /// The value of a literal number.
 pub fn number(term: &str) -> Option<i64> {
     match term.strip_prefix("(- ").and_then(|t| t.strip_suffix(')')) {
         Some(digits) => digits.parse::<i64>().ok().map(|n| -n),
         None => term.parse().ok(),
     }
+}
+
+const LIMIT: &str = "(set-option :timeout ";
+
+/// A script that has at most this much time. It can be used as it is: the option
+/// counts instead of the limit that the solver starts with.
+pub fn within(time: Duration, script: &str) -> String {
+    format!("{LIMIT}{})\n{script}", time.as_millis())
+}
+
+/// The milliseconds that a script from [`within`] has, and the script itself.
+pub fn limit(script: &str) -> (Option<u32>, &str) {
+    let own = script.strip_prefix(LIMIT).and_then(|rest| {
+        let (ms, script) = rest.split_once(")\n")?;
+        Some((ms.parse().ok()?, script))
+    });
+    own.map_or((None, script), |(ms, script)| (Some(ms), script))
 }
 
 pub fn int(n: i64) -> String {
@@ -290,6 +309,16 @@ pub fn store(array: &str, index: &str, value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scripts_with_a_limit() {
+        let script = "(assert a)\n(check-sat)\n";
+        assert_eq!(limit(script), (None, script));
+        assert_eq!(
+            limit(&within(Duration::from_millis(300), script)),
+            (Some(300), script)
+        );
+    }
 
     #[test]
     fn different_values_are_not_equal() {

@@ -1,6 +1,6 @@
 broken: 26 questions, 454e99bd2383eabc
 chain: 29 questions, a239cb56b1bd1509
-channels_every_size: 51 questions, 08e2e2f7de5354fe
+channels_every_size: 53 questions, 82035395dd3e39a8
 channels_fifo: 99 questions, d7c29640256682ec
 channels_options: 115 questions, 4a938c5ad0e12ec6
 constants: 72 questions, 3ae2ae303c7c8d90
@@ -10,11 +10,12 @@ copies_for_members: 138 questions, 90ccc55f75b188f8
 counter: 56 questions, f0a9484053a97e65
 counts_that_grow: 29 questions, a2d894677d0183d8
 different_members: 394 questions, 56f3a31fd0a2abe2
+divisions: 134 questions, 8d15a0d5daf0c3f0
 facts_actors: 44 questions, 5b02082a906627c6
 facts_large: 88 questions, a6704b6386d6f078
 facts_lists_and_maps: 218 questions, 1c1a62741518dede
 facts_sets: 173 questions, 4b83c9a395e51193
-facts_values: 154 questions, a630443c0c97c60f
+facts_values: 156 questions, 0af7ef72e863b8c6
 flow: 32 questions, b604f42b568d9378
 for_in_order: 107 questions, 4f86cc97caef0af6
 for_order: 119 questions, ad2d8c043b862893
@@ -24,7 +25,7 @@ lists_too_long: 27 questions, fe416ab3a36a0ac4
 lock: 30 questions, 8a1b5904227013d6
 lock_alone: 22 questions, 85539f19838c507d
 loop_passes: 164 questions, 77e96b3852709533
-maps: 108 questions, dcbfc0bd7ce93573
+maps: 110 questions, eeb0ac871d699f72
 maps_name: 15 questions, 7519f3bce9b4b3ab
 maps_of_any_size: 48 questions, a98dde2a47b87aeb
 maps_own: 15 questions, 414ec43ca78276ce
@@ -33,7 +34,7 @@ names_twice: 37 questions, b14e7cb95cb2fac6
 not_covered: 19 questions, cb4d435e194977fe
 optional_alone: 24 questions, 16ce78eaf70a1f61
 outside_the_type: 67 questions, ffa80d62c9e86605
-patterns_in_order: 85 questions, e9d7ffc7e2540d3b
+patterns_in_order: 85 questions, 6d4a3c2d3798a34a
 processes: 145 questions, f4d3a21f2b99b600
 quorum: 60 questions, f65384ae62cda2bf
 readers: 111 questions, ec9322d5f2686396
@@ -43,6 +44,7 @@ sets_of_optional: 88 questions, 8b769903ed3d8dfb
 sets_used_twice: 86 questions, c0bc99556a3f9456
 start: 56 questions, 4c0d7f45007795c2
 steps: 538 questions, 503f3a47e761593e
+ticket_lock: 88 questions, 2f2ad675f5efe7cd
 timers: 139 questions, 45df1939e869a4a7
 transfers: 65 questions, 0a3127d16f127ba9
 types_in_any_order: 82 questions, 178ee4675c8641c6
