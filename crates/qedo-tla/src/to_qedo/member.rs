@@ -2,7 +2,7 @@
 
 use super::code::*;
 use super::expr::{Arg, Bound, Env, Writer, Written};
-use super::form::{are_apart, form, is_never, is_same, never_equal, Function};
+use super::form::{form, is_never, is_same, never_equal, stops, Function};
 use super::uses::{row_of_sets, Sets};
 use crate::flat::FlatBody;
 use crate::names::{Names as Binder, *};
@@ -86,10 +86,11 @@ impl<'a> Writer<'a> {
             // The empty set, but the value may still be a mistake.
             return Ok(row(Op::In, value.code, set.code));
         }
-        match are_apart(&self.find.kinds, value.of, member) {
-            Some(true) => return Ok(truth(false)),
-            Some(false) => return Ok(self.no_value(NOTHING).code),
-            None => {}
+        if stops(&self.find.kinds, value.of, member) {
+            return Ok(self.no_value(NOTHING).code);
+        }
+        if never_equal(&self.find.kinds, value.of, member) {
+            return Ok(truth(false));
         }
         let both = self.find.kinds.join(value.of, member);
         let sets = self.find.kinds.set(both);
@@ -106,8 +107,6 @@ impl<'a> Writer<'a> {
                 return Ok(row(Op::Equal, value, one.clone()));
             }
             set = Rc::new(Node::Set(items));
-        } else if never_equal(&self.find.kinds, of, member) {
-            return Ok(truth(false));
         }
         let is_bools = *set == Node::Set(vec![truth(false), truth(true)]);
         if is_bools && is_short(&value) {
@@ -245,7 +244,8 @@ impl<'a> Writer<'a> {
                 let Some(Bound::Endless(outer, _)) = env.get(*id).cloned() else {
                     unreachable!("only such a set has no end");
                 };
-                self.member(value, outer.term, at, &with_all(&outer.env, env))
+                let inner = self.with_all(&outer.env, env, set)?;
+                self.member(value, outer.term, at, &inner)
             }
             TermKind::Use { def, args, .. } => {
                 let flat = &self.spec.defs[def.at()];
@@ -410,7 +410,7 @@ impl<'a> Writer<'a> {
     }
 
     /// `value \in {a, b}`, without the members that are never this value. Qedo refuses to compare
-    /// with them.
+    /// with them. TLC goes from left to right, up to one that it can't compare with.
     fn is_one_of(
         &mut self,
         value: Written,
@@ -420,20 +420,27 @@ impl<'a> Writer<'a> {
     ) -> Out<Code> {
         let mut member = NOTHING;
         let mut left = Vec::new();
+        let mut has_end = false;
         for item in items {
             let item = self.write(item, env)?;
-            member = self.find.kinds.join(member, item.of);
-            if !never_equal(&self.find.kinds, value.of, item.of) {
+            has_end |= stops(&self.find.kinds, value.of, item.of);
+            if !has_end && !never_equal(&self.find.kinds, value.of, item.of) {
+                member = self.find.kinds.join(member, item.of);
                 left.push(item);
             }
         }
+        let end = match has_end {
+            true => self.no_value(NOTHING).code,
+            false => truth(false),
+        };
         if let (true, false) = (left.is_empty(), items.is_empty()) {
-            return Ok(truth(false));
+            return Ok(end);
         }
         let codes = left.into_iter().map(|item| self.to(item, member, at, env));
         let code = Rc::new(Node::Set(codes.collect::<Out<_>>()?));
         let of = self.find.kinds.set(member);
-        self.is_in(value, Written { code, of }, at, env)
+        let found = self.is_in(value, Written { code, of }, at, env)?;
+        Ok(join(Op::Or, vec![found, end]))
     }
 
     /// Whether the keys of a function are these, or nothing if they never are.
@@ -487,7 +494,8 @@ impl<'a> Writer<'a> {
         let member = kinds.member(of);
         let both = kinds.join(value.of, member);
         let forms = form(kinds, member).and_then(|own| Ok(is_same(&own, &form(kinds, both)?)));
-        Ok(are_apart(kinds, value.of, member).is_some() || forms.unwrap_or(false))
+        // Values that are never the same need no look at the set.
+        Ok(never_equal(kinds, value.of, member) || forms.unwrap_or(false))
     }
 
     fn is_nothing(&mut self, kind: crate::types::Type) -> bool {
@@ -568,16 +576,16 @@ impl<'a> Writer<'a> {
         );
         Ok(join(Op::And, tests))
     }
-}
 
-/// The names of `own`. Those of `env` cannot be used, but they may stand in the code, so that new
-/// ones have to be others.
-pub fn with_all<'a>(own: &Env<'a>, env: &Env<'a>) -> Env<'a> {
-    let hidden = env.names.iter();
-    let hidden = hidden.map(|(_, bound)| (LocalId(u32::MAX), bound.clone()));
-    Env {
-        level: own.level.max(env.level),
-        names: hidden.chain(own.names.iter().cloned()).collect(),
-        ..own.clone()
+    /// The names of `own`, for a set without end that is written out at `term`. Those of `env` cannot
+    /// be used, but they may stand in the code, so that new ones have to be others.
+    pub fn with_all(&mut self, own: &Env<'a>, env: &Env<'a>, term: &Term) -> Out<Env<'a>> {
+        let hidden = env.names.iter();
+        let hidden = hidden.map(|(_, bound)| (LocalId(u32::MAX), bound.clone()));
+        Ok(Env {
+            level: self.next_level(own.level.max(env.level), term, env)?,
+            names: hidden.chain(own.names.iter().cloned()).collect(),
+            ..own.clone()
+        })
     }
 }

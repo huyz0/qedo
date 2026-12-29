@@ -1670,3 +1670,488 @@ Next == x' = x
 \* cfg
 INIT Init
 NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+CONSTANTS a, b, N
+VARIABLES n, e, s, t
+Init ==
+  /\ n = 1
+  /\ e = a
+  /\ s = {n = a, a = n, {n} = a, n \in {a}, a \in 0..n, n \in {e, b}, e # {n}}
+  /\ t = {
+      e \in {b, a}, e \in {b}, e \in {b, "c"}, <<n, e>> \in {<<2, b>>, <<n, a>>}, <<n, e>> \in {<<n, b>>},
+      <<e>> \in {<<e, 1>>, <<a>>}, <<e, n>> \in {<<e>>, <<b, 1>>}, <<<<e>>, 1>> \in {<<<<a>>, n>>, <<<<b>>, n>>}}
+Next == UNCHANGED <<n, e, s, t>>
+\* cfg
+CONSTANTS
+  a = a
+  b = b
+  N = 1
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers
+VARIABLES x
+Init == x = (1 = {1})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers
+VARIABLES x
+Init == x = ("a" = 1)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers
+VARIABLES x
+Init == x = ({1} = "a")
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers
+VARIABLES x
+Init == x = (<<1>> \in {1, 2})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers
+VARIABLES x
+Init == x = (1 \in {{1}})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers
+VARIABLES x
+Init == x = (1 \in {} \cup SUBSET {1})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers
+VARIABLES x
+Init == x = (1 \in {1, 2, "a", 3})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers
+VARIABLES x
+Init == x = (1 \in {"a", 1})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers
+VARIABLES x
+Init == x = (1 \in {1, {1}})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers
+VARIABLES x
+Init == x = ("a" \in {"b", 1})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers
+VARIABLES x
+Init == x = (1 = 2 \/ 1 \in {"a"})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers
+VARIABLES N, x
+Init == N = 1 /\ x = (N = 49 /\ (N = 48 \/ (N = 47 /\ (N = 46 \/ (N = 45 /\ (N = 44 \/ (N = 43 /\ (N = 42 \/ (N = 41 /\ (N = 40 \/ (N = 39 /\ (N = 38 \/ (N = 37 /\ (N = 36 \/ (N = 35 /\ (N = 34 \/ (N = 33 /\ (N = 32 \/ (N = 31 /\ (N = 30 \/ (N = 29 /\ (N = 28 \/ (N = 27 /\ (N = 26 \/ (N = 25 /\ (N = 24 \/ (N = 23 /\ (N = 22 \/ (N = 21 /\ (N = 20 \/ (N = 19 /\ (N = 18 \/ (N = 17 /\ (N = 16 \/ (N = 15 /\ (N = 14 \/ (N = 13 /\ (N = 12 \/ (N = 11 /\ (N = 10 \/ (N = 9 /\ (N = 8 \/ (N = 7 /\ (N = 6 \/ (N = 5 /\ (N = 4 \/ (N = 3 /\ (N = 2 \/ (N = 1 /\ (N = 0 \/ (N = 0)))))))))))))))))))))))))))))))))))))))))))))))))))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers
+VARIABLES N, x
+Init == N = 1 /\ x = (N = 50 \/ (N = 49 /\ (N = 48 \/ (N = 47 /\ (N = 46 \/ (N = 45 /\ (N = 44 \/ (N = 43 /\ (N = 42 \/ (N = 41 /\ (N = 40 \/ (N = 39 /\ (N = 38 \/ (N = 37 /\ (N = 36 \/ (N = 35 /\ (N = 34 \/ (N = 33 /\ (N = 32 \/ (N = 31 /\ (N = 30 \/ (N = 29 /\ (N = 28 \/ (N = 27 /\ (N = 26 \/ (N = 25 /\ (N = 24 \/ (N = 23 /\ (N = 22 \/ (N = 21 /\ (N = 20 \/ (N = 19 /\ (N = 18 \/ (N = 17 /\ (N = 16 \/ (N = 15 /\ (N = 14 \/ (N = 13 /\ (N = 12 \/ (N = 11 /\ (N = 10 \/ (N = 9 /\ (N = 8 \/ (N = 7 /\ (N = 6 \/ (N = 5 /\ (N = 4 \/ (N = 3 /\ (N = 2 \/ (N = 1 /\ (N = 0 \/ (N = 0))))))))))))))))))))))))))))))))))))))))))))))))))))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers
+VARIABLES f, k0, k1, k2, k3, k4, k5, k6, x
+Init == k0 = 1 /\ k1 = 1 /\ k2 = 1 /\ k3 = 1 /\ k4 = 1 /\ k5 = 1 /\ k6 = 1 /\ f = [i \in 1..3 |-> i] /\ x = [f EXCEPT ![k0] = 0, ![k1] = 1, ![k2] = 2, ![k3] = 3, ![k4] = 4, ![k5] = 5, ![k6] = 6]
+Next == UNCHANGED <<f, x>> /\ k0' = 2 /\ k1' = 2 /\ k2' = 2 /\ k3' = 2 /\ k4' = 2 /\ k5' = 2 /\ k6' = 2
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers
+VARIABLES f, k0, k1, k2, k3, k4, k5, k6, k7, x
+Init == k0 = 1 /\ k1 = 1 /\ k2 = 1 /\ k3 = 1 /\ k4 = 1 /\ k5 = 1 /\ k6 = 1 /\ k7 = 1 /\ f = [i \in 1..3 |-> i] /\ x = [f EXCEPT ![k0] = 0, ![k1] = 1, ![k2] = 2, ![k3] = 3, ![k4] = 4, ![k5] = 5, ![k6] = 6, ![k7] = 7]
+Next == UNCHANGED <<f, x>> /\ k0' = 2 /\ k1' = 2 /\ k2' = 2 /\ k3' = 2 /\ k4' = 2 /\ k5' = 2 /\ k6' = 2 /\ k7' = 2
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences
+D(S) == LET In(v) == v \in S IN In(1)
+VARIABLES x
+Init == x = (D(Nat))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences
+Ap(F(_), v) == F(v)
+D(S) == LET In(v) == v \in S IN Ap(In, 1)
+VARIABLES x
+Init == x = (D(Nat))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences
+Two(F(_), v) == LET G(w) == F(w) IN G(v)
+D(S) == LET In(v) == v \in S IN Two(In, 1)
+VARIABLES x
+Init == x = (D(Nat))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences
+Fact[n \in 0..3] == IF n = 0 THEN 1 ELSE n * Fact[n - 1]
+VARIABLES x
+Init == x = (Fact)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences
+Up(a) == LET h[n \in 0..2] == IF n = 0 THEN a ELSE h[n - 1] + 1 IN h
+VARIABLES x
+Init == x = (<<Up(1), Up(5)>>)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences
+RECURSIVE R(_)
+R(n) == IF n = 0 THEN SUBSET {1} ELSE R(n - 1)
+VARIABLES x
+Init == x = ({1} \in R(2))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences
+RECURSIVE R(_)
+R(n) == IF n = 0 THEN Nat ELSE R(n - 1)
+VARIABLES x
+Init == x = (1 \in R(2))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences
+CONSTANTS D(_), C(_)
+Ap(F(_), v) == F(v)
+VARIABLES x
+Init == x = (<<C(1), Ap(C, 2), D(1), Ap(D, 1)>>)
+Next == x' = x
+\* cfg
+CONSTANTS
+  D(1) = 5
+  C(1) = 2
+  C(2) = 3
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences
+CONSTANT m
+None == CHOOSE v : v \notin Nat
+Other == CHOOSE v : v \notin Nat
+VARIABLES x
+Init == x = (<<None, Other, m>>)
+Next == x' = x
+\* cfg
+CONSTANTS
+  m = m
+  None = None
+  Other = m
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences
+S == {{}} \cup SUBSET {1, 2}
+VARIABLES x
+Init == x = ({1} \in S)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences
+VARIABLES x
+Init == x = ({1} \in {{}} \cup SUBSET {1, 2})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences
+In(v, S) == v \in S
+VARIABLES x
+Init == x = (<<In([k \in {1} |-> 1], [{1} -> Nat]), In([k \in {1} |-> 1], [{1} -> {1}])>>)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences
+In(v, S) == v \in {w \in S : v = v}
+VARIABLES x
+Init == x = (In([k \in {1} |-> 1], [{1} -> Nat]))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences
+VARIABLES x
+Init == x = ([k \in {"a", "b"} |-> IF k = "a" THEN "u" ELSE "w"])
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences
+S0 == {0}
+S1 == {1}
+S2 == {2}
+S3 == {3}
+S4 == {4}
+S5 == {5}
+S6 == {6}
+S7 == {7}
+S8 == {8}
+S9 == {9}
+S10 == {10}
+S11 == {11}
+S12 == {12}
+S13 == {13}
+S14 == {14}
+S15 == {15}
+S16 == {16}
+S17 == {17}
+S18 == {18}
+S19 == {19}
+S20 == {20}
+S21 == {21}
+S22 == {22}
+S23 == {23}
+S24 == {24}
+S25 == {25}
+S26 == {26}
+S27 == {27}
+S28 == {28}
+S29 == {29}
+S30 == {30}
+S31 == {31}
+S32 == {32}
+S33 == {33}
+S34 == {34}
+S35 == {35}
+S36 == {36}
+S37 == {37}
+S38 == {38}
+S39 == {39}
+S40 == {40}
+S41 == {41}
+S42 == {42}
+S43 == {43}
+S44 == {44}
+S45 == {45}
+S46 == {46}
+S47 == {47}
+S48 == {48}
+S49 == {49}
+S50 == {50}
+S51 == {51}
+S52 == {52}
+S53 == {53}
+S54 == {54}
+S55 == {55}
+S56 == {56}
+S57 == {57}
+S58 == {58}
+S59 == {59}
+N == Nat
+VARIABLES x
+Init == x = (99 \in S0 \cup S1 \cup S2 \cup S3 \cup S4 \cup S5 \cup S6 \cup S7 \cup S8 \cup S9 \cup S10 \cup S11 \cup S12 \cup S13 \cup S14 \cup S15 \cup S16 \cup S17 \cup S18 \cup S19 \cup S20 \cup S21 \cup S22 \cup S23 \cup S24 \cup S25 \cup S26 \cup S27 \cup S28 \cup S29 \cup S30 \cup S31 \cup S32 \cup S33 \cup S34 \cup S35 \cup S36 \cup S37 \cup S38 \cup S39 \cup S40 \cup S41 \cup S42 \cup S43 \cup S44 \cup S45 \cup S46 \cup S47 \cup S48 \cup S49 \cup S50 \cup S51 \cup S52 \cup S53 \cup S54 \cup S55 \cup S56 \cup S57 \cup S58 \cup S59 \cup N)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences
+S0 == {0}
+S1 == {1}
+S2 == {2}
+S3 == {3}
+S4 == {4}
+S5 == {5}
+S6 == {6}
+S7 == {7}
+S8 == {8}
+S9 == {9}
+S10 == {10}
+S11 == {11}
+S12 == {12}
+S13 == {13}
+S14 == {14}
+S15 == {15}
+S16 == {16}
+S17 == {17}
+S18 == {18}
+S19 == {19}
+S20 == {20}
+S21 == {21}
+S22 == {22}
+S23 == {23}
+S24 == {24}
+S25 == {25}
+S26 == {26}
+S27 == {27}
+S28 == {28}
+S29 == {29}
+S30 == {30}
+S31 == {31}
+S32 == {32}
+S33 == {33}
+S34 == {34}
+S35 == {35}
+S36 == {36}
+S37 == {37}
+S38 == {38}
+S39 == {39}
+S40 == {40}
+S41 == {41}
+S42 == {42}
+S43 == {43}
+S44 == {44}
+S45 == {45}
+S46 == {46}
+S47 == {47}
+S48 == {48}
+S49 == {49}
+S50 == {50}
+S51 == {51}
+S52 == {52}
+S53 == {53}
+S54 == {54}
+S55 == {55}
+S56 == {56}
+S57 == {57}
+S58 == {58}
+S59 == {59}
+N == Nat
+In(v, S) == v \in S
+VARIABLES x
+Init == x = (In(99, S0 \cup S1 \cup S2 \cup S3 \cup S4 \cup S5 \cup S6 \cup S7 \cup S8 \cup S9 \cup S10 \cup S11 \cup S12 \cup S13 \cup S14 \cup S15 \cup S16 \cup S17 \cup S18 \cup S19 \cup S20 \cup S21 \cup S22 \cup S23 \cup S24 \cup S25 \cup S26 \cup S27 \cup S28 \cup S29 \cup S30 \cup S31 \cup S32 \cup S33 \cup S34 \cup S35 \cup S36 \cup S37 \cup S38 \cup S39 \cup S40 \cup S41 \cup S42 \cup S43 \cup S44 \cup S45 \cup S46 \cup S47 \cup S48 \cup S49 \cup S50 \cup S51 \cup S52 \cup S53 \cup S54 \cup S55 \cup S56 \cup S57 \cup S58 \cup S59 \cup N))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences
+In(v, S) == v \in S
+VARIABLES x
+Init == x = (In({1}, SUBSET Nat))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences
+In(v, S) == v \in S
+VARIABLES x
+Init == x = (In({1}, SUBSET {1}))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences
+CONSTANT N
+In(v, S) == v \in S
+VARIABLES x
+Init == x = (<<In(1, IF N = 1 THEN Nat ELSE {1}), In(1, IF N = 1 THEN {1} ELSE Nat)>>)
+Next == x' = x
+\* cfg
+CONSTANT N = 1
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences
+First(a) == a
+F(S) == LET G(n) == n \in S IN G(1)
+VARIABLES x
+Init == x = (First(1) = 1 /\ F(Nat))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences
+First(a) == a
+Use(Op(_)) == Op(1)
+F(S) == Use(LAMBDA n : n \in S)
+VARIABLES x
+Init == x = (First(1) = 1 /\ F(Nat))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, TLC
+R == [a |-> TRUE, b |-> 1]
+VARIABLES x
+Init == x = ({r \in DOMAIN (R :> 2) : r.a})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, TLC
+R == [a |-> TRUE, b |-> FALSE]
+VARIABLES x
+Init == x = ({r \in DOMAIN (R :> 2) : r["a"]})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next

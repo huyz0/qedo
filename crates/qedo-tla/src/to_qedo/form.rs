@@ -482,23 +482,19 @@ pub fn kinds_of(kind: &Type) -> [bool; 5] {
     ]
 }
 
-/// Whether no value has both types, and whether TLC could tell them apart. It stops with a mistake
-/// when it compares a number with a set, but a model value is just another value.
-pub fn are_apart(kinds: &Kinds, a: TypeId, b: TypeId) -> Option<bool> {
-    let (one, other) = (kinds.get(a), kinds.get(b));
+/// Whether TLC stops with a mistake when it compares these, as a number with a set. Only a model value
+/// is just another value for it.
+pub fn stops(kinds: &Kinds, a: TypeId, b: TypeId) -> bool {
     if [a, b].contains(&NOTHING) {
-        return Some(false);
+        return true;
     }
-    let mut both = kinds_of(one).into_iter().zip(kinds_of(other));
-    let is_unknown = one.is_unknown || other.is_unknown;
-    let is_same_kind = is_unknown || both.any(|both| both == (true, true));
-    let has_model = |names: &std::collections::BTreeSet<Name>| {
-        names.iter().any(|name| matches!(name, Name::Model(_)))
-    };
-    match is_same_kind {
-        true => None,
-        false => Some(has_model(&one.names) || has_model(&other.names)),
-    }
+    let both = [kinds.get(a), kinds.get(b)];
+    let has_model = both.iter().any(|kind| {
+        let mut names = kind.names.iter();
+        kind.is_unknown || names.any(|name| matches!(name, Name::Model(_)))
+    });
+    let mut kinds = kinds_of(both[0]).into_iter().zip(kinds_of(both[1]));
+    !has_model && !kinds.any(|both| both == (true, true))
 }
 
 /// Whether two values of these types differ for sure, since they are other names or have such parts.

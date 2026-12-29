@@ -523,8 +523,8 @@ var y92: bool = false
 
 (<<{a}, 1>> = <<{b}, 1>>)
 const N = 3
-type Names = a_2 | b
-var y93: bool = ({a_2}, 1) == ({b}, 1)
+type Names = a_2 | b_2
+var y93: bool = ({a_2}, 1) == ({b_2}, 1)
 
 (<<a, 1>> \in {<<b, 1>>, <<None, 2>>})
 const N = 3
@@ -536,12 +536,12 @@ var y95: bool = false
 
 (<<a, 1>> \in {<<a, 1>>, <<b, 2>>})
 const N = 3
-type Names = a_2 | b
+const Names = {a_2}
 var y96: bool = (a_2, 1) == (a_2, 1)
 
 (<<a, 1>> \in {<<a, N - 2>>, <<b, 2>>})
 const N = 3
-type Names = a_2 | b
+const Names = {a_2}
 var y97: bool = (a_2, 1) == (a_2, N - 2)
 
 (Op2(\cap, {1, 2}, {2, 3}))
@@ -888,4 +888,18 @@ var y163: set of set of int = powerset({})
 (SUBSET {{}})
 const N = 3
 var y164: set of set of set of int = powerset({{}})
+
+([k \in (IF N = 3 THEN {"a"} ELSE {"b"}) |-> 1] \in [a : Nat])
+const N = 3
+type Names = a | b
+var y165: bool = (
+    all v in {{k: 1 for k in ({a} if N == 3 else {b})}}: keys(v) == {a} and v[a] >= 0
+)
+
+([k \in (IF N = 3 THEN {"b"} ELSE {"a"}) |-> 1] \in [a : Nat])
+const N = 3
+type Names = a | b
+var y166: bool = (
+    all v in {{k: 1 for k in ({b} if N == 3 else {a})}}: keys(v) == {a} and v[a] >= 0
+)
 

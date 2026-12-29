@@ -33,7 +33,7 @@ model "M"
 
 const Node = {n1, n2, n3}
 const Max = 3
-type Inbox_value = ask | no | yes
+type Inbox_value = ask | no
 type Leader_value = n1 | n2 | n3 | None
 type State_value = idle | waiting | done
 type From_type = { from_: Leader_value, type_: Inbox_value }
@@ -81,7 +81,7 @@ INVARIANT Good
 -----
 model "M"
 
-type Log_value = a | b | none_
+type Log_value = a | b
 type Term_value = { term: int, value: Log_value }
 type Term_value_2 = { term: set of int, value: int }
 
@@ -4544,6 +4544,1261 @@ var x: set of int = {y for y in {} if no_value}
 
 # ends the run with a mistake
 def no_value = first([])
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+CONSTANTS a, b, N
+VARIABLES n, e, s, t
+Init ==
+  /\ n = 1
+  /\ e = a
+  /\ s = {n = a, a = n, {n} = a, n \in {a}, a \in 0..n, n \in {e, b}, e # {n}}
+  /\ t = {
+      e \in {b, a}, e \in {b}, e \in {b, "c"}, <<n, e>> \in {<<2, b>>, <<n, a>>}, <<n, e>> \in {<<n, b>>},
+      <<e>> \in {<<e, 1>>, <<a>>}, <<e, n>> \in {<<e>>, <<b, 1>>}, <<<<e>>, 1>> \in {<<<<a>>, n>>, <<<<b>>, n>>}}
+Next == UNCHANGED <<n, e, s, t>>
+\* cfg
+CONSTANTS
+  a = a
+  b = b
+  N = 1
+INIT Init
+NEXT Next
+-----
+model "M"
+
+const N = 1
+const E_value = {a}
+
+var n: int = 1
+var e: E_value = a
+var s: set of bool = {false, false, false, false, false, false, true}
+var t: set of bool = {
+    e == a,
+    false,
+    false,
+    (n, e) == (n, a),
+    false,
+    [e] == [a],
+    false,
+    ([e], 1) == ([a], n)
+}
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers
+VARIABLES x
+Init == x = (1 = {1})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: bool = no_value
+
+# ends the run with a mistake
+def no_value = first([])
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers
+VARIABLES x
+Init == x = ("a" = 1)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: bool = no_value
+
+# ends the run with a mistake
+def no_value = first([])
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers
+VARIABLES x
+Init == x = ({1} = "a")
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: bool = no_value
+
+# ends the run with a mistake
+def no_value = first([])
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers
+VARIABLES x
+Init == x = (<<1>> \in {1, 2})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: bool = no_value
+
+# ends the run with a mistake
+def no_value = first([])
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers
+VARIABLES x
+Init == x = (1 \in {{1}})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: bool = no_value
+
+# ends the run with a mistake
+def no_value = first([])
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers
+VARIABLES x
+Init == x = (1 \in {} \cup SUBSET {1})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: bool = 1 in {} or no_value
+
+# ends the run with a mistake
+def no_value = first([])
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers
+VARIABLES x
+Init == x = (1 \in {1, 2, "a", 3})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: bool = 1 in {1, 2} or no_value
+
+# ends the run with a mistake
+def no_value = first([])
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers
+VARIABLES x
+Init == x = (1 \in {"a", 1})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: bool = no_value
+
+# ends the run with a mistake
+def no_value = first([])
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers
+VARIABLES x
+Init == x = (1 \in {1, {1}})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: bool = 1 == 1 or no_value
+
+# ends the run with a mistake
+def no_value = first([])
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers
+VARIABLES x
+Init == x = ("a" \in {"b", 1})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: bool = no_value
+
+# ends the run with a mistake
+def no_value = first([])
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers
+VARIABLES x
+Init == x = (1 = 2 \/ 1 \in {"a"})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: bool = 1 == 2 or no_value
+
+# ends the run with a mistake
+def no_value = first([])
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers
+VARIABLES N, x
+Init == N = 1 /\ x = (N = 49 /\ (N = 48 \/ (N = 47 /\ (N = 46 \/ (N = 45 /\ (N = 44 \/ (N = 43 /\ (N = 42 \/ (N = 41 /\ (N = 40 \/ (N = 39 /\ (N = 38 \/ (N = 37 /\ (N = 36 \/ (N = 35 /\ (N = 34 \/ (N = 33 /\ (N = 32 \/ (N = 31 /\ (N = 30 \/ (N = 29 /\ (N = 28 \/ (N = 27 /\ (N = 26 \/ (N = 25 /\ (N = 24 \/ (N = 23 /\ (N = 22 \/ (N = 21 /\ (N = 20 \/ (N = 19 /\ (N = 18 \/ (N = 17 /\ (N = 16 \/ (N = 15 /\ (N = 14 \/ (N = 13 /\ (N = 12 \/ (N = 11 /\ (N = 10 \/ (N = 9 /\ (N = 8 \/ (N = 7 /\ (N = 6 \/ (N = 5 /\ (N = 4 \/ (N = 3 /\ (N = 2 \/ (N = 1 /\ (N = 0 \/ (N = 0)))))))))))))))))))))))))))))))))))))))))))))))))))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this expression is too deep for Qedo
+ --> 4:23
+  |
+4 | Init == N = 1 /\ x = (N = 49 /\ (N = 48 \/ (N = 47 /\ (N = 46 \/ (N = 45 /\ (N = 44 \/ (N = 43 /\ (N = 42 \/ (N = 41 /\ (N = 40 \/ (N = 39 /\ (N = 38 \/ (N = 37 /\ (N = 36 \/ (N = 35 /\ (N = 34 \/ (N = 33 /\ (N = 32 \/ (N = 31 /\ (N = 30 \/ (N = 29 /\ (N = 28 \/ (N = 27 /\ (N = 26 \/ (N = 25 /\ (N = 24 \/ (N = 23 /\ (N = 22 \/ (N = 21 /\ (N = 20 \/ (N = 19 /\ (N = 18 \/ (N = 17 /\ (N = 16 \/ (N = 15 /\ (N = 14 \/ (N = 13 /\ (N = 12 \/ (N = 11 /\ (N = 10 \/ (N = 9 /\ (N = 8 \/ (N = 7 /\ (N = 6 \/ (N = 5 /\ (N = 4 \/ (N = 3 /\ (N = 2 \/ (N = 1 /\ (N = 0 \/ (N = 0)))))))))))))))))))))))))))))))))))))))))))))))))))
+  |                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  = help: Qedo has a limit for brackets inside of brackets; give a part of it a name
+=====
+EXTENDS Integers
+VARIABLES N, x
+Init == N = 1 /\ x = (N = 50 \/ (N = 49 /\ (N = 48 \/ (N = 47 /\ (N = 46 \/ (N = 45 /\ (N = 44 \/ (N = 43 /\ (N = 42 \/ (N = 41 /\ (N = 40 \/ (N = 39 /\ (N = 38 \/ (N = 37 /\ (N = 36 \/ (N = 35 /\ (N = 34 \/ (N = 33 /\ (N = 32 \/ (N = 31 /\ (N = 30 \/ (N = 29 /\ (N = 28 \/ (N = 27 /\ (N = 26 \/ (N = 25 /\ (N = 24 \/ (N = 23 /\ (N = 22 \/ (N = 21 /\ (N = 20 \/ (N = 19 /\ (N = 18 \/ (N = 17 /\ (N = 16 \/ (N = 15 /\ (N = 14 \/ (N = 13 /\ (N = 12 \/ (N = 11 /\ (N = 10 \/ (N = 9 /\ (N = 8 \/ (N = 7 /\ (N = 6 \/ (N = 5 /\ (N = 4 \/ (N = 3 /\ (N = 2 \/ (N = 1 /\ (N = 0 \/ (N = 0))))))))))))))))))))))))))))))))))))))))))))))))))))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this expression is too deep for Qedo
+ --> 4:34
+  |
+4 | Init == N = 1 /\ x = (N = 50 \/ (N = 49 /\ (N = 48 \/ (N = 47 /\ (N = 46 \/ (N = 45 /\ (N = 44 \/ (N = 43 /\ (N = 42 \/ (N = 41 /\ (N = 40 \/ (N = 39 /\ (N = 38 \/ (N = 37 /\ (N = 36 \/ (N = 35 /\ (N = 34 \/ (N = 33 /\ (N = 32 \/ (N = 31 /\ (N = 30 \/ (N = 29 /\ (N = 28 \/ (N = 27 /\ (N = 26 \/ (N = 25 /\ (N = 24 \/ (N = 23 /\ (N = 22 \/ (N = 21 /\ (N = 20 \/ (N = 19 /\ (N = 18 \/ (N = 17 /\ (N = 16 \/ (N = 15 /\ (N = 14 \/ (N = 13 /\ (N = 12 \/ (N = 11 /\ (N = 10 \/ (N = 9 /\ (N = 8 \/ (N = 7 /\ (N = 6 \/ (N = 5 /\ (N = 4 \/ (N = 3 /\ (N = 2 \/ (N = 1 /\ (N = 0 \/ (N = 0))))))))))))))))))))))))))))))))))))))))))))))))))))
+  |                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  = help: Qedo has a limit for brackets inside of brackets; give a part of it a name
+=====
+EXTENDS Integers
+VARIABLES f, k0, k1, k2, k3, k4, k5, k6, x
+Init == k0 = 1 /\ k1 = 1 /\ k2 = 1 /\ k3 = 1 /\ k4 = 1 /\ k5 = 1 /\ k6 = 1 /\ f = [i \in 1..3 |-> i] /\ x = [f EXCEPT ![k0] = 0, ![k1] = 1, ![k2] = 2, ![k3] = 3, ![k4] = 4, ![k5] = 5, ![k6] = 6]
+Next == UNCHANGED <<f, x>> /\ k0' = 2 /\ k1' = 2 /\ k2' = 2 /\ k3' = 2 /\ k4' = 2 /\ k5' = 2 /\ k6' = 2
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var f: map 1..3 to int = {i: i for i in 1..3}
+var k0: int = 1
+var k1: int = 1
+var k2: int = 1
+var k3: int = 1
+var k4: int = 1
+var k5: int = 1
+var k6: int = 1
+var x: map 1..3 to int = {
+    k: (
+        6 if k == k6
+        else 5 if k == k5
+        else 4 if k == k4
+        else 3 if k == k3 else 2 if k == k2 else 1 if k == k1 else 0 if k == k0 else f[k]
+    )
+    for k in keys(f)
+}
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers
+VARIABLES f, k0, k1, k2, k3, k4, k5, k6, k7, x
+Init == k0 = 1 /\ k1 = 1 /\ k2 = 1 /\ k3 = 1 /\ k4 = 1 /\ k5 = 1 /\ k6 = 1 /\ k7 = 1 /\ f = [i \in 1..3 |-> i] /\ x = [f EXCEPT ![k0] = 0, ![k1] = 1, ![k2] = 2, ![k3] = 3, ![k4] = 4, ![k5] = 5, ![k6] = 6, ![k7] = 7]
+Next == UNCHANGED <<f, x>> /\ k0' = 2 /\ k1' = 2 /\ k2' = 2 /\ k3' = 2 /\ k4' = 2 /\ k5' = 2 /\ k6' = 2 /\ k7' = 2
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this changes too many keys that may be the same
+ --> 4:119
+  |
+4 | Init == k0 = 1 /\ k1 = 1 /\ k2 = 1 /\ k3 = 1 /\ k4 = 1 /\ k5 = 1 /\ k6 = 1 /\ k7 = 1 /\ f = [i \in 1..3 |-> i] /\ x = [f EXCEPT ![k0] = 0, ![k1] = 1, ![k2] = 2, ![k3] = 3, ![k4] = 4, ![k5] = 5, ![k6] = 6, ![k7] = 7]
+  |                                                                                                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  = help: write several `EXCEPT` inside of each other, with a name for each
+=====
+EXTENDS Integers, Sequences
+D(S) == LET In(v) == v \in S IN In(1)
+VARIABLES x
+Init == x = (D(Nat))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: bool = 1 >= 0
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences
+Ap(F(_), v) == F(v)
+D(S) == LET In(v) == v \in S IN Ap(In, 1)
+VARIABLES x
+Init == x = (D(Nat))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: bool = 1 >= 0
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences
+Two(F(_), v) == LET G(w) == F(w) IN G(v)
+D(S) == LET In(v) == v \in S IN Two(In, 1)
+VARIABLES x
+Init == x = (D(Nat))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: bool = 1 >= 0
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences
+Fact[n \in 0..3] == IF n = 0 THEN 1 ELSE n * Fact[n - 1]
+VARIABLES x
+Init == x = (Fact)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: map 0..3 to int = Fact
+
+# ends the run with a mistake
+def no_value = first([])
+
+def Fact = {n: Fact_2(n) for n in 0..3}
+
+def Fact_2(n: int) = (1 if n == 0 else n * Fact_2(n - 1)) if n in 0..3 else no_value
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences
+Up(a) == LET h[n \in 0..2] == IF n = 0 THEN a ELSE h[n - 1] + 1 IN h
+VARIABLES x
+Init == x = (<<Up(1), Up(5)>>)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: (map 0..2 to int, map 0..2 to int) = (Up(1), Up(5))
+
+# ends the run with a mistake
+def no_value = first([])
+
+def Up(a: int) = h(a)
+
+def h(a: int) = {n: H(a, n) for n in 0..2}
+
+def H(a: int, n: int) = (a if n == 0 else H(a, n - 1) + 1) if n in 0..2 else no_value
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences
+RECURSIVE R(_)
+R(n) == IF n = 0 THEN SUBSET {1} ELSE R(n - 1)
+VARIABLES x
+Init == x = ({1} \in R(2))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: bool = {1} in R(2)
+
+def R(n: int) = powerset({1}) if n == 0 else R(n - 1)
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences
+RECURSIVE R(_)
+R(n) == IF n = 0 THEN Nat ELSE R(n - 1)
+VARIABLES x
+Init == x = (1 \in R(2))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this set has no end
+ --> 4:23
+  |
+4 | R(n) == IF n = 0 THEN Nat ELSE R(n - 1)
+  |                       ^^^
+  = help: Qedo can only ask what is in it, with `\in` or `\subseteq`. The `.cfg` file can put a smaller set in its place, as in `Nat <- MCNat`
+=====
+EXTENDS Integers, Sequences
+CONSTANTS D(_), C(_)
+Ap(F(_), v) == F(v)
+VARIABLES x
+Init == x = (<<C(1), Ap(C, 2), D(1), Ap(D, 1)>>)
+Next == x' = x
+\* cfg
+CONSTANTS
+  D(1) = 5
+  C(1) = 2
+  C(2) = 3
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: (int, int, int, int) = (
+    2 if 1 == 1 else 3 if 1 == 2 else no_value,
+    Ap(2),
+    5 if 1 == 1 else no_value,
+    Ap_2(1)
+)
+
+# ends the run with a mistake
+def no_value = first([])
+
+def Ap(v: int) = 2 if v == 1 else 3 if v == 2 else no_value
+
+def Ap_2(v: int) = 5 if v == 1 else no_value
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences
+CONSTANT m
+None == CHOOSE v : v \notin Nat
+Other == CHOOSE v : v \notin Nat
+VARIABLES x
+Init == x = (<<None, Other, m>>)
+Next == x' = x
+\* cfg
+CONSTANTS
+  m = m
+  None = None
+  Other = m
+INIT Init
+NEXT Next
+-----
+model "M"
+
+type X_value = None | m
+
+var x: (X_value, X_value, X_value) = (None, Other, m)
+
+def Other = m
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences
+S == {{}} \cup SUBSET {1, 2}
+VARIABLES x
+Init == x = ({1} \in S)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: bool = all v in {{1}}: v == {} or v subset of {1, 2}
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences
+VARIABLES x
+Init == x = ({1} \in {{}} \cup SUBSET {1, 2})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: bool = all v in {{1}}: v == {} or v subset of {1, 2}
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences
+In(v, S) == v \in S
+VARIABLES x
+Init == x = (<<In([k \in {1} |-> 1], [{1} -> Nat]), In([k \in {1} |-> 1], [{1} -> {1}])>>)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+const Keys = {1}
+
+var x: (bool, bool) = (
+    all v in {{k: 1 for k in {1}}}: all k_2 in keys(v): v[k_2] >= 0,
+    In({k: 1 for k in {1}}, maps({1}, {1}))
+)
+
+def In(v: map Keys to int, S: set of map Keys to int) = v in S
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences
+In(v, S) == v \in {w \in S : v = v}
+VARIABLES x
+Init == x = (In([k \in {1} |-> 1], [{1} -> Nat]))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: bool = (
+    all v in {{k: 1 for k in {1}}}: (
+        (all k_2 in keys(v): v[k_2] >= 0) and {k: 1 for k in {1}} == {k: 1 for k in {1}}
+    )
+)
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences
+VARIABLES x
+Init == x = ([k \in {"a", "b"} |-> IF k = "a" THEN "u" ELSE "w"])
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+type Names = a | b
+type X_value = u | w
+
+var x: map Names to X_value = {k: u if k == a else w for k in {a, b}}
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences
+S0 == {0}
+S1 == {1}
+S2 == {2}
+S3 == {3}
+S4 == {4}
+S5 == {5}
+S6 == {6}
+S7 == {7}
+S8 == {8}
+S9 == {9}
+S10 == {10}
+S11 == {11}
+S12 == {12}
+S13 == {13}
+S14 == {14}
+S15 == {15}
+S16 == {16}
+S17 == {17}
+S18 == {18}
+S19 == {19}
+S20 == {20}
+S21 == {21}
+S22 == {22}
+S23 == {23}
+S24 == {24}
+S25 == {25}
+S26 == {26}
+S27 == {27}
+S28 == {28}
+S29 == {29}
+S30 == {30}
+S31 == {31}
+S32 == {32}
+S33 == {33}
+S34 == {34}
+S35 == {35}
+S36 == {36}
+S37 == {37}
+S38 == {38}
+S39 == {39}
+S40 == {40}
+S41 == {41}
+S42 == {42}
+S43 == {43}
+S44 == {44}
+S45 == {45}
+S46 == {46}
+S47 == {47}
+S48 == {48}
+S49 == {49}
+S50 == {50}
+S51 == {51}
+S52 == {52}
+S53 == {53}
+S54 == {54}
+S55 == {55}
+S56 == {56}
+S57 == {57}
+S58 == {58}
+S59 == {59}
+N == Nat
+VARIABLES x
+Init == x = (99 \in S0 \cup S1 \cup S2 \cup S3 \cup S4 \cup S5 \cup S6 \cup S7 \cup S8 \cup S9 \cup S10 \cup S11 \cup S12 \cup S13 \cup S14 \cup S15 \cup S16 \cup S17 \cup S18 \cup S19 \cup S20 \cup S21 \cup S22 \cup S23 \cup S24 \cup S25 \cup S26 \cup S27 \cup S28 \cup S29 \cup S30 \cup S31 \cup S32 \cup S33 \cup S34 \cup S35 \cup S36 \cup S37 \cup S38 \cup S39 \cup S40 \cup S41 \cup S42 \cup S43 \cup S44 \cup S45 \cup S46 \cup S47 \cup S48 \cup S49 \cup S50 \cup S51 \cup S52 \cup S53 \cup S54 \cup S55 \cup S56 \cup S57 \cup S58 \cup S59 \cup N)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: bool = (
+    99 in S0
+    or 99 in S1
+    or 99 in S2
+    or 99 in S3
+    or 99 in S4
+    or 99 in S5
+    or 99 in S6
+    or 99 in S7
+    or 99 in S8
+    or 99 in S9
+    or 99 in S10
+    or 99 in S11
+    or 99 in S12
+    or 99 in S13
+    or 99 in S14
+    or 99 in S15
+    or 99 in S16
+    or 99 in S17
+    or 99 in S18
+    or 99 in S19
+    or 99 in S20
+    or 99 in S21
+    or 99 in S22
+    or 99 in S23
+    or 99 in S24
+    or 99 in S25
+    or 99 in S26
+    or 99 in S27
+    or 99 in S28
+    or 99 in S29
+    or 99 in S30
+    or 99 in S31
+    or 99 in S32
+    or 99 in S33
+    or 99 in S34
+    or 99 in S35
+    or 99 in S36
+    or 99 in S37
+    or 99 in S38
+    or 99 in S39
+    or 99 in S40
+    or 99 in S41
+    or 99 in S42
+    or 99 in S43
+    or 99 in S44
+    or 99 in S45
+    or 99 in S46
+    or 99 in S47
+    or 99 in S48
+    or 99 in S49
+    or 99 in S50
+    or 99 in S51
+    or 99 in S52
+    or 99 in S53
+    or 99 in S54
+    or 99 in S55
+    or 99 in S56
+    or 99 in S57
+    or 99 in S58
+    or 99 in S59
+    or 99 >= 0
+)
+
+def S0 = {0}
+
+def S1 = {1}
+
+def S2 = {2}
+
+def S3 = {3}
+
+def S4 = {4}
+
+def S5 = {5}
+
+def S6 = {6}
+
+def S7 = {7}
+
+def S8 = {8}
+
+def S9 = {9}
+
+def S10 = {10}
+
+def S11 = {11}
+
+def S12 = {12}
+
+def S13 = {13}
+
+def S14 = {14}
+
+def S15 = {15}
+
+def S16 = {16}
+
+def S17 = {17}
+
+def S18 = {18}
+
+def S19 = {19}
+
+def S20 = {20}
+
+def S21 = {21}
+
+def S22 = {22}
+
+def S23 = {23}
+
+def S24 = {24}
+
+def S25 = {25}
+
+def S26 = {26}
+
+def S27 = {27}
+
+def S28 = {28}
+
+def S29 = {29}
+
+def S30 = {30}
+
+def S31 = {31}
+
+def S32 = {32}
+
+def S33 = {33}
+
+def S34 = {34}
+
+def S35 = {35}
+
+def S36 = {36}
+
+def S37 = {37}
+
+def S38 = {38}
+
+def S39 = {39}
+
+def S40 = {40}
+
+def S41 = {41}
+
+def S42 = {42}
+
+def S43 = {43}
+
+def S44 = {44}
+
+def S45 = {45}
+
+def S46 = {46}
+
+def S47 = {47}
+
+def S48 = {48}
+
+def S49 = {49}
+
+def S50 = {50}
+
+def S51 = {51}
+
+def S52 = {52}
+
+def S53 = {53}
+
+def S54 = {54}
+
+def S55 = {55}
+
+def S56 = {56}
+
+def S57 = {57}
+
+def S58 = {58}
+
+def S59 = {59}
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences
+S0 == {0}
+S1 == {1}
+S2 == {2}
+S3 == {3}
+S4 == {4}
+S5 == {5}
+S6 == {6}
+S7 == {7}
+S8 == {8}
+S9 == {9}
+S10 == {10}
+S11 == {11}
+S12 == {12}
+S13 == {13}
+S14 == {14}
+S15 == {15}
+S16 == {16}
+S17 == {17}
+S18 == {18}
+S19 == {19}
+S20 == {20}
+S21 == {21}
+S22 == {22}
+S23 == {23}
+S24 == {24}
+S25 == {25}
+S26 == {26}
+S27 == {27}
+S28 == {28}
+S29 == {29}
+S30 == {30}
+S31 == {31}
+S32 == {32}
+S33 == {33}
+S34 == {34}
+S35 == {35}
+S36 == {36}
+S37 == {37}
+S38 == {38}
+S39 == {39}
+S40 == {40}
+S41 == {41}
+S42 == {42}
+S43 == {43}
+S44 == {44}
+S45 == {45}
+S46 == {46}
+S47 == {47}
+S48 == {48}
+S49 == {49}
+S50 == {50}
+S51 == {51}
+S52 == {52}
+S53 == {53}
+S54 == {54}
+S55 == {55}
+S56 == {56}
+S57 == {57}
+S58 == {58}
+S59 == {59}
+N == Nat
+In(v, S) == v \in S
+VARIABLES x
+Init == x = (In(99, S0 \cup S1 \cup S2 \cup S3 \cup S4 \cup S5 \cup S6 \cup S7 \cup S8 \cup S9 \cup S10 \cup S11 \cup S12 \cup S13 \cup S14 \cup S15 \cup S16 \cup S17 \cup S18 \cup S19 \cup S20 \cup S21 \cup S22 \cup S23 \cup S24 \cup S25 \cup S26 \cup S27 \cup S28 \cup S29 \cup S30 \cup S31 \cup S32 \cup S33 \cup S34 \cup S35 \cup S36 \cup S37 \cup S38 \cup S39 \cup S40 \cup S41 \cup S42 \cup S43 \cup S44 \cup S45 \cup S46 \cup S47 \cup S48 \cup S49 \cup S50 \cup S51 \cup S52 \cup S53 \cup S54 \cup S55 \cup S56 \cup S57 \cup S58 \cup S59 \cup N))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: bool = (
+    99 in S0
+    or 99 in S1
+    or 99 in S2
+    or 99 in S3
+    or 99 in S4
+    or 99 in S5
+    or 99 in S6
+    or 99 in S7
+    or 99 in S8
+    or 99 in S9
+    or 99 in S10
+    or 99 in S11
+    or 99 in S12
+    or 99 in S13
+    or 99 in S14
+    or 99 in S15
+    or 99 in S16
+    or 99 in S17
+    or 99 in S18
+    or 99 in S19
+    or 99 in S20
+    or 99 in S21
+    or 99 in S22
+    or 99 in S23
+    or 99 in S24
+    or 99 in S25
+    or 99 in S26
+    or 99 in S27
+    or 99 in S28
+    or 99 in S29
+    or 99 in S30
+    or 99 in S31
+    or 99 in S32
+    or 99 in S33
+    or 99 in S34
+    or 99 in S35
+    or 99 in S36
+    or 99 in S37
+    or 99 in S38
+    or 99 in S39
+    or 99 in S40
+    or 99 in S41
+    or 99 in S42
+    or 99 in S43
+    or 99 in S44
+    or 99 in S45
+    or 99 in S46
+    or 99 in S47
+    or 99 in S48
+    or 99 in S49
+    or 99 in S50
+    or 99 in S51
+    or 99 in S52
+    or 99 in S53
+    or 99 in S54
+    or 99 in S55
+    or 99 in S56
+    or 99 in S57
+    or 99 in S58
+    or 99 in S59
+    or 99 >= 0
+)
+
+def S0 = {0}
+
+def S1 = {1}
+
+def S2 = {2}
+
+def S3 = {3}
+
+def S4 = {4}
+
+def S5 = {5}
+
+def S6 = {6}
+
+def S7 = {7}
+
+def S8 = {8}
+
+def S9 = {9}
+
+def S10 = {10}
+
+def S11 = {11}
+
+def S12 = {12}
+
+def S13 = {13}
+
+def S14 = {14}
+
+def S15 = {15}
+
+def S16 = {16}
+
+def S17 = {17}
+
+def S18 = {18}
+
+def S19 = {19}
+
+def S20 = {20}
+
+def S21 = {21}
+
+def S22 = {22}
+
+def S23 = {23}
+
+def S24 = {24}
+
+def S25 = {25}
+
+def S26 = {26}
+
+def S27 = {27}
+
+def S28 = {28}
+
+def S29 = {29}
+
+def S30 = {30}
+
+def S31 = {31}
+
+def S32 = {32}
+
+def S33 = {33}
+
+def S34 = {34}
+
+def S35 = {35}
+
+def S36 = {36}
+
+def S37 = {37}
+
+def S38 = {38}
+
+def S39 = {39}
+
+def S40 = {40}
+
+def S41 = {41}
+
+def S42 = {42}
+
+def S43 = {43}
+
+def S44 = {44}
+
+def S45 = {45}
+
+def S46 = {46}
+
+def S47 = {47}
+
+def S48 = {48}
+
+def S49 = {49}
+
+def S50 = {50}
+
+def S51 = {51}
+
+def S52 = {52}
+
+def S53 = {53}
+
+def S54 = {54}
+
+def S55 = {55}
+
+def S56 = {56}
+
+def S57 = {57}
+
+def S58 = {58}
+
+def S59 = {59}
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences
+In(v, S) == v \in S
+VARIABLES x
+Init == x = (In({1}, SUBSET Nat))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: bool = all v in {{1}}: all x_2 in v: x_2 >= 0
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences
+In(v, S) == v \in S
+VARIABLES x
+Init == x = (In({1}, SUBSET {1}))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: bool = In({1}, powerset({1}))
+
+def In(v: set of int, S: set of set of int) = v in S
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences
+CONSTANT N
+In(v, S) == v \in S
+VARIABLES x
+Init == x = (<<In(1, IF N = 1 THEN Nat ELSE {1}), In(1, IF N = 1 THEN {1} ELSE Nat)>>)
+Next == x' = x
+\* cfg
+CONSTANT N = 1
+INIT Init
+NEXT Next
+-----
+model "M"
+
+const N = 1
+
+var x: (bool, bool) = (1 >= 0 if N == 1 else 1 == 1, 1 == 1 if N == 1 else 1 >= 0)
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences
+First(a) == a
+F(S) == LET G(n) == n \in S IN G(1)
+VARIABLES x
+Init == x = (First(1) = 1 /\ F(Nat))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: bool = First(1) == 1 and 1 >= 0
+
+def First(a: int) = a
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences
+First(a) == a
+Use(Op(_)) == Op(1)
+F(S) == Use(LAMBDA n : n \in S)
+VARIABLES x
+Init == x = (First(1) = 1 /\ F(Nat))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: bool = First(1) == 1 and 1 >= 0
+
+def First(a: int) = a
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, TLC
+R == [a |-> TRUE, b |-> 1]
+VARIABLES x
+Init == x = ({r \in DOMAIN (R :> 2) : r.a})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+type A_b = { a: bool, b: int }
+
+var x: set of A_b = {r for r in keys({R: 2}) if r.a}
+
+def R = A_b { a: true, b: 1 }
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, TLC
+R == [a |-> TRUE, b |-> FALSE]
+VARIABLES x
+Init == x = ({r \in DOMAIN (R :> 2) : r["a"]})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+type Names = b_name | a
+type A_b = { a: bool, b: bool }
+
+var x: set of map Names to bool = {
+    r
+    for r in keys({[{a: r.a, b_name: r.b} for r in [R]][0]: 2})
+    if r[a]
+}
+
+def R = A_b { a: true, b: false }
 
 check:
     int in -2147483648..2147483647

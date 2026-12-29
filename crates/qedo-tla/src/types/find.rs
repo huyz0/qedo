@@ -14,6 +14,8 @@ use std::collections::{BTreeMap, BinaryHeap, HashMap, HashSet};
 
 /// The terms to look at, each as often as needed.
 const MAX_WORK: usize = 2_000_000;
+/// A case that stands for whoever asks. It is always open, so that nothing looks at it.
+const ASKER: usize = 0;
 
 /// How many definitions may stand for each other until one is a variable.
 const MAX_USES: usize = 100;
@@ -121,7 +123,6 @@ pub struct Find<'a> {
     place: Location,
     /// The cases that have to be finished first.
     needs: Vec<usize>,
-    asker: Option<usize>,
 }
 
 /// Something that ends the work.
@@ -136,6 +137,16 @@ impl<'a> Find<'a> {
                 rings[def] = spec.defs[def].recursive.then_some(ring);
             }
         }
+        let asker = Case {
+            what: What::Root(0),
+            mode: Mode::Value,
+            names: Rc::new([]),
+            ring: None,
+            found: NOTHING,
+            used_by: HashSet::new(),
+            is_waiting: false,
+            is_open: true,
+        };
         Find {
             spec,
             kinds: Kinds::default(),
@@ -150,14 +161,13 @@ impl<'a> Find<'a> {
             terms: Vec::new(),
             term_ids: HashMap::new(),
             ids: HashMap::new(),
-            cases: Vec::new(),
+            cases: vec![asker],
             waiting: BinaryHeap::new(),
             left: MAX_WORK,
             case: 0,
             names: Vec::new(),
             place: Location::default(),
             needs: Vec::new(),
-            asker: None,
         }
     }
 
@@ -335,8 +345,7 @@ impl<'a> Find<'a> {
     ) -> Out<T> {
         self.left = MAX_WORK;
         loop {
-            let case = self.asker();
-            self.case = case;
+            self.case = ASKER;
             self.needs.clear();
             self.names = names.to_vec();
             self.place = place;
@@ -352,25 +361,6 @@ impl<'a> Find<'a> {
             self.needs.clear();
             self.work()?;
         }
-    }
-
-    /// A case that stands for whoever asks. It is always open, so that nothing looks at it.
-    fn asker(&mut self) -> usize {
-        if let Some(case) = self.asker {
-            return case;
-        }
-        self.cases.push(Case {
-            what: What::Root(0),
-            mode: Mode::Value,
-            names: Rc::new([]),
-            ring: None,
-            found: NOTHING,
-            used_by: HashSet::new(),
-            is_waiting: false,
-            is_open: true,
-        });
-        self.asker = Some(self.cases.len() - 1);
-        self.cases.len() - 1
     }
 
     /// The case of a use of a definition with a text, with what its arguments are.

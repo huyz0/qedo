@@ -242,6 +242,12 @@ State of y163:
 State of y164:
 /\ y164 = {{}, {{}}}
 
+State of y165:
+/\ y165 = TRUE
+
+State of y166:
+/\ y166 = FALSE
+
 State of y17:
 /\ y17 = <<{1}, (5 :> 1)>>
 

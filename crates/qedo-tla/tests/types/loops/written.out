@@ -1306,17 +1306,16 @@ var w129: map Names to bool = {x: false for x in {p, q}}
 
 ([x \in {"p", "q"} |-> <<x, 1>> \in {<<"w", 1>>, <<"q", 1>>}])
 const N = 3
-const Keys = {p, q}
-type Names = p | q | w
+type Names = p | q
 type P_q = { p: bool, q: bool }
-var w130: map Keys to bool = {x: (x, 1) == (q, 1) for x in {p, q}}
+var w130: map Names to bool = {x: (x, 1) == (q, 1) for x in {p, q}}
 
 ([x \in {"p", "q"} |-> <<"w", 1>> \in {<<"w", 2>>, <<x, 1>>}])
 const N = 3
-const Keys = {p, q}
-type Names = p | q | w
+type Names = p | q
+const Names_2 = {w}
 type P_q = { p: bool, q: bool }
-var w131: map Keys to bool = {x: (w, 1) == (w, 2) for x in {p, q}}
+var w131: map Names to bool = {x: (w, 1) == (w, 2) for x in {p, q}}
 
 ([x \in {"p", "q"} |-> [a |-> "w"] \in {[a |-> "w"], [a |-> x]}])
 const N = 3
@@ -1393,10 +1392,10 @@ var w141: map Names to bool = {x: false for x in {p, q}}
 
 ([x \in {"p", "q"} |-> <<"w">> \in {<<x>>, <<"p">>, <<"w">>}])
 const N = 3
-const Keys = {p, q}
-type Names = p | q | w
+type Names = p | q
+const Names_2 = {w}
 type P_q = { p: bool, q: bool }
-var w142: map Keys to bool = {x: [w] == [w] for x in {p, q}}
+var w142: map Names to bool = {x: [w] == [w] for x in {p, q}}
 
 ([x \in {"p", "q"} |-> {"w"} \in {{x}, {"p"}}])
 const N = 3
@@ -1441,10 +1440,9 @@ var w148: map Names to int = {x: 1 if false else 2 for x in {p, q}}
 
 ([x \in {"p", "q"} |-> CASE x \in {"w", "z"} -> 1 [] x \in {"p", "z"} -> 3 [] OTHER -> 2])
 const N = 3
-const Keys = {p, q}
-type Names = p | q | z
+type Names = p | q
 type P_q = { p: int, q: int }
-var w149: map Keys to int = {x: 1 if false else 3 if x == p else 2 for x in {p, q}}
+var w149: map Names to int = {x: 1 if false else 3 if x == p else 2 for x in {p, q}}
 
 ([x \in {"p", "q"} |-> [[a \in {"w"} |-> 1] EXCEPT ![x] = 3]])
 const N = 3
@@ -1502,24 +1500,21 @@ var w155: map Keys to bool = {x: (some y in {w, x}: y == p) for x in {p, q}}
 
 ([x \in {"p", "q"} |-> x \in {"w"} \cup {"z"}])
 const N = 3
-const Keys = {p, q}
-type Names = p | q | w | z
+type Names = p | q
 type P_q = { p: bool, q: bool }
-var w156: map Keys to bool = {x: false for x in {p, q}}
+var w156: map Names to bool = {x: false for x in {p, q}}
 
 ([x \in {"p", "q"} |-> x \in {"w"} \ {"z"}])
 const N = 3
-const Keys = {p, q}
-type Names = p | q | w | z
+type Names = p | q
 type P_q = { p: bool, q: bool }
-var w157: map Keys to bool = {x: false for x in {p, q}}
+var w157: map Names to bool = {x: false for x in {p, q}}
 
 ([x \in {"p", "q"} |-> x \in UNION {{"w"}, {"z"}}])
 const N = 3
-const Keys = {p, q}
-type Names = p | q | w | z
+type Names = p | q
 type P_q = { p: bool, q: bool }
-var w158: map Keys to bool = {x: false for x in {p, q}}
+var w158: map Names to bool = {x: false for x in {p, q}}
 
 ([x \in {"p", "q"} |-> Len(SelectSeq(<<"w", "z">>, LAMBDA y : y = x))])
 const N = 3

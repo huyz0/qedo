@@ -7,7 +7,6 @@ use super::code::*;
 use super::expr::is_about_sets;
 use super::expr::{Arg, Bound, CaseKey, Closure, Def, Env, Waiting, Writer, Written};
 use super::form::{form, is_one_kind};
-use super::member::with_all;
 use super::names::short;
 use crate::cfg::Value;
 use crate::flat::{FlatBody, Given, Spec};
@@ -19,6 +18,8 @@ use std::rc::Rc;
 
 /// How many texts can be written out inside of each other, and in all.
 const MAX_LEVEL: usize = 40;
+/// One more than what is used, so that those are refused by their number.
+const MAX_LOOK: usize = MAX_LEVEL + 1;
 const MAX_WRITTEN_OUT: usize = 5_000;
 
 /// A use of a definition: the names in its text, and what the parameters get.
@@ -606,7 +607,7 @@ impl<'a> Writer<'a> {
     }
 
     /// The level inside of a text that is written out at `level`.
-    fn next_level(&mut self, level: usize, term: &Term, env: &Env) -> Out<usize> {
+    pub fn next_level(&mut self, level: usize, term: &Term, env: &Env) -> Out<usize> {
         self.written_out += 1;
         if level < MAX_LEVEL && self.written_out <= MAX_WRITTEN_OUT {
             return Ok(level + 1);
@@ -672,13 +673,12 @@ impl<'a> Writer<'a> {
                 }
                 Ok(found)
             }
-            _ if args.is_empty() => self.write(outer.term, &inner),
             TermKind::Use { def, .. } => self.call(outer.term, *def, args, &inner),
             TermKind::Op(op, _) => {
                 if let (true, [Arg::Value(left), Arg::Endless(set, _)]) =
                     (is_about_sets(op.name), &args[..])
                 {
-                    let inner = with_all(&set.env, env);
+                    let inner = self.with_all(&set.env, env, term)?;
                     return self.about_sets(op.name, left.clone(), set.term, set.term, &inner);
                 }
                 let args = self.values(args, env)?;
@@ -883,7 +883,7 @@ impl Look<'_, '_> {
                 let is_endless = known.unwrap_or_else(|| {
                     self.seen.insert(key.clone(), false);
                     // More of them are refused, see `next_level`.
-                    if self.level > MAX_LEVEL {
+                    if self.level >= MAX_LOOK {
                         return false;
                     }
                     self.level += 1;

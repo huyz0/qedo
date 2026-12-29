@@ -326,3 +326,7 @@ y163 = (SUBSET {})
     set {{}}
 y164 = (SUBSET {{}})
     set {{}, {{}}}
+y165 = ([k \in (IF N = 3 THEN {"a"} ELSE {"b"}) |-> 1] \in [a : Nat])
+    bool
+y166 = ([k \in (IF N = 3 THEN {"b"} ELSE {"a"}) |-> 1] \in [a : Nat])
+    bool

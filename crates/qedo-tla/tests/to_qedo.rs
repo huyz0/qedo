@@ -308,13 +308,49 @@ fn time() {
             long,
         ),
         (
+            "the longest chain of these",
+            defs("D0 == Nat", &|i| format!("D{} == D{i}", i + 1), 39),
+            "1 \\in D39".to_string(),
+            "x: bool = 1 >= 0\n",
+        ),
+        (
+            "one more",
+            defs("D0 == Nat", &|i| format!("D{} == D{i}", i + 1), 40),
+            "1 \\in D40".to_string(),
+            long,
+        ),
+        (
             "twice as many texts each time",
             defs(
                 "D0(S) == 1 \\in S",
                 &|i| format!("D{}(S) == D{i}(S) /\\ D{i}(S)", i + 1),
+                13,
+            ),
+            "D13(Nat)".to_string(),
+            long,
+        ),
+        (
+            "a set that is needed twice in the next one",
+            defs(
+                "D0(S) == 1 \\in S",
+                &|i| format!("D{}(S) == D{i}({{y \\in S : y \\in S}})", i + 1),
                 30,
             ),
             "D30(Nat)".to_string(),
+            long,
+        ),
+        (
+            "a set from far outside with definitions in it",
+            defs(
+                "D0(S) == 1 \\in S",
+                &|i| format!("D{}(S) == D{i}(S)", i + 1),
+                25,
+            ) + &defs(
+                "\nE0(x, S) == x \\in S",
+                &|i| format!("E{}(x, S) == E{i}(x, S)", i + 1),
+                25,
+            ),
+            "D25({y \\in Nat : E25(y, Nat)})".to_string(),
             long,
         ),
         (

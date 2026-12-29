@@ -3,7 +3,7 @@
 //! The code for a term always gives its value in the form of its type, see [`super::form`].
 
 use super::code::*;
-use super::form::{are_apart, convert, form, never_equal, shape, Form, Function, Refused};
+use super::form::{convert, form, never_equal, shape, stops, Form, Function, Refused};
 use super::names::{clean, Global, Locals};
 use crate::flat::Spec;
 use crate::names::{Bound as TlaBound, Names as Binder, *};
@@ -639,14 +639,11 @@ impl<'a> Writer<'a> {
 
     /// `a = b`
     pub fn equal(&mut self, a: Written, b: Written, at: &Term, env: &Env) -> Out<Code> {
-        match are_apart(&self.find.kinds, a.of, b.of) {
-            Some(true) => return Ok(truth(false)),
-            Some(false) => {
-                let nothing = self.no_value(NOTHING);
-                return Ok(nothing.code);
-            }
-            None if never_equal(&self.find.kinds, a.of, b.of) => return Ok(truth(false)),
-            None => {}
+        if stops(&self.find.kinds, a.of, b.of) {
+            return Ok(self.no_value(NOTHING).code);
+        }
+        if never_equal(&self.find.kinds, a.of, b.of) {
+            return Ok(truth(false));
         }
         let both = self.find.kinds.join(a.of, b.of);
         let a = self.to(a, both, at, env)?;
