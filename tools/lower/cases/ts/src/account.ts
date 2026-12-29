@@ -454,6 +454,13 @@ export class Account extends Base {
     return true;
   }
 
+  // expect: unsupported cannot tell which property
+  loose(): boolean {
+    const { n } = this as any;
+    this.n -= n;
+    return true;
+  }
+
   // expect: unsupported is a generator
   *generates(): Generator<boolean> {
     yield true;

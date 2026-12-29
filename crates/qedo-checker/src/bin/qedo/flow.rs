@@ -35,10 +35,16 @@ const JVM: [(&str, &str); 1] = [(
     include_str!("../../../../../tools/lower/jvm/Lower.java"),
 )];
 
-const TS: [(&str, &str); 1] = [(
-    "lower.cjs",
-    include_str!("../../../../../tools/lower/ts/lower.cjs"),
-)];
+const TS: [(&str, &str); 2] = [
+    (
+        "lower.cjs",
+        include_str!("../../../../../tools/lower/ts/lower.cjs"),
+    ),
+    (
+        "native.cjs",
+        include_str!("../../../../../tools/lower/ts/native.cjs"),
+    ),
+];
 
 fn output(cmd: &mut Command) -> Result<String, String> {
     let name = cmd.get_program().to_string_lossy().into_owned();
