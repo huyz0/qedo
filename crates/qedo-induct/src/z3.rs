@@ -1,5 +1,6 @@
 //! Runs questions with Z3.
 
+use crate::query::OTHER_SEARCH;
 use crate::Answer;
 use std::io::{Error, Read, Result, Write};
 use std::path::PathBuf;
@@ -58,7 +59,7 @@ impl Z3 {
         if left == 0 {
             return Ok(Answer::Unknown("there was no time for it".into()));
         }
-        let timeout = self.timeout.min(left);
+        let timeout = limit(script, self.timeout).min(left);
         let mut child = Command::new(&self.program)
             .args(["-in", "-smt2", &format!("-t:{timeout}")])
             // Values in full, without names for parts of them.
@@ -81,7 +82,7 @@ impl Z3 {
         let _ = input.write_all(with_right_values(script).as_bytes());
         drop(input);
         // Some versions ignore the limit on a few questions.
-        let limit = (u64::from(self.timeout) * 2).min(left.into()) + 1000;
+        let limit = (u64::from(timeout) * 2).min(left.into()) + 1000;
         let limit = Duration::from_millis(limit);
         let text = receive.recv_timeout(limit);
         // It stopped by itself, or never will.
@@ -101,6 +102,15 @@ impl Z3 {
     }
 }
 
+/// Milliseconds for a question. A second search has at most one second, so that
+/// it does not double the time of a hard question.
+fn limit(script: &str, timeout: u32) -> u32 {
+    match script.starts_with(OTHER_SEARCH) {
+        true => timeout.min(1000),
+        false => timeout,
+    }
+}
+
 /// Z3 4.8.12 reads some arrays of its model wrongly without this option. It
 /// comes after the question, because it can also change the search.
 fn with_right_values(script: &str) -> String {
@@ -110,4 +120,17 @@ fn with_right_values(script: &str) -> String {
         &format!("{ask}(set-option :model.inline_def true)\n"),
         1,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_second_search_has_less_time() {
+        let ask = "(check-sat)\n";
+        let again = format!("{OTHER_SEARCH}{ask}");
+        assert_eq!([limit(ask, 5000), limit(ask, 300)], [5000, 300]);
+        assert_eq!([limit(&again, 5000), limit(&again, 300)], [1000, 300]);
+    }
 }

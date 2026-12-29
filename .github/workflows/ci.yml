@@ -30,8 +30,7 @@ jobs:
         run: cargo fmt --all --check
       - name: Lint
         run: cargo clippy --workspace --all-targets -- -D warnings
-      - name: Install proof solver
-        run: sudo apt-get update && sudo apt-get install -y z3
+      - uses: ./.github/actions/z3
       - name: Test
         run: cargo test --workspace
       - name: One command runs every generated test of the bank
@@ -115,8 +114,7 @@ jobs:
         with:
           cache-provider: basic
           gradle-version: "8.14.3"
-      - name: Install proof solver
-        run: sudo apt-get update && sudo apt-get install -y z3
+      - uses: ./.github/actions/z3
       - name: Build the checker
         run: cargo build --release -p qedo-checker
       - name: Vet
@@ -240,8 +238,8 @@ jobs:
           cache: npm
           cache-dependency-path: web/docs/package-lock.json
       - run: cargo build --release --locked -p qedo-checker
-      - name: Install Z3 for the proofs on the pages
-        run: sudo apt-get update && sudo apt-get install -y z3
+      # For the proofs on the pages.
+      - uses: ./.github/actions/z3
       - name: Build and test the documentation
         working-directory: web/docs
         env:
@@ -362,12 +360,10 @@ jobs:
       - uses: taiki-e/install-action@cargo-mutants
       # Off PATH, so that the older proof tests check formulas only. With a
       # solver they take 40 seconds for each mutant. The check job runs them.
-      - name: Install proof solver
-        run: |
-          sudo apt-get update && sudo apt-get install -y z3
-          mkdir "$RUNNER_TEMP/solver"
-          sudo mv /usr/bin/z3 "$RUNNER_TEMP/solver/"
-          echo "QEDO_TEST_SOLVER=$RUNNER_TEMP/solver" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/z3
+        with:
+          path: false
+      - run: echo "QEDO_TEST_SOLVER=$RUNNER_TEMP/z3" >> "$GITHUB_ENV"
       - name: Diff against the base branch
         run: git diff origin/${{ github.base_ref }}...HEAD > pr.diff
       - name: Mutation testing (changed lines only)
@@ -459,8 +455,7 @@ jobs:
           gradle-version: ${{ matrix.gradle }}
       - name: Build the checker
         run: cargo build --release -p qedo-checker
-      - name: Install Z3 for the proof of the lessons
-        run: sudo apt-get update && sudo apt-get install -y z3
+      - uses: ./.github/actions/z3
       - name: Run the code of the lessons
         run: |
           sh ../../examples/cookie-jar/test.sh java kotlin
@@ -476,7 +471,6 @@ jobs:
       - name: Proofs from the class files of Java 25
         if: matrix.java == 25
         run: |
-          sudo apt-get update && sudo apt-get install -y z3
           gradle -p ../../tools/lower/cases/kotlin classes
           python3 ../../tools/lower/check.py "$QEDO" java kotlin
       - name: Mutation testing

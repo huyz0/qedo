@@ -1348,6 +1348,28 @@ class Pair:
         where = [" where:", "    t means tt - 1"] if self.shift else [""]
         lines += ["done when true", f'refines "{name}"{progress}{where[0]}', *where[1:]]
         self.refined = "\n".join(['model "Detailed"', *lines]) + "\n"
+        # With its own choices, so that the pairs without such lines stay as they were.
+        self.r = random.Random(f"fair {seed}")
+        if self.r.random() < 0.4:
+            self.fair([head for head, _ in [*actions, *own] if head.startswith("action")])
+
+    def fair(self, heads):
+        """Gives the simpler model a `fair` line, and often the other one too."""
+        r, one = self.r, self.r.choice
+        some = r.sample(heads, min(len(heads), one([1, 2])))
+        names = [re.search(r"action (\w+)", head)[1] for head in some]
+        if not names:
+            return
+        plain = lambda text: re.sub(rf"action ({'|'.join(names)}) \([\w ]+\):", r"action \1:", text)
+        each = "Own" in names and r.random() < 0.6
+        steps = [("p." if each else "C.") + n if n == "Own" else n for n in names]
+        steps = [f"({s} when b)" if r.random() < 0.3 else s for s in steps]
+        line = (" for each p in C: " if each else ": ") + " or ".join(steps)
+        kinds = ["fair", "strongly fair"]
+        self.text = plain(self.text) + one(kinds) + line + "\n"
+        self.refined = plain(self.refined)
+        if r.random() < 0.7:
+            self.refined += one(kinds) + line + "\n"
 
     def body(self, own):
         """Some lines of a step, which change something."""

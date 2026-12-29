@@ -1,0 +1,44 @@
+type P = {n: 0..1, ok: bool}
+type Pair = (0..1, 0..1)
+type Some = 0..1 or none
+type Few = 0..1
+var x: 0..3 = 0
+action A(s: set of 0..1, m: map 0..1 to bool, t: (0..1, bool, Few)):
+    x = len(s)
+action B(l: list of P max 2, o: 0..1 or none):
+    x = len(l)
+action C(p: Pair, o: Some):
+    x = 1
+-----
+var x: 0..3 = 0
+action A(l: list of 0..1):
+    x = len(l)
+-----
+var x: 0..3 = 0
+action A(l: set of int):
+    x = len(l)
+=====
+type P = {n: 0..1, ok: bool}
+type Pair = (0..1, 0..1)
+type Some = 0..1
+var x: 0..3 = 0
+refines "simple.qed"
+=====
+type P = { n: 0..1, ok: bool }
+type Pair = (0..1, 0..1)
+type Some = 0..1
+var x: 0..3 = 0
+expect "starts like simple.qed": (== x 0)
+expect "each step is a step of simple.qed": (always (or (or (== x (was x)) (some [s'1 in (call powerset (.. 0 1))] (some [m'2 in (call maps (.. 0 1) (set false true))] (some [t'6 in (joined (set-for (joined (set-for (set-for (tuple t'3 t'4 t'5) [t'5 in (.. 0 1)]) [t'4 in (set false true)])) [t'3 in (.. 0 1)]))] (and (in (call len s'1) (.. 0 3)) (== x (call len s'1))))))) (or (some [l'11 in (fold all'7 (set (list)) [i'8 in (.. 1 2)] (| all'7 (joined (set-for (set-for (call append list'9 x'10) [x'10 in P]) [list'9 in all'7]))))] (some [o'12 in (| (.. 0 1) (set none))] (and (in (call len l'11) (.. 0 3)) (== x (call len l'11))))) (some [p'13 in Pair] (some [o'14 in (| (.. 0 1) (set none))] (and (in 1 (.. 0 3)) (== x 1)))))))
+-----
+error: simple.qed, line 2: `refines` does not support a choice from this type
+ --> 5:9
+  |
+5 | refines "simple.qed"
+  |         ^^^^^^^^^^^^
+-----
+error: simple.qed, line 2: `refines` does not support a choice from this type
+ --> 5:9
+  |
+5 | refines "simple.qed"
+  |         ^^^^^^^^^^^^

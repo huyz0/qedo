@@ -21,9 +21,10 @@ qedo --version
 
 ```sh
 brew install z3            # macOS
-sudo apt install z3        # Debian and Ubuntu
 pip install z3-solver      # anywhere with Python
 ```
+
+Qedo is tested with the latest Z3. An older one, such as the one from `apt` on Debian and Ubuntu, works too, but may miss a proof or an example.
 
 If `z3 --version` prints a version, it is ready.
 

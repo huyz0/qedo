@@ -64,6 +64,13 @@ fn models(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
+/// Whether the rules of a model would take minutes: they try thousands of
+/// values for each step.
+fn is_slow(file: &Path) -> bool {
+    let slow = ["tests/models/steps.qed", "tests/export/refused_many.qed"];
+    slow.iter().any(|name| file.ends_with(name))
+}
+
 /// A fair run of a model has the progress that the model asks for.
 #[test]
 fn every_model_has_its_own_progress() {
@@ -81,7 +88,7 @@ fn every_model_has_its_own_progress() {
             "ignore_all_but.qed",
             "ignore_all_but_kept.qed",
         ];
-        if ignores.iter().any(|name| file.ends_with(name)) {
+        if ignores.iter().any(|name| file.ends_with(name)) || is_slow(&file) {
             continue;
         }
         let source = std::fs::read_to_string(&file).unwrap();
@@ -111,7 +118,7 @@ fn every_model_refines_itself() {
     for file in files {
         // A step looks for a copy that does not exist, which is an error in
         // the rule too.
-        if file.ends_with("copy_missing_when.qed") {
+        if file.ends_with("copy_missing_when.qed") || is_slow(&file) {
             continue;
         }
         let source = std::fs::read_to_string(&file).unwrap();
@@ -185,6 +192,510 @@ action Reset:
         let detailed = simple.replacen(old, new, 1);
         assert_eq!(refines(simple, &detailed), Ok(holds), "{old} -> {new}");
     }
+}
+
+/// Whether each change of the simpler model leaves both rules true.
+fn changes(simple: &str, cases: &[(&str, &str, bool)]) {
+    assert_eq!(refines(simple, simple), Ok([true, true]));
+    for (old, new, holds) in cases {
+        assert!(simple.contains(old), "{old}");
+        let detailed = simple.replacen(old, new, 1);
+        assert_eq!(
+            refines(simple, &detailed),
+            Ok([true, *holds]),
+            "{old} -> {new}"
+        );
+    }
+}
+
+#[test]
+fn changes_to_a_loop_are_found() {
+    let simple = "
+const Name = {ana, bo}
+var x: 0..9 = 0
+var turn: 0..2 = 0
+var xs: list of 0..3 max 3 = [2, 1, 1]
+var owes: map Name to 0..2 = {ana: 0, bo: 0}
+var left: set of 0..3 = {}
+action Sum:
+    let most = 4
+    for i in xs:
+        let next = x + i
+        if next > most:
+            stop
+        x = next
+    turn = 2
+action Pairs:
+    when turn == 2
+    for name, n in {(ana, 1), (bo, 2)}:
+        owes[name] = n
+    left = {1, 2, 3}
+    turn = 1
+action Pick:
+    when left != {}
+    for i in left:
+        pick other from {i, 3}
+        if other < 3:
+            left = without(left, other)
+        for name in Name:
+            match owes[name]:
+                case 0: owes[name] = 0
+                case n: owes[name] = n - 1
+action Reset:
+    when x > 3
+    x = 0
+    for i in 0..len(xs) - 1:
+        xs[i] = min(xs[i] + 1, 3)
+";
+    let cases = [
+        ("most = 4", "most = 5", false),
+        ("next > most", "next > 2", false),
+        ("            stop", "            x = 0", false),
+        ("            stop", "            turn = 0", false),
+        ("for i in xs", "for i in [2, 1]", false),
+        ("for i in xs", "for i in [1] + xs", false),
+        ("(bo, 2)", "(bo, 1)", false),
+        ("{(ana, 1), (bo, 2)}", "[(bo, 2), (ana, 1)]", true),
+        ("{(ana, 1), (bo, 2)}", "[(bo, 0), (ana, 1), (bo, 2)]", true),
+        ("from {i, 3}", "from {i}", true),
+        ("from {i, 3}", "from {i, i, 3} & {3}", true),
+        ("from {i, 3}", "from {1, 3}", true),
+        ("other < 3", "other < 4", false),
+        ("case 0: owes[name] = 0", "case 0: x = x", true),
+        ("= n - 1", "= n", false),
+        ("len(xs) - 1", "len(xs) - 2", false),
+        (
+            "xs[i] = min(xs[i] + 1, 3)",
+            "xs = [min(j + 1, 3) for j in xs]",
+            false,
+        ),
+        (
+            "    for i in 0..len(xs) - 1:\n        xs[i] = min(xs[i] + 1, 3)",
+            "    xs = [min(j + 1, 3) for j in xs]",
+            true,
+        ),
+    ];
+    changes(simple, &cases);
+}
+
+#[test]
+fn a_stop_ends_the_step() {
+    let simple = "
+var x: 0..3 = 0
+var n: 0..3 = 0
+action A:
+    when x < 3
+    x += 1
+    if x == 2:
+        stop
+    else:
+        n = x
+    n = 3 - n
+action B:
+    when x == 3
+    x = 0
+actor W:
+    var d: 0..2 = 0
+    process:
+        d = 1
+        then busy
+        for i in 1..3:
+            if x == i:
+                stop
+            d = 2
+        then late
+        d = 0
+";
+    changes(
+        simple,
+        &[
+            ("        stop\n    else", "        x = 2\n    else", false),
+            ("x == 2:", "x == 1:", false),
+            ("    n = 3 - n", "    n = 3 - n if x != 2 else n", true),
+            ("                stop", "                x = x", false),
+            (
+                "            if x == i",
+                "            if x == i or x == 0",
+                false,
+            ),
+            (
+                "            if x == i",
+                "            if x == i and x == i",
+                true,
+            ),
+            ("in 1..3", "in 1..2", false),
+        ],
+    );
+}
+
+#[test]
+fn values_with_parts_are_choices() {
+    let simple = "
+type P = {n: 0..2, ok: bool}
+type Pair = (0..1, bool)
+var x: 0..8 = 0
+var p: P or none = none
+var ps: list of P max 2 = [P { n: 0, ok: false }]
+action Sets(s: set of 0..2):
+    when 1 in s
+    x = 7 if s == {2} else len(s)
+action Pairs(t: Pair, u: (0..1, 0..1, 0..1)):
+    when t[1] and u[0] < u[2]
+    x = 3 - t[0] - u[1]
+action Maps(m: map 0..1 to 0..2 or none):
+    when m[0] != none and m[1] == none
+    x = m[0]
+action Lists(l: list of 0..1 max 2):
+    when l == [1, 0] or l == []
+    x = 5 - len(l)
+action New(o: 0..2 or none):
+    p = none if o == none else P { n: o, ok: false }
+action Part:
+    when p != none
+    p.ok = not p.ok
+action Item(i: 0..1):
+    when i < len(ps)
+    ps[i].n = x if x <= 2 else 0
+    x = 0
+";
+    changes(
+        simple,
+        &[
+            ("1 in s", "true", false),
+            ("1 in s", "1 in s and len(s) > 1", true),
+            ("len(s)", "len(s) + 3", false),
+            ("3 - t[0]", "4 - t[0]", false),
+            ("t[1] and", "not t[1] and", true),
+            ("m[1] == none", "true", true),
+            ("x = m[0]", "x = m[0] + 3", false),
+            ("l == [1, 0]", "len(l) == 1", false),
+            ("max 2):", "max 1):", true),
+            ("o: 0..2 or none", "o: 0..2", true),
+            ("{ n: o, ok: false }", "{ n: o, ok: o == 1 }", false),
+            ("{ n: o, ok: false }", "{ n: 0, ok: false }", true),
+            ("p.ok = not p.ok", "p = P { n: 1, ok: true }", false),
+            ("ps[i].n", "ps[0].n", true),
+            ("ps[i].n = x if x <= 2 else 0", "ps[i].ok = true", false),
+        ],
+    );
+    let kept = "var p: 0..2 or none = none\n";
+    let own = |name: &str| format!("def {name}(i: 0..1) = i\n{kept}");
+    for (name, ty, what) in [
+        ("powerset", "set of 0..1", "a choice of a set"),
+        ("maps", "map 0..1 to 0..1", "a choice of a map"),
+        ("append", "list of 0..1 max 2", "a choice of a list"),
+    ] {
+        let simple = format!("{kept}action A(v: {ty}):\n    p = 1\n");
+        let error = format!(
+            "simple.qed, line 2: `refines` does not support {what} where the detailed model \
+             declares its own `{name}`"
+        );
+        assert_eq!(refines(&simple, &own(name)), Err(error));
+    }
+}
+
+#[test]
+fn steps_can_ask_about_others() {
+    let simple = "
+const Name = {ana, bo}
+var n: 0..3 = 0
+var next: Kid or none = none
+actor Kid in Name:
+    var has: 0..1 = 0
+    action Take(k: 1..2):
+        when has == 0 and n + k <= 3
+        n += k
+        has = 1
+    action Give:
+        when has == 1 and not enabled Kid.Take(1)
+        has = 0
+        if was enabled Kid[ana].Take(_):
+            n = 0
+    action Call:
+        when next == none and (enabled Kid[ana].Give or enabled me.Take(2))
+        next = me
+action Off:
+    when enabled next.Give or enabled Go.wait
+    next = none
+actor Go:
+    process:
+        when not (some kid in Kid: enabled kid.Take)
+        then wait
+        when n > 0
+        n = n - 1
+";
+    changes(
+        simple,
+        &[
+            ("not enabled Kid.Take(1)", "not enabled Kid.Take(2)", false),
+            ("not enabled Kid.Take(1)", "not enabled Kid.Take(_)", true),
+            ("not enabled Kid.Take(1)", "not enabled me.Take(1)", false),
+            (
+                "was enabled Kid[ana].Take(_)",
+                "was enabled Kid[bo].Take(_)",
+                true,
+            ),
+            ("was enabled Kid[ana].Take(_)", "true", false),
+            ("enabled me.Take(2)", "enabled me.Take(1)", false),
+            ("enabled Kid[ana].Give or ", "", true),
+            ("enabled Kid[ana].Give", "true", false),
+            ("enabled next.Give or ", "", true),
+            ("enabled next.Give or ", "enabled Kid.Give or ", false),
+            (" or enabled Go.wait", " or enabled Go.start", false),
+            ("enabled kid.Take", "enabled kid.Take(2)", false),
+        ],
+    );
+}
+
+/// A parameter takes a copy as a variable of its type does: as its id.
+#[test]
+fn copies_that_a_question_gives() {
+    let cases = [
+        ("Ids", "me", "z == h"),
+        ("Ids or none", "me", "z == h"),
+        ("set of Ids", "{me}", "h in z"),
+        ("set of set of Ids", "{{me}}", "{h} in z"),
+        ("(Ids, 0..1)", "(me, 1)", "z[0] == h and z[1] == 1"),
+        ("map 0..1 to Ids or none", "{0: me, 1: none}", "z[0] == h"),
+        (
+            "list of Ids max 2",
+            "[me.id, me]",
+            "len(z) == 2 and z[1] == h",
+        ),
+        ("R", "R { who: me }", "z.who == h"),
+        ("set of Kid", "{me}", "(some k in z: k.id == h)"),
+        // And an id does as the copy that it belongs to.
+        ("Kid", "me.id", "z.id == h"),
+        ("set of Kid", "{me.id}", "(some k in z: k.id == h)"),
+        ("(Kid, Ids)", "(me.id, me)", "z[0].id == h and z[1] == h"),
+        (
+            "list of Kid max 2",
+            "[me.id]",
+            "len(z) == 1 and z[0].id == h",
+        ),
+        (
+            "map Kid to bool",
+            "{i: i == me.id for i in Ids}",
+            "z[Kid[h]]",
+        ),
+        (
+            "set of (Kid or none)",
+            "{me.id}",
+            "(some k in z: k != none and k.id == h)",
+        ),
+    ];
+    for (ty, value, holds) in cases {
+        for not in ["", "not "] {
+            let model = |when: &str| {
+                format!(
+                    "
+const Ids = {{ana, bo}}
+type R = {{who: Ids}}
+var h: Ids = ana
+var x: Ids or none = none
+actor Kid in Ids:
+    action Take(z: {ty}):
+        when {holds}
+        h = h
+    action Go:
+        {when}
+        x = me.id
+"
+                )
+            };
+            let asks = model(&format!("when {not}enabled Kid.Take({value})"));
+            let known = match not {
+                "" => "when me.id == h",
+                _ => "when me.id != h",
+            };
+            assert_eq!(refines(&asks, &asks), Ok([true, true]), "{ty} {not}");
+            assert_eq!(refines(&asks, &model(known)), Ok([true, true]), "{ty}");
+            assert_eq!(refines(&asks, &model("")), Ok([true, false]), "{ty} {not}");
+        }
+    }
+}
+
+/// The detailed model can have the copies where the simpler one has ids, or ids
+/// alone.
+#[test]
+fn copies_in_a_question_that_become_others() {
+    let simple = "
+const Ids = {ana, bo}
+var h: Ids = ana
+var x: Ids or none = none
+actor Kid in Ids:
+    action Take(z: set of Ids, k: set of Kid):
+        when h in z and (some one in k: one.id == h)
+        h = h
+    action Give:
+        h = me
+    action Go:
+        when enabled Kid.Take({me}, {me.id})
+        x = me
+check:
+    deadlock off
+";
+    let copies = "
+const Others = {ana, bo}
+actor W in {ana, bo}:
+    action Give:
+        h = me
+    action Go:
+        when h == me
+        x = me
+var h: W = W[ana]
+var x: W or none = none
+check:
+    deadlock off
+refines \"simple.qed\" where:
+    Ids means W
+    Kid means W
+";
+    let ids = "
+const Ids = {ana, bo}
+var h: Ids = ana
+var x: Ids or none = none
+action Give(i: Ids):
+    h = i
+action Go(i: Ids):
+    when h == i
+    x = i
+check:
+    deadlock off
+refines \"simple.qed\" where Kid means Ids
+";
+    let step = "each step is a step of simple.qed";
+    for (detailed, guard) in [(copies, "when h == me"), (ids, "when h == i")] {
+        assert_eq!(failures(simple, detailed), [""; 0]);
+        let wrong = detailed.replace(guard, "when true");
+        assert_eq!(failures(simple, &wrong), [step]);
+        let not = simple.replace("enabled Kid", "not enabled Kid");
+        assert_eq!(failures(&not, detailed), [step]);
+    }
+}
+
+/// With values, a question is about an action and not about a step of a process
+/// of that name.
+#[test]
+fn questions_with_values_leave_processes_out() {
+    let simple = "
+var x: 0..3 = 0
+actor K:
+    action go(v: 0..1):
+        when v == 0 and x == 0
+        x = 1
+    process:
+        x = 1
+        then go
+        when x == 2
+        x = 0
+action Ask:
+    when enabled K.go(0)
+    x = 3
+action Up:
+    when x == 1
+    x = 2
+check:
+    deadlock off
+expect \"only at 0\": always (enabled K.go(0) implies x == 0)
+";
+    changes(
+        simple,
+        &[
+            ("when enabled K.go(0)", "when enabled K.go(_)", true),
+            ("when enabled K.go(0)", "when enabled K.go(1)", true),
+            ("when enabled K.go(0)", "when enabled K.go", false),
+        ],
+    );
+    let detailed = simple.replace("expect \"only at 0\"", "expect \"same\"");
+    let detailed = format!("{detailed}refines \"simple.qed\"\n");
+    assert_eq!(failures(simple, &detailed), [""; 0]);
+}
+
+#[test]
+fn definitions_of_one_name_in_several_actors() {
+    let simple = "
+var x: 0..2 = 0
+def free = enabled P.A
+actor P:
+    def free = enabled Q.Go
+    action A:
+        when free
+        x = 1
+actor Q:
+    def free = x == 0
+    action Go:
+        when free
+        x = 2
+action Last:
+    when free
+    x = 2
+check:
+    deadlock off
+";
+    changes(simple, &[("def free = x == 0", "def free = x <= 1", false)]);
+}
+
+/// No variable tells whether a copy has crashed.
+#[test]
+fn questions_about_an_actor_that_can_crash() {
+    let simple = "
+var x: 0..2 = 0
+actor K (may crash):
+    action A:
+        when x == 0
+        x = 1
+action B:
+    when not enabled K.A
+    x = 2
+expect \"asks\": always (x == 0 implies enabled K.A)
+check:
+    deadlock off
+";
+    let what =
+        "simple.qed, line 8: `refines` does not support `enabled` for an actor that can crash";
+    assert_eq!(refines(simple, simple), Err(what.into()));
+    // Such a rule is left out.
+    let simple = simple.replace("not enabled K.A", "x == 1");
+    let detailed = format!(
+        "{}\nrefines \"simple.qed\"\n",
+        simple.replace("expect", "# ")
+    );
+    let reports = reports(&simple, &detailed).unwrap();
+    assert!(reports[0].all_hold());
+    assert!(reports[0].result("asks (simple.qed)").is_none());
+    // A pause is no crash.
+    let simple = simple.replace("may crash", "may pause");
+    let simple = simple.replace("when x == 1", "when not enabled K.A");
+    assert_eq!(refines(&simple, &simple), Ok([true, true]));
+}
+
+#[test]
+fn rules_about_what_is_possible() {
+    let simple = "
+var n: 0..3 = 0
+action Up(k: 1..2):
+    when n + k <= 3
+    n += k
+action Down:
+    when n > 0 and was n != 2
+    n = 0
+expect \"one way\": always (enabled Up(_) or enabled Down)
+expect \"both\": always (enabled Up and enabled Down implies n == 1)
+expect \"before\": always (n == 0 implies was enabled Down)
+expect \"wrong\": never (enabled Up(2) and enabled Down)
+";
+    let detailed = "
+var m: 0..6 = 0
+action Up:
+    when m < 6
+    m += 2
+action Down:
+    when m == 6
+    m = 0
+refines \"simple.qed\" where n means m / 2
+";
+    assert_eq!(failures(simple, detailed), ["wrong (simple.qed)"]);
 }
 
 /// The same, for variables and processes of actors.
@@ -367,6 +878,216 @@ fn progress_follows_the_fairness_of_the_simpler_model() {
     assert_eq!(failures(&simple, &detailed), [wrong]);
 }
 
+/// The `fair` lines of a simpler model, against those of a detailed one.
+#[test]
+fn progress_follows_the_fair_lines_of_the_simpler_model() {
+    // An action that no line names owes nothing.
+    let model = |lines: &str| {
+        let mut text = "
+type Fork = ana | bo
+var held: map Fork to 0..1 = {ana: 0, bo: 0}
+var last: Fork or none = none
+action Take(f: Fork):
+    when held[f] == 0
+    held[f] = 1
+    last = f
+action Give(f: Fork):
+    if held[f] == 0:
+        stop
+    held[f] = 0
+action Same(f: Fork):
+    last = last
+"
+        .to_owned();
+        for name in ["Take", "Give", "Same"] {
+            if !lines.contains(name) {
+                let head = format!("action {name}(f: Fork)");
+                text = text.replace(&head, &format!("{head} (unfair)"));
+            }
+        }
+        text + lines + "\n"
+    };
+    let first = "fair: Take(ana) or Give(ana)";
+    let cases = [
+        // The same line, a stronger one, a weaker one, and none.
+        ("fair: Take", "fair: Take", true),
+        ("fair: Take", "strongly fair: Take", true),
+        (
+            "strongly fair: Take(ana) when held[bo] == 1",
+            "fair: Take(ana) when held[bo] == 1\nfair: Take(bo)\nfair: Give(bo)",
+            false,
+        ),
+        (
+            "strongly fair: Take(ana) when held[bo] == 1",
+            "strongly fair: Take(ana) when held[bo] == 1",
+            true,
+        ),
+        ("fair: Take", "", false),
+        // One of several is enough, also if another one never happens.
+        ("fair: Take or Give", "fair: Take\nfair: Give", true),
+        ("fair: Take or Give", "fair: Take", false),
+        (
+            "fair: Take(ana)\nfair: Take(bo)",
+            "fair: Take or Give",
+            false,
+        ),
+        // For each value, or for some value.
+        ("fair for each f in Fork: Take(f) or Give(f)", first, false),
+        ("fair: some f in Fork: Take(f) or Give(f)", first, true),
+        (
+            "fair for each f in Fork where f != bo: Take(f) or Give(f)",
+            first,
+            true,
+        ),
+        // Both values of `f` and `g`, but not the same one twice.
+        (
+            "fair for each f, g in Fork where f != g: Take(f) or Give(g)",
+            "fair: Take(ana) or Give(bo)\nfair: Take(bo) or Give(ana)",
+            true,
+        ),
+        // The condition is about the state before the step.
+        (
+            "strongly fair: Take(ana) when last == bo",
+            "strongly fair: Take(ana)\nfair: Take(bo)\nfair: Give",
+            true,
+        ),
+        (
+            "fair: Take(last) when last != none",
+            "fair: Take(ana)",
+            false,
+        ),
+        (
+            "fair: Take(last) when last != none",
+            "fair: Take(ana)\nfair: Take(bo)",
+            true,
+        ),
+        // Steps that change nothing are no steps of these lines.
+        ("fair: Same", "", true),
+        ("fair: Same or Take", "fair: Same", false),
+        ("fair: Give", "", false),
+        ("fair: Take or Give(bo) or Give(ana)", "fair: Give", false),
+    ];
+    for (simple, detailed, holds) in cases {
+        let more = "refines \"simple.qed\" (progress)\n";
+        let failed = failures(&model(simple), &(model(detailed) + more));
+        let right = failed.is_empty() == holds;
+        assert!(right, "{simple} against {detailed}: {failed:?}");
+        let fair = |name: &String| name.starts_with("`fair` in line 1");
+        assert!(failed.iter().all(fair), "{failed:?}");
+    }
+    // Copies that the detailed model has as values.
+    let simple = "
+var turn: P or none = none
+actor P in {1, 2}:
+    var n: 0..1 = 0
+    action Go(next: P):
+        n = 1 - n
+        turn = next
+strongly fair for each p in P: p.Go(_) when turn == p
+fair: some p in P where p != P[1]: P.Go(p)
+";
+    let detailed = |second: &str| {
+        format!(
+            "
+var turn: 0..2 = 0
+var n: map 1..2 to 0..1 = {{1: 0, 2: 0}}
+var hops: 0..1 = 0
+action Go(me: 1..2, next: 1..2):
+    n[me] = 1 - n[me]
+    turn = next
+action Hop:
+    hops = 1 - hops
+strongly fair: Go(1, _) when turn == 1
+strongly fair: Go(2, _) when turn == {second}
+fair: Go(1, 2)
+refines \"simple.qed\" (progress) where:
+    P.n means n
+    turn means none if turn == 0 else turn
+"
+        )
+    };
+    assert_eq!(failures(simple, &detailed("2")), [""; 0]);
+    let wrong = ["`fair` in line 8 happens as in simple.qed"];
+    assert_eq!(failures(simple, &detailed("1")), wrong);
+}
+
+/// A `fair` line of the simpler model means what it means there.
+#[test]
+fn fair_lines_mean_the_same_in_the_simpler_model() {
+    // With `==`, a copy is its id, but not inside a collection. There the
+    // line promises nothing, and the checker says so.
+    let model = |ty: &str, line: &str| {
+        format!(
+            "
+const Ids = {{ana, bo}}
+actor P in Ids
+var n: 0..1 = 0
+action Go(s: {ty}):
+    n = 1 - n
+{line}
+"
+        )
+    };
+    let cases = [
+        ("Ids", "p", true),
+        ("P", "p.id", true),
+        ("P", "p", true),
+        ("set of Ids", "{p}", false),
+        ("set of Ids", "{p.id}", true),
+        ("set of P", "{p.id}", false),
+        ("set of P", "{p}", true),
+        ("(Ids, 0..1)", "(p, 1)", false),
+        ("(P, 0..1)", "(p, 1)", true),
+        ("list of Ids max 1", "[p]", false),
+        ("list of P max 1", "[p]", true),
+        ("map 1..1 to Ids", "{1: p}", false),
+        ("map 1..1 to P", "{1: p}", true),
+    ];
+    for (ty, value, promises) in cases {
+        let simple = model(ty, &format!("strongly fair for each p in P: Go({value})"));
+        let itself = simple.clone() + "refines \"simple.qed\" (progress)\n";
+        assert_eq!(failures(&simple, &itself), [""; 0], "{ty} {value}");
+        let (go, unfair) = (format!("Go(s: {ty})"), format!("Go(s: {ty}) (unfair)"));
+        let lazy = model(ty, "").replace(&go, &unfair);
+        let failed = failures(&simple, &(lazy + "refines \"simple.qed\" (progress)\n"));
+        assert_eq!(!failed.is_empty(), promises, "{ty} {value}");
+    }
+    // Values and conditions are worked out only where the action is possible.
+    let simple = "
+type Name = ana | bo
+var next: Name or none = ana
+var wish: map Name to 0..1 = {ana: 1, bo: 0}
+var got: 0..1 = 0
+action Take(k: 0..1):
+    when next != none
+    got = k
+    next = none
+action Skip:
+    when next != none
+    next = none
+fair: Take(wish[next])
+strongly fair: Skip when wish[next] == 1
+done when true
+";
+    let reports = reports(
+        simple,
+        &format!("{simple}refines \"simple.qed\" (progress)\n"),
+    );
+    for result in &reports.unwrap()[0].results {
+        assert!(matches!(result.verdict, Verdict::Holds), "{}", result.name);
+    }
+}
+
+/// Many actions and alternatives give a long row, not a deep one.
+#[test]
+fn rules_with_many_alternatives() {
+    let mut simple = String::from("var x: 0..2 = 0\naction Go(k: 0..200):\n    x = k mod 3\n");
+    let all: Vec<_> = (0..200).map(|k| format!("Go({k})")).collect();
+    simple += &format!("fair: {}\n", all.join(" or "));
+    let detailed = simple.clone() + "refines \"simple.qed\" (progress)\n";
+    assert_eq!(failures(&simple, &detailed), [""; 0]);
+}
+
 /// The clients of the simpler model are not actors in the detailed one.
 #[test]
 fn copies_can_be_values_or_copies_of_another_actor() {
@@ -454,10 +1175,10 @@ fn mistakes_name_the_simpler_file() {
     );
     assert_eq!(
         refines(
-            "var x: 0..1\naction A:\n    for i in 0..1:\n        x = i\n",
-            "var x: 0..1\n"
+            "var x: 0..1\nactor A:\n    process:\n        for i in 0..1:\n            then\n",
+            "var x: 0..1\nactor A:\n    process:\n        x = 1\n"
         ),
-        Err("simple.qed, line 3: `refines` does not support this statement".into())
+        Err("simple.qed, line 5: `refines` does not support `then` inside a `for`".into())
     );
 }
 

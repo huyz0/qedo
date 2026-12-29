@@ -1,0 +1,137 @@
+const Name = {ana, bo}
+var x: 0..3 = 0
+var q: Kid or none = none
+actor Kid in Name:
+    var c: 0..1 = 0
+    action Take(n: 1..2, m: 0..1):
+        when x < n and c == m
+        x = n
+    action Ask:
+        when enabled me.Take(1, _) or not enabled Kid.Take
+        c = 1
+    process:
+        when enabled One.Go or enabled q.first
+        then first
+        when x == 1
+        c = 0
+        then second
+        x = 2
+actor One:
+    action Go:
+        when enabled Kid[ana].Ask and enabled Down
+        x = 0
+action Down:
+    when was x > 0 and x == 1
+    x -= 1
+    for i in 0..1:
+        if was enabled Kid.second:
+            x = i
+def down = enabled Down
+expect "e": always (down or was enabled Down or was x == 0)
+-----
+var x: 0..3 = 0
+action A:
+    when enabled B
+    x = 1
+action B:
+    when enabled A
+    x = 2
+-----
+var x: 0..3 = 0
+action A:
+    when enabled A(1)
+    x = 1
+action B(n: 0..1):
+    when enabled B()
+    x = 1
+-----
+var x: 0..3 = 0
+action A:
+    when enabled C
+    x = 1
+-----
+var x: 0..3 = 0
+actor D:
+    action E:
+        x = 1
+action A:
+    when enabled D.F
+    x = 1
+-----
+var x: 0..3 = 0
+action A:
+    when enabled x.B
+    x = 1
+-----
+var x: 0..3 = 0
+action A:
+    when enabled (1 + 1)
+    x = 1
+=====
+const Name = {ana, bo}
+var x: 0..3 = 0
+var q: Kid or none = none
+actor Kid in Name:
+    var c: 0..1 = 0
+    process:
+        c = 1
+        then first
+        c = 0
+        then second
+        x = 2
+actor One:
+    var z: 0..1 = 0
+refines "simple.qed"
+=====
+const Name = (set ana bo)
+var x: 0..3 = 0
+var q: Kid or none = none
+actor Kid in Name:
+  var c: 0..1 = 0
+  process:
+    c = 1
+    then first
+    c = 0
+    then second
+    x = 2
+actor One:
+  var z: 0..1 = 0
+expect "starts like simple.qed": (and (and (and (== x 0) (== (if true q none) none)) (all [me'3 in Kid] (== ([] (map-of [c'1 in Kid] (. c'1 c)) me'3) 0))) (all [me'4 in Kid] (== ([] (map-of [c'2 in Kid] (if (is-at c'2 start) 1 (if (is-at c'2 first) 3 (if (is-at c'2 second) 6 (if (is-done c'2) -1 -2))))) me'4) 1)))
+expect "each step is a step of simple.qed": (always (or (or (or (and (and (and (== x (was x)) (== q (was q))) (== (map-of [c'1 in Kid] (. c'1 c)) (was (map-of [c'1 in Kid] (. c'1 c))))) (== (map-of [c'2 in Kid] (if (is-at c'2 start) 1 (if (is-at c'2 first) 3 (if (is-at c'2 second) 6 (if (is-done c'2) -1 -2))))) (was (map-of [c'2 in Kid] (if (is-at c'2 start) 1 (if (is-at c'2 first) 3 (if (is-at c'2 second) 6 (if (is-done c'2) -1 -2)))))))) (some [me'5 in Kid] (some [n'6 in (.. 1 2)] (some [m'7 in (.. 0 1)] (and (and (< (was x) n'6) (== ([] (was (map-of [c'1 in Kid] (. c'1 c))) me'5) m'7)) (and (in n'6 (.. 0 3)) (and (and (and (== x n'6) (== q (was q))) (== (map-of [c'1 in Kid] (. c'1 c)) (was (map-of [c'1 in Kid] (. c'1 c))))) (== (map-of [c'2 in Kid] (if (is-at c'2 start) 1 (if (is-at c'2 first) 3 (if (is-at c'2 second) 6 (if (is-done c'2) -1 -2))))) (was (map-of [c'2 in Kid] (if (is-at c'2 start) 1 (if (is-at c'2 first) 3 (if (is-at c'2 second) 6 (if (is-done c'2) -1 -2)))))))))))))) (or (some [me'5 in Kid] (and (or (and (in me'5 Kid) (some [n'8 in (.. 1 2)] (and (== n'8 1) (some [m'9 in (.. 0 1)] (and (and (< (was x) n'8) (== ([] (was (map-of [c'1 in Kid] (. c'1 c))) me'5) m'9)) (and (in n'8 (.. 0 3)) true)))))) (not (some [me'10 in Kid] (some [n'11 in (.. 1 2)] (some [m'12 in (.. 0 1)] (and (and (< (was x) n'11) (== ([] (was (map-of [c'1 in Kid] (. c'1 c))) me'10) m'12)) (and (in n'11 (.. 0 3)) true))))))) (and (in me'5 Kid) (and (in 1 (.. 0 1)) (and (and (and (== x (was x)) (== q (was q))) (== (map-of [c'1 in Kid] (. c'1 c)) (map-of [k'13 in Kid] (if (== k'13 me'5) 1 ([] (was (map-of [c'1 in Kid] (. c'1 c))) k'13))))) (== (map-of [c'2 in Kid] (if (is-at c'2 start) 1 (if (is-at c'2 first) 3 (if (is-at c'2 second) 6 (if (is-done c'2) -1 -2))))) (was (map-of [c'2 in Kid] (if (is-at c'2 start) 1 (if (is-at c'2 first) 3 (if (is-at c'2 second) 6 (if (is-done c'2) -1 -2)))))))))))) (some [me'5 in Kid] (and (== ([] (was (map-of [c'2 in Kid] (if (is-at c'2 start) 1 (if (is-at c'2 first) 3 (if (is-at c'2 second) 6 (if (is-done c'2) -1 -2)))))) me'5) 1) (and (or (and (and (and (in ([] Kid ana) Kid) (and (or (and (in ([] Kid ana) Kid) (some [n'14 in (.. 1 2)] (and (== n'14 1) (some [m'15 in (.. 0 1)] (and (and (< (was x) n'14) (== ([] (was (map-of [c'1 in Kid] (. c'1 c))) ([] Kid ana)) m'15)) (and (in n'14 (.. 0 3)) true)))))) (not (some [me'16 in Kid] (some [n'17 in (.. 1 2)] (some [m'18 in (.. 0 1)] (and (and (< (was x) n'17) (== ([] (was (map-of [c'1 in Kid] (. c'1 c))) me'16) m'18)) (and (in n'17 (.. 0 3)) true))))))) (and (in ([] Kid ana) Kid) (and (in 1 (.. 0 1)) true)))) (and (and (> (was x) 0) (== (was x) 1)) (and (in (- (was x) 1) (.. 0 3)) (some [l'23 in (fold all'20 (set (tuple false (- (was x) 1))) [x'21 in (.. 0 1)] (joined (set-for (| (if (some [me'24 in Kid] (and (== ([] (was (map-of [c'2 in Kid] (if (is-at c'2 start) 1 (if (is-at c'2 first) 3 (if (is-at c'2 second) 6 (if (is-done c'2) -1 -2)))))) me'24) 6) (and (in 2 (.. 0 3)) true))) (if (in x'21 (.. 0 3)) (set (tuple false x'21)) {}) {}) (if (not (some [me'24 in Kid] (and (== ([] (was (map-of [c'2 in Kid] (if (is-at c'2 start) 1 (if (is-at c'2 first) 3 (if (is-at c'2 second) 6 (if (is-done c'2) -1 -2)))))) me'24) 6) (and (in 2 (.. 0 3)) true)))) (set (tuple false ([] t'22 1))) {})) [t'22 in all'20])))] true)))) (and (in 0 (.. 0 3)) true)) (and (in (was q) Kid) (and (== ([] (was (map-of [c'2 in Kid] (if (is-at c'2 start) 1 (if (is-at c'2 first) 3 (if (is-at c'2 second) 6 (if (is-done c'2) -1 -2)))))) (was q)) 3) (and (== (was x) 1) (and (in (was q) Kid) (and (in 0 (.. 0 1)) true)))))) (and (and (and (== x (was x)) (== q (was q))) (== (map-of [c'1 in Kid] (. c'1 c)) (was (map-of [c'1 in Kid] (. c'1 c))))) (== (map-of [c'2 in Kid] (if (is-at c'2 start) 1 (if (is-at c'2 first) 3 (if (is-at c'2 second) 6 (if (is-done c'2) -1 -2))))) (map-of [k'29 in Kid] (if (== k'29 me'5) 3 ([] (was (map-of [c'2 in Kid] (if (is-at c'2 start) 1 (if (is-at c'2 first) 3 (if (is-at c'2 second) 6 (if (is-done c'2) -1 -2)))))) k'29)))))))))) (or (or (some [me'5 in Kid] (and (== ([] (was (map-of [c'2 in Kid] (if (is-at c'2 start) 1 (if (is-at c'2 first) 3 (if (is-at c'2 second) 6 (if (is-done c'2) -1 -2)))))) me'5) 3) (and (== (was x) 1) (and (in me'5 Kid) (and (in 0 (.. 0 1)) (and (and (and (== x (was x)) (== q (was q))) (== (map-of [c'1 in Kid] (. c'1 c)) (map-of [k'28 in Kid] (if (== k'28 me'5) 0 ([] (was (map-of [c'1 in Kid] (. c'1 c))) k'28))))) (== (map-of [c'2 in Kid] (if (is-at c'2 start) 1 (if (is-at c'2 first) 3 (if (is-at c'2 second) 6 (if (is-done c'2) -1 -2))))) (map-of [k'30 in Kid] (if (== k'30 me'5) 6 ([] (was (map-of [c'2 in Kid] (if (is-at c'2 start) 1 (if (is-at c'2 first) 3 (if (is-at c'2 second) 6 (if (is-done c'2) -1 -2)))))) k'30)))))))))) (some [me'5 in Kid] (and (== ([] (was (map-of [c'2 in Kid] (if (is-at c'2 start) 1 (if (is-at c'2 first) 3 (if (is-at c'2 second) 6 (if (is-done c'2) -1 -2)))))) me'5) 6) (and (in 2 (.. 0 3)) (and (and (and (== x 2) (== q (was q))) (== (map-of [c'1 in Kid] (. c'1 c)) (was (map-of [c'1 in Kid] (. c'1 c))))) (== (map-of [c'2 in Kid] (if (is-at c'2 start) 1 (if (is-at c'2 first) 3 (if (is-at c'2 second) 6 (if (is-done c'2) -1 -2))))) (map-of [k'31 in Kid] (if (== k'31 me'5) -1 ([] (was (map-of [c'2 in Kid] (if (is-at c'2 start) 1 (if (is-at c'2 first) 3 (if (is-at c'2 second) 6 (if (is-done c'2) -1 -2)))))) k'31))))))))) (or (and (and (and (in ([] Kid ana) Kid) (and (or (and (in ([] Kid ana) Kid) (some [n'32 in (.. 1 2)] (and (== n'32 1) (some [m'33 in (.. 0 1)] (and (and (< (was x) n'32) (== ([] (was (map-of [c'1 in Kid] (. c'1 c))) ([] Kid ana)) m'33)) (and (in n'32 (.. 0 3)) true)))))) (not (some [me'34 in Kid] (some [n'35 in (.. 1 2)] (some [m'36 in (.. 0 1)] (and (and (< (was x) n'35) (== ([] (was (map-of [c'1 in Kid] (. c'1 c))) me'34) m'36)) (and (in n'35 (.. 0 3)) true))))))) (and (in ([] Kid ana) Kid) (and (in 1 (.. 0 1)) true)))) (and (and (> (was x) 0) (== (was x) 1)) (and (in (- (was x) 1) (.. 0 3)) (some [l'41 in (fold all'38 (set (tuple false (- (was x) 1))) [x'39 in (.. 0 1)] (joined (set-for (| (if (some [me'42 in Kid] (and (== ([] (was (map-of [c'2 in Kid] (if (is-at c'2 start) 1 (if (is-at c'2 first) 3 (if (is-at c'2 second) 6 (if (is-done c'2) -1 -2)))))) me'42) 6) (and (in 2 (.. 0 3)) true))) (if (in x'39 (.. 0 3)) (set (tuple false x'39)) {}) {}) (if (not (some [me'42 in Kid] (and (== ([] (was (map-of [c'2 in Kid] (if (is-at c'2 start) 1 (if (is-at c'2 first) 3 (if (is-at c'2 second) 6 (if (is-done c'2) -1 -2)))))) me'42) 6) (and (in 2 (.. 0 3)) true)))) (set (tuple false ([] t'40 1))) {})) [t'40 in all'38])))] true)))) (and (in 0 (.. 0 3)) (and (and (and (== x 0) (== q (was q))) (== (map-of [c'1 in Kid] (. c'1 c)) (was (map-of [c'1 in Kid] (. c'1 c))))) (== (map-of [c'2 in Kid] (if (is-at c'2 start) 1 (if (is-at c'2 first) 3 (if (is-at c'2 second) 6 (if (is-done c'2) -1 -2))))) (was (map-of [c'2 in Kid] (if (is-at c'2 start) 1 (if (is-at c'2 first) 3 (if (is-at c'2 second) 6 (if (is-done c'2) -1 -2)))))))))) (and (and (> (was x) 0) (== (was x) 1)) (and (in (- (was x) 1) (.. 0 3)) (some [l'47 in (fold all'44 (set (tuple false (- (was x) 1))) [x'45 in (.. 0 1)] (joined (set-for (| (if (some [me'48 in Kid] (and (== ([] (was (map-of [c'2 in Kid] (if (is-at c'2 start) 1 (if (is-at c'2 first) 3 (if (is-at c'2 second) 6 (if (is-done c'2) -1 -2)))))) me'48) 6) (and (in 2 (.. 0 3)) true))) (if (in x'45 (.. 0 3)) (set (tuple false x'45)) {}) {}) (if (not (some [me'48 in Kid] (and (== ([] (was (map-of [c'2 in Kid] (if (is-at c'2 start) 1 (if (is-at c'2 first) 3 (if (is-at c'2 second) 6 (if (is-done c'2) -1 -2)))))) me'48) 6) (and (in 2 (.. 0 3)) true)))) (set (tuple false ([] t'46 1))) {})) [t'46 in all'44])))] (and (and (and (== x ([] l'47 1)) (== q (was q))) (== (map-of [c'1 in Kid] (. c'1 c)) (was (map-of [c'1 in Kid] (. c'1 c))))) (== (map-of [c'2 in Kid] (if (is-at c'2 start) 1 (if (is-at c'2 first) 3 (if (is-at c'2 second) 6 (if (is-done c'2) -1 -2))))) (was (map-of [c'2 in Kid] (if (is-at c'2 start) 1 (if (is-at c'2 first) 3 (if (is-at c'2 second) 6 (if (is-done c'2) -1 -2)))))))))))))))
+expect "e (simple.qed)": (always (or (and (and (and (== x (was x)) (== q (was q))) (== (map-of [c'1 in Kid] (. c'1 c)) (was (map-of [c'1 in Kid] (. c'1 c))))) (== (map-of [c'2 in Kid] (if (is-at c'2 start) 1 (if (is-at c'2 first) 3 (if (is-at c'2 second) 6 (if (is-done c'2) -1 -2))))) (was (map-of [c'2 in Kid] (if (is-at c'2 start) 1 (if (is-at c'2 first) 3 (if (is-at c'2 second) 6 (if (is-done c'2) -1 -2)))))))) (or (or (and (and (> x 0) (== x 1)) (and (in (- x 1) (.. 0 3)) (some [l'53 in (fold all'50 (set (tuple false (- x 1))) [x'51 in (.. 0 1)] (joined (set-for (| (if (some [me'54 in Kid] (and (== ([] (map-of [c'2 in Kid] (if (is-at c'2 start) 1 (if (is-at c'2 first) 3 (if (is-at c'2 second) 6 (if (is-done c'2) -1 -2))))) me'54) 6) (and (in 2 (.. 0 3)) true))) (if (in x'51 (.. 0 3)) (set (tuple false x'51)) {}) {}) (if (not (some [me'54 in Kid] (and (== ([] (map-of [c'2 in Kid] (if (is-at c'2 start) 1 (if (is-at c'2 first) 3 (if (is-at c'2 second) 6 (if (is-done c'2) -1 -2))))) me'54) 6) (and (in 2 (.. 0 3)) true)))) (set (tuple false ([] t'52 1))) {})) [t'52 in all'50])))] true))) (and (and (> (was x) 0) (== (was x) 1)) (and (in (- (was x) 1) (.. 0 3)) (some [l'59 in (fold all'56 (set (tuple false (- (was x) 1))) [x'57 in (.. 0 1)] (joined (set-for (| (if (some [me'60 in Kid] (and (== ([] (was (map-of [c'2 in Kid] (if (is-at c'2 start) 1 (if (is-at c'2 first) 3 (if (is-at c'2 second) 6 (if (is-done c'2) -1 -2)))))) me'60) 6) (and (in 2 (.. 0 3)) true))) (if (in x'57 (.. 0 3)) (set (tuple false x'57)) {}) {}) (if (not (some [me'60 in Kid] (and (== ([] (was (map-of [c'2 in Kid] (if (is-at c'2 start) 1 (if (is-at c'2 first) 3 (if (is-at c'2 second) 6 (if (is-done c'2) -1 -2)))))) me'60) 6) (and (in 2 (.. 0 3)) true)))) (set (tuple false ([] t'58 1))) {})) [t'58 in all'56])))] true)))) (== (was x) 0))))
+-----
+error: simple.qed, line 3: `refines` does not support a step that asks if it is possible itself
+  --> 14:9
+   |
+14 | refines "simple.qed"
+   |         ^^^^^^^^^^^^
+-----
+error: simple.qed, line 3: the wrong number of values for `A`
+  --> 14:9
+   |
+14 | refines "simple.qed"
+   |         ^^^^^^^^^^^^
+-----
+error: simple.qed, line 3: `C` is not declared
+  --> 14:9
+   |
+14 | refines "simple.qed"
+   |         ^^^^^^^^^^^^
+-----
+error: simple.qed, line 6: `F` is not declared
+  --> 14:9
+   |
+14 | refines "simple.qed"
+   |         ^^^^^^^^^^^^
+-----
+error: simple.qed, line 3: `refines` does not support a step here: its actor is not clear
+  --> 14:9
+   |
+14 | refines "simple.qed"
+   |         ^^^^^^^^^^^^
+-----
+error: simple.qed, line 3: `refines` does not support `enabled` with this
+  --> 14:9
+   |
+14 | refines "simple.qed"
+   |         ^^^^^^^^^^^^

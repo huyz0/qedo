@@ -1,7 +1,8 @@
 name: Nightly
 
 # Random models, checked by Qedo and by TLC. New ones every night, so that the
-# two tools are compared on far more than a pull request has time for.
+# two tools are compared on far more than a pull request has time for. And the
+# proofs with a new version of Z3, on the night after its release.
 on:
   schedule:
     - cron: "23 2 * * *"
@@ -50,3 +51,30 @@ jobs:
           name: different-${{ matrix.part }}
           path: different
           if-no-files-found: ignore
+
+  # Qedo follows the latest Z3. This does nothing while the list names it. With
+  # a new version it runs the proofs and fails either way, until someone runs
+  # the update and commits it.
+  newest-z3:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - name: Look for a new version
+        id: look
+        run: |
+          python3 tools/z3/z3.py update
+          if ! git diff --quiet; then echo "new=true" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.look.outputs.new
+        uses: ./.github/actions/rust
+      - if: steps.look.outputs.new
+        uses: ./.github/actions/z3
+      - name: Run the proofs with it
+        if: steps.look.outputs.new
+        run: cargo test --no-fail-fast -p qedo-induct -p qedo-flow -p qedo-checker
+      - name: Say what to do
+        if: always() && steps.look.outputs.new
+        run: |
+          echo "::error::There is a new Z3. Run 'python3 tools/z3/z3.py update', fix what the step before shows, and commit it."
+          git diff
+          exit 1
