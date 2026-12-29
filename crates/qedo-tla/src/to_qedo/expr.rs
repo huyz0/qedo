@@ -92,6 +92,8 @@ pub struct Def {
     pub same: Option<usize>,
     /// Whether it has no parameters in TLA+, as most names of a `LET`.
     pub is_value: bool,
+    /// Whether it needs names around it, as in a `LET` of a definition with parameters.
+    pub is_inside: bool,
     /// Where it is in TLA+.
     pub place: Option<Place>,
 }

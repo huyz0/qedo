@@ -1,0 +1,2309 @@
+(LET g == <<R(2), [m \in 1..1 |-> 1]>> m == <<g, g>> IN <<m, m>>)
+const N = 3
+const Keys = {1}
+var w1: (((int, map Keys to int), (int, map Keys to int)), ((int, map Keys to int), (int, map Keys to int))) = (
+    [(m, m) for g in [(R(2), {m: 1 for m in 1..1})] for m in [(g, g)]][0]
+)
+def R(n: int) = 1 if n == 0 else R(n - 1) + 1
+
+(LET g == {x \in 1..R(2) : x > 1} x == Cardinality(g) + Cardinality(g) IN x + x)
+const N = 3
+var w2: int = [x + x for g in [{x for x in 1..R(2) if x > 1}] for x in [len(g) + len(g)]][0]
+def R(n: int) = 1 if n == 0 else R(n - 1) + 1
+
+(LET big == {x \in 1..R(2) : x > 1} x == CHOOSE y \in big : \A z \in big : y <= z IN x + x)
+const N = 3
+var w3: int = [
+    x + x
+    for big in [{x for x in 1..R(2) if x > 1}]
+    for x in [choose y in big: all z_2 in big: y <= z_2]
+][0]
+def R(n: int) = 1 if n == 0 else R(n - 1) + 1
+
+(LET big == {x \in 1..R(2) : x > 1} x == CHOOSE y \in big : TRUE IN x + x)
+const N = 3
+var w4: int = [x + x for x in [choose y in big: true]][0]
+def big = {x for x in 1..R(2) if x > 1}
+def R(n: int) = 1 if n == 0 else R(n - 1) + 1
+
+(LET big == {x \in 1..R(2) : x > 1} x == Cardinality(big) IN x + x)
+const N = 3
+var w5: int = [x + x for x in [len(big)]][0]
+def big = {x for x in 1..R(2) if x > 1}
+def R(n: int) = 1 if n == 0 else R(n - 1) + 1
+
+(LET big == {x \in 1..R(2) : x > 1} y == Cardinality(big) + Cardinality(big) IN y + y)
+const N = 3
+var w6: int = (
+    [y + y for big in [{x for x in 1..R(2) if x > 1}] for y in [len(big) + len(big)]][0]
+)
+def R(n: int) = 1 if n == 0 else R(n - 1) + 1
+
+(S1(3))
+const N = 3
+var w7: set of int = S1(3)
+def S1(n: int) = (
+    {5} if n == 0
+    else [
+        {x, x + 1}
+        for big in [{x for x in S1(n - 1) if x > 0}]
+        for x in [choose y in big: all z_2 in big: y <= z_2]
+    ][0]
+)
+
+(S2(5))
+const N = 3
+var w8: int = S2(5)
+def S2(n: int) = 0 if n == 0 else [p_2 + p_2 + n for p_2 in [S2(n - 1)]][0]
+
+(T1({<<1, 2>>, <<3, 4>>}))
+const N = 3
+var w9: list of (int, int) = T1({(1, 2), (3, 4)})
+def T1(S: set of (int, int)) = (
+    [] if S == {} else [r_2 + r_2 + [e(S)] for r_2 in [T1(S - {e(S)})]][0]
+)
+def e(S: set of (int, int)) = choose ab in S: all cd in S: ab[0] <= cd[0]
+
+(T2(<<<<1, 2>>, <<3, 4>>>>))
+const N = 3
+var w10: list of list of int = T2(((1, 2), (3, 4)))
+def T2(s_2: ((int, int), (int, int))) = (
+    [[9]] if false
+    else [
+        (
+            [
+                [[t[0], t[1]] for t in [h(s_2)]][0] if i == 0 else f[i]
+                for i in range(0, len(f))
+            ]
+            + r_2
+            + [
+                [
+                    [l[i] for i in range(1, 2)]
+                    for l in [[[t[0], t[1]] for t in [h(s_2)]][0]]
+                ][0]
+            ]
+        )
+        for r_2 in [T2_2(rest([s_2[0], s_2[1]]))]
+        for f in [r_2]
+    ][0]
+)
+def h(s_2: ((int, int), (int, int))) = first([s_2[0], s_2[1]])
+def T2_2(s_2: list of (int, int)) = (
+    [[9]] if s_2 == []
+    else [
+        (
+            [
+                [[t[0], t[1]] for t in [H(s_2)]][0] if i == 0 else f[i]
+                for i in range(0, len(f))
+            ]
+            + r_2
+            + [
+                [
+                    [l[i] for i in range(1, 2)]
+                    for l in [[[t[0], t[1]] for t in [H(s_2)]][0]]
+                ][0]
+            ]
+        )
+        for r_2 in [T2_2(rest(s_2))]
+        for f in [r_2]
+    ][0]
+)
+def H(s_2: list of (int, int)) = first(s_2)
+
+(T3(3))
+const N = 3
+var w11: list of int = T3(3)
+def T3(i: int) = (
+    [0, 0, 0] if i == 0
+    else [
+        q_2 + q_2
+        for r_2 in [T3(i - 1)]
+        for l in [r_2]
+        for q_2 in [[l[i] for i in range(0, 2)] + [r_2[0] + i]]
+    ][0]
+)
+
+(T4(3))
+const N = 3
+var w12: map 1..3 to int = T4(3)
+def T4(k: int) = (
+    {j: j for j in 1..3} if k == 0
+    else [
+        {k_2: f[k] + r_2[k] if k_2 == k else f[k_2] for k_2 in keys(f)}
+        for r_2 in [T4(k - 1)]
+        for f in [r_2]
+    ][0]
+)
+
+(T5(3))
+const N = 3
+var w13: set of list of int = T5(3)
+def T5(x: int) = (
+    {[1, 2]} | {[3]} if x == 0
+    else [r_2 | {[len(r_2)]} | {[x, x]} for r_2 in [T5(x - 1)]][0]
+)
+
+(LET i == R(1) g == [Append(<<1, 2>>, 3) EXCEPT ![i] = 5] IN <<i, i, g, g>>)
+const N = 3
+var w14: (int, int, list of int, list of int) = [
+    (i, i, g, g)
+    for i in [R(1)]
+    for f in [[1, 2, 3]]
+    for g in [[5 if i_2 == i - 1 else f[i_2] for i_2 in range(0, len(f))]]
+][0]
+def R(n: int) = 1 if n == 0 else R(n - 1) + 1
+
+(LET i == R(1) + 0 g == [Append(<<1, 2>>, 3) EXCEPT ![i] = 5] IN <<i + i, <<g, g>>>>)
+const N = 3
+var w15: (int, (list of int, list of int)) = [
+    (i + i, (g, g))
+    for i in [R(1) + 0]
+    for f in [[1, 2, 3]]
+    for g in [[5 if i_2 == i - 1 else f[i_2] for i_2 in range(0, len(f))]]
+][0]
+def R(n: int) = 1 if n == 0 else R(n - 1) + 1
+
+(LET i == R(1) g == SubSeq(Append(<<1, 2>>, 3), i, i + 1) IN <<i, i, g, g>>)
+const N = 3
+var w16: (int, int, list of int, list of int) = [
+    (i, i, g, g)
+    for i in [R(1)]
+    for g in [[[1, 2, 3][i_2] for i_2 in range(i - 1, i + 1)]]
+][0]
+def R(n: int) = 1 if n == 0 else R(n - 1) + 1
+
+(LET i == R(1) g == SubSeq(<<4, 5, 6>>, 1, 3) \o <<i>> IN <<i, i, g, g>>)
+const N = 3
+var w17: (int, int, list of int, list of int) = (
+    [(i, i, g, g) for i in [R(1)] for g in [[[4, 5, 6][i] for i in range(0, 3)] + [i]]][0]
+)
+def R(n: int) = 1 if n == 0 else R(n - 1) + 1
+
+(LET k == R(1) g == [[j \in 0..3 |-> 0] EXCEPT ![k] = 5] IN <<k, k, g, g>>)
+const N = 3
+var w18: (int, int, map 0..3 to int, map 0..3 to int) = [
+    (k, k, g, g)
+    for k in [R(1)]
+    for f in [{j: 0 for j in 0..3}]
+    for g in [{k_2: 5 if k_2 == k else f[k_2] for k_2 in keys(f)}]
+][0]
+def R(n: int) = 1 if n == 0 else R(n - 1) + 1
+
+(LET x == R(1) g == {<<1, 2>>, <<x, 3>>} \cup {<<x>>} IN <<x, x, g, g>>)
+const N = 3
+var w19: (int, int, set of list of int, set of list of int) = (
+    [(x, x, g, g) for x in [R(1)] for g in [{[1, 2], [x, 3]} | {[x]}]][0]
+)
+def R(n: int) = 1 if n == 0 else R(n - 1) + 1
+
+(LET x == R(1) S == {3, 4} \ {5} g == {<<y, x>> : y \in S} \cup {<<x>>} IN <<x, x, g, g>>)
+const N = 3
+var w20: (int, int, set of list of int, set of list of int) = (
+    [(x, x, g, g) for x in [R(1)] for g in [{[y, x] for y in S} | {[x]}]][0]
+)
+def R(n: int) = 1 if n == 0 else R(n - 1) + 1
+def S = {3, 4} - {5}
+
+(LET x == R(1) g == [y \in {3, 4} |-> {x, y} \subseteq Nat] IN <<x, x, g, g>>)
+const N = 3
+var w21: (int, int, map 3..4 to bool, map 3..4 to bool) = [
+    (x, x, g, g)
+    for x in [R(1)]
+    for g in [{y: (all x_2 in {x, y}: x_2 >= 0) for y in {3, 4}}]
+][0]
+def R(n: int) = 1 if n == 0 else R(n - 1) + 1
+
+(LET v == R(1) g == <<v, v + 1>> \in Seq(1..v) IN <<v, v, g, g>>)
+const N = 3
+var w22: (int, int, bool, bool) = [
+    (v, v, g, g)
+    for v in [R(1)]
+    for g in [all v_2 in {(v, v + 1)}: all x in [v_2[0], v_2[1]]: x in 1..v]
+][0]
+def R(n: int) = 1 if n == 0 else R(n - 1) + 1
+
+(LET f == R(1) g == [[j \in 0..3 |-> 0] EXCEPT ![1] = f] IN <<f, f, g, g>>)
+const N = 3
+var w23: (int, int, map 0..3 to int, map 0..3 to int) = [
+    (f, f, g, g)
+    for f in [R(1)]
+    for f_2 in [{j: 0 for j in 0..3}]
+    for g in [{k: f if k == 1 else f_2[k] for k in keys(f_2)}]
+][0]
+def R(n: int) = 1 if n == 0 else R(n - 1) + 1
+
+(LET m == R(1) g == [i \in 1..3 |-> i + m] \o <<m>> IN <<m, m, g, g>>)
+const N = 3
+var w24: (int, int, list of int, list of int) = (
+    [(m, m, g, g) for m in [R(1)] for g in [[i + m for i in 1..3] + [m]]][0]
+)
+def R(n: int) = 1 if n == 0 else R(n - 1) + 1
+
+(LET t == R(1) g == <<t>> \in {<<1, 2>>, <<2>>} IN <<t, t, g, g>>)
+const N = 3
+var w25: (int, int, bool, bool) = [(t, t, g, g) for t in [R(1)] for g in [[t] == [2]]][0]
+def R(n: int) = 1 if n == 0 else R(n - 1) + 1
+
+(LET s == R(1) g == UNION {1..s, {s}} IN <<s, s, g, g>>)
+const N = 3
+var w26: (int, int, set of int, set of int) = [
+    (s_2, s_2, g, g)
+    for s_2 in [R(1)]
+    for g in [{x for s_2_2 in {1..s_2, {s_2}} for x in s_2_2}]
+][0]
+def R(n: int) = 1 if n == 0 else R(n - 1) + 1
+
+(LET a == R(1) g == (1..a) \X (1..a) IN <<a, a, g, g>>)
+const N = 3
+var w27: (int, int, set of (int, int), set of (int, int)) = [
+    (a_2, a_2, g, g)
+    for a_2 in [R(1)]
+    for g in [{(a_2_2, a_3) for a_2_2 in 1..a_2 for a_3 in 1..a_2}]
+][0]
+def R(n: int) = 1 if n == 0 else R(n - 1) + 1
+
+(U1(3, <<1, 2, 3>>))
+const N = 3
+var w28: int = U1(3, (1, 2, 3))
+def U1(n: int, s_2: (int, int, int)) = (
+    1 if n == 0
+    else [
+        (
+            1 if i > 5
+            else [
+                i + 1 if t[0] == 9 and t[1] != 9 else 7 if t == s_2 else i + 2
+                for t in [
+                    (
+                        9 if 1 == i else s_2[0],
+                        9 if 2 == i else s_2[1],
+                        9 if 3 == i else s_2[2]
+                    )
+                ]
+            ][0]
+        )
+        for i in [U1(n - 1, s_2)]
+    ][0]
+)
+
+(U1(3, Append(<<1, 2>>, 3)))
+const N = 3
+var w29: int = U1(3, [1, 2, 3])
+def U1(n: int, s_2: list of int) = (
+    1 if n == 0
+    else [
+        (
+            1 if i > 5
+            else [
+                i + 1 if t[0] == 9 and t[1] != 9 else 7 if t == s_2 else i + 2
+                for t in [[9 if i_2 == i - 1 else s_2[i_2] for i_2 in range(0, len(s_2))]]
+            ][0]
+        )
+        for i in [U1(n - 1, s_2)]
+    ][0]
+)
+
+(U2(3))
+const N = 3
+var w30: (int, int, int) = U2(3)
+def U2(n: int) = (
+    (1, 2, 3) if n == 0
+    else [(f[0] + i(n), f_2[1] + i(n), f_2[2]) for f in [U2(n - 1)] for f_2 in [f]][0]
+)
+def i(n: int) = 3 - 2
+
+(Put(2, <<1, 4, 5>>))
+const N = 3
+var w31: list of int = Put(2, (1, 4, 5))
+def Put(x: int, s_2: (int, int, int)) = [
+    (
+        [s_2[0], s_2[1], s_2[2], x] if i > 3
+        else [
+            (
+                [s_2[0], s_2[1], s_2[2]] if new == s_2
+                else [[t[0], t[1], t[2]] for t in [new]][0]
+            )
+            for new in [
+                (x if 1 == i else s_2[0], x if 2 == i else s_2[1], x if 3 == i else s_2[2])
+            ]
+        ][0]
+    )
+    for i in [Place(x, s_2)]
+][0]
+def Place(x: int, s_2: (int, int, int)) = (
+    1 if false
+    else 1 if first([s_2[0], s_2[1], s_2[2]]) >= x
+    else 1 + Place_2(x, rest([s_2[0], s_2[1], s_2[2]]))
+)
+def Place_2(x: int, s_2: list of int) = (
+    1 if s_2 == [] else 1 if first(s_2) >= x else 1 + Place_2(x, rest(s_2))
+)
+
+(Put(2, Append(<<1, 4>>, 5)))
+const N = 3
+var w32: list of int = Put(2, [1, 4, 5])
+def Put(x: int, s_2: list of int) = [
+    (
+        append(s_2, x) if i > len(s_2)
+        else [
+            s_2 if new == s_2 else new
+            for new in [[x if i_2 == i - 1 else s_2[i_2] for i_2 in range(0, len(s_2))]]
+        ][0]
+    )
+    for i in [Place(x, s_2)]
+][0]
+def Place(x: int, s_2: list of int) = (
+    1 if s_2 == [] else 1 if first(s_2) >= x else 1 + Place(x, rest(s_2))
+)
+
+(Swap(<<1, 4, 5>>))
+const N = 3
+var w33: (int, (int, int, int), (int, int, int)) = Swap((1, 4, 5))
+def Swap(s_2: (int, int, int)) = [
+    (i, t, t)
+    for i in [Place(3, s_2)]
+    for t in [(s_2[0], s_2[0] if 2 == i else s_2[1], s_2[0] if 3 == i else s_2[2])]
+][0]
+def Place(x: int, s_2: (int, int, int)) = (
+    1 if false
+    else 1 if first([s_2[0], s_2[1], s_2[2]]) >= x
+    else 1 + Place_2(x, rest([s_2[0], s_2[1], s_2[2]]))
+)
+def Place_2(x: int, s_2: list of int) = (
+    1 if s_2 == [] else 1 if first(s_2) >= x else 1 + Place_2(x, rest(s_2))
+)
+
+(Swap(Append(<<1, 4>>, 5)))
+const N = 3
+var w34: (int, list of int, list of int) = Swap([1, 4, 5])
+def Swap(s_2: list of int) = [
+    (i, t, t)
+    for i in [Place(3, s_2)]
+    for t in [[s_2[0] if i_2 == i - 1 else s_2[i_2] for i_2 in range(0, len(s_2))]]
+][0]
+def Place(x: int, s_2: list of int) = (
+    1 if s_2 == [] else 1 if first(s_2) >= x else 1 + Place(x, rest(s_2))
+)
+
+(Swap2(<<1, 4, 5>>))
+const N = 3
+var w35: list of int = Swap2((1, 4, 5))
+def Swap2(s_2: (int, int, int)) = [
+    [s_2[0], s_2[1], s_2[2]] if len(t) > i else t + t
+    for i in [Place(3, s_2)]
+    for t in [[[s_2[0], s_2[1], s_2[2]][i_2] for i_2 in range(0, i)]]
+][0]
+def Place(x: int, s_2: (int, int, int)) = (
+    1 if false
+    else 1 if first([s_2[0], s_2[1], s_2[2]]) >= x
+    else 1 + Place_2(x, rest([s_2[0], s_2[1], s_2[2]]))
+)
+def Place_2(x: int, s_2: list of int) = (
+    1 if s_2 == [] else 1 if first(s_2) >= x else 1 + Place_2(x, rest(s_2))
+)
+
+(Best({3, 1, 4}))
+const N = 3
+var w36: int = Best({3, 1, 4})
+def Best(S: set of int) = 0 if S == {} else m(S)
+def m(S: set of int) = [e(S) if e(S) > rest_ else rest_ for rest_ in [Best(S - {e(S)})]][0]
+def e(S: set of int) = choose q_2 in S: true
+
+(Sel(<<1, 2, 3>>, 2))
+const N = 3
+var w37: (int, int, int) = Sel((1, 2, 3), 2)
+def Sel(s_2: (int, int, int), n: int) = (
+    s_2 if n == 0
+    else [
+        (n if 1 == i else f[0], n if 2 == i else f[1], n if 3 == i else f[2])
+        for t in [Sel(s_2, n - 1)]
+        for f in [t]
+        for i in [t[0]]
+    ][0]
+)
+
+(Q1(3))
+const N = 3
+var w38: (int, int, int) = Q1(3)
+def Q1(n: int) = (
+    (2, 1, 3) if n == 0
+    else [
+        u if u == t else [(i, f[1], f[2]) for f in [u]][0]
+        for t in [Q1(n - 1)]
+        for i in [Place(3, t)]
+        for f in [t]
+        for u in [
+            (t[0] if 1 == i else f[0], t[0] if 2 == i else f[1], t[0] if 3 == i else f[2])
+        ]
+    ][0]
+)
+def Place(x: int, s_2: (int, int, int)) = (
+    1 if false
+    else 1 if first([s_2[0], s_2[1], s_2[2]]) >= x
+    else 1 + Place_2(x, rest([s_2[0], s_2[1], s_2[2]]))
+)
+def Place_2(x: int, s_2: list of int) = (
+    1 if s_2 == [] else 1 if first(s_2) >= x else 1 + Place_2(x, rest(s_2))
+)
+
+(Q2(3))
+const N = 3
+var w39: set of (int, int) = Q2(3)
+def Q2(n: int) = (
+    {(1, 1)} if n == 0
+    else [
+        (
+            t | {(k, n)}
+            if [
+                f_2[k] == 1 and f_2[k + 1] == 0
+                for f in [{j: 0 for j in 1..9}]
+                for f_2 in [{k_2: 1 if k_2 == k else f[k_2] for k_2 in keys(f)}]
+            ][0]
+            else t
+        )
+        for t in [Q2(n - 1)]
+        for k in [len(t)]
+    ][0]
+)
+
+(<<Mk(2), Mk(3)>>)
+const N = 3
+type N_w_2 = { n: int, w: map 1..2 to int }
+type N_w_3 = { n: int, w: map 1..3 to int }
+var w40: (N_w_2, N_w_3) = (Mk(2), Mk_2(3))
+def Mk(n: int) = N_w_2 { n: n, w: {t: 0 for t in 1..n} }
+def Mk_2(n: int) = N_w_3 { n: n, w: {t: 0 for t in 1..n} }
+
+({Mk(2), Mk(2)})
+const N = 3
+type N_w = { n: int, w: map 1..2 to int }
+var w41: set of N_w = {Mk(2), Mk(2)}
+def Mk(n: int) = N_w { n: n, w: {t: 0 for t in 1..n} }
+
+(Mk(2).n + Mk(3).n)
+const N = 3
+type N_w = { n: int, w: map 1..2 to int }
+type N_w_2 = { n: int, w: map 1..3 to int }
+var w42: int = Mk(2).n + Mk_2(3).n
+def Mk(n: int) = N_w { n: n, w: {t: 0 for t in 1..n} }
+def Mk_2(n: int) = N_w_2 { n: n, w: {t: 0 for t in 1..n} }
+
+(F1(3))
+const N = 3
+var w43: set of list of int = F1(3)
+def F1(x: int) = {[x[0], x[1]] for x in D2} | {[x]}
+def D2 = {(1, 2), (3, 4)} - {(0, 0)}
+
+(F2(3))
+const N = 3
+var w44: (set of list of int, int) = F2(3)
+def F2(x: int) = ({[x[0], x[1]] for x in D2} | {[x]}, x)
+def D2 = {(1, 2), (3, 4)} - {(0, 0)}
+
+(Ap(LAMBDA x : <<D2 \cup {<<x>>}, x>>, 3))
+const N = 3
+var w45: (set of list of int, int) = Ap(3)
+def Ap(a_2: int) = ({[x[0], x[1]] for x in D2} | {[a_2]}, a_2)
+def D2 = {(1, 2), (3, 4)} - {(0, 0)}
+
+(Ap(LAMBDA x : LET h == <<R(x), D2 \cup {<<x>>}>> IN <<h, h>>, 3))
+const N = 3
+var w46: ((int, set of list of int), (int, set of list of int)) = Ap(3)
+def Ap(a_2: int) = [(h, h) for h in [(R(a_2), {[x[0], x[1]] for x in D2} | {[a_2]})]][0]
+def R(n: int) = 1 if n == 0 else R(n - 1) + 1
+def D2 = {(1, 2), (3, 4)} - {(0, 0)}
+
+(Ap(LAMBDA x : LET h == <<R(x), L2({x, 9}) \cup {<<x>>}>> IN <<h, h>>, 3))
+const N = 3
+var w47: ((int, set of list of int), (int, set of list of int)) = Ap(3)
+def Ap(a_2: int) = (
+    [(h, h) for h in [(R(a_2), {[x_2[0], x_2[1]] for x_2 in L2({a_2, 9})} | {[a_2]})]][0]
+)
+def R(n: int) = 1 if n == 0 else R(n - 1) + 1
+def L2(S: set of int) = {(z_2, 2) for z_2 in S}
+
+(Ap(LAMBDA x : LET h == <<R(x), L2({1, 9}) \cup {<<x>>}>> IN <<h, h>>, 3))
+const N = 3
+var w48: ((int, set of list of int), (int, set of list of int)) = Ap(3)
+def Ap(a_2: int) = (
+    [(h, h) for h in [(R(a_2), {[x[0], x[1]] for x in L2({1, 9})} | {[a_2]})]][0]
+)
+def R(n: int) = 1 if n == 0 else R(n - 1) + 1
+def L2(S: set of int) = {(z_2, 2) for z_2 in S}
+
+({LET h == <<R(x), D2 \cup {<<x>>}>> IN <<h, h>> : x \in 1..2})
+const N = 3
+var w49: set of ((int, set of list of int), (int, set of list of int)) = {
+    [(h, h) for h in [(R(x), {[x[0], x[1]] for x in D2} | {[x]})]][0]
+    for x in 1..2
+}
+def R(n: int) = 1 if n == 0 else R(n - 1) + 1
+def D2 = {(1, 2), (3, 4)} - {(0, 0)}
+
+({LET x == y + 1 h == <<R(x), D2 \cup {<<x>>}>> IN <<h, h>> : y \in 1..2})
+const N = 3
+var w50: set of ((int, set of list of int), (int, set of list of int)) = {
+    [(h, h) for h in [(R(X(y)), {[x[0], x[1]] for x in D2} | {[X(y)]})]][0]
+    for y in 1..2
+}
+def R(n: int) = 1 if n == 0 else R(n - 1) + 1
+def X(y: int) = y + 1
+def D2 = {(1, 2), (3, 4)} - {(0, 0)}
+
+(F3(3, {1}))
+const N = 3
+var w51: ((int, set of list of int), (int, set of list of int)) = F3(3, {1})
+def F3(x: int, S: set of int) = (
+    [(h, h) for h in [(R(x), {[x[0], x[1]] for x in L2(S)} | {[x]})]][0]
+)
+def R(n: int) = 1 if n == 0 else R(n - 1) + 1
+def L2(S: set of int) = {(z_2, 2) for z_2 in S}
+
+({F3(x_2, {1}) : x_2 \in {1, 2}})
+const N = 3
+var w52: set of ((int, set of list of int), (int, set of list of int)) = {
+    F3(x_2, {1})
+    for x_2 in {1, 2}
+}
+def F3(x: int, S: set of int) = (
+    [(h, h) for h in [(R(x), {[x[0], x[1]] for x in L2(S)} | {[x]})]][0]
+)
+def R(n: int) = 1 if n == 0 else R(n - 1) + 1
+def L2(S: set of int) = {(z_2, 2) for z_2 in S}
+
+(F9(D2, 3))
+const N = 3
+var w53: ((int, set of list of int), (int, set of list of int)) = F9(D2, 3)
+def F9(m: set of (int, int), k: int) = (
+    [(q_2, q_2) for q_2 in [(R(k), {[x[0], x[1]] for x in m} | {[k]})]][0]
+)
+def R(n: int) = 1 if n == 0 else R(n - 1) + 1
+def D2 = {(1, 2), (3, 4)} - {(0, 0)}
+
+(Ap(LAMBDA t : F9(D2, t), 3))
+const N = 3
+var w54: ((int, set of list of int), (int, set of list of int)) = Ap(3)
+def Ap(a_2: int) = F9(D2, a_2)
+def F9(m: set of (int, int), k: int) = (
+    [(q_2, q_2) for q_2 in [(R(k), {[x[0], x[1]] for x in m} | {[k]})]][0]
+)
+def R(n: int) = 1 if n == 0 else R(n - 1) + 1
+def D2 = {(1, 2), (3, 4)} - {(0, 0)}
+
+(F4(1, <<5, 6>>))
+const N = 3
+var w55: map 1..2 to (int, int) = F4(1, (5, 6))
+def F4(x: int, m: (int, int)) = {i: (i, m[1]) for i in {1, 2}}
+
+(F4(1, Append(<<5>>, 6)))
+const N = 3
+var w56: map 1..2 to list of int = F4(1, [5, 6])
+def F4(x: int, m: list of int) = {
+    i: [i if i_2 == x - 1 else m[i_2] for i_2 in range(0, len(m))]
+    for i in {1, 2}
+}
+
+(F4("a", [a |-> 1, b |-> 2]))
+const N = 3
+const Names = {a}
+type A_b = { a: int, b: int }
+var w57: map 1..2 to A_b = F4(a, A_b { a: 1, b: 2 })
+def F4(x: Names, m: A_b) = {i: A_b { a: i, b: m.b } for i in {1, 2}}
+
+(F5(1, [j \in 1..3 |-> j]))
+const N = 3
+var w58: map 1..3 to int = F5(1, {j: j for j in 1..3})
+def F5(k: int, m: map 1..3 to int) = {
+    k_2: m[k] + k if k_2 == k else m[k_2]
+    for k_2 in keys(m)
+}
+
+(F5(2, Append(<<5>>, 6)))
+const N = 3
+var w59: list of int = F5(2, [5, 6])
+def F5(k: int, m: list of int) = [
+    m[1] + k if i == k - 1 else m[i]
+    for i in range(0, len(m))
+]
+
+(F6(1, Append(<<5>>, 6)))
+const N = 3
+var w60: list of int = F6(1, [5, 6])
+def F6(i: int, l: list of int) = [
+    i if i_2 == i else l[0] + i if i_2 == i - 1 else l[i_2]
+    for i_2 in range(0, len(l))
+]
+
+(F7(<<1, 2>>, <<3>>))
+const N = 3
+var w61: set of list of int = F7((1, 2), [3])
+def F7(t: (int, int), l: list of int) = {[t[0], t[1]]} | {l}
+
+(F7(Append(<<1>>, 2), <<3, 4>>))
+const N = 3
+var w62: set of list of int = F7([1, 2], (3, 4))
+def F7(t: list of int, l: (int, int)) = {t} | {[l[0], l[1]]}
+
+(F8(1, 1 :> 2, 2 :> 3))
+const N = 3
+const Keys = {1}
+const Keys_2 = {2}
+var w63: map Keys to int = F8(1, [{1: 2}[i] for i in 1..len({1: 2})], {2: 3})
+def F8(k: int, f: list of int, g: map Keys_2 to int) = {
+    x: [
+        (t[1], t[2])
+        for t in [
+            [
+                {k: f_2[k] if k in f_2 else g[k] for k in keys(f_2) | keys(g)}
+                for f_2 in [{i: f[i - 1] for i in 1..len(f)}]
+            ][0]
+        ]
+    ][0][0]
+    for x in {k}
+}
+
+(F8("a", [a |-> 2], [b |-> 3]))
+const N = 3
+const Names = {a}
+type A = { a: int }
+type A_b = { a: int, b: int }
+type B = { b: int }
+var w64: map Names to int = F8(a, A { a: 2 }, B { b: 3 })
+def F8(k: Names, f: A, g: B) = {x: A_b { a: f.a, b: g.b }.a for x in {k}}
+
+(F8(1, [x \in 1..1 |-> x], [x \in 1..2 |-> x + 5]))
+const N = 3
+const Keys = {1}
+var w65: map Keys to int = F8(1, {x: x for x in 1..1}, {x: x + 5 for x in 1..2})
+def F8(k: int, f: map Keys to int, g: map 1..2 to int) = {
+    x: [
+        (t[1], t[2])
+        for t in [{k: f[k] if k in f else g[k] for k in keys(f) | keys(g)}]
+    ][0][0]
+    for x in {k}
+}
+
+(H1(5))
+const N = 3
+var w66: int = H1(5)
+def H1(n: int) = (
+    1 if n == 0 else [b_3 + b_3 for a_2 in [H1(n - 1)] for b_3 in [a_2 + a_2]][0]
+)
+
+(H2(25))
+const N = 3
+var w67: int = H2(25)
+def H2(n: int) = (
+    1 if n == 0
+    else [
+        a_2 if d > 100 else d + b_3
+        for a_2 in [H2(n - 1)]
+        for b_3 in [a_2 + 1]
+        for d in [b_3 + a_2]
+    ][0]
+)
+
+(H3(25))
+const N = 3
+var w68: int = H3(25)
+def H3(n: int) = (
+    1 if n == 0 else [(1 + a_2) mod 100 + (2 + a_2) mod 100 for a_2 in [H3(n - 1)]][0]
+)
+
+(H4(25))
+const N = 3
+var w69: int = H4(25)
+# ends the run with a mistake
+def no_value = first([])
+def H4(n: int) = (
+    1 if n == 0 else [(a_2 + a_2) mod 100 for a_2 in [H4(n - 1)]][0] if n > 0 else no_value
+)
+
+(H5(1..25))
+const N = 3
+var w70: int = H5(1..25)
+def H5(S: set of int) = (
+    0 if S == {}
+    else [
+        s_2 if s_2 > 10 else s_2 + r_2
+        for r_2 in [H5(S - {X(S)})]
+        for s_2 in [r_2 + X(S)]
+    ][0]
+)
+def X(S: set of int) = choose x in S: true
+
+(H6(1..25))
+const N = 3
+var w71: int = H6(1..25)
+def H6(S: set of int) = (
+    0 if S == {}
+    else [r_2 + 1 if r_2 mod 2 == 0 else r_2 + 2 for r_2 in [H6(S - {X(S)})]][0]
+)
+def X(S: set of int) = choose x in S: true
+
+(Ap(LAMBDA k : LET h == <<R(k), [j \in {"a", "b"} |-> <<1, 2>>], [[j \in {"a", "b"} |-> <<1, 2>>] EXCEPT !["a"] = <<k>>]>> IN <<h, h>>, 3))
+M.tla: error: Qedo cannot change these values into the form that they need here
+  = help: values of several kinds come together in this place, such as lists and records
+
+(Ap(LAMBDA i : LET h == <<R(i), [Append(<<1>>, 2) EXCEPT ![i] = 7]>> IN <<h, h>>, 1))
+const N = 3
+var w73: ((int, list of int), (int, list of int)) = Ap(1)
+def Ap(a_2: int) = [
+    (h, h)
+    for h in [
+        (
+            R(a_2),
+            [
+                [7 if i_2 == a_2 - 1 else f[i_2] for i_2 in range(0, len(f))]
+                for f in [[1, 2]]
+            ][0]
+        )
+    ]
+][0]
+def R(n: int) = 1 if n == 0 else R(n - 1) + 1
+
+(Ap(LAMBDA i : LET h == <<R(i), [Append(<<1>>, 2) EXCEPT ![2] = 7], i>> IN <<h, h>>, 1))
+const N = 3
+var w74: ((int, list of int, int), (int, list of int, int)) = Ap(1)
+def Ap(a_2: int) = [
+    (h, h)
+    for h in [
+        (
+            R(a_2),
+            [[7 if i == 1 else f[i] for i in range(0, len(f))] for f in [[1, 2]]][0],
+            a_2
+        )
+    ]
+][0]
+def R(n: int) = 1 if n == 0 else R(n - 1) + 1
+
+(Ap(LAMBDA k : LET h == <<R(k), [[j \in 1..2 |-> j] EXCEPT ![2] = 7], k>> IN <<h, h>>, 1))
+const N = 3
+var w75: ((int, map 1..2 to int, int), (int, map 1..2 to int, int)) = Ap(1)
+def Ap(a_2: int) = [
+    (h, h)
+    for h in [
+        (
+            R(a_2),
+            [
+                {k: 7 if k == 2 else f[k] for k in keys(f)}
+                for f in [{j: j for j in 1..2}]
+            ][0],
+            a_2
+        )
+    ]
+][0]
+def R(n: int) = 1 if n == 0 else R(n - 1) + 1
+
+(Ap(LAMBDA k : LET h == <<R(k), [j \in 1..2 |-> j] @@ [j \in 1..3 |-> j + 3], k>> IN <<h, h>>, 1))
+const N = 3
+var w76: ((int, (int, int, int), int), (int, (int, int, int), int)) = Ap(1)
+def Ap(a_2: int) = [
+    (h, h)
+    for h in [
+        (
+            R(a_2),
+            [
+                (t[1], t[2], t[3])
+                for t in [
+                    [
+                        [
+                            {k: f[k] if k in f else g[k] for k in keys(f) | keys(g)}
+                            for g in [{j: j + 3 for j in 1..3}]
+                        ][0]
+                        for f in [{j: j for j in 1..2}]
+                    ][0]
+                ]
+            ][0],
+            a_2
+        )
+    ]
+][0]
+def R(n: int) = 1 if n == 0 else R(n - 1) + 1
+
+(Ap(LAMBDA i : LET h == <<R(i), SubSeq(<<1, 2, 3>>, 2, 3), i>> IN <<h, h>>, 1))
+const N = 3
+var w77: ((int, list of int, int), (int, list of int, int)) = Ap(1)
+def Ap(a_2: int) = [(h, h) for h in [(R(a_2), [[1, 2, 3][i] for i in range(1, 3)], a_2)]][0]
+def R(n: int) = 1 if n == 0 else R(n - 1) + 1
+
+(Ap(LAMBDA s : LET h == <<R(s), UNION {{1}, {2}}, s>> IN <<h, h>>, 1))
+const N = 3
+var w78: ((int, set of int, int), (int, set of int, int)) = Ap(1)
+def Ap(a_2: int) = (
+    [(h, h) for h in [(R(a_2), {x for s_3 in {{1}, {2}} for x in s_3}, a_2)]][0]
+)
+def R(n: int) = 1 if n == 0 else R(n - 1) + 1
+
+(Ap(LAMBDA x : LET h == <<R(x), UNION SUBSET {1, 2}, x>> IN <<h, h>>, 1))
+const N = 3
+var w79: ((int, set of int, int), (int, set of int, int)) = Ap(1)
+def Ap(a_2: int) = (
+    [(h, h) for h in [(R(a_2), {x for s_2 in powerset({1, 2}) for x in s_2}, a_2)]][0]
+)
+def R(n: int) = 1 if n == 0 else R(n - 1) + 1
+
+(Ap(LAMBDA a : LET h == <<R(a), {1, 2} \X {3}, a>> IN <<h, h>>, 1))
+const N = 3
+var w80: ((int, set of (int, int), int), (int, set of (int, int), int)) = Ap(1)
+def Ap(a_2: int) = (
+    [(h, h) for h in [(R(a_2), {(a_3, a_4) for a_3 in {1, 2} for a_4 in {3}}, a_2)]][0]
+)
+def R(n: int) = 1 if n == 0 else R(n - 1) + 1
+
+(Ap(LAMBDA x : LET h == <<R(x), SelectSeq(<<1, 2>>, LAMBDA y : y > 1), x>> IN <<h, h>>, 1))
+const N = 3
+var w81: ((int, list of int, int), (int, list of int, int)) = Ap(1)
+def Ap(a_2: int) = [(h, h) for h in [(R(a_2), [x_2 for x_2 in [1, 2] if x_2 > 1], a_2)]][0]
+def R(n: int) = 1 if n == 0 else R(n - 1) + 1
+
+(Ap(LAMBDA x : LET h == <<R(x), \E v \in {f \in [1..2 -> 1..2] : f[1] = 1} : v \in Seq(Nat), x>> IN <<h, h>>, 1))
+const N = 3
+var w82: ((int, bool, int), (int, bool, int)) = Ap(1)
+def Ap(a_2: int) = [
+    (h, h)
+    for h in [
+        (
+            R(a_2),
+            (
+                some v in {f for f in maps(1..2, 1..2) if f[1] == 1}: all x_2 in values(v): (
+                    x_2 >= 0
+                )
+            ),
+            a_2
+        )
+    ]
+][0]
+def R(n: int) = 1 if n == 0 else R(n - 1) + 1
+
+(Ap(LAMBDA v : LET h == <<R(v), {[a |-> 1]} \subseteq [a : Nat], v>> IN <<h, h>>, 1))
+const N = 3
+type A = { a: int }
+var w83: ((int, bool, int), (int, bool, int)) = Ap(1)
+def Ap(a_2: int) = [(h, h) for h in [(R(a_2), all x in {A { a: 1 }}: x.a >= 0, a_2)]][0]
+def R(n: int) = 1 if n == 0 else R(n - 1) + 1
+
+(Ap(LAMBDA x : LET h == <<R(x), {1, 2} \subseteq Nat, x>> IN <<h, h>>, 1))
+const N = 3
+var w84: ((int, bool, int), (int, bool, int)) = Ap(1)
+def Ap(a_2: int) = [(h, h) for h in [(R(a_2), all x_2 in {1, 2}: x_2 >= 0, a_2)]][0]
+def R(n: int) = 1 if n == 0 else R(n - 1) + 1
+
+(Ap(LAMBDA x : LET h == <<R(x), {1, 2} \cap Nat, x>> IN <<h, h>>, 1))
+const N = 3
+var w85: ((int, set of int, int), (int, set of int, int)) = Ap(1)
+def Ap(a_2: int) = [(h, h) for h in [(R(a_2), {x_2 for x_2 in {1, 2} if x_2 >= 0}, a_2)]][0]
+def R(n: int) = 1 if n == 0 else R(n - 1) + 1
+
+(A1(4))
+const N = 3
+var w86: set of int = A1(4)
+def A1(n: int) = (
+    {1} if n == 0
+    else [
+        {z_2 for z_2 in 1..5 if z_2 > 1 and z_2 - 1 in h[0]}
+        for h in [[A1(n - 1)] if (some z_2 in 1..5: z_2 > 1) else []]
+    ][0]
+)
+
+(A1(28))
+const N = 3
+var w87: set of int = A1(28)
+def A1(n: int) = (
+    {1} if n == 0
+    else [
+        {z_2 for z_2 in 1..5 if z_2 > 1 and z_2 - 1 in h[0]}
+        for h in [[A1(n - 1)] if (some z_2 in 1..5: z_2 > 1) else []]
+    ][0]
+)
+
+(A2(4))
+const N = 3
+var w88: set of int = A2(4)
+def A2(n: int) = (
+    {1} if n == 0
+    else [{z_2 for z_2 in 1..5 if z_2 in h or z_2 - 1 in h} for h in [A2(n - 1)]][0]
+)
+
+(A2(28))
+const N = 3
+var w89: set of int = A2(28)
+def A2(n: int) = (
+    {1} if n == 0
+    else [{z_2 for z_2 in 1..5 if z_2 in h or z_2 - 1 in h} for h in [A2(n - 1)]][0]
+)
+
+(A3(4))
+const N = 3
+var w90: set of int = A3(4)
+def A3(n: int) = (
+    {1} if n == 0
+    else [
+        h | {z_2 for z_2 in 1..5 if (some y in 1..5: y == z_2 - 1 and y in h)}
+        for h in [A3(n - 1)]
+    ][0]
+)
+
+(A3(28))
+const N = 3
+var w91: set of int = A3(28)
+def A3(n: int) = (
+    {1} if n == 0
+    else [
+        h | {z_2 for z_2 in 1..5 if (some y in 1..5: y == z_2 - 1 and y in h)}
+        for h in [A3(n - 1)]
+    ][0]
+)
+
+(A4(4))
+const N = 3
+var w92: set of int = A4(4)
+def A4(n: int) = (
+    {1} if n == 0
+    else [h | {z_2 if z_2 > 4 else z_2 + len(h) for z_2 in 1..5} for h in [A4(n - 1)]][0]
+)
+
+(A4(28))
+const N = 3
+var w93: set of int = A4(28)
+def A4(n: int) = (
+    {1} if n == 0
+    else [h | {z_2 if z_2 > 4 else z_2 + len(h) for z_2 in 1..5} for h in [A4(n - 1)]][0]
+)
+
+(A5(4))
+const N = 3
+var w94: map 1..3 to int = A5(4)
+def A5(n: int) = (
+    {i: i for i in 1..3} if n == 0
+    else [
+        {i: 1 if i == 1 else h[0][i - 1] + 1 for i in 1..3}
+        for h in [[A5(n - 1)] if (some i in 1..3: i != 1) else []]
+    ][0]
+)
+
+(A5(28))
+const N = 3
+var w95: map 1..3 to int = A5(28)
+def A5(n: int) = (
+    {i: i for i in 1..3} if n == 0
+    else [
+        {i: 1 if i == 1 else h[0][i - 1] + 1 for i in 1..3}
+        for h in [[A5(n - 1)] if (some i in 1..3: i != 1) else []]
+    ][0]
+)
+
+(A6(4))
+const N = 3
+var w96: int = A6(4)
+def A6(n: int) = (
+    1 if n == 0
+    else 5 if n == 1 else [h if n == 2 else h - 40 if h > 50 else h + 1 for h in [A6(n - 1)]][0]
+)
+
+(A6(28))
+const N = 3
+var w97: int = A6(28)
+def A6(n: int) = (
+    1 if n == 0
+    else 5 if n == 1 else [h if n == 2 else h - 40 if h > 50 else h + 1 for h in [A6(n - 1)]][0]
+)
+
+(A7(4))
+const N = 3
+var w98: int = A7(4)
+def A7(n: int) = (
+    1 if n == 0
+    else [k - 1 if k > 5 else k + 1 for h in [A7(n - 1)] for k in [1 if h > 50 else h]][0]
+)
+
+(A7(28))
+const N = 3
+var w99: int = A7(28)
+def A7(n: int) = (
+    1 if n == 0
+    else [k - 1 if k > 5 else k + 1 for h in [A7(n - 1)] for k in [1 if h > 50 else h]][0]
+)
+
+(A8(4))
+const N = 3
+var w100: set of int = A8(4)
+def A8(n: int) = (
+    {1} if n == 0
+    else [
+        h if (some z_2 in 1..5: z_2 > 6 and z_2 in h) else h | {n mod 4}
+        for h in [A8(n - 1)]
+    ][0]
+)
+
+(A8(28))
+const N = 3
+var w101: set of int = A8(28)
+def A8(n: int) = (
+    {1} if n == 0
+    else [
+        h if (some z_2 in 1..5: z_2 > 6 and z_2 in h) else h | {n mod 4}
+        for h in [A8(n - 1)]
+    ][0]
+)
+
+(A9(4))
+const N = 3
+var w102: set of int = A9(4)
+def A9(n: int) = (
+    {1} if n == 0
+    else [
+        h if new == {} else h | {z_2 for z_2 in new if z_2 < 7}
+        for h in [A9(n - 1)]
+        for new in [{z_2 + 1 for z_2 in h} - h]
+    ][0]
+)
+
+(A9(28))
+const N = 3
+var w103: set of int = A9(28)
+def A9(n: int) = (
+    {1} if n == 0
+    else [
+        h if new == {} else h | {z_2 for z_2 in new if z_2 < 7}
+        for h in [A9(n - 1)]
+        for new in [{z_2 + 1 for z_2 in h} - h]
+    ][0]
+)
+
+(B1(4))
+const N = 3
+var w104: int = B1(4)
+def B1(n: int) = (
+    1 if n == 0
+    else [
+        1 if d > 90 else d + b_3
+        for a_2 in [B1(n - 1)]
+        for b_3 in [a_2 + 1]
+        for d in [b_3 * a_2]
+    ][0]
+)
+
+(B1(28))
+const N = 3
+var w105: int = B1(28)
+def B1(n: int) = (
+    1 if n == 0
+    else [
+        1 if d > 90 else d + b_3
+        for a_2 in [B1(n - 1)]
+        for b_3 in [a_2 + 1]
+        for d in [b_3 * a_2]
+    ][0]
+)
+
+(B2(4))
+const N = 3
+var w106: int = B2(4)
+def B2(n: int) = (
+    1 if n == 0
+    else 1 if [(n > 100 or a_2 > 1) == (a_2 > 2) for a_2 in [B2(n - 1)]][0] else 2
+)
+
+(B2(28))
+const N = 3
+var w107: int = B2(28)
+def B2(n: int) = (
+    1 if n == 0
+    else 1 if [(n > 100 or a_2 > 1) == (a_2 > 2) for a_2 in [B2(n - 1)]][0] else 2
+)
+
+(B3(4))
+const N = 3
+var w108: list of int = B3(4)
+def B3(n: int) = (
+    [1] if n == 0
+    else [
+        [l] if l > 5 else p_2 + [p_2[l - 1] + l]
+        for p_2 in [B3(n - 1)]
+        for l in [len(p_2)]
+    ][0]
+)
+
+(B3(28))
+const N = 3
+var w109: list of int = B3(28)
+def B3(n: int) = (
+    [1] if n == 0
+    else [
+        [l] if l > 5 else p_2 + [p_2[l - 1] + l]
+        for p_2 in [B3(n - 1)]
+        for l in [len(p_2)]
+    ][0]
+)
+
+(B4(4))
+const N = 3
+var w110: int = B4(4)
+def B4(n: int) = (
+    0 if n == 0
+    else [
+        q_2 if r_2 > 10 else r_2 + 1 if r_2 < 5 else p_2 + 1
+        for p_2 in [B4(n - 1)]
+        for q_2 in [p_2 * 2 mod 13]
+        for r_2 in [q_2 + p_2]
+    ][0]
+)
+
+(B4(28))
+const N = 3
+var w111: int = B4(28)
+def B4(n: int) = (
+    0 if n == 0
+    else [
+        q_2 if r_2 > 10 else r_2 + 1 if r_2 < 5 else p_2 + 1
+        for p_2 in [B4(n - 1)]
+        for q_2 in [p_2 * 2 mod 13]
+        for r_2 in [q_2 + p_2]
+    ][0]
+)
+
+(B5(4))
+const N = 3
+var w112: int = B5(4)
+def B5(n: int) = (
+    0 if n == 0
+    else 1 if n == 1
+    else [p_2 if n mod 2 == 0 and p_2 > 3 else p_2 + 1 for p_2 in [B5(n - 1)]][0]
+)
+
+(B5(28))
+const N = 3
+var w113: int = B5(28)
+def B5(n: int) = (
+    0 if n == 0
+    else 1 if n == 1
+    else [p_2 if n mod 2 == 0 and p_2 > 3 else p_2 + 1 for p_2 in [B5(n - 1)]][0]
+)
+
+(B6(4))
+const N = 3
+type A_b = { a: int, b: int }
+var w114: A_b = B6(4)
+def B6(n: int) = (
+    A_b { a: 0, b: 0 } if n == 0
+    else [A_b { a: p_2.b, b: 9 if n == 3 else p_2.a + 1 } for p_2 in [B6(n - 1)]][0]
+)
+
+(B6(28))
+const N = 3
+type A_b = { a: int, b: int }
+var w115: A_b = B6(28)
+def B6(n: int) = (
+    A_b { a: 0, b: 0 } if n == 0
+    else [A_b { a: p_2.b, b: 9 if n == 3 else p_2.a + 1 } for p_2 in [B6(n - 1)]][0]
+)
+
+(B8(4))
+const N = 3
+var w116: int = B8(4)
+def B8(n: int) = (
+    0 if n == 0 else [1 if n > 100 and p_2 == 1 else p_2 + 1 for p_2 in [B8(n - 1)]][0]
+)
+
+(B8(28))
+const N = 3
+var w117: int = B8(28)
+def B8(n: int) = (
+    0 if n == 0 else [1 if n > 100 and p_2 == 1 else p_2 + 1 for p_2 in [B8(n - 1)]][0]
+)
+
+(C1(4))
+const N = 3
+var w118: int = C1(4)
+def C1(n: int) = (
+    0 if n == 0 else [p_2 + 1 if n > 100 or p_2 != 1 else p_2 for p_2 in [C1(n - 1)]][0]
+)
+
+(C1(28))
+const N = 3
+var w119: int = C1(28)
+def C1(n: int) = (
+    0 if n == 0 else [p_2 + 1 if n > 100 or p_2 != 1 else p_2 for p_2 in [C1(n - 1)]][0]
+)
+
+(C2(4))
+const N = 3
+var w120: int = C2(4)
+def C2(n: int) = (
+    0 if n == 0
+    else [
+        q_2[1] + (q_2[2] - p_2 - 2 - q_2[1]) + n
+        for p_2 in [C2(n - 1)]
+        for q_2 in [{i: p_2 + i for i in 1..2}]
+    ][0]
+)
+
+(C2(28))
+const N = 3
+var w121: int = C2(28)
+def C2(n: int) = (
+    0 if n == 0
+    else [
+        q_2[1] + (q_2[2] - p_2 - 2 - q_2[1]) + n
+        for p_2 in [C2(n - 1)]
+        for q_2 in [{i: p_2 + i for i in 1..2}]
+    ][0]
+)
+
+(B7(28, {1}))
+const N = 3
+var w122: set of int = B7(28, {1})
+def B7(n: int, S: set of int) = (
+    S if n == 0
+    else [
+        {z_2 for z_2 in 1..3 if f[z_2] or (z_2 > 1 and f[z_2 - 1])}
+        for p_2 in [B7(n - 1, S)]
+        for f in [{z_2: z_2 in p_2 for z_2 in 1..3}]
+    ][0]
+)
+
+([[r \in 1..2 |-> 5] EXCEPT ![2] = 6, ![1] = 7])
+const N = 3
+var w123: map 1..2 to int = [
+    {k: 7 if k == 1 else 6 if k == 2 else f[k] for k in keys(f)}
+    for f in [{r_2: 5 for r_2 in 1..2}]
+][0]
+
+(Append(<<5, 5>>, 8))
+const N = 3
+var w124: list of int = [5, 5, 8]
+
+([x \in {"p", "q"} |-> "w" \in {"q", x}])
+const N = 3
+type Names = p | q
+type P_q = { p: bool, q: bool }
+var w125: map Names to bool = {x: false for x in {p, q}}
+
+([x \in {"p", "q"} |-> "w" \in {x}])
+const N = 3
+type Names = p | q
+type P_q = { p: bool, q: bool }
+var w126: map Names to bool = {x: false for x in {p, q}}
+
+([x \in {"p", "q"} |-> "w" \notin {"r", x}])
+const N = 3
+type Names = p | q
+type P_q = { p: bool, q: bool }
+var w127: map Names to bool = {x: true for x in {p, q}}
+
+([x \in {"p", "q"} |-> {"w"} \subseteq {"r", x}])
+const N = 3
+const Keys = {p, q}
+type Names = p | q | w | r
+type P_q = { p: bool, q: bool }
+var w128: map Keys to bool = {x: {w} subset of {r, x} for x in {p, q}}
+
+([x \in {"p", "q"} |-> x \in {"w", IF x = "p" THEN "r" ELSE "s"}])
+const N = 3
+type Names = p | q
+type P_q = { p: bool, q: bool }
+var w129: map Names to bool = {x: false for x in {p, q}}
+
+([x \in {"p", "q"} |-> <<x, 1>> \in {<<"w", 1>>, <<"q", 1>>}])
+const N = 3
+const Keys = {p, q}
+type Names = p | q | w
+type P_q = { p: bool, q: bool }
+var w130: map Keys to bool = {x: (x, 1) == (q, 1) for x in {p, q}}
+
+([x \in {"p", "q"} |-> <<"w", 1>> \in {<<"w", 2>>, <<x, 1>>}])
+const N = 3
+const Keys = {p, q}
+type Names = p | q | w
+type P_q = { p: bool, q: bool }
+var w131: map Keys to bool = {x: (w, 1) == (w, 2) for x in {p, q}}
+
+([x \in {"p", "q"} |-> [a |-> "w"] \in {[a |-> "w"], [a |-> x]}])
+const N = 3
+const Keys = {p, q}
+type Names = p | q | w
+type A = { a: Names }
+type P_q = { p: bool, q: bool }
+var w132: map Keys to bool = {x: A { a: w } in {A { a: w }, A { a: x }} for x in {p, q}}
+
+([x \in {"p", "q"} |-> [a |-> "w"] \in {[a |-> x], [a |-> x]}])
+const N = 3
+const Keys = {p, q}
+type Names = p | q | w
+type A = { a: Names }
+type P_q = { p: bool, q: bool }
+var w133: map Keys to bool = {x: A { a: w } in {A { a: x }, A { a: x }} for x in {p, q}}
+
+([x \in {"p", "q"} |-> [a |-> "w"] = [a |-> x]])
+const N = 3
+const Keys = {p, q}
+type Names = p | q | w
+type A = { a: Names }
+type P_q = { p: bool, q: bool }
+var w134: map Keys to bool = {x: A { a: w } == A { a: x } for x in {p, q}}
+
+([x \in {"p", "q"} |-> <<"w">> = <<x>>])
+const N = 3
+type Names = p | q
+type P_q = { p: bool, q: bool }
+var w135: map Names to bool = {x: false for x in {p, q}}
+
+([x \in {"p", "q"} |-> {"w"} = {x}])
+const N = 3
+const Keys = {p, q}
+type Names = p | q | w
+type P_q = { p: bool, q: bool }
+var w136: map Keys to bool = {x: {w} == {x} for x in {p, q}}
+
+([x \in {"p", "q"} |-> {{"w"}} = {{x}}])
+const N = 3
+const Keys = {p, q}
+type Names = p | q | w
+type P_q = { p: bool, q: bool }
+var w137: map Keys to bool = {x: {{w}} == {{x}} for x in {p, q}}
+
+([x \in {"p", "q"} |-> [i \in 1..2 |-> "w"] = [i \in 1..2 |-> x]])
+const N = 3
+const Keys = {p, q}
+type Names = p | q | w
+type P_q = { p: bool, q: bool }
+var w138: map Keys to bool = {
+    x: {i: w for i in 1..2} == {i: x for i in 1..2}
+    for x in {p, q}
+}
+
+([x \in {"p", "q"} |-> [i \in 1..2 |-> "w"] = <<x, x>>])
+const N = 3
+const Keys = {p, q}
+type Names = p | q | w
+type P_q = { p: bool, q: bool }
+var w139: map Keys to bool = {x: {i: w for i in 1..2} == {1: x, 2: x} for x in {p, q}}
+
+([x \in {"p", "q"} |-> <<"w">> \in {<<x>>}])
+const N = 3
+type Names = p | q
+type P_q = { p: bool, q: bool }
+var w140: map Names to bool = {x: false for x in {p, q}}
+
+([x \in {"p", "q"} |-> <<"w">> \in {<<x>>, <<"p">>}])
+const N = 3
+type Names = p | q
+type P_q = { p: bool, q: bool }
+var w141: map Names to bool = {x: false for x in {p, q}}
+
+([x \in {"p", "q"} |-> <<"w">> \in {<<x>>, <<"p">>, <<"w">>}])
+const N = 3
+const Keys = {p, q}
+type Names = p | q | w
+type P_q = { p: bool, q: bool }
+var w142: map Keys to bool = {x: [w] == [w] for x in {p, q}}
+
+([x \in {"p", "q"} |-> {"w"} \in {{x}, {"p"}}])
+const N = 3
+const Keys = {p, q}
+type Names = p | q | w
+type P_q = { p: bool, q: bool }
+var w143: map Keys to bool = {x: {w} in {{x}, {p}} for x in {p, q}}
+
+([x \in {"p", "q"} |-> {"w"} \cap {x}])
+const N = 3
+const Keys = {p, q}
+type W144_value = p | q | w
+type P_q = { p: set of W144_value, q: set of W144_value }
+var w144: map Keys to set of W144_value = {x: {w} & {x} for x in {p, q}}
+
+([x \in {"p", "q"} |-> {"w", x} \ {x}])
+const N = 3
+const Keys = {p, q}
+type W145_value = p | q | w
+type P_q = { p: set of W145_value, q: set of W145_value }
+var w145: map Keys to set of W145_value = {x: {w, x} - {x} for x in {p, q}}
+
+([x \in {"p", "q"} |-> {x} \ {"w"}])
+const N = 3
+const Keys = {p, q}
+type W146_value = p | q | w
+type P_q = { p: set of W146_value, q: set of W146_value }
+var w146: map Keys to set of W146_value = {x: {x} - {w} for x in {p, q}}
+
+([x \in {"p", "q"} |-> {y \in {"w"} : y = x}])
+const N = 3
+type Names = p | q
+const W147_value = {w}
+type P_q = { p: set of W147_value, q: set of W147_value }
+var w147: map Names to set of W147_value = {x: {y for y in {w} if false} for x in {p, q}}
+
+([x \in {"p", "q"} |-> CASE x = "w" -> 1 [] OTHER -> 2])
+const N = 3
+type Names = p | q
+type P_q = { p: int, q: int }
+var w148: map Names to int = {x: 1 if false else 2 for x in {p, q}}
+
+([x \in {"p", "q"} |-> CASE x \in {"w", "z"} -> 1 [] x \in {"p", "z"} -> 3 [] OTHER -> 2])
+const N = 3
+const Keys = {p, q}
+type Names = p | q | z
+type P_q = { p: int, q: int }
+var w149: map Keys to int = {x: 1 if false else 3 if x == p else 2 for x in {p, q}}
+
+([x \in {"p", "q"} |-> [[a \in {"w"} |-> 1] EXCEPT ![x] = 3]])
+const N = 3
+type Names = p | q
+const Names_2 = {w}
+type P_q = { p: W, q: W }
+type W = { w: int }
+var w150: map Names to map Names_2 to int = {
+    x: [{k: f[k] for k in keys(f)} for f in [{a_2: 1 for a_2 in {w}}]][0]
+    for x in {p, q}
+}
+
+([x \in {"p", "q"} |-> [a \in {"w", "p"} |-> 1] = [a \in {x} |-> 1]])
+const N = 3
+const Keys = {p, q}
+type Names = p | q | w
+type P_q = { p: bool, q: bool }
+var w151: map Keys to bool = {
+    x: {a_2: 1 for a_2 in {w, p}} == {a_2: 1 for a_2 in {x}}
+    for x in {p, q}
+}
+
+([x \in {"p", "q"} |-> ("w" :> 1 @@ x :> 2)["w"]])
+const N = 3
+const Keys = {p, q}
+type Names = p | q | w
+type P_q = { p: int, q: int }
+var w152: map Keys to int = {
+    x: {k: {w: 1}[k] if k in {w: 1} else {x: 2}[k] for k in keys({w: 1}) | keys({x: 2})}[w]
+    for x in {p, q}
+}
+
+([x \in {"p", "q"} |-> ("p" :> 1 @@ x :> 2)["p"]])
+const N = 3
+type Names = p | q
+type P_q = { p: int, q: int }
+var w153: map Names to int = {
+    x: {k: {p: 1}[k] if k in {p: 1} else {x: 2}[k] for k in keys({p: 1}) | keys({x: 2})}[p]
+    for x in {p, q}
+}
+
+([x \in {"p", "q"} |-> \E y \in {"w", "z"} : y = x])
+const N = 3
+type Names = p | q
+type Names_2 = w | z
+type P_q = { p: bool, q: bool }
+var w154: map Names to bool = {x: (some y in {w, z}: false) for x in {p, q}}
+
+([x \in {"p", "q"} |-> \E y \in {"w", x} : y = "p"])
+const N = 3
+const Keys = {p, q}
+type Names = p | q | w
+type P_q = { p: bool, q: bool }
+var w155: map Keys to bool = {x: (some y in {w, x}: y == p) for x in {p, q}}
+
+([x \in {"p", "q"} |-> x \in {"w"} \cup {"z"}])
+const N = 3
+const Keys = {p, q}
+type Names = p | q | w | z
+type P_q = { p: bool, q: bool }
+var w156: map Keys to bool = {x: false for x in {p, q}}
+
+([x \in {"p", "q"} |-> x \in {"w"} \ {"z"}])
+const N = 3
+const Keys = {p, q}
+type Names = p | q | w | z
+type P_q = { p: bool, q: bool }
+var w157: map Keys to bool = {x: false for x in {p, q}}
+
+([x \in {"p", "q"} |-> x \in UNION {{"w"}, {"z"}}])
+const N = 3
+const Keys = {p, q}
+type Names = p | q | w | z
+type P_q = { p: bool, q: bool }
+var w158: map Keys to bool = {x: false for x in {p, q}}
+
+([x \in {"p", "q"} |-> Len(SelectSeq(<<"w", "z">>, LAMBDA y : y = x))])
+const N = 3
+type Names = p | q
+type Names_2 = w | z
+type P_q = { p: int, q: int }
+var w159: map Names to int = {x: len([x_2 for x_2 in [w, z] if false]) for x in {p, q}}
+
+([x \in {"p", "q"} |-> <<x, "w">>[1] = "w"])
+const N = 3
+const Keys = {p, q}
+type Names = p | q | w
+type P_q = { p: bool, q: bool }
+var w160: map Keys to bool = {x: false for x in {p, q}}
+
+([x \in {"p", "q"} |-> [i \in 1..2 |-> IF i = 1 THEN x ELSE "w"][2] = "p"])
+const N = 3
+const Keys = {p, q}
+type Names = p | q | w
+type P_q = { p: bool, q: bool }
+var w161: map Keys to bool = {
+    x: {i: x if i == 1 else w for i in 1..2}[2] == p
+    for x in {p, q}
+}
+
+([x \in {"p", "q"} |-> {<<"w", 1>>, <<x, 2>>} \cap {<<"z", 1>>}])
+const N = 3
+const Keys = {p, q}
+type W162_value = p | q | w | z
+type P_q = { p: set of (W162_value, int), q: set of (W162_value, int) }
+var w162: map Keys to set of (W162_value, int) = {
+    x: {(w, 1), (x, 2)} & {(z, 1)}
+    for x in {p, q}
+}
+
+([x \in {"p", "q"} |-> {<<"w", 1>>} \subseteq {<<"z", 1>>, <<x, 1>>}])
+const N = 3
+const Keys = {p, q}
+type Names = p | q | w | z
+type P_q = { p: bool, q: bool }
+var w163: map Keys to bool = {x: {(w, 1)} subset of {(z, 1), (x, 1)} for x in {p, q}}
+
+([x \in {"p", "q"} |-> {<<"w", 1>>} = {<<x, 1>>}])
+const N = 3
+const Keys = {p, q}
+type Names = p | q | w
+type P_q = { p: bool, q: bool }
+var w164: map Keys to bool = {x: {(w, 1)} == {(x, 1)} for x in {p, q}}
+
+([x \in {TRUE} |-> x \in {FALSE, x}])
+const N = 3
+const Keys = {true}
+var w165: map Keys to bool = {x: x in {false, x} for x in {true}}
+
+(1 \in {2, 3})
+const N = 3
+var w166: bool = 1 in {2, 3}
+
+({1} \in {{2}, {3}})
+const N = 3
+var w167: bool = {1} in {{2}, {3}}
+
+(<<1, "a">> \in {<<2, "b">>})
+const N = 3
+var w168: bool = false
+
+(<<1, "a">> = <<2, "b">>)
+const N = 3
+var w169: bool = false
+
+(fm \in [1..30 -> 1..3])
+const N = 3
+var w170: bool = all v in {fm}: keys(v) == 1..30 and (all k in keys(v): v[k] in 1..3)
+def fm = {i: 1 for i in 1..29}
+
+(fe \in [1..30 -> 1..3])
+const N = 3
+var w171: bool = fe in maps(1..30, 1..3)
+def fe = {i: 1 for i in 1..30}
+
+(TypeOK(fm))
+const N = 3
+var w172: bool = TypeOK(fm)
+def TypeOK(f: map 1..29 to int) = keys(f) == 1..30 and (all k in keys(f): f[k] in 1..3)
+def fm = {i: 1 for i in 1..29}
+
+(TypeOK(<<1, 2>>))
+const N = 3
+var w173: bool = TypeOK((1, 2))
+def TypeOK(f: (int, int)) = 1..2 == 1..30 and (all k in 1..2: f[k - 1] in 1..3)
+
+(TypeOK(<<>>))
+const N = 3
+var w174: bool = TypeOK([])
+def TypeOK(f: list of int) = 1..len(f) == 1..30 and (all k in 1..len(f): f[k - 1])
+
+(W1(2))
+const N = 3
+var w175: bool = W1(2)
+def W1(n: int) = (
+    (all v in {f(n)}: keys(v) == 1..30 and (all k in keys(v): v[k] in 1..3)) if n == 0
+    else (
+        (all v in {f(n)}: keys(v) == 1..30 and (all k in keys(v): v[k] in 1..3))
+        or W1_2(n - 1)
+    )
+)
+def f(n: int) = {i: n for i in 1..n}
+def W1_2(n: int) = (
+    (all v in {F(n)}: 1..len(v) == 1..30 and (all k in 1..len(v): v[k - 1] in 1..3))
+    if n == 0
+    else (
+        (all v in {F(n)}: 1..len(v) == 1..30 and (all k in 1..len(v): v[k - 1] in 1..3))
+        or W1_2(n - 1)
+    )
+)
+def F(n: int) = [n for i in 1..n]
+
+(\E n \in 1..3 : [i \in 1..n |-> 1] \in [1..30 -> 1..3])
+const N = 3
+var w176: bool = (
+    some n in 1..3: all v in {[1 for i in 1..n]}: (
+        1..len(v) == 1..30 and (all k in 1..len(v): v[k - 1] in 1..3)
+    )
+)
+
+(\E n \in 1..30 : [i \in 1..n |-> 1] \in [1..30 -> 1..3])
+const N = 3
+var w177: bool = (
+    some n in 1..30: all v in {[1 for i in 1..n]}: (
+        1..len(v) == 1..30 and (all k in 1..len(v): v[k - 1] in 1..3)
+    )
+)
+
+([i \in 1..3 |-> <<1, 2>>] \in [1..3 -> (1..50) \X (1..50)])
+const N = 3
+var w178: bool = (
+    all v in {{i: (1, 2) for i in 1..3}}: all k in keys(v): (
+        v[k][0] in 1..50 and v[k][1] in 1..50
+    )
+)
+
+([i \in 1..30 |-> <<1, 2>>] \in [1..30 -> (1..3) \X (1..3)])
+const N = 3
+var w179: bool = (
+    all v in {{i: (1, 2) for i in 1..30}}: all k in keys(v): (
+        v[k][0] in 1..3 and v[k][1] in 1..3
+    )
+)
+
+([i \in 1..30 |-> <<1, 2>>] \in [1..30 -> {<<1, 2>>}])
+const N = 3
+var w180: bool = {i: (1, 2) for i in 1..30} in maps(1..30, {(1, 2)})
+
+([i \in 1..30 |-> <<1, 2>>] \in [1..30 -> {<<1, 2>>, <<2>>}])
+const N = 3
+var w181: bool = {i: [1, 2] for i in 1..30} in maps(1..30, {[1, 2], [2]})
+
+([i \in 1..30 |-> {<<1, 2>>}] \in [1..30 -> SUBSET {<<1, 2>>, <<2>>}])
+const N = 3
+var w182: bool = (
+    all v in {{i: {(1, 2)} for i in 1..30}}: all k in keys(v): (
+        {[x[0], x[1]] for x in v[k]} subset of {[1, 2], [2]}
+    )
+)
+
+([i \in 1..30 |-> [a |-> 1]] \in [1..30 -> {[a |-> 1], [a |-> 2]}])
+const N = 3
+type A = { a: int }
+var w183: bool = {i: A { a: 1 } for i in 1..30} in maps(1..30, {A { a: 1 }, A { a: 2 }})
+
+([i \in 1..30 |-> [a |-> 1]] \in [1..30 -> {[x \in {"a"} |-> 1]}])
+const N = 3
+const Names = {a}
+type A = { a: int }
+var w184: bool = (
+    all v in {{i: A { a: 1 } for i in 1..30}}: all k in keys(v): (
+        v[k] == A { a: {x: 1 for x in {a}}[a] }
+    )
+)
+
+([i \in 1..30 |-> [x \in {"a", "b"} |-> 1]] \in [1..30 -> {[a |-> 1, b |-> 2]}])
+const N = 3
+type Names = a | b
+type A_b = { a: int, b: int }
+var w185: bool = (
+    {
+        i: [A_b { a: r_2[a], b: r_2[b] } for r_2 in [{x: 1 for x in {a, b}}]][0]
+        for i in 1..30
+    }
+    in maps(1..30, {A_b { a: 1, b: 2 }})
+)
+
+([i \in 1..30 |-> [x \in {"a", "b"} |-> 1]] \in [1..30 -> [a : {1}, b : {2}]])
+const N = 3
+type Names = a | b
+type A_b = { a: int, b: int }
+var w186: bool = (
+    all v in {{i: {x: 1 for x in {a, b}} for i in 1..30}}: all k in keys(v): (
+        A_b { a: v[k][a], b: v[k][b] } in {
+            A_b { a: a_2, b: b_3 }
+            for a_2 in {1}
+            for b_3 in {2}
+        }
+    )
+)
+
+({[x \in 1..2 |-> 1]} \in SUBSET {<<i, j>> : i \in 1..10, j \in 1..10})
+const N = 3
+var w187: bool = (
+    {[(t[1], t[2]) for t in [{x: 1 for x in 1..2}]][0]} subset of {(i, j) for i, j in 1..10}
+)
+
+({<<1, 2>>} \in SUBSET {[x \in 1..2 |-> i] : i \in 1..30})
+const N = 3
+var w188: bool = {{1: 1, 2: 2}} subset of {{x: i for x in 1..2} for i in 1..30}
+
+({<<1>>} \in SUBSET {<<i>> : i \in 1..30})
+const N = 3
+var w189: bool = {[1]} subset of {[i] for i in 1..30}
+
+({<<1, 1>>, <<1>>} \in SUBSET {<<i, i>> : i \in 1..30})
+const N = 3
+var w190: bool = all v in {{[1, 1], [1]}}: all x in v: x in {[i, i] for i in 1..30}
+
+({[x \in 1..2 |-> 1]} \in SUBSET ({<<1, 1>>} \cup {<<i>> : i \in 1..30}))
+const N = 3
+var w191: bool = (
+    {[[t_2[0], t_2[1]] for t_2 in [[(t[1], t[2]) for t in [{x: 1 for x in 1..2}]][0]]][0]}
+    subset of {[1, 1]} | {[i] for i in 1..30}
+)
+
+({} \in SUBSET {<<i, i>> : i \in 1..30})
+const N = 3
+var w192: bool = {} subset of {(i, i) for i in 1..30}
+
+({{}} \in SUBSET {{i, i} : i \in 1..30})
+const N = 3
+var w193: bool = {{}} subset of {{i, i} for i in 1..30}
+
+(<<{}>> \in Seq(SUBSET (1..30)))
+const N = 3
+var w194: bool = all v in {[{}]}: all x in v: x subset of 1..30
+
+(<<{}, {<<>>}>> \in Seq(SUBSET Seq(1..30)))
+const N = 3
+var w195: bool = (
+    all v in {({}, {[]})}: all x in [v[0], v[1]]: all x_2 in x: all x_3 in x_2: x_3
+)
+
+([x \in {} |-> 1] \in [{} -> 1..3])
+const N = 3
+var w196: bool = all v in {[]}: all k in 1..len(v): v[k - 1]
+
+([x \in {} |-> 1] \in [1..30 -> 1..3])
+const N = 3
+var w197: bool = all v in {[]}: 1..len(v) == 1..30 and (all k in 1..len(v): v[k - 1])
+
+(<<>> \in [1..30 -> 1..3])
+const N = 3
+var w198: bool = all v in {[]}: 1..len(v) == 1..30 and (all k in 1..len(v): v[k - 1])
+
+(<<>> \in [{"a"} -> 1..3])
+const N = 3
+const Names = {a}
+var w199: bool = all v in {[]}: 1..len(v) == {a} and (all k in 1..len(v): v[k - 1])
+
+(<<>> \in [a : 1..3])
+Terms.tla: error: this may be a record or an empty list
+    = help: Qedo has no value that is both
+
+(<<>> \in [a : Nat])
+const N = 3
+var w201: bool = all v in {[]}: false
+
+(<<>> \in (1..3) \X (1..3))
+const N = 3
+var w202: bool = all v in {[]}: false
+
+(<<>> \in Nat \X (1..3))
+const N = 3
+var w203: bool = all v in {[]}: false
+
+({<<>>} \subseteq [1..30 -> 1..3])
+const N = 3
+var w204: bool = all x in {[]}: 1..len(x) == 1..30 and (all k in 1..len(x): x[k - 1])
+
+(ff \in [{"a", "b", "c"} -> 1..3])
+const N = 3
+type Names = a | b | c
+var w205: bool = ff in maps({a, b, c}, 1..3)
+def ff = {x: 1 for x in {a, b}}
+
+(ff \in [{"a", "b"} \cup {"c"} -> 1..3])
+const N = 3
+type Names = a | b | c
+var w206: bool = ff in maps({a, b} | {c}, 1..3)
+def ff = {x: 1 for x in {a, b}}
+
+(ff \in [{"a", "b"} \ {"c"} -> 1..3])
+const N = 3
+type Names = a | b | c
+var w207: bool = ff in maps({a, b} - {c}, 1..3)
+def ff = {x: 1 for x in {a, b}}
+
+(ff \in [{x \in {"a", "b", "c"} : x # "c"} -> 1..3])
+const N = 3
+type Names = a | b | c
+var w208: bool = ff in maps({x for x in {a, b, c} if x != c}, 1..3)
+def ff = {x: 1 for x in {a, b}}
+
+(ff \in [{x \in {"a", "b", "c"} : x # "c"} -> Nat])
+const N = 3
+type Names = a | b | c
+var w209: bool = (
+    all v in {ff}: (
+        keys(v) == {x for x in {a, b, c} if x != c} and (all k in keys(v): v[k] >= 0)
+    )
+)
+def ff = {x: 1 for x in {a, b}}
+
+([x \in {y \in 1..40 : y > 1} |-> 1] \in [2..40 -> 1..3])
+const N = 3
+var w210: bool = {x: 1 for x in {y for y in 1..40 if y > 1}} in maps(2..40, 1..3)
+
+([x \in {y \in 1..40 : y > 1} |-> 1] \in [1..40 -> 1..3])
+const N = 3
+var w211: bool = {x: 1 for x in {y for y in 1..40 if y > 1}} in maps(1..40, 1..3)
+
+([x \in {y \in 1..40 : y > 0} |-> 1] \in [1..40 -> 1..3])
+const N = 3
+var w212: bool = {x: 1 for x in {y for y in 1..40 if y > 0}} in maps(1..40, 1..3)
+
+([x \in {<<1, 2>>, <<2, 1>>} |-> 1] \in [(1..2) \X (1..2) -> 1..3])
+const N = 3
+var w213: bool = (
+    all v in {{x: 1 for x in {(1, 2), (2, 1)}}}: (
+        keys(v) == {(a_2, a_3) for a_2 in 1..2 for a_3 in 1..2}
+        and (all k in keys(v): v[k] in 1..3)
+    )
+)
+
+([x \in (1..2) \X (1..10) |-> 1] \in [(1..2) \X (1..10) -> 1..3])
+const N = 3
+var w214: bool = (
+    all v in {{x: 1 for x in {(a_2, a_3) for a_2 in 1..2 for a_3 in 1..10}}}: (
+        all k in keys(v): v[k] in 1..3
+    )
+)
+
+([x \in (1..2) \X (1..10), y \in {"a"} |-> 1] \in [((1..2) \X (1..10)) \X {"a"} -> 1..3])
+const N = 3
+const Names = {a}
+var w215: bool = (
+    all v in {{(x, y): 1 for x in {(a_2, a_3) for a_2 in 1..2 for a_3 in 1..10} for y in {a}}}: (
+        all k in keys(v): v[k] in 1..3
+    )
+)
+
+([x \in {{1}, {2}} |-> 1] \in [{{1}, {2}} -> 1..3])
+const N = 3
+var w216: bool = {x: 1 for x in {{1}, {2}}} in maps({{1}, {2}}, 1..3)
+
+([x \in SUBSET {1, 2, 3, 4, 5} |-> 1] \in [SUBSET (1..5) -> 1..3])
+const N = 3
+var w217: bool = (
+    all v in {{x: 1 for x in powerset({1, 2, 3, 4, 5})}}: all k in keys(v): v[k] in 1..3
+)
+
+([a |-> [i \in 1..29 |-> 1]] \in [a : [1..30 -> 1..3]])
+const N = 3
+type A = { a: map 1..29 to int }
+var w218: bool = (
+    all v in {A { a: {i: 1 for i in 1..29} }}: (
+        keys(v.a) == 1..30 and (all k in keys(v.a): v.a[k] in 1..3)
+    )
+)
+
+([a |-> [i \in 1..29 |-> 1]] \in [a : [1..29 -> 1..3]])
+const N = 3
+type A = { a: map 1..29 to int }
+var w219: bool = all v in {A { a: {i: 1 for i in 1..29} }}: v.a in maps(1..29, 1..3)
+
+({[a |-> fe]} \subseteq [a : [1..30 -> 1..3]])
+const N = 3
+type A = { a: map 1..30 to int }
+var w220: bool = all x in {A { a: fe }}: x.a in maps(1..30, 1..3)
+def fe = {i: 1 for i in 1..30}
+
+(\A S \in SUBSET {1, 2} : S \in SUBSET (1..40) /\ S \in (SUBSET (1..40)) \ {{41}})
+const N = 3
+var w221: bool = (
+    all S in powerset({1, 2}): S subset of 1..40 and S subset of 1..40 and S != {41}
+)
+
+([S \in SUBSET {1, 2} |-> S \in {T \in SUBSET (1..40) : T # {} /\ T \in SUBSET (1..1)}])
+const N = 3
+const Keys = {{}, {1}, {1, 2}, {2}}
+var w222: map Keys to bool = {
+    S: S subset of 1..40 and S != {} and S subset of 1..1
+    for S in powerset({1, 2})
+}
+
+([[q |-> 1, w |-> [t \in 1..1 |-> "q"]] EXCEPT !["w"] = [s \in 1..2 |-> "w"]])
+const N = 3
+const Keys = {1}
+const Names = {q}
+const W223_value = {w}
+type Q_w = { q: int, w: map Keys to Names }
+type Q_w_2 = { q: int, w: map 1..2 to W223_value }
+var w223: Q_w_2 = Q_w_2 {
+    q: Q_w { q: 1, w: {t: q for t in 1..1} }.q,
+    w: {s_2: w for s_2 in 1..2}
+}
+
+([[q |-> 1, w |-> [t \in 1..1 |-> "q"]] EXCEPT !["w"] = [s \in 1..2 |-> "w"]] = [q |-> 2, w |-> [g \in 1..2 |-> "p"]])
+const N = 3
+const Keys = {1}
+const Names = {q}
+type Names_2 = p | w
+type Q_w = { q: int, w: map Keys to Names }
+type Q_w_2 = { q: int, w: map 1..2 to Names_2 }
+var w224: bool = (
+    Q_w_2 { q: Q_w { q: 1, w: {t: q for t in 1..1} }.q, w: {s_2: w for s_2 in 1..2} }
+    == Q_w_2 { q: 2, w: {g: p for g in 1..2} }
+)
+
+([[q |-> 1, w |-> [t \in 1..2 |-> "q"]] EXCEPT !["w"] = [s \in 1..2 |-> "w"]] = [q |-> 2, w |-> [g \in 1..2 |-> "p"]])
+const N = 3
+type Names = p | q | w
+type Q_w = { q: int, w: map 1..2 to Names }
+var w225: bool = (
+    Q_w { q: Q_w { q: 1, w: {t: q for t in 1..2} }.q, w: {s_2: w for s_2 in 1..2} }
+    == Q_w { q: 2, w: {g: p for g in 1..2} }
+)
+
+([[q |-> 1, w |-> [t \in 1..1 |-> "q"]] EXCEPT !["w"] = <<"w">>])
+const N = 3
+const Keys = {1}
+const Names = {q}
+const W226_value = {w}
+type Q_w = { q: int, w: map Keys to Names }
+type Q_w_2 = { q: int, w: list of W226_value }
+var w226: Q_w_2 = Q_w_2 { q: Q_w { q: 1, w: {t: q for t in 1..1} }.q, w: [w] }
+
+([[q |-> 1, w |-> [t \in 1..1 |-> 1]] EXCEPT !["w"] = <<2, 3>>])
+const N = 3
+const Keys = {1}
+type Q_w = { q: int, w: map Keys to int }
+type Q_w_2 = { q: int, w: (int, int) }
+var w227: Q_w_2 = Q_w_2 { q: Q_w { q: 1, w: {t: 1 for t in 1..1} }.q, w: (2, 3) }
+
+([[w |-> [t \in 1..1 |-> 1]] EXCEPT !.w = [t \in 1..2 |-> 1]])
+const N = 3
+type W_2 = { w: map 1..2 to int }
+var w228: W_2 = W_2 { w: {t: 1 for t in 1..2} }
+
+([[w |-> [t \in 1..1 |-> 1]] EXCEPT !.w = [t \in 1..2 |-> 1]].w[2])
+const N = 3
+type W_2 = { w: map 1..2 to int }
+var w229: int = W_2 { w: {t: 1 for t in 1..2} }.w[2]
+
+([[w |-> <<1>>] EXCEPT !.w = [t \in 1..2 |-> 1]])
+const N = 3
+type W_2 = { w: map 1..2 to int }
+var w230: W_2 = W_2 { w: {t: 1 for t in 1..2} }
+
+([[w |-> <<1>>] EXCEPT !.w = <<1, 2>>] = [w |-> [t \in 1..2 |-> 1]])
+Terms.tla: error: Qedo cannot change these values into the form that they need here
+    = help: values of several kinds come together in this place, such as lists and records
+
+({[w |-> [t \in 1..1 |-> 1]], [w |-> [t \in 1..2 |-> 1]]})
+const N = 3
+type W_2 = { w: list of int }
+var w232: set of W_2 = {W_2 { w: [1 for t in 1..1] }, W_2 { w: [1 for t in 1..2] }}
+
+({[w |-> [t \in 1..1 |-> 1]]} \cup {[w |-> [t \in 1..2 |-> 1]]})
+const N = 3
+type W_3 = { w: list of int }
+var w233: set of W_3 = {W_3 { w: [1 for t in 1..1] }} | {W_3 { w: [1 for t in 1..2] }}
+
+(<<[w |-> [t \in 1..1 |-> 1]], [w |-> [t \in 1..2 |-> 1]]>>)
+const N = 3
+const Keys = {1}
+type W = { w: map Keys to int }
+type W_2 = { w: map 1..2 to int }
+var w234: (W, W_2) = (W { w: {t: 1 for t in 1..1} }, W_2 { w: {t: 1 for t in 1..2} })
+
+(<<[w |-> [t \in 1..1 |-> 1]], [w |-> [t \in 1..2 |-> 1]], [w |-> <<1>>], [w |-> <<>>]>>)
+const N = 3
+const Keys = {1}
+type W = { w: map Keys to int }
+type W_2 = { w: map 1..2 to int }
+type W_3 = { w: list of int }
+var w235: (W, W_2, W_3, W_3) = (
+    W { w: {t: 1 for t in 1..1} },
+    W_2 { w: {t: 1 for t in 1..2} },
+    W_3 { w: [1] },
+    W_3 { w: [] }
+)
+
+([w |-> [t \in 1..1 |-> 1]] = [w |-> [t \in 1..2 |-> 1]])
+const N = 3
+type W_3 = { w: list of int }
+var w236: bool = W_3 { w: [1 for t in 1..1] } == W_3 { w: [1 for t in 1..2] }
+
+([[q |-> 1, w |-> [t \in 1..1 |-> 0]] EXCEPT !["w"] = [s \in 1..2 |-> 0]] = [q |-> 2, w |-> [g \in 1..2 |-> 0]])
+const N = 3
+const Keys = {1}
+type Q_w = { q: int, w: map Keys to int }
+type Q_w_2 = { q: int, w: map 1..2 to int }
+var w237: bool = (
+    Q_w_2 { q: Q_w { q: 1, w: {t: 0 for t in 1..1} }.q, w: {s_2: 0 for s_2 in 1..2} }
+    == Q_w_2 { q: 2, w: {g: 0 for g in 1..2} }
+)
+
+([[q |-> 1, w |-> [t \in 1..1 |-> 0]] EXCEPT !["w"] = [s \in 1..2 |-> 0], !.q = 3] = [q |-> 2, w |-> [g \in 1..2 |-> 0]])
+const N = 3
+type Q_w_2 = { q: int, w: map 1..2 to int }
+var w238: bool = (
+    Q_w_2 { q: 3, w: {s_2: 0 for s_2 in 1..2} } == Q_w_2 { q: 2, w: {g: 0 for g in 1..2} }
+)
+
+([[q |-> 1, w |-> [t \in 1..1 |-> 0]] EXCEPT !["w"] = [s \in 1..2 |-> 0], !.q = 3, !.w = <<0>>])
+const N = 3
+type Q_w_2 = { q: int, w: list of int }
+var w239: Q_w_2 = Q_w_2 { q: 3, w: [0] }
+
+([[q |-> <<1, 2>>, w |-> [t \in 1..1 |-> 0]] EXCEPT !["w"] = [s \in 1..2 |-> 0], !.q = 3, !.w = <<0>>])
+const N = 3
+type Q_w_2 = { q: int, w: list of int }
+var w240: Q_w_2 = Q_w_2 { q: 3, w: [0] }
+
+(<<([[q |-> <<"q", 0, "w">>, w |-> [t \in 1..1 |-> "q"]] EXCEPT !["q"][1] = ("w"), !["w"] = ([s \in 1..2 |-> "w"]), !["q"][3] = ("w")] = [q |-> <<"p", 3, "p">>, w |-> [g \in 1..2 |-> "p"]])>>)
+const N = 3
+const Keys = {1}
+type Names = p | q | w
+type Q_w = { q: (Names, int, Names), w: map Keys to Names }
+type Q_w_2 = { q: (Names, int, Names), w: map 1..2 to Names }
+var w241: list of bool = [
+    (
+        [
+            Q_w_2 {
+                q: [(g[0], g[1], w) for g in [(w, f.q[1], f.q[2])]][0],
+                w: {s_2: w for s_2 in 1..2}
+            }
+            for f in [Q_w { q: (q, 0, w), w: {t: q for t in 1..1} }]
+        ][0]
+        == Q_w_2 { q: (p, 3, p), w: {g: p for g in 1..2} }
+    )
+]
+
+(<<([[q |-> <<"q", 0>>, w |-> [t \in 1..1 |-> "q"]] EXCEPT !["q"][1] = ("w"), !["w"] = ([s \in 1..2 |-> "w"])] = [q |-> <<"p", 3>>, w |-> [g \in 1..2 |-> "p"]])>>)
+const N = 3
+const Keys = {1}
+const Names = {q}
+type Names_2 = p | w
+type Q_w = { q: (Names, int), w: map Keys to Names }
+type Q_w_2 = { q: (Names_2, int), w: map 1..2 to Names_2 }
+var w242: list of bool = [
+    (
+        Q_w_2 {
+            q: (w, Q_w { q: (q, 0), w: {t: q for t in 1..1} }.q[1]),
+            w: {s_2: w for s_2 in 1..2}
+        }
+        == Q_w_2 { q: (p, 3), w: {g: p for g in 1..2} }
+    )
+]
+
+([[q |-> <<1, "a">>, w |-> [t \in 1..1 |-> 0]] EXCEPT !["w"] = [s \in 1..2 |-> 0]])
+const N = 3
+const Keys = {1}
+const W243_value = {a}
+type Q_w = { q: (int, W243_value), w: map Keys to int }
+type Q_w_2 = { q: (int, W243_value), w: map 1..2 to int }
+var w243: Q_w_2 = Q_w_2 {
+    q: Q_w { q: (1, a), w: {t: 0 for t in 1..1} }.q,
+    w: {s_2: 0 for s_2 in 1..2}
+}
+
+([[q |-> <<1, "a">>, w |-> [t \in 1..1 |-> 0]] EXCEPT !.q = <<2, "b">>, !["w"] = [s \in 1..2 |-> 0]])
+const N = 3
+const W244_value = {b}
+type Q_w_2 = { q: (int, W244_value), w: map 1..2 to int }
+var w244: Q_w_2 = Q_w_2 { q: (2, b), w: {s_2: 0 for s_2 in 1..2} }
+
+([[q |-> <<1, "a">>, w |-> [t \in 1..1 |-> 0]] EXCEPT !.q[1] = 5, !["w"] = [s \in 1..2 |-> 0]])
+const N = 3
+const Keys = {1}
+const W245_value = {a}
+type Q_w = { q: (int, W245_value), w: map Keys to int }
+type Q_w_2 = { q: (int, W245_value), w: map 1..2 to int }
+var w245: Q_w_2 = Q_w_2 {
+    q: (5, Q_w { q: (1, a), w: {t: 0 for t in 1..1} }.q[1]),
+    w: {s_2: 0 for s_2 in 1..2}
+}
+
+(LET a0 == R(1) a1 == (a0 + a0) % 97 a2 == (a1 + a1) % 97 a3 == (a2 + a2) % 97 a4 == (a3 + a3) % 97 a5 == (a4 + a4) % 97 a6 == (a5 + a5) % 97 a7 == (a6 + a6) % 97 a8 == (a7 + a7) % 97 a9 == (a8 + a8) % 97 a10 == (a9 + a9) % 97 a11 == (a10 + a10) % 97 a12 == (a11 + a11) % 97 a13 == (a12 + a12) % 97 a14 == (a13 + a13) % 97 a15 == (a14 + a14) % 97 a16 == (a15 + a15) % 97 a17 == (a16 + a16) % 97 a18 == (a17 + a17) % 97 a19 == (a18 + a18) % 97 IN a19)
+const N = 3
+var w246: int = a19
+def a19 = [
+    (a18 + a18) mod 97
+    for a0 in [R(1)]
+    for a1 in [(a0 + a0) mod 97]
+    for a2 in [(a1 + a1) mod 97]
+    for a3 in [(a2 + a2) mod 97]
+    for a4 in [(a3 + a3) mod 97]
+    for a5 in [(a4 + a4) mod 97]
+    for a6 in [(a5 + a5) mod 97]
+    for a7 in [(a6 + a6) mod 97]
+    for a8 in [(a7 + a7) mod 97]
+    for a9 in [(a8 + a8) mod 97]
+    for a10 in [(a9 + a9) mod 97]
+    for a11 in [(a10 + a10) mod 97]
+    for a12 in [(a11 + a11) mod 97]
+    for a13 in [(a12 + a12) mod 97]
+    for a14 in [(a13 + a13) mod 97]
+    for a15 in [(a14 + a14) mod 97]
+    for a16 in [(a15 + a15) mod 97]
+    for a17 in [(a16 + a16) mod 97]
+    for a18 in [(a17 + a17) mod 97]
+][0]
+def R(n: int) = 1 if n == 0 else R(n - 1) + 1
+
+(LET a0 == R(1) a1 == a0 + 1 a2 == a1 + 1 a3 == a2 + 1 a4 == a3 + 1 a5 == a4 + 1 a6 == a5 + 1 a7 == a6 + 1 a8 == a7 + 1 a9 == a8 + 1 a10 == a9 + 1 a11 == a10 + 1 a12 == a11 + 1 a13 == a12 + 1 a14 == a13 + 1 a15 == a14 + 1 a16 == a15 + 1 a17 == a16 + 1 a18 == a17 + 1 a19 == a18 + 1 IN a19)
+const N = 3
+var w247: int = a19
+def a19 = a18 + 1
+def a18 = a17 + 1
+def a17 = a16 + 1
+def a16 = a15 + 1
+def a15 = a14 + 1
+def a14 = a13 + 1
+def a13 = a12 + 1
+def a12 = a11 + 1
+def a11 = a10 + 1
+def a10 = a9 + 1
+def a9 = a8 + 1
+def a8 = a7 + 1
+def a7 = a6 + 1
+def a6 = a5 + 1
+def a5 = a4 + 1
+def a4 = a3 + 1
+def a3 = a2 + 1
+def a2 = a1 + 1
+def a1 = a0 + 1
+def a0 = R(1)
+def R(n: int) = 1 if n == 0 else R(n - 1) + 1
+
+(LET a0 == R(1) a1 == (a0 + a0 + a0) % 97 a2 == (a1 + a0 + a0) % 97 a3 == (a2 + a1 + a0) % 97 a4 == (a3 + a2 + a1) % 97 a5 == (a4 + a3 + a2) % 97 a6 == (a5 + a4 + a3) % 97 a7 == (a6 + a5 + a4) % 97 a8 == (a7 + a6 + a5) % 97 a9 == (a8 + a7 + a6) % 97 a10 == (a9 + a8 + a7) % 97 a11 == (a10 + a9 + a8) % 97 a12 == (a11 + a10 + a9) % 97 a13 == (a12 + a11 + a10) % 97 a14 == (a13 + a12 + a11) % 97 a15 == (a14 + a13 + a12) % 97 a16 == (a15 + a14 + a13) % 97 a17 == (a16 + a15 + a14) % 97 a18 == (a17 + a16 + a15) % 97 a19 == (a18 + a17 + a16) % 97 IN a19)
+const N = 3
+var w248: int = a19
+def a19 = [
+    ((a17 + a16 + a15) mod 97 + a17 + a16) mod 97
+    for a0 in [R(1)]
+    for a1 in [(a0 + a0 + a0) mod 97]
+    for a2 in [(a1 + a0 + a0) mod 97]
+    for a3 in [(a2 + a1 + a0) mod 97]
+    for a4 in [(a3 + a2 + a1) mod 97]
+    for a5 in [(a4 + a3 + a2) mod 97]
+    for a6 in [(a5 + a4 + a3) mod 97]
+    for a7 in [(a6 + a5 + a4) mod 97]
+    for a8 in [(a7 + a6 + a5) mod 97]
+    for a9 in [(a8 + a7 + a6) mod 97]
+    for a10 in [(a9 + a8 + a7) mod 97]
+    for a11 in [(a10 + a9 + a8) mod 97]
+    for a12 in [(a11 + a10 + a9) mod 97]
+    for a13 in [(a12 + a11 + a10) mod 97]
+    for a14 in [(a13 + a12 + a11) mod 97]
+    for a15 in [(a14 + a13 + a12) mod 97]
+    for a16 in [(a15 + a14 + a13) mod 97]
+    for a17 in [(a16 + a15 + a14) mod 97]
+][0]
+def R(n: int) = 1 if n == 0 else R(n - 1) + 1
+
+(LET a0 == R(1) a1 == IF a0 > 50 THEN a0 - 50 ELSE a0 + 1 a2 == IF a1 > 50 THEN a1 - 50 ELSE a1 + 2 a3 == IF a2 > 50 THEN a2 - 50 ELSE a2 + 3 a4 == IF a3 > 50 THEN a3 - 50 ELSE a3 + 4 a5 == IF a4 > 50 THEN a4 - 50 ELSE a4 + 5 a6 == IF a5 > 50 THEN a5 - 50 ELSE a5 + 6 a7 == IF a6 > 50 THEN a6 - 50 ELSE a6 + 7 a8 == IF a7 > 50 THEN a7 - 50 ELSE a7 + 8 a9 == IF a8 > 50 THEN a8 - 50 ELSE a8 + 9 a10 == IF a9 > 50 THEN a9 - 50 ELSE a9 + 10 a11 == IF a10 > 50 THEN a10 - 50 ELSE a10 + 11 a12 == IF a11 > 50 THEN a11 - 50 ELSE a11 + 12 a13 == IF a12 > 50 THEN a12 - 50 ELSE a12 + 13 a14 == IF a13 > 50 THEN a13 - 50 ELSE a13 + 14 a15 == IF a14 > 50 THEN a14 - 50 ELSE a14 + 15 a16 == IF a15 > 50 THEN a15 - 50 ELSE a15 + 16 a17 == IF a16 > 50 THEN a16 - 50 ELSE a16 + 17 a18 == IF a17 > 50 THEN a17 - 50 ELSE a17 + 18 a19 == IF a18 > 50 THEN a18 - 50 ELSE a18 + 19 IN a19)
+const N = 3
+var w249: int = a19
+def a19 = [
+    a18 - 50 if a18 > 50 else a18 + 19
+    for a0 in [R(1)]
+    for a1 in [a0 - 50 if a0 > 50 else a0 + 1]
+    for a2 in [a1 - 50 if a1 > 50 else a1 + 2]
+    for a3 in [a2 - 50 if a2 > 50 else a2 + 3]
+    for a4 in [a3 - 50 if a3 > 50 else a3 + 4]
+    for a5 in [a4 - 50 if a4 > 50 else a4 + 5]
+    for a6 in [a5 - 50 if a5 > 50 else a5 + 6]
+    for a7 in [a6 - 50 if a6 > 50 else a6 + 7]
+    for a8 in [a7 - 50 if a7 > 50 else a7 + 8]
+    for a9 in [a8 - 50 if a8 > 50 else a8 + 9]
+    for a10 in [a9 - 50 if a9 > 50 else a9 + 10]
+    for a11 in [a10 - 50 if a10 > 50 else a10 + 11]
+    for a12 in [a11 - 50 if a11 > 50 else a11 + 12]
+    for a13 in [a12 - 50 if a12 > 50 else a12 + 13]
+    for a14 in [a13 - 50 if a13 > 50 else a13 + 14]
+    for a15 in [a14 - 50 if a14 > 50 else a14 + 15]
+    for a16 in [a15 - 50 if a15 > 50 else a15 + 16]
+    for a17 in [a16 - 50 if a16 > 50 else a16 + 17]
+    for a18 in [a17 - 50 if a17 > 50 else a17 + 18]
+][0]
+def R(n: int) = 1 if n == 0 else R(n - 1) + 1
+
+(LET a0 == R(1) IN <<a0 + 0, a0 + 1, a0 + 2, a0 + 3, a0 + 4, a0 + 5, a0 + 6, a0 + 7, a0 + 8, a0 + 9, a0 + 10, a0 + 11, a0 + 12, a0 + 13, a0 + 14, a0 + 15, a0 + 16, a0 + 17, a0 + 18, a0 + 19>>)
+const N = 3
+var w250: (int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int) = [
+    (
+        a0 + 0, a0 + 1, a0 + 2, a0 + 3, a0 + 4, a0 + 5, a0 + 6, a0 + 7, a0 + 8, a0 + 9,
+        a0 + 10, a0 + 11, a0 + 12, a0 + 13, a0 + 14, a0 + 15, a0 + 16, a0 + 17, a0 + 18,
+        a0 + 19
+    )
+    for a0 in [R(1)]
+][0]
+def R(n: int) = 1 if n == 0 else R(n - 1) + 1
+
+(R(0) > 0 /\ R(1) > 0 /\ R(2) > 0 /\ R(3) > 0 /\ R(4) > 0 /\ R(0) > 0 /\ R(1) > 0 /\ R(2) > 0 /\ R(3) > 0 /\ R(4) > 0 /\ R(0) > 0 /\ R(1) > 0 /\ R(2) > 0 /\ R(3) > 0 /\ R(4) > 0 /\ R(0) > 0 /\ R(1) > 0 /\ R(2) > 0 /\ R(3) > 0 /\ R(4) > 0)
+const N = 3
+var w251: bool = (
+    R(0) > 0
+    and R(1) > 0
+    and R(2) > 0
+    and R(3) > 0
+    and R(4) > 0
+    and R(0) > 0
+    and R(1) > 0
+    and R(2) > 0
+    and R(3) > 0
+    and R(4) > 0
+    and R(0) > 0
+    and R(1) > 0
+    and R(2) > 0
+    and R(3) > 0
+    and R(4) > 0
+    and R(0) > 0
+    and R(1) > 0
+    and R(2) > 0
+    and R(3) > 0
+    and R(4) > 0
+)
+def R(n: int) = 1 if n == 0 else R(n - 1) + 1
+
+(LET b0 == R(0) + 0 b1 == R(1) + 1 b2 == R(2) + 2 b3 == R(3) + 3 b4 == R(4) + 4 b5 == R(5) + 5 b6 == R(6) + 6 b7 == R(0) + 7 b8 == R(1) + 8 b9 == R(2) + 9 b10 == R(3) + 10 b11 == R(4) + 11 b12 == R(5) + 12 b13 == R(6) + 13 b14 == R(0) + 14 b15 == R(1) + 15 b16 == R(2) + 16 b17 == R(3) + 17 b18 == R(4) + 18 b19 == R(5) + 19 IN b0 * b0 + b1 * b1 + b2 * b2 + b3 * b3 + b4 * b4 + b5 * b5 + b6 * b6 + b7 * b7 + b8 * b8 + b9 * b9 + b10 * b10 + b11 * b11 + b12 * b12 + b13 * b13 + b14 * b14 + b15 * b15 + b16 * b16 + b17 * b17 + b18 * b18 + b19 * b19)
+const N = 3
+var w252: int = [
+    (
+        b0 * b0
+        + b1 * b1
+        + b2 * b2
+        + b3 * b3
+        + b4 * b4
+        + b5 * b5
+        + b6 * b6
+        + b7 * b7
+        + b8 * b8
+        + b9 * b9
+        + b10 * b10
+        + b11 * b11
+        + b12 * b12
+        + b13 * b13
+        + b14 * b14
+        + b15 * b15
+        + b16 * b16
+        + b17 * b17
+        + b18 * b18
+        + b19 * b19
+    )
+    for b0 in [R(0) + 0]
+    for b1 in [R(1) + 1]
+    for b2 in [R(2) + 2]
+    for b3 in [R(3) + 3]
+    for b4 in [R(4) + 4]
+    for b5 in [R(5) + 5]
+    for b6 in [R(6) + 6]
+    for b7 in [R(0) + 7]
+    for b8 in [R(1) + 8]
+    for b9 in [R(2) + 9]
+    for b10 in [R(3) + 10]
+    for b11 in [R(4) + 11]
+    for b12 in [R(5) + 12]
+    for b13 in [R(6) + 13]
+    for b14 in [R(0) + 14]
+    for b15 in [R(1) + 15]
+    for b16 in [R(2) + 16]
+    for b17 in [R(3) + 17]
+    for b18 in [R(4) + 18]
+    for b19 in [R(5) + 19]
+][0]
+def R(n: int) = 1 if n == 0 else R(n - 1) + 1
+

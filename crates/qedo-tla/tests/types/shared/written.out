@@ -41,18 +41,17 @@ var x6: list of int = Two({i: i for i in 1..30})
 def Two(s: map 1..30 to int) = (
     [] if [s[i] for i in 1..len(s)] == []
     else [
-        [
-            [m] + rest_ if m > 3 else rest_ + [first([s[i] for i in 1..len(s)])]
-            for m in [len(rest_)]
-        ][0]
+        [m] + rest_ if m > 3 else rest_ + [first([s[i] for i in 1..len(s)])]
         for rest_ in [Two_2(rest([s[i] for i in 1..len(s)]))]
+        for m in [len(rest_)]
     ][0]
 )
 def Two_2(s: list of int) = (
     [] if s == []
     else [
-        [[m] + rest_ if m > 3 else rest_ + [first(s)] for m in [len(rest_)]][0]
+        [m] + rest_ if m > 3 else rest_ + [first(s)]
         for rest_ in [Two_2(rest(s))]
+        for m in [len(rest_)]
     ][0]
 )
 
@@ -61,14 +60,10 @@ const N = 3
 var x7: set of int = Loopy(1..25)
 def Loopy(S: set of int) = (
     {0} if S == {}
-    else (
-        (
-            [{z for z in S if (all y in sub: y <= z)} for sub in [Loopy(S - {e(S)})]][0]
-            if len(S) > 0
-            else {}
-        )
-        | {z for z in S if z == e(S)}
-    )
+    else [
+        {z for z in S if (all y in sub[0]: y <= z)} | {z for z in S if z == e(S)}
+        for sub in [[Loopy(S - {e(S)})] if len(S) > 0 else []]
+    ][0]
 )
 def e(S: set of int) = choose q in S: all w in S: q <= w
 
@@ -265,7 +260,7 @@ const N = 3
 var x35: bool = Lo(1..25)
 def Lo(S: set of int) = (
     S == {}
-    or ([(all z in S: h and z > 0) for h in [Lo(S - {len(S)})]][0] if len(S) > 0 else true)
+    or [(all z in S: h[0] and z > 0) for h in [[Lo(S - {len(S)})] if len(S) > 0 else []]][0]
 )
 
 (Ex(1..25))
@@ -273,9 +268,10 @@ const N = 3
 var x36: bool = Ex(1..25)
 def Ex(S: set of int) = (
     S != {}
-    and (
-        [(some z in S: h or z == 1) for h in [Ex(S - {len(S)})]][0] if len(S) > 0 else false
-    )
+    and [
+        (some z in S: h[0] or z == 1)
+        for h in [[Ex(S - {len(S)})] if len(S) > 0 else []]
+    ][0]
 )
 
 (Mp(1..25))
@@ -283,7 +279,9 @@ const N = 3
 var x37: int = Mp(1..25)
 def Mp(S: set of int) = (
     1 if len(S) == 1
-    else ([{z: h + z for z in S} for h in [Mp(S - {len(S)})]][0] if len(S) > 0 else {})[1]
+    else (
+        [{z: h[0] + z for z in S}[1] for h in [[Mp(S - {len(S)})] if len(S) > 0 else []]][0]
+    )
 )
 
 (Du(9))
@@ -292,11 +290,10 @@ var x38: int = Du(9)
 def Du(n: int) = (
     1 if n == 0
     else [
-        [
-            a_2 if c_3 > 100 else a_2 + 1 + (c_3 - a_2)
-            for c_3 in [[b_3 * b_3 for b_3 in [a_2 + 1]][0]]
-        ][0]
+        a_2 if c_3 > 100 else b_3 + (c_3 - a_2)
         for a_2 in [Du(n - 1)]
+        for b_3 in [a_2 + 1]
+        for c_3 in [b_3 * b_3]
     ][0]
 )
 
@@ -335,7 +332,7 @@ def Pow(n: int) = 1 if n == 0 else [h + 1 if h > 0 else h for h in [Pow(n - 1)]]
 
 (LET P == Pow(3) Q == P + 1 IN <<Q, P, Q>>)
 const N = 3
-var x45: (int, int, int) = [[(Q, P, Q) for Q in [P + 1]][0] for P in [Pow(3)]][0]
+var x45: (int, int, int) = [(Q, P, Q) for P in [Pow(3)] for Q in [P + 1]][0]
 def Pow(n: int) = 1 if n == 0 else [h + 1 if h > 0 else h for h in [Pow(n - 1)]][0]
 
 (LET P == Pow(3) IN [z \in 1..2 |-> IF z = 1 THEN P ELSE P + P])
@@ -469,74 +466,62 @@ var x71: A_b = [
 (LET k == Pow(1) IN [[i \in 1..3 |-> i] EXCEPT ![k] = 7, ![k + 1] = @ + 1, ![2] = @ * 5])
 const N = 3
 var x72: map 1..3 to int = [
-    (
-        [
-            {
-                k: (
-                    (
-                        (
-                            (7 if k_2 + 1 == k_2 else f[k_2 + 1]) + 1 if 2 == k_2 + 1
-                            else 7 if 2 == k_2 else f[2]
-                        )
-                        * 5
-                    )
-                    if k == 2
-                    else (7 if k_2 + 1 == k_2 else f[k_2 + 1]) + 1 if k == k_2 + 1
-                    else 7 if k == k_2 else f[k]
+    {
+        k_2: (
+            (
+                (
+                    (7 if k[0] + 1 == k[0] else f[k[0] + 1]) + 1 if 2 == k[0] + 1
+                    else 7 if 2 == k[0] else f[2]
                 )
-                for k in keys(f)
-            }
-            for k_2 in [Pow(1)]
-        ][0]
-        if len(keys(f)) > 0
-        else {}
-    )
+                * 5
+            )
+            if k_2 == 2
+            else (7 if k[0] + 1 == k[0] else f[k[0] + 1]) + 1 if k_2 == k[0] + 1
+            else 7 if k_2 == k[0] else f[k_2]
+        )
+        for k_2 in keys(f)
+    }
     for f in [{i: i for i in 1..3}]
+    for k in [[Pow(1)] if len(keys(f)) > 0 else []]
 ][0]
 def Pow(n: int) = 1 if n == 0 else [h + 1 if h > 0 else h for h in [Pow(n - 1)]][0]
 
 (LET k == Pow(1) IN [[i \in 1..3 |-> <<i, i>>] EXCEPT ![k][1] = 7, ![2][k] = @ + 1, ![k][1] = @ + 1])
 const N = 3
 var x73: map 1..3 to (int, int) = [
-    (
-        [
-            {
-                k: (
-                    [
-                        (g[0] + 1, g[1])
-                        for g in [
+    {
+        k_2: (
+            [
+                (g[0] + 1, g[1])
+                for g in [
+                    (
+                        [
                             (
-                                [
-                                    (
-                                        g[k_2 - 1] + 1 if 1 == k_2 else g[0],
-                                        g[k_2 - 1] + 1 if 2 == k_2 else g[1]
-                                    )
-                                    for g in [(7, f[k_2][1]) if 2 == k_2 else f[2]]
-                                ][0]
-                                if k_2 == 2
-                                else (7, f[k_2][1])
+                                g[k[0] - 1] + 1 if 1 == k[0] else g[0],
+                                g[k[0] - 1] + 1 if 2 == k[0] else g[1]
                             )
-                        ]
-                    ][0]
-                    if k == k_2
-                    else [
-                        (
-                            g[k_2 - 1] + 1 if 1 == k_2 else g[0],
-                            g[k_2 - 1] + 1 if 2 == k_2 else g[1]
-                        )
-                        for g in [(7, f[k_2][1]) if 2 == k_2 else f[2]]
-                    ][0]
-                    if k == 2
-                    else (7, f[k_2][1]) if k == k_2 else f[k]
+                            for g in [(7, f[k[0]][1]) if 2 == k[0] else f[2]]
+                        ][0]
+                        if k[0] == 2
+                        else (7, f[k[0]][1])
+                    )
+                ]
+            ][0]
+            if k_2 == k[0]
+            else [
+                (
+                    g[k[0] - 1] + 1 if 1 == k[0] else g[0],
+                    g[k[0] - 1] + 1 if 2 == k[0] else g[1]
                 )
-                for k in keys(f)
-            }
-            for k_2 in [Pow(1)]
-        ][0]
-        if len(keys(f)) > 0
-        else {}
-    )
+                for g in [(7, f[k[0]][1]) if 2 == k[0] else f[2]]
+            ][0]
+            if k_2 == 2
+            else (7, f[k[0]][1]) if k_2 == k[0] else f[k_2]
+        )
+        for k_2 in keys(f)
+    }
     for f in [{i: (i, i) for i in 1..3}]
+    for k in [[Pow(1)] if len(keys(f)) > 0 else []]
 ][0]
 def Pow(n: int) = 1 if n == 0 else [h + 1 if h > 0 else h for h in [Pow(n - 1)]][0]
 

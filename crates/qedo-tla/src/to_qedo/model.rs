@@ -9,7 +9,6 @@ use crate::names::{Place, SymbolId, Term};
 use crate::types::find::Out;
 use crate::types::{Constant, Constants, Name, Plain, TypeId};
 use crate::write_out::problem_at;
-use qedo_core::diagnostic::Diagnostic;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
@@ -304,12 +303,16 @@ impl<'a> Writer<'a> {
     /// Qedo has a limit for brackets and operators inside of others.
     fn is_not_too_deep(&self, code: &str, place: Option<Place>) -> Out<()> {
         let (_, problems) = qedo_core::parser::parse_expr(code);
-        let is_too_deep = |problem: &Diagnostic| problem.message.contains("nested too deeply");
-        match place {
-            Some(place) if problems.iter().any(is_too_deep) => Err(Box::new(problem_at(
+        let found = problems.iter().find_map(|problem| {
+            let has = |text: &str| problem.message.contains(text);
+            (has("nested too deeply").then_some("this is nested too deeply for Qedo"))
+                .or(has("too long").then_some("this is too long for Qedo"))
+        });
+        match (place, found) {
+            (Some(place), Some(message)) => Err(Box::new(problem_at(
                 self.spec,
                 place,
-                "this is nested too deeply for Qedo",
+                message,
                 "split it up into several definitions",
             ))),
             _ => Ok(()),

@@ -4,7 +4,6 @@ use super::form::Form;
 use super::names::Text;
 use crate::names::SymbolId;
 use crate::types::Name;
-use std::collections::HashMap;
 use std::rc::Rc;
 
 pub type Code = Rc<Node>;
@@ -390,29 +389,8 @@ impl Node {
         }
     }
 
-    /// The same with other values for some names, or nothing if a loop in it would hide a name in
-    /// these values.
-    pub fn with_values(self: &Code, names: &HashMap<Rc<str>, Code>) -> Option<Code> {
-        if let Node::Local(own) = &**self {
-            return Some(names.get(own).unwrap_or(self).clone());
-        }
-        if let Node::Each(_, _, _, loops) | Node::Find(_, loops, _) = &**self {
-            let mut own = loops.iter().flat_map(|own| &own.names);
-            if own.any(|own| names.values().any(|value| value.uses(own))) {
-                return None;
-            }
-        }
-        let mut is_right = true;
-        let found = self.with(&mut |code| {
-            let found = code.with_values(names);
-            is_right &= found.is_some();
-            found.unwrap_or_else(|| code.clone())
-        });
-        is_right.then(|| Rc::new(found))
-    }
-
     /// How often this looks at a name, where 2 stands for any larger number.
-    fn uses_of(&self, name: &str) -> usize {
+    pub fn uses_of(&self, name: &str) -> usize {
         let again = |loops: &[Loop]| {
             let first = loops.first().map_or(0, |own| own.set.uses_of(name));
             let all = self.inside().into_iter();

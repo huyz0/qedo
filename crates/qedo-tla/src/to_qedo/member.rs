@@ -2,7 +2,7 @@
 
 use super::code::*;
 use super::expr::{Arg, Bound, Env, Writer, Written};
-use super::form::{form, is_never, never_equal, Function};
+use super::form::{are_apart, form, is_never, is_same, never_equal, Function};
 use super::uses::{row_of_sets, Sets};
 use crate::flat::FlatBody;
 use crate::names::{Names as Binder, *};
@@ -86,7 +86,7 @@ impl<'a> Writer<'a> {
             // The empty set, but the value may still be a mistake.
             return Ok(row(Op::In, value.code, set.code));
         }
-        match super::form::are_apart(&self.find.kinds, value.of, member) {
+        match are_apart(&self.find.kinds, value.of, member) {
             Some(true) => return Ok(truth(false)),
             Some(false) => return Ok(self.no_value(NOTHING).code),
             None => {}
@@ -220,7 +220,10 @@ impl<'a> Writer<'a> {
         if value.of == NOTHING {
             return Ok(value.code);
         }
-        if !self.is_like(Sets::Large, set, env) || self.is_direct(&value, set, env) {
+        if let TermKind::Set(items) = &*set.kind {
+            return self.is_one_of(value, items, set, env);
+        }
+        if !self.is_like(Sets::Large, set, env) || self.is_direct(&value, set, env)? {
             let set = self.write(set, env)?;
             return match self.find.kinds.set_in(set.of) {
                 Some(_) => self.is_in(value, set, at, env),
@@ -407,6 +410,33 @@ impl<'a> Writer<'a> {
         }
     }
 
+    /// `value \in {a, b}`, without the members that are never this value. Qedo refuses to compare
+    /// with them.
+    fn is_one_of(
+        &mut self,
+        value: Written,
+        items: &'a [Term],
+        at: &'a Term,
+        env: &Env<'a>,
+    ) -> Out<Code> {
+        let mut member = NOTHING;
+        let mut left = Vec::new();
+        for item in items {
+            let item = self.write(item, env)?;
+            member = self.find.kinds.join(member, item.of);
+            if !never_equal(&self.find.kinds, value.of, item.of) {
+                left.push(item);
+            }
+        }
+        if let (true, false) = (left.is_empty(), items.is_empty()) {
+            return Ok(truth(false));
+        }
+        let codes = left.into_iter().map(|item| self.to(item, member, at, env));
+        let code = Rc::new(Node::Set(codes.collect::<Out<_>>()?));
+        let of = self.find.kinds.set(member);
+        self.is_in(value, Written { code, of }, at, env)
+    }
+
     /// Whether the keys of a function are these, or nothing if they never are.
     fn has_keys(
         &mut self,
@@ -437,9 +467,9 @@ impl<'a> Writer<'a> {
 
     /// Whether Qedo can ask for the value in the set `[S -> T]` or `SUBSET S` without listing its
     /// members.
-    fn is_direct(&self, value: &Written, set: &Term, env: &Env<'a>) -> bool {
+    fn is_direct(&mut self, value: &Written, set: &'a Term, env: &Env<'a>) -> Out<bool> {
         let is_large = |set| self.is_like(Sets::Large, set, env);
-        match &*set.kind {
+        let is_direct = match &*set.kind {
             TermKind::Op(op, args) => op.name == "SUBSET" && !is_large(&args[0]),
             TermKind::Functions(from, into) => {
                 let own = form(&self.find.kinds, value.of);
@@ -448,7 +478,17 @@ impl<'a> Writer<'a> {
                 is_map && !is_large(from) && !is_large(into)
             }
             _ => false,
+        };
+        if !is_direct {
+            return Ok(false);
         }
+        // The set must not get another form, since Qedo would list it for that.
+        let of = self.type_of(set, env)?;
+        let kinds = &mut self.find.kinds;
+        let member = kinds.member(of);
+        let both = kinds.join(value.of, member);
+        let forms = form(kinds, member).and_then(|own| Ok(is_same(&own, &form(kinds, both)?)));
+        Ok(are_apart(kinds, value.of, member).is_some() || forms.unwrap_or(false))
     }
 
     fn is_nothing(&mut self, kind: crate::types::Type) -> bool {

@@ -170,6 +170,12 @@ fn forms() {
     compare("types/forms", 100);
 }
 
+/// Names of loops that could catch others.
+#[test]
+fn loops() {
+    compare("types/loops", 200);
+}
+
 /// Values that TLC computes once, or not at all.
 #[test]
 fn shared() {

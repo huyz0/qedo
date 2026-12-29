@@ -2,33 +2,73 @@
 //!
 //! A name of a `LET` is a definition in Qedo, which computes its value at each use. In a recursion
 //! that doubles the work at each level, so such a value gets a name in the text:
-//! `[h + 1 if h > 0 else h for h in [Pow(n - 1)]][0]`. This is only done where the value is needed
-//! in any case: computing it could end with a mistake, or never.
+//! `[h + 1 if h > 0 else h for h in [Pow(n - 1)]][0]`.
+//!
+//! TLC computes a value when it needs it, and Qedo at once. A value that is not needed in any case
+//! could end with a mistake, or never. So it is computed under the condition that something needs
+//! it: `[n == 0 or h[0] > 1 for h in [[Pow(n - 1)] if n != 0 else []]][0]`.
+//!
+//! Texts of definitions are put into each other here. So that no loop catches a name of another
+//! text, each loop gets names of its own first, such as `x#7`, and readable ones at the end.
 
 use super::code::*;
 use super::expr::Writer;
 use super::model::Parts;
+use super::names::clean;
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::rc::Rc;
 
-/// How many values in one text are looked at.
-const MAX_VALUES: usize = 200;
+/// How many parts of expressions are looked at for one text. After that it stays as it is.
+const MAX_WORK: usize = 3_000_000;
 
-/// Some values that have a name in the text around.
-type Known = Vec<(Code, Rc<str>)>;
+/// Texts do not get longer than this, as Qedo has a limit. Then they stay as they are too.
+const MAX_SIZE: usize = 1200;
+
+/// Longer conditions for a value are not written.
+const MAX_CONDITION: usize = 100;
+
+/// Values that have a name in the text around, and how they are written there.
+type Known = Vec<(Code, Code)>;
+
+/// Calls and how often something computes them, where 2 stands for any larger number.
+type Counts = Vec<(Code, usize)>;
+
+/// Values for names.
+type Names = HashMap<Rc<str>, Code>;
+
+/// When the texts of calls need a value, if that can be written.
+type Needs = HashMap<Code, Option<Code>>;
 
 impl Writer<'_> {
     pub fn share_values(&mut self, parts: &mut Parts) {
-        let costly = self.costly();
-        if !costly.contains(&true) {
+        // Those that use themselves with nothing but such definitions between cannot be put in
+        // place of their name.
+        let is_inside = |def: usize| self.defs[def].is_value || self.defs[def].is_inside;
+        let endless = self.in_recursion(&is_inside);
+        let is_costly = self.in_recursion(&|_| true);
+        let is_open = is_costly.iter().zip(endless).enumerate();
+        let is_open: Vec<_> = is_open
+            .map(|(def, (is_costly, is_endless))| *is_costly && !is_endless && is_inside(def))
+            .collect();
+        if !is_open.contains(&true) {
             return;
         }
         let share = Share {
             writer: self,
-            costly,
+            is_open,
+            is_costly,
+            count: Cell::new(0),
+            work: Cell::new(0),
+            same: RefCell::default(),
+            bodies: RefCell::default(),
+            counts: RefCell::default(),
+            below: RefCell::default(),
         };
         let bodies = self.defs.iter().map(|def| def.body.as_ref());
-        let bodies = bodies.map(|body| body.map(|body| share.all(body)));
-        let bodies: Vec<_> = bodies.collect();
+        let bodies: Vec<_> = bodies
+            .map(|body| body.map(|body| share.all(body)))
+            .collect();
         let same = |def: usize| self.defs[def].same.unwrap_or(def);
         let own = |code: &Code| share.all(&code.with_defs(&same));
         for (.., first) in &mut parts.variables {
@@ -40,16 +80,6 @@ impl Writer<'_> {
         for (def, body) in self.defs.iter_mut().zip(bodies) {
             def.body = body;
         }
-    }
-
-    /// Whether each definition is the value of a name and uses a recursion.
-    fn costly(&self) -> Vec<bool> {
-        let all = self.in_recursion(&|_| true);
-        // Those that use themselves with no parameter between have no value.
-        let endless = self.in_recursion(&|def| self.defs[def].is_value);
-        let all = all.into_iter().zip(endless).zip(&self.defs);
-        all.map(|((all, endless), def)| def.is_value && all && !endless)
-            .collect()
     }
 
     /// Whether each definition uses a recursion, if only those that `is_there` tells count.
@@ -83,294 +113,717 @@ impl Writer<'_> {
 
 struct Share<'b, 'a> {
     writer: &'b Writer<'a>,
-    costly: Vec<bool>,
+    /// Definitions of a `LET` that use a recursion. Their texts can stand in place of their names.
+    is_open: Vec<bool>,
+    /// All definitions that use a recursion.
+    is_costly: Vec<bool>,
+    /// For the names of loops.
+    count: Cell<usize>,
+    work: Cell<usize>,
+    /// The first call of those that only differ in the names of loops.
+    same: RefCell<HashMap<Code, Code>>,
+    /// The texts of calls.
+    bodies: RefCell<HashMap<Code, Code>>,
+    counts: RefCell<HashMap<Code, Counts>>,
+    /// The calls that the text of a call needs, also through others.
+    below: RefCell<HashMap<Code, Rc<Vec<Code>>>>,
 }
 
 impl Share<'_, '_> {
     fn all(&self, code: &Code) -> Code {
-        let mut code = code.clone();
-        // A value that is used once and uses others stands for itself, so that these can be shared
-        // with the rest of the text.
-        for _ in 0..MAX_VALUES {
-            let calls = self.calls(&code);
-            let once = calls.iter().find_map(|call| {
-                let body = self.body(call).filter(|body| self.has_calls(body))?;
-                (occurrences(&code, call) == 1).then_some((call, body))
-            });
-            let Some((call, body)) = once else {
-                break;
-            };
-            code = replace(&code, call, &body);
+        if !self.has_open(code) {
+            return code.clone();
         }
-        self.share(&code, &Vec::new(), false)
+        self.work.set(0);
+        let own = self.put(code, &HashMap::new());
+        let found = self.share(&own, &Vec::new());
+        let is_too_long = size(&found) > MAX_SIZE.max(size(code));
+        if found == own || is_too_long || self.is_too_much() {
+            return code.clone();
+        }
+        self.readable(&found, &HashMap::new())
     }
 
-    /// `code`, in which the values in `known` have names. With `is_filled` it is a loop that has
-    /// something to go through.
-    fn share(&self, code: &Code, known: &Known, is_filled: bool) -> Code {
-        let code = named(code, known);
-        if !self.is_costly(&code) {
-            return code;
+    fn is_too_much(&self) -> bool {
+        self.work.set(self.work.get() + 1);
+        self.work.get() > MAX_WORK
+    }
+
+    /// `code`, in which the values in `known` have names.
+    fn share(&self, code: &Code, known: &Known) -> Code {
+        if self.is_too_much() || !self.has_open(code) {
+            return code.clone();
         }
-        if let Node::Row(op @ (Op::And | Op::Or | Op::Implies), items) = &*code {
-            // `a and h and h + 1` needs `h` only from the second part on.
-            let calls = self.calls(&code);
-            let mut firsts = calls.iter().filter_map(|call| {
-                let first = items.iter().position(|item| uses(item, call) > 0)?;
-                let rest = Rc::new(Node::Row(*op, items[first..].to_vec()));
-                (first > 0 && self.is_place(call, &rest, &[], false)).then_some((first, rest))
+        if self.is_call(code) {
+            if let Some((_, name)) = known.iter().find(|(call, _)| call == code) {
+                return name.clone();
+            }
+            let below = self.below(code);
+            if known.iter().any(|(call, _)| below.contains(call)) {
+                return self.share(&self.again(&self.body(code)), known);
+            }
+        }
+        if let Some((call, need)) = self.next(code, known) {
+            if let (Node::Row(op, items), false) = (&**code, *need == Node::Bool(true)) {
+                // `a and h and h + 1` needs `h` only from the second part on.
+                let first = items.iter().position(|item| self.needs(item, &call));
+                if let Some(first @ 1..) = first {
+                    let mut items = items.clone();
+                    let rest = items.split_off(first);
+                    items.push(Rc::new(Node::Row(*op, rest)));
+                    return self.share(&Rc::new(Node::Row(*op, items)), known);
+                }
+            }
+            // The condition looks at the set once more.
+            if let (Some(set), false) = (first_set(code), *need == Node::Bool(true)) {
+                if self.is_costly(set) {
+                    let name = self.name("s");
+                    let value = self.share(set, known);
+                    let code = self.share(&with_first_set(code, local(&name)), known);
+                    return with_name_for(&name, value, code);
+                }
+            }
+            return self.with_name(code, &call, &need, known);
+        }
+        let (names, inner) = without_names(code.clone());
+        if !names.is_empty() {
+            // Where `inner` uses these names, its values have to stand inside of them.
+            let names = names.into_iter().map(|own| Loop {
+                set: self.share(&own.set, known),
+                ..own
             });
-            if let Some((first, rest)) = firsts.next() {
-                let mut items = items[..first].to_vec();
-                items.push(rest);
-                let row = Node::Row(*op, items);
-                return Rc::new(row.with(&mut |inner| self.share(inner, known, false)));
-            }
+            return with_names(names.collect(), self.share(&inner, known));
         }
-        if let (false, Some((test, none))) = (is_filled, guard(&code)) {
-            let mut calls = self.calls(&code).into_iter();
-            if calls.any(|call| {
-                !self.is_place(&call, &code, &[], false) && self.is_place(&call, &code, &[], true)
-            }) {
-                return choice(test, self.share(&code, known, true), none);
-            }
+        if !computes_all(code) {
+            return Rc::new(code.with(&mut |inner| self.share(inner, known)));
         }
-        // The values that get a name here.
-        let (mut own, mut core): (Known, _) = (Vec::new(), code);
-        let mut values: Vec<Code> = Vec::new();
-        for _ in 0..MAX_VALUES {
-            let mut calls = self.calls(&core);
-            calls.extend(values.iter().flat_map(|value| self.calls(value)));
-            let mut calls = calls.into_iter();
-            let Some(call) = calls.find(|call| self.is_place(call, &core, &values, is_filled))
-            else {
-                break;
-            };
-            let Node::Def(Callee::Def(def), _) = &*call else {
-                unreachable!("only a definition is costly");
-            };
-            let value = self.body(&call).unwrap_or_else(|| call.clone());
-            let value = named(&named(&value, known), &own);
-            let word = super::names::clean(&self.writer.defs[*def].name);
-            let names: Vec<_> = known
-                .iter()
-                .chain(&own)
-                .map(|(_, name)| local(name))
-                .collect();
-            let around: Vec<_> = values.iter().chain([&core, &value]).chain(&names).collect();
-            let name = self.writer.locals.fresh(&word, &around);
-            let last = [(call.clone(), name.clone())];
-            core = named(&core, &last);
-            for value in &mut values {
-                *value = named(value, &last);
-            }
-            values.push(value);
-            own.push((call, name));
-        }
-        let known: Known = known.iter().chain(&own).cloned().collect();
-        core = Rc::new(core.with(&mut |inner| self.share(inner, &known, false)));
-        let values = values.iter().zip(&own).map(|(value, (_, name))| {
-            // It may be the call itself. The name is still taken.
-            let others = known.iter().map(|(call, other)| match other == name {
-                true => (local(name), name.clone()),
-                false => (call.clone(), other.clone()),
-            });
-            self.share(value, &others.collect(), false)
+        // Names inside of it can stand around it, so that a chain of them is not deep.
+        let mut loops = Vec::new();
+        let inside = code.with(&mut |inner| {
+            let (own, inner) = without_names(self.share(inner, known));
+            loops.extend(own);
+            inner
         });
-        let values: Vec<_> = values.collect();
-        let names = own.into_iter().map(|(_, name)| name);
-        let mut rest: Vec<_> = names.zip(values).collect();
-        // A name stands outside of those whose values use it.
-        while !rest.is_empty() {
-            let is_last = |(name, _): &(Rc<str>, Code)| {
-                let mut values = rest.iter().map(|(_, value)| value);
-                !values.any(|value| value.uses(name))
-            };
-            let last = rest.iter().position(is_last);
-            let (name, value) = rest.remove(last.expect("no value uses itself"));
-            core = with_value(&name, value, core);
-        }
-        core
+        with_names(loops, Rc::new(inside))
     }
 
-    /// Whether `call` should get a name around `code`, which is computed together with `values`.
-    fn is_place(&self, call: &Code, code: &Code, values: &[Code], is_filled: bool) -> bool {
-        let all = || values.iter().chain([code]);
-        let count: usize = all().map(|code| occurrences(code, call)).sum();
-        // One part that has all of them is a better place, but not the inside of a loop.
-        let mut parts: Vec<_> = values.iter().collect();
-        match &**code {
-            Node::Each(_, _, _, loops) | Node::Find(_, loops, _) if !is_one_value(loops) => {
-                parts.push(&loops[0].set);
+    /// `code` with a name for `call`, which it needs under a condition.
+    fn with_name(&self, code: &Code, call: &Code, need: &Code, known: &Known) -> Code {
+        let Node::Def(Callee::Def(def), _) = &**call else {
+            unreachable!("only a definition is open");
+        };
+        let name = self.name(&clean(&self.writer.defs[*def].name));
+        let value = self.share(&self.again(&self.body(call)), known);
+        let is_certain = **need == Node::Bool(true);
+        let own = match is_certain {
+            true => local(&name),
+            false => index(local(&name), int(0)),
+        };
+        let mut all = known.clone();
+        all.push((call.clone(), own.clone()));
+        let code = self.share(code, &all);
+        if code.uses_of(&name) < 2 {
+            return replace(&code, &own, &value);
+        }
+        let value = match is_certain {
+            true => value,
+            false => {
+                let need = self.share(&self.again(need), known);
+                let one = Rc::new(Node::List(vec![value]));
+                choice(need, one, Rc::new(Node::List(Vec::new())))
             }
-            _ => parts.extend(code.inside()),
-        }
-        if parts.iter().any(|part| occurrences(part, call) == count) {
-            return false;
-        }
-        let has_more = || self.body(call).is_some_and(|body| self.has_calls(&body));
-        let is_needed = all().map(|code| uses(code, call)).sum::<usize>() > 1;
-        let is_certain = is_certain(code, call, is_filled)
-            || values.iter().any(|value| is_certain(value, call, false));
-        is_certain && (is_needed || (count > 1 && has_more()))
+        };
+        with_name_for(&name, value, code)
     }
 
-    /// Whether there is any costly value in `code`.
+    /// A call that should get a name around `code`, and when that needs it.
+    fn next(&self, code: &Code, known: &Known) -> Option<(Code, Code)> {
+        let is_known = |call: &Code| known.iter().any(|(own, _)| own == call);
+        // How many different places compute each call. A call that only one other one uses gets its
+        // name there.
+        let mut counts: Counts = self.counts(code);
+        let mut at = 0;
+        while let Some((call, _)) = counts.get(at).cloned() {
+            at += 1;
+            if !is_known(&call) {
+                for (inner, _) in self.counts_of(&call) {
+                    add_count(&mut counts, &inner, 1);
+                }
+            }
+        }
+        let calls = counts.into_iter().filter(|(_, count)| *count > 1);
+        let calls = calls.map(|(call, _)| call).filter(|call| !is_known(call));
+        let mut calls: Vec<_> = calls.filter(|call| self.is_value(call)).collect();
+        // Those that others use come first.
+        calls.sort_by_key(|call| self.below(call).len());
+        calls.into_iter().find_map(|call| {
+            if !self.is_place(&call, code) {
+                return None;
+            }
+            let need = self.need(code, &call, known, &mut HashMap::new())?;
+            (size(&need) <= MAX_CONDITION).then_some((call, need))
+        })
+    }
+
+    /// Whether no part of `code` is a better place for the name of `call`.
+    fn is_place(&self, call: &Code, code: &Code) -> bool {
+        let (names, inner) = without_names(code.clone());
+        if !names.is_empty() {
+            let parts = names.iter().map(|own| &own.set).chain([&inner]);
+            return parts.filter(|part| self.needs(part, call)).count() > 1;
+        }
+        let parts = code.inside().into_iter();
+        let count = parts.filter(|part| self.needs(part, call)).count();
+        let in_loop = first_set(code).is_some_and(|set| !self.needs(set, call));
+        count > 1 || in_loop
+    }
+
+    fn is_call(&self, code: &Code) -> bool {
+        matches!(&**code, Node::Def(Callee::Def(def), _) if self.is_open[*def])
+    }
+
+    /// Whether it uses a recursion.
     fn is_costly(&self, code: &Code) -> bool {
-        let is_one = matches!(&**code, Node::Def(Callee::Def(def), _) if self.costly[*def]);
+        let is_one = matches!(&**code, Node::Def(Callee::Def(def), _) if self.is_costly[*def]);
         is_one || code.inside().into_iter().any(|inner| self.is_costly(inner))
     }
 
-    /// The costly values in `code` that no loop in it changes.
-    fn calls(&self, code: &Code) -> Vec<Code> {
-        fn find(share: &Share, code: &Code, names: &mut Vec<Rc<str>>, all: &mut Vec<Code>) {
-            if let Node::Def(Callee::Def(def), _) = &**code {
-                let is_free = !names.iter().any(|name| code.uses(name));
-                if share.costly[*def] && is_free && !all.contains(code) {
-                    all.push(code.clone());
+    fn is_value(&self, call: &Code) -> bool {
+        matches!(&**call, Node::Def(Callee::Def(def), _) if self.writer.defs[*def].is_value)
+    }
+
+    fn has_open(&self, code: &Code) -> bool {
+        self.is_call(code) || code.inside().into_iter().any(|inner| self.has_open(inner))
+    }
+
+    /// Whether `code` may compute `call`, also through others.
+    fn needs(&self, code: &Code, call: &Code) -> bool {
+        let counts = self.counts(code);
+        let mut calls = counts.iter().map(|(own, _)| own);
+        calls.any(|own| own == call || self.below(own).contains(call))
+    }
+
+    /// The calls in `code` that no loop in it changes.
+    fn counts(&self, code: &Code) -> Counts {
+        let mut all = Vec::new();
+        if self.is_too_much() {
+            return all;
+        }
+        if self.is_call(code) {
+            all.push((code.clone(), 1));
+        }
+        match &**code {
+            Node::If([yes, test, no]) => {
+                all = self.counts(yes);
+                for (call, count) in self.counts(no) {
+                    match all.iter_mut().find(|(own, _)| *own == call) {
+                        Some((_, own)) => *own = count.max(*own),
+                        None => all.push((call, count)),
+                    }
+                }
+                for (call, count) in self.counts(test) {
+                    add_count(&mut all, &call, count);
                 }
             }
-            let count = names.len();
-            if let Node::Each(_, _, _, loops) | Node::Find(_, loops, _) = &**code {
-                names.extend(loops.iter().flat_map(|own| own.names.iter().cloned()));
+            Node::Each(_, _, _, loops) | Node::Find(_, loops, _) => {
+                all = self.counts(&loops[0].set);
+                let names: Vec<_> = loops.iter().flat_map(|own| &own.names).collect();
+                let first = Rc::as_ptr(&loops[0].set);
+                let parts = code.inside().into_iter();
+                let parts = parts.filter(|part| Rc::as_ptr(part) != first);
+                let mut waiting: Vec<_> = parts.flat_map(|part| self.counts(part)).collect();
+                let is_once = loops.iter().all(is_one_value);
+                while let Some((call, count)) = waiting.pop() {
+                    if names.iter().any(|name| call.uses(name)) {
+                        waiting.extend(self.counts_of(&call));
+                    } else {
+                        add_count(&mut all, &call, if is_once { count } else { 2 });
+                    }
+                }
             }
-            for inner in code.inside() {
-                find(share, inner, names, all);
+            _ => {
+                for (call, count) in code.inside().into_iter().flat_map(|part| self.counts(part)) {
+                    add_count(&mut all, &call, count);
+                }
             }
-            names.truncate(count);
         }
-        let mut all = Vec::new();
-        find(self, code, &mut Vec::new(), &mut all);
         all
     }
 
-    fn has_calls(&self, code: &Code) -> bool {
-        !self.calls(code).is_empty()
+    /// The same for the text of a call.
+    fn counts_of(&self, call: &Code) -> Counts {
+        if let Some(found) = self.counts.borrow().get(call) {
+            return found.clone();
+        }
+        let found = self.counts(&self.body(call));
+        self.counts.borrow_mut().insert(call.clone(), found.clone());
+        found
     }
 
-    /// The text of the definition with these arguments.
-    fn body(&self, call: &Code) -> Option<Code> {
-        let Node::Def(Callee::Def(def), args) = &**call else {
-            return None;
-        };
-        let def = &self.writer.defs[*def];
-        let body = def.body.as_ref()?;
-        let names = def.params.iter().map(|(name, _)| name.clone());
-        body.with_values(&names.zip(args.iter().cloned()).collect())
-    }
-}
-
-/// Whether the loop only gives a name to a value, see [`with_value`].
-fn is_one_value(loops: &[Loop]) -> bool {
-    matches!(loops, [one] if one.test.is_none()
-        && matches!(&*one.set, Node::List(items) if items.len() == 1))
-}
-
-fn replace(code: &Code, call: &Code, other: &Code) -> Code {
-    if code == call {
-        return other.clone();
-    }
-    Rc::new(code.with(&mut |inner| replace(inner, call, other)))
-}
-
-fn occurrences(code: &Code, call: &Code) -> usize {
-    if code == call {
-        return 1;
-    }
-    let all = code.inside().into_iter();
-    all.map(|inner| occurrences(inner, call)).sum()
-}
-
-/// How often `code` computes `call`, where 2 stands for any larger number.
-fn uses(code: &Code, call: &Code) -> usize {
-    if code == call {
-        return 1;
-    }
-    let count = match &**code {
-        Node::If([yes, test, no]) => uses(test, call) + uses(yes, call).max(uses(no, call)),
-        Node::Each(_, _, _, loops) | Node::Find(_, loops, _) => {
-            let first = uses(&loops[0].set, call);
-            let all = code.inside().into_iter();
-            let all: usize = all.map(|inner| uses(inner, call)).sum();
-            match is_one_value(loops) || all == first {
-                true => all,
-                false => 2,
+    fn below(&self, call: &Code) -> Rc<Vec<Code>> {
+        if let Some(found) = self.below.borrow().get(call) {
+            return found.clone();
+        }
+        let mut all = Vec::new();
+        for (inner, _) in self.counts_of(call) {
+            for own in self.below(&inner).iter().chain([&inner]) {
+                if !all.contains(own) {
+                    all.push(own.clone());
+                }
             }
         }
-        _ => {
-            let all = code.inside().into_iter();
-            all.map(|inner| uses(inner, call)).sum()
+        let all = Rc::new(all);
+        self.below.borrow_mut().insert(call.clone(), all.clone());
+        all
+    }
+
+    // --- when a value is needed ---
+
+    /// The condition under which `code` computes `call`, if it can be written.
+    fn need(&self, code: &Code, call: &Code, known: &Known, calls: &mut Needs) -> Option<Code> {
+        if code == call {
+            return Some(truth(true));
         }
-    };
-    count.min(2)
+        if self.is_too_much() || known.iter().any(|(own, _)| own == code) {
+            return Some(truth(false));
+        }
+        if !self.needs(code, call) {
+            return Some(truth(false));
+        }
+        let mut need = |code: &Code| self.need(code, call, known, calls);
+        match &**code {
+            Node::Row(op @ (Op::And | Op::Or | Op::Implies), items) => {
+                let mut all = Some(truth(false));
+                for item in items.iter().rev() {
+                    let next = match op {
+                        Op::Or => not(item),
+                        _ => item.clone(),
+                    };
+                    all = any(need(item), behind(&next, all));
+                }
+                all
+            }
+            Node::If([yes, test, no]) => {
+                let parts = match (need(yes), need(no)) {
+                    (Some(yes), Some(no)) => Some(if_else(&yes, test, &no)),
+                    _ => None,
+                };
+                any(need(test), parts)
+            }
+            Node::Each(_, key, value, loops) => {
+                let key = key.as_ref().map_or(Some(truth(false)), &mut need);
+                let inner = any(key, need(value));
+                self.need_of_loops(loops, inner, call, known, false, calls)
+            }
+            Node::Find(_, loops, body) => {
+                let inner = need(body);
+                self.need_of_loops(loops, inner, call, known, true, calls)
+            }
+            _ => {
+                let mut all = Some(truth(false));
+                for part in code.inside() {
+                    all = any(all, need(part));
+                }
+                if self.is_call(code) {
+                    let found = match calls.get(code) {
+                        Some(found) => found.clone(),
+                        None => {
+                            let found = self.need(&self.body(code), call, known, calls);
+                            calls.insert(code.clone(), found.clone());
+                            found
+                        }
+                    };
+                    all = any(all, found);
+                }
+                all
+            }
+        }
+    }
+
+    /// The same for loops, if `inner` is the condition for what is inside of them. With `may_stop`
+    /// they need not go through everything.
+    fn need_of_loops(
+        &self,
+        loops: &[Loop],
+        mut inner: Option<Code>,
+        call: &Code,
+        known: &Known,
+        may_stop: bool,
+        calls: &mut Needs,
+    ) -> Option<Code> {
+        for own in loops.iter().rev() {
+            if let Some(test) = &own.test {
+                inner = any(self.need(test, call, known, calls), behind(test, inner));
+            }
+            inner = inner.and_then(|inner| {
+                let is_any = !own.names.iter().any(|name| inner.uses(name));
+                match (&*inner, is_any) {
+                    (Node::Bool(false), _) => Some(inner),
+                    (_, true) => Some(both(&has_members(&own.set), &inner)),
+                    // It may stop before the member that needs the value.
+                    _ if may_stop => None,
+                    _ => {
+                        let mut own = own.clone();
+                        own.test = None;
+                        Some(find("some", vec![own], inner))
+                    }
+                }
+            });
+            inner = any(self.need(&own.set, call, known, calls), inner);
+        }
+        inner
+    }
+
+    // --- texts and names ---
+
+    fn name(&self, word: &str) -> Rc<str> {
+        self.count.set(self.count.get() + 1);
+        format!("{}#{}", first_part(word), self.count.get()).into()
+    }
+
+    /// The text of the definition with the arguments of the call.
+    fn body(&self, call: &Code) -> Code {
+        if let Some(found) = self.bodies.borrow().get(call) {
+            return found.clone();
+        }
+        let Node::Def(Callee::Def(def), args) = &**call else {
+            unreachable!("only a definition is open");
+        };
+        let def = &self.writer.defs[*def];
+        let mut names = HashMap::new();
+        let mut values = Vec::new();
+        for ((param, _), arg) in def.params.iter().zip(args) {
+            // An argument that stands in the text can be compared with those of other calls.
+            if self.is_costly(arg) {
+                let name = self.name(param);
+                names.insert(param.clone(), local(&name));
+                values.push((name, arg));
+            } else {
+                names.insert(param.clone(), arg.clone());
+            }
+        }
+        let body = def.body.as_ref().expect("it is written");
+        let mut body = self.put(body, &names);
+        for (name, value) in values {
+            body = with_value(&name, value.clone(), body);
+        }
+        // The arguments may stand in it more than once.
+        let body = self.again(&body);
+        self.bodies.borrow_mut().insert(call.clone(), body.clone());
+        body
+    }
+
+    /// The same with new names for its loops, as a text that stands in several places has.
+    fn again(&self, code: &Code) -> Code {
+        self.put(code, &HashMap::new())
+    }
+
+    /// `code` with other values for some names. All loops get new names, so none of them can catch
+    /// a name in these values.
+    fn put(&self, code: &Code, names: &Names) -> Code {
+        self.is_too_much();
+        if let Node::Local(own) = &**code {
+            return names.get(own).unwrap_or(code).clone();
+        }
+        let found = with_loops(code, names, &mut |name| self.name(name), &|code, names| {
+            self.put(code, names)
+        });
+        if !self.is_call(&found) || found.inside().into_iter().all(is_short) {
+            return found;
+        }
+        // Calls that only differ in the names of loops are the same.
+        let mut same = self.same.borrow_mut();
+        same.entry(with_plain_names(&found, 0, &HashMap::new()))
+            .or_insert(found)
+            .clone()
+    }
+
+    /// `code` with names that a person would choose.
+    fn readable(&self, code: &Code, names: &Names) -> Code {
+        if let Node::Local(own) = &**code {
+            return names.get(own).unwrap_or(code).clone();
+        }
+        let mut around = Vec::new();
+        if matches!(&**code, Node::Each(..) | Node::Find(..)) {
+            locals(code, &mut around);
+            for own in &mut around {
+                if let Node::Local(name) = &**own {
+                    *own = names.get(name).unwrap_or(own).clone();
+                }
+            }
+        }
+        let mut name = |name: &Rc<str>| {
+            let around_it: Vec<_> = around.iter().collect();
+            let new = self.writer.locals.fresh(first_part(name), &around_it);
+            around.push(local(&new));
+            new
+        };
+        with_loops(code, names, &mut name, &|code, names| {
+            self.readable(code, names)
+        })
+    }
 }
 
-/// `code` with these names.
-fn named(code: &Code, names: &[(Code, Rc<str>)]) -> Code {
-    names.iter().fold(code.clone(), |code, (call, name)| {
-        replace(&code, call, &local(name))
+fn first_part(name: &str) -> &str {
+    name.split_once('#').map_or(name, |(word, _)| word)
+}
+
+/// `code` where the names of loops only say how deep they are.
+fn with_plain_names(code: &Code, depth: usize, names: &Names) -> Code {
+    if let Node::Local(own) = &**code {
+        return names.get(own).unwrap_or(code).clone();
+    }
+    let mut next = depth;
+    let mut name = |_: &Rc<str>| {
+        next += 1;
+        format!("#{next}").into()
+    };
+    let count = match &**code {
+        Node::Each(_, _, _, loops) | Node::Find(_, loops, _) => {
+            loops.iter().map(|own| own.names.len()).sum()
+        }
+        _ => 0,
+    };
+    with_loops(code, names, &mut name, &|code, names| {
+        with_plain_names(code, depth + count, names)
     })
 }
 
-/// For a loop that can have nothing to go through: the condition that it has something, and its
-/// value if not.
-fn guard(code: &Code) -> Option<(Code, Code)> {
-    let (loops, none) = match &**code {
-        Node::Each(Group::Set, _, _, loops) => (loops, Node::Set(Vec::new())),
-        Node::Each(Group::List, _, _, loops) => (loops, Node::List(Vec::new())),
-        Node::Each(Group::Map, _, _, loops) => (loops, Node::Map(Vec::new())),
-        Node::Find("all", loops, _) => (loops, Node::Bool(true)),
-        Node::Find("some", loops, _) => (loops, Node::Bool(false)),
-        _ => return None,
-    };
-    let set = &loops[0].set;
-    let len = call("len", vec![set.clone()]);
-    is_cheap(set).then(|| (row(Op::Greater, len, int(0)), Rc::new(none)))
-}
-
-/// Whether it costs nothing to compute this twice.
-fn is_cheap(set: &Code) -> bool {
-    match &**set {
-        Node::Row(Op::To, parts) | Node::Call("keys" | "range" | "len", parts) => {
-            parts.iter().all(is_cheap)
+/// The parameters and names of loops that `code` looks at.
+fn locals(code: &Code, all: &mut Vec<Code>) {
+    if let Node::Local(_) = &**code {
+        if !all.contains(code) {
+            all.push(code.clone());
         }
-        _ => is_short(set),
     }
+    code.inside()
+        .into_iter()
+        .for_each(|inner| locals(inner, all));
 }
 
-/// Whether it is clear that there is something to go through.
-fn has_members(set: &Code) -> bool {
-    let Node::Row(Op::To, ends) = &**set else {
-        return false;
+/// The same with a new name from `rename` for each loop directly in `code`, where `inside` changes
+/// the parts. It gets the new values of the names that a part can see.
+fn with_loops(
+    code: &Code,
+    names: &Names,
+    rename: &mut dyn FnMut(&Rc<str>) -> Rc<str>,
+    inside: &dyn Fn(&Code, &Names) -> Code,
+) -> Code {
+    let (Node::Each(_, _, _, loops) | Node::Find(_, loops, _)) = &**code else {
+        return Rc::new(code.with(&mut |inner| inside(inner, names)));
     };
-    matches!((&*ends[0], &*ends[1]), (Node::Int(first), Node::Int(last)) if first <= last)
+    let mut names = names.clone();
+    let mut new_loops = Vec::new();
+    for own in loops {
+        // The set of a loop sees the names of those before it.
+        let set = inside(&own.set, &names);
+        let mut new_names = Vec::new();
+        for name in &own.names {
+            let new = rename(name);
+            names.insert(name.clone(), local(&new));
+            new_names.push(new);
+        }
+        new_loops.push(Loop {
+            names: new_names,
+            set,
+            test: own.test.as_ref().map(|test| inside(test, &names)),
+        });
+    }
+    Rc::new(match &**code {
+        Node::Each(group, key, value, _) => {
+            let key = key.as_ref().map(|key| inside(key, &names));
+            Node::Each(*group, key, inside(value, &names), new_loops)
+        }
+        Node::Find(word, _, body) => Node::Find(word, new_loops, inside(body, &names)),
+        _ => unreachable!("only these have loops"),
+    })
 }
 
-/// Whether `code` cannot be computed without `call`. With `is_filled` it is a loop that has something
-/// to go through.
-fn is_certain(code: &Code, call: &Code, is_filled: bool) -> bool {
-    if code == call {
-        return true;
+fn add_count(all: &mut Counts, call: &Code, count: usize) {
+    match all.iter_mut().find(|(own, _)| own == call) {
+        Some((_, own)) => *own = (*own + count).min(2),
+        None => all.push((call.clone(), count)),
     }
-    let is = |code: &Code| is_certain(code, call, false);
+}
+
+fn first_set(code: &Code) -> Option<&Code> {
     match &**code {
-        Node::Row(Op::And | Op::Or | Op::Implies, items) => is(&items[0]),
-        Node::If([yes, test, no]) => is(test) || (is(yes) && is(no)),
-        Node::Each(_, _, _, loops) | Node::Find(_, loops, _) => {
-            // `choose` has no value for an empty set.
-            let is_filled = is_filled
-                || is_one_value(loops)
-                || has_members(&loops[0].set)
-                || matches!(&**code, Node::Find("choose", ..));
-            is(&loops[0].set)
-                || (is_filled
-                    && match (&loops[..], &**code) {
-                        ([one], _) if one.test.is_some() => one.test.iter().any(is),
-                        ([_], Node::Each(_, key, value, _)) => key.iter().any(is) || is(value),
-                        ([_], Node::Find(_, _, body)) => is(body),
-                        _ => false,
-                    })
+        Node::Each(_, _, _, loops) | Node::Find(_, loops, _) => Some(&loops[0].set),
+        _ => None,
+    }
+}
+
+fn with_first_set(code: &Code, set: Code) -> Code {
+    let mut code = (**code).clone();
+    if let Node::Each(_, _, _, loops) | Node::Find(_, loops, _) = &mut code {
+        loops[0].set = set;
+    }
+    Rc::new(code)
+}
+
+fn replace(code: &Code, old: &Code, new: &Code) -> Code {
+    if code == old {
+        return new.clone();
+    }
+    Rc::new(code.with(&mut |inner| replace(inner, old, new)))
+}
+
+fn size(code: &Code) -> usize {
+    let parts = code.inside().into_iter();
+    1 + parts.map(size).sum::<usize>()
+}
+
+/// `core` with a name for `value`, which is computed first.
+fn with_name_for(name: &Rc<str>, value: Code, core: Code) -> Code {
+    let (mut loops, value) = without_names(value);
+    loops.push(over(name, Rc::new(Node::List(vec![value]))));
+    with_names(loops, core)
+}
+
+/// `core` with these names around it, in one row with its own.
+fn with_names(mut loops: Vec<Loop>, core: Code) -> Code {
+    let (inner, core) = without_names(core);
+    loops.extend(inner);
+    if loops.is_empty() {
+        return core;
+    }
+    index(each(Group::List, None, core, loops), int(0))
+}
+
+/// Whether all parts of `code` are computed in any case, once each.
+fn computes_all(code: &Code) -> bool {
+    let has_more = matches!(
+        &**code,
+        Node::If(_)
+            | Node::Each(..)
+            | Node::Find(..)
+            | Node::Row(Op::And | Op::Or | Op::Implies, _)
+    );
+    !has_more
+}
+
+/// The names around `code`, and what is inside of them.
+fn without_names(code: Code) -> (Vec<Loop>, Code) {
+    if let Node::Index(list, at) = &*code {
+        if let (Node::Each(Group::List, None, value, loops), Node::Int(0)) = (&**list, &**at) {
+            if loops.iter().all(is_one_value) {
+                return (loops.clone(), value.clone());
+            }
         }
-        _ => code.inside().into_iter().any(is),
+    }
+    (Vec::new(), code)
+}
+
+/// Whether the loop only gives a name to a value.
+fn is_one_value(own: &Loop) -> bool {
+    own.test.is_none() && matches!(&*own.set, Node::List(items) if items.len() == 1)
+}
+
+// --- conditions ---
+
+/// `a or b` for the needs of two parts that are both computed. It may be clear from one alone.
+fn any(a: Option<Code>, b: Option<Code>) -> Option<Code> {
+    let is_certain = |need: &Option<Code>| need.as_deref() == Some(&Node::Bool(true));
+    if is_certain(&a) || is_certain(&b) {
+        return Some(truth(true));
+    }
+    Some(either(&a?, &b?))
+}
+
+/// `test and b`
+fn behind(test: &Code, b: Option<Code>) -> Option<Code> {
+    match &**test {
+        Node::Bool(false) => Some(truth(false)),
+        _ => Some(both(test, &b?)),
+    }
+}
+
+/// The condition that there is something to go through.
+fn has_members(set: &Code) -> Code {
+    let is_clear = match &**set {
+        Node::Row(Op::To, ends) => {
+            matches!((&*ends[0], &*ends[1]), (Node::Int(first), Node::Int(last)) if first <= last)
+        }
+        Node::List(items) | Node::Set(items) => !items.is_empty(),
+        _ => false,
+    };
+    match is_clear {
+        true => truth(true),
+        false => row(Op::Greater, call("len", vec![set.clone()]), int(0)),
+    }
+}
+
+/// `a and b`, where `b` only matters if `a` is true.
+fn both(a: &Code, b: &Code) -> Code {
+    match &**a {
+        Node::Bool(false) => a.clone(),
+        Node::Bool(true) => b.clone(),
+        _ => match &*known_as(b, a, true) {
+            Node::Bool(false) => truth(false),
+            b => join(Op::And, vec![a.clone(), Rc::new(b.clone())]),
+        },
+    }
+}
+
+/// `a or b`, where `b` only matters if `a` is false.
+fn either(a: &Code, b: &Code) -> Code {
+    match &**a {
+        Node::Bool(true) => a.clone(),
+        Node::Bool(false) => b.clone(),
+        _ => match &*known_as(b, a, false) {
+            Node::Bool(true) => truth(true),
+            b => join(Op::Or, vec![a.clone(), Rc::new(b.clone())]),
+        },
+    }
+}
+
+/// `yes if test else no` for conditions.
+fn if_else(yes: &Code, test: &Code, no: &Code) -> Code {
+    let (yes, no) = (known_as(yes, test, true), known_as(no, test, false));
+    match (&*yes, &*no) {
+        _ if yes == no => yes,
+        (Node::Bool(true), _) => either(test, &no),
+        (Node::Bool(false), _) => both(&not(test), &no),
+        (_, Node::Bool(true)) => either(&not(test), &yes),
+        (_, Node::Bool(false)) => both(test, &yes),
+        _ => choice(test.clone(), yes, no),
+    }
+}
+
+/// `code` where it is known whether `test` is true.
+fn known_as(code: &Code, test: &Code, is_true: bool) -> Code {
+    if code == test {
+        return truth(is_true);
+    }
+    if *code == not(test) {
+        return truth(!is_true);
+    }
+    let found = Rc::new(code.with(&mut |inner| known_as(inner, test, is_true)));
+    match &*found {
+        _ if found == *code => found,
+        Node::Row(op @ (Op::And | Op::Or), items) => {
+            // What stands behind a part that decides is not looked at.
+            let is_last = |item: &Code| **item == Node::Bool(*op == Op::Or);
+            let items: Vec<_> = match items.iter().position(is_last) {
+                Some(last) => items[..=last].to_vec(),
+                None => items.clone(),
+            };
+            match &items[..] {
+                [first, ..] if is_last(first) => first.clone(),
+                _ => join(*op, items),
+            }
+        }
+        Node::Row(Op::Implies, items) => match (&*items[0], &*items[1]) {
+            (Node::Bool(true), _) => items[1].clone(),
+            (Node::Bool(false), _) | (_, Node::Bool(true)) => truth(true),
+            _ => found,
+        },
+        Node::Not(inner) => not(inner),
+        Node::If([yes, test, no]) => match &**test {
+            Node::Bool(true) => yes.clone(),
+            Node::Bool(false) => no.clone(),
+            _ => choice(test.clone(), yes.clone(), no.clone()),
+        },
+        _ => found,
     }
 }

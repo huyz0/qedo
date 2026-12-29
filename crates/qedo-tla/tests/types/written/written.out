@@ -352,7 +352,7 @@ var x76: bool = (
 ([type |-> "ans", from |-> a, n |-> N] \in Msg)
 const N = 3
 type Proc = a_2 | b_2
-type Names = req | ans
+const Names = {ans}
 type From_n_type = { from_: Proc, n: int, type_: Names }
 var x77: bool = (
     all v in {From_n_type { from_: a_2, n: N, type_: ans }}: (

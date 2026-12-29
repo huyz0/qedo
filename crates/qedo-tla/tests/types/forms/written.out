@@ -532,8 +532,7 @@ var x94: bool = false
 
 (<<a, 1>> \in {<<b, 1>>, <<a, 1, 2>>})
 const N = 3
-type Names = a_2 | b
-var x95: bool = [a_2, 1] in {[b, 1], [a_2, 1, 2]}
+var x95: bool = false
 
 (<<a, 1>> \in {<<a, 1>>, <<b, 2>>})
 const N = 3

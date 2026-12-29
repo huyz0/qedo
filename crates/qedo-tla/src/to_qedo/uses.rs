@@ -190,6 +190,7 @@ impl<'a> Writer<'a> {
             let (_, own) = self.members(&bound.names, &set, &bound.set, &mut env)?;
             keys.extend(own.into_iter().map(|key| (key, &bound.set)));
         }
+        let is_inside = params.len() > self.spec.defs[def.at()].params.len();
         for (key, _) in &keys {
             let Node::Local(name) = &*key.code else {
                 unreachable!("a key is a name");
@@ -198,6 +199,7 @@ impl<'a> Writer<'a> {
         }
         let term = value;
         self.begin(def, params, of, case);
+        self.defs[next].is_inside = is_inside;
         self.waiting.push(Waiting {
             at: next,
             term,
@@ -211,6 +213,7 @@ impl<'a> Writer<'a> {
     fn begin(&mut self, def: DefId, params: Vec<(Rc<str>, TypeId)>, found: TypeId, case: CaseKey) {
         let flat = &self.spec.defs[def.at()];
         let is_value = !case.1 && flat.params.is_empty();
+        let is_inside = params.len() > flat.params.len();
         self.cases.insert(case, self.defs.len());
         self.defs.push(Def {
             name: short(&flat.name).to_string(),
@@ -219,6 +222,7 @@ impl<'a> Writer<'a> {
             found,
             same: None,
             is_value,
+            is_inside,
             place: flat.place,
         });
     }
@@ -738,6 +742,7 @@ impl<'a> Writer<'a> {
                         found: value.of,
                         same: None,
                         is_value: true,
+                        is_inside: false,
                         place: self.spec.defs[def.at()].place,
                     });
                 }

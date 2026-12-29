@@ -18,6 +18,9 @@ pub struct Form {
     /// The form of the members.
     pub set: Option<Rc<Form>>,
     pub function: Option<Rc<Function>>,
+    /// How many places a map with the keys `1..n` has. Two of them with other lengths are lists
+    /// together, so records with such fields are of two kinds.
+    pub places: Option<usize>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -81,12 +84,17 @@ pub fn form(kinds: &Kinds, id: TypeId) -> Result<Form> {
         Some(of) => Some(Rc::new(function(kinds, of)?)),
         None => None,
     };
+    let places = kind.function.as_ref().filter(|of| of.is_list);
+    let places = places
+        .and_then(|of| of.keys.as_ref())
+        .map(|keys| keys.len());
     Ok(Form {
         bool: kind.bool != Plain::No,
         int: kind.int != Plain::No,
         names: !kind.names.is_empty(),
         set,
         function,
+        places,
     })
 }
 
