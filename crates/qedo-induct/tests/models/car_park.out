@@ -1,0 +1,6 @@
+for every: Cars, Places
+a parked car is inside: proved
+every car is inside: broken
+one is not enough: not proved
+the counter: proved
+no step fails: proved

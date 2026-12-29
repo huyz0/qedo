@@ -74,6 +74,15 @@ PROVED a step is always possible
 The rules support each other, so their order does not matter. A rule that
 fails is left out, and the others are checked again without it.
 
+If there is no answer for the steps of a rule about single states, the command
+also asks whether the proved rules imply it in every such state, without a step.
+If they do, it is proved too, since they are true in every state that a run can
+reach. This helps with a rule such as "a parked car means that the counter is
+above 0", next to one that says that the counter is the number of parked cars.
+This question has at most two seconds each time it is asked. A rule without a
+proof that the new one could not help before then gets another try, with all of
+its time (`--timeout-ms`).
+
 ### Messages
 
 A state that never occurs can also have messages that nobody sends. Rules can

@@ -12,10 +12,13 @@ pub fn number(term: &str) -> Option<i64> {
 
 const LIMIT: &str = "(set-option :timeout ";
 
-/// A script that has at most this much time. It can be used as it is: the option
-/// counts instead of the limit that the solver starts with.
+/// A script that has at most this much time, or less if it had a lower limit. It
+/// can be used as it is: the option counts instead of the limit that the solver
+/// starts with.
 pub fn within(time: Duration, script: &str) -> String {
-    format!("{LIMIT}{})\n{script}", time.as_millis())
+    let (own, script) = limit(script);
+    let ms = own.map_or(u128::MAX, u128::from).min(time.as_millis());
+    format!("{LIMIT}{ms})\n{script}")
 }
 
 /// The milliseconds that a script from [`within`] has, and the script itself.
@@ -318,6 +321,14 @@ mod tests {
             limit(&within(Duration::from_millis(300), script)),
             (Some(300), script)
         );
+        // Of two limits, the lower one counts, wherever it stands.
+        for (inner, outer) in [(200, 300), (300, 200)] {
+            let both = within(
+                Duration::from_millis(outer),
+                &within(Duration::from_millis(inner), script),
+            );
+            assert_eq!(limit(&both), (Some(200), script));
+        }
     }
 
     #[test]
