@@ -111,6 +111,15 @@ which it does for two of them:
   `{ at: 0..1 } or { at: 0..1, value: 0..3 }`. A field that two of them have must
   hold the same kind of values in both.
 
+### Maps that may lack keys
+
+A `partial map Kid to 1..3` is a function whose domain is a part of `Kid`, and
+the empty one is `<<>>`. So `k in m` is `k \in DOMAIN m`, and `m[k] = 1` is
+`(k :> 1) @@ m`. `m[k] += 1` is an `EXCEPT`, and an error in TLC too if the key
+is missing. `without(m, k)` makes the function for the other keys. TLC could not
+list all such maps, so `TypeOK` asks about the keys and the values of the one
+that is there.
+
 ## What is left out
 
 TLA+ has no way to say `always possible`, `next` or `until`. The command names
@@ -119,8 +128,7 @@ from `last step is` outside of it, as in
 `last step is A receives Hi(n: k) implies x == k`. A model with a step that has
 no translation is refused, with the line (and the file, for a part of the model
 that comes from another one) or the name of the variable. That happens for a
-type like `partial map K to V`, for `without` of a map, and for a variable that
-mixes kinds of values that TLC cannot compare, by its type, as in
+variable that mixes kinds of values that TLC cannot compare, by its type, as in
 `0..3 or bool`, or by a constant set, as in `{0, true}` ([these](#values-of-several-types) work),
 for a change to a part of a value of several types, as in `x[0] = 1` for an `x`
 of `(list of 0..1) or (list of 3..4)`, and for a monitor that changes a variable of a copy, which is an
@@ -132,7 +140,8 @@ choice, or when an event that it waits for depends on what is `enabled`, as in
 `on [enabled Take]`. It also happens for a map
 with several names in one `for` or a map made from a list, unless each key is
 that name, or a tuple with all of these names, as in
-`{(a, b): 0 for a, b in S}`. It happens for a map with lists as keys or a list
+`{(a, b): 0 for a, b in S}`. It happens for a map with lists as keys (but not for a
+`partial map`) or a list
 made from pairs, for a change to `t[i]` in a tuple with different types where
 `i` is no constant, and where values other than numbers and names are put in
 order, as in `values(m)` for a map whose keys are records or `choose` in a set
@@ -145,8 +154,8 @@ where a step needs it for the state it leads to, or a rule for the one before
 (`was`). TLA+ writes a copy of `actor A count N` like a number and one of
 `actor A in S` like its element of `S`, so a model or rule that depends on the
 difference is refused or left out as well. So is one that mixes values of
-different kinds, by comparing a set with a list or keeping `{}` in a list of
-maps, counting with a copy, or putting either where a number belongs, or by
+different kinds, by comparing a set with a list or using `{}` where it could be
+the empty set or the empty map, counting with a copy, or putting either where a number belongs, or by
 using something else where only one kind fits, as in `keys(s)` of a set,
 `rest(t)` of a tuple or `let (a, b) = l` for a list. Qedo reports most of these
 as errors when it gets there.

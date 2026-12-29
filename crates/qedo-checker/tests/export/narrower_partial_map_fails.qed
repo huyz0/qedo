@@ -1,0 +1,19 @@
+# The same, where a name can be left.
+type K = ana | ben
+var wide: partial map K or 0..1 to K or 0..1 = {}
+var narrow: partial map 0..1 to 0..1 = {}
+var n: 0..1 = 0
+action Number:
+    wide[n] = n
+    n = 1 - n
+action Name(k: K):
+    wide[k] = 1
+action Value(k: K):
+    wide[0] = k
+action Move:
+    narrow = wide
+    wide = {}
+action Clear:
+    wide = {}
+expect "moved": possible narrow == {0: 0, 1: 1}
+expect "fits": always all k in narrow: narrow[k] in 0..1

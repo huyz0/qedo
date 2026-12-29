@@ -1,0 +1,37 @@
+# `enabled` asks for a step that writes into a map which may not be there.
+type Q = partial map 0..1 to 0..1
+var maybe: Q or none = none
+var deep: partial map 0..1 to Q = {}
+var full: map 0..1 to Q = {i: {} for i in 0..1}
+var n: 0..2 = 0
+action Make:
+    when n == 0
+    maybe = {}
+    deep = {i: {} for i in 0..1}
+    n = 1
+action Maybe:
+    when n == 1 and maybe != none
+    maybe[0] = 1
+    maybe[1] = maybe[0]
+action Deep(i: 0..1):
+    when n == 1 and i in deep
+    deep[i][0] = 1
+    n = 2
+# The map is only looked at where it is there.
+action Either(i: 0..1):
+    if i in deep:
+        deep[i][0] = 0
+    else:
+        n = 1
+action Full(i: 0..1):
+    full[i][n if n < 2 else 0] = 1
+action Clear:
+    n = 0
+    maybe = none
+    deep = {}
+expect "a map to write to": always enabled Maybe == (maybe != none and n == 1)
+expect "a map in a map": always enabled Deep == (n == 1 and deep != {})
+expect "either": always enabled Either
+expect "for each": always enabled Full
+check:
+    deadlock off

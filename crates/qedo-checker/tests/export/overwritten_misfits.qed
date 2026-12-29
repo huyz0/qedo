@@ -1,0 +1,19 @@
+# Not each pair is one of `Pairs`, which counts also for a value that the step
+# replaces later on.
+const S = {ana, ben}
+const Pairs = {(ana, 0), (ben, 1)}
+var y: Pairs = (ana, 0)
+var m: map 0..0 to Pairs = {0: (ana, 0)}
+var s: set of Pairs = {}
+action A(a: S):
+    y = (a, 0)
+    y = (ana, 0)
+action B(a: S):
+    m[0] = (a, 0)
+    m[0] = (ana, 0)
+action C(a: S):
+    s = {(a, 0)}
+    s = {}
+action D(a: S):
+    m = {0: (a, 0)}
+    m = {0: (ana, 0)}

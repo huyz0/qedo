@@ -1,0 +1,54 @@
+# `{}` inside constants, next to maps that may lack keys.
+type K = ana | ben
+type Q = partial map K to 0..1
+type R = { a: Q, n: 0..1 }
+type M = Go(f: Q, n: 0..1) | Back(f: Q)
+const PAIR = ({}, 1)
+const LIST = [{}, {ana: 1}]
+const REC = R { a: {}, n: 1 }
+const MAP = {ana: {}, ben: {ben: 1}}
+const SET = {{}, {ana: 1}}
+const MSG = Go(f: {}, n: 1)
+const Recs = {R { a: {}, n: 0 }, R { a: {}, n: 1 }}
+const Msgs = {Go(f: {}, n: 0), Go(f: {}, n: 1), Back(f: {})}
+const Some = {none, ({}, 0), ({}, 1)}
+const Names = {ana, ben, ({}, 0), ({}, 1)}
+var q: Q = {}
+var n: 0..1 = 0
+var rec: Recs = any
+var msg: Msgs = any
+var maybe: Some = none
+var name: Names = ana
+def many(top: 0..1) = [{} for i in 0..top]
+action Set(k: K):
+    q[k] = n
+    n = 1 - n
+action Clear:
+    q = {}
+action Pick:
+    pick r from Recs
+    pick m from Msgs
+    rec = r
+    msg = m
+    maybe = ({}, n) if maybe == none else none
+    name = ({}, n) if name == ana else ana
+expect "pair": always PAIR != (q, n) or n == 1 and q == {}
+expect "list": possible LIST == [{} if q != {} else q, q]
+expect "list of others": always LIST != [q, q]
+expect "record": always (REC == R { a: q, n: n }) == (q == {} and n == 1)
+expect "map": possible MAP == {ana: {}, ben: q}
+expect "set": possible {q, {}} == SET
+expect "message": always (MSG == Go(f: q, n: n)) == (q == {} and n == 1)
+expect "a record": always (rec == R { a: q, n: n }) == (q == {} and n == rec.n)
+expect "a message": always (msg == Go(f: q, n: 0)) implies q == {}
+expect "a message back": possible msg == Back(f: q) and q == {}
+expect "maybe": always maybe == none or maybe[1] == n or maybe != (q, n)
+expect "is some": possible maybe == (q, n)
+expect "name": possible name == (q, n)
+expect "no name": always name != ana or name != (q, n)
+expect "many": possible many(1) == [q, q]
+expect "not many": always q == {} or many(1) != [q, q]
+expect "each": possible (map k in K: {}) == {ana: q, ben: q}
+expect "each in a set": possible {map k in K: {}, {ana: q, ben: q}} == {map k in K: q}
+# Each level is written once, not twice as often as the one around it.
+expect "deep": always [[[[[[[[[[[[[[[[[[[[[[[[{} for i in 0..n]]]]]]]]]]]]]]]]]]]]]]]] != [[[[[[[[[[[[[[[[[[[[[[[[q for i in 0..n]]]]]]]]]]]]]]]]]]]]]]]] or q == {}

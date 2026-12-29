@@ -80,7 +80,8 @@ Hold ==
 
 Table ==
     /\ LET test == table # none /\ table \notin {ana, ben, name_a_x, Nat_, list_, name_n}
-       IN  /\ table' = (IF table = ana THEN (1 :> 0) @@ (0 :> 1) ELSE IF test THEN IF table[0] = 0 THEN none ELSE [table EXCEPT ![0] = table[0] - 1] ELSE table)
+       IN  /\ (~(table = ana) => (test => (~(table[0] = 0) => Assert(table # none /\ table \notin {ana, ben, name_a_x, Nat_, list_, name_n}, "table has no such place"))))
+           /\ table' = (IF table = ana THEN (1 :> 0) @@ (0 :> 1) ELSE IF test THEN IF table[0] = 0 THEN none ELSE [table EXCEPT ![0] = table[0] - 1] ELSE table)
            /\ UNCHANGED <<seat, n_of, asked, row, held, box, mix, Clerk_last, ch>>
 
 Change ==

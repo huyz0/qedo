@@ -10,7 +10,7 @@ use super::enabled::Kind;
 use super::expr::{element_text, quoted, Cx, AND, COMPARE, IMPLIES, NOT, OPEN, OPERATOR, TIGHT, X};
 use super::{Changes, Helper, Src, Unit, View, Why, Writer, R};
 use crate::ir::*;
-use crate::ty::Ty;
+use crate::ty::{Keys, Ty};
 use crate::value::Value;
 use qedo_core::ast::AssignOp;
 use qedo_core::Span;
@@ -691,7 +691,7 @@ impl<'m> Writer<'m> {
             K::Binary(..) => false,
             K::Field(a, _) => is(a, &|t| matches!(t, Ty::Record(_) | Ty::Actor { .. }))?,
             K::Index(a, i) => match (ty(self, a)?, ty(self, i)?) {
-                (Some(Ty::Map(k, _, _)), Some(i)) => !self.may_misfit(&i, &k),
+                (Some(Ty::Map(k, _, Keys::All)), Some(i)) => !self.may_misfit(&i, &k),
                 _ => false,
             },
             // Checked where it is written.
@@ -904,6 +904,7 @@ impl<'m> Writer<'m> {
                                 PathStep::Field(f) => self.field(cur, *f, &path.cx, span)?,
                                 PathStep::Index(e) => {
                                     let i = self.expr(e, &mut path.cx, None)?;
+                                    let i = self.as_key(i, &cur.ty, &mut path.cx);
                                     self.compute((path, sink), e, &i)?;
                                     self.element(cur, &i, span)?
                                 }
@@ -979,6 +980,8 @@ impl<'m> Writer<'m> {
         let mut there = true;
         // Whether a message is on the way: its fields only lead on to copies.
         let mut fixed = false;
+        // A map that may lack keys gets the last one.
+        let mut grown = None;
         for (n, step) in steps.iter().enumerate() {
             cur = self.with_copies(cur);
             if let Some(start) = self.through_copy(&cur, step, sink, span)? {
@@ -987,6 +990,12 @@ impl<'m> Writer<'m> {
                 }
                 self.force(path, sink, &cur);
                 return self.assign_at((path, sink), start, &steps[n + 1..], op, value, span);
+            }
+            // TLC does not look at what the step replaces later on.
+            let some = self.asks.is_none().then(|| self.there(&cur)).flatten();
+            if let Some(some) = some {
+                let msg = format!("{} has no such place", self.vars[var].name);
+                self.insist(sink, &some, &msg);
             }
             // One of several types, apart from names and `none`, can stop
             // being any of them when a part changes.
@@ -1006,16 +1015,23 @@ impl<'m> Writer<'m> {
             sure &= there;
             let (next, key) = match step {
                 PathStep::Index(e) => {
-                    let mut i = self.expr(e, &mut path.cx, None)?;
+                    let i = self.expr(e, &mut path.cx, None)?;
+                    let mut i = self.as_key(i, &cur.ty, &mut path.cx);
                     self.compute((path, sink), e, &i)?;
                     if path.grows(&i.s) {
                         i = X::tight(self.place(path, sink, &at, i.s), i.ty);
                     }
                     let next = self.element(cur.clone(), &i, span)?;
+                    if let Ty::Map(k, v, Keys::Some) = super::types::present(&cur.ty) {
+                        if op == AssignOp::Set && n + 1 == steps.len() {
+                            grown = Some((i, (**k).clone(), (**v).clone()));
+                            break;
+                        }
+                    }
                     let bare = X::tight("", cur.ty.clone());
                     let key = self.element(bare, &i, span)?.s;
                     let known = match super::types::present(&cur.ty) {
-                        Ty::Map(k, _, _) => !self.may_misfit(&i.ty, k),
+                        Ty::Map(k, _, Keys::All) => !self.may_misfit(&i.ty, k),
                         Ty::Tuple(ts) => {
                             let fixed = i.s.parse::<usize>().is_ok_and(|n| n < ts.len());
                             if !fixed && ts.iter().any(|t| *t != ts[0]) {
@@ -1056,6 +1072,16 @@ impl<'m> Writer<'m> {
                 span,
                 "only a field of a variable whose type is a record can be changed on its own",
             ));
+        }
+        if let Some((key, of, ty)) = grown {
+            return self.grow(
+                (path, sink),
+                (var, at, sure),
+                cur,
+                (key, of, ty),
+                value,
+                span,
+            );
         }
         // Reading back the place itself is shorter than reading through it.
         let val = self.change(path, var);
@@ -1100,6 +1126,55 @@ impl<'m> Writer<'m> {
         placed.ty = x.ty;
         self.doubt(path, var, &placed, &ty, &name, span)?;
         self.leave((path, sink), &placed, &ty, None, span)
+    }
+
+    /// Sets the value of `key` in the map `map`, which is at the place `at`
+    /// of variable `var` and may lack that key: `EXCEPT` would skip it then.
+    /// `of` and `ty` are the types of its keys and values.
+    fn grow(
+        &mut self,
+        (path, sink): (&mut Path, &mut Sink),
+        (var, at, sure): (usize, Vec<String>, bool),
+        map: X,
+        (key, of, ty): (X, Ty, Ty),
+        value: &E,
+        span: Span,
+    ) -> R<()> {
+        // Nothing would find a key like `(me, 1)`, which is kept as `(ana, 1)`.
+        // TLA+ writes both the same.
+        let kept = super::types::plain(self.m, &of).unwrap_or_else(|| of.clone());
+        let copy = matches!(super::types::present(&key.ty), Ty::Actor { .. });
+        if !copy && super::types::placed(self.m, &key.ty, &kept) != key.ty {
+            return Err(Why::new(
+                span,
+                "this key has a copy inside where the map keeps its `id`: write the `id`",
+            ));
+        }
+        path.cx.checked = true;
+        let x = self.expr(value, &mut path.cx, Some(&ty))?;
+        self.compute((path, sink), value, &x)?;
+        let old = self.change(path, var).at(&at);
+        let one = |x: &X| match x.s.contains("@@") {
+            true => x.atom(),
+            false => x.at(OPERATOR),
+        };
+        let s = format!("({} :> {}) @@ {}", one(&key), one(&x), old.atom());
+        let new = X::new(s, OPERATOR, Ty::Bool);
+        if matches!(map.ty, Ty::Optional(_)) || !sure {
+            // There may be no map.
+            self.force(path, sink, &new);
+        }
+        self.put(path, sink, var, at.clone(), &new);
+        if !sure {
+            if let Some(val) = Rc::make_mut(&mut path.cx.view.changes).get_mut(&var) {
+                val.unsure.insert(at);
+            }
+        }
+        let name = self.vars[var].name.clone();
+        self.doubt(path, var, &key, &of, &name, span)?;
+        self.leave((path, sink), &key, &of, None, span)?;
+        self.doubt(path, var, &x, &ty, &name, span)?;
+        self.leave((path, sink), &x, &ty, None, span)
     }
 
     /// The queue a channel reference names, as a place of its variable.
@@ -1293,7 +1368,7 @@ impl<'m> Writer<'m> {
 
     /// Element `v` of a collection of type `ty`.
     fn one_of(&self, v: &Value, ty: Option<&Ty>) -> X {
-        let one = self.value(v);
+        let one = ty.map_or_else(|| self.value(v), |ty| self.element_of(v, ty));
         match ty {
             // The number itself says more.
             Some(ty) if super::types::numbers(ty).is_none() => X {

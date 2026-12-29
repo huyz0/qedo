@@ -1,0 +1,24 @@
+# A step that writes into a map that is not there is an error, also if it
+# replaces the whole value later on.
+type Q = partial map 0..1 to 0..1
+var maybe: Q or none = none
+var deep: partial map 0..1 to Q = {}
+var full: map 0..1 to Q = {i: {} for i in 0..1}
+var n: 0..2 = 0
+action Full(i: 0..1):
+    n = 1
+    full[i][n - 1] = 1
+    full = {k: {} for k in 0..1}
+action Maybe:
+    when n == 1
+    maybe[0] = 1
+    maybe = {}
+    n = 2
+action Deep(i: 0..1):
+    when n == 1
+    deep[i][0] = 1
+    deep = {}
+    n = 2
+expect "stays": always n < 2
+check:
+    deadlock off

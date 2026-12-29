@@ -1,0 +1,5 @@
+# A set has no value at a place, also where only a definition asks for one.
+var n: 0..1 = 0
+def first(xs: set of 0..1 or list of 0..1) = xs[0]
+action A:
+    n = first({1}) if n == 5 else 1 - n

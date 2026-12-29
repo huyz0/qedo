@@ -1,0 +1,26 @@
+# Sets and lists of maps that may lack keys.
+var x: 0..1 = 0
+var q: partial map 0..1 to 0..1 = {}
+var s: set of (partial map 0..1 to 0..1) = {{}}
+var l: list of (partial map 0..1 to 0..1) max 2 = [{}]
+action A:
+    x = 1 - x
+    q[x] = 1
+action B:
+    q = {}
+action C:
+    s = with(s, q)
+    l = append([q], {})
+action D:
+    s = without(s, {})
+    l = [{}] + [q]
+action E:
+    s = {{}} | {q}
+    l[0] = {}
+expect "a": always with({q}, {}) != {{1: 1}}
+expect "b": always with({{}}, q) != {{0: 1}}
+expect "c": possible {{}} & s == {}
+expect "d": always {{}} subset of s
+expect "e": possible s - {{}} == {q}
+expect "f": possible append([], q) == [{0: 1}]
+expect "g": possible append([{}], q) == [{}, {0: 1}]

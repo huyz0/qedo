@@ -1,8 +1,0 @@
-# `without` takes a key out of a map, which has no translation.
-type N = ana | ben
-var full: map N to 0..2 = {ana: 0, ben: 0}
-action Set(n: N):
-    when len(without(full, n)) == 1
-    full[n] = 1
-check:
-    deadlock off

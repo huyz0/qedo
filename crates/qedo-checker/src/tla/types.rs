@@ -30,12 +30,84 @@ pub(super) fn is_tuple(m: &Model, ty: &Ty, n: usize) -> bool {
     matches!(plain(m, ty).as_ref().map(present), Some(Ty::Tuple(ts)) if ts.len() == n)
 }
 
+/// Whether `n` different keys of type `ty` are all that there are.
+pub(super) fn keys_for(ty: &Ty, n: usize) -> Keys {
+    match ty.cardinality() == Some(n as u128) {
+        true => Keys::All,
+        false => Keys::Some,
+    }
+}
+
+/// The type `map` for `{}`: a map without keys.
+pub(super) fn no_keys(map: &Ty) -> Ty {
+    match map {
+        Ty::Map(k, v, _) => Ty::Map(k.clone(), v.clone(), keys_for(k, 0)),
+        t => t.clone(),
+    }
+}
+
+/// The type of all `values` together.
+fn of_values<'a>(m: &Model, mut values: impl Iterator<Item = &'a Value>) -> Option<Ty> {
+    values.try_fold(nothing(), |t, v| {
+        let one = of_value(m, v)?;
+        kept(m, &with_maps(m, &t, &one), &with_maps(m, &one, &t))
+    })
+}
+
+/// `t`, with a map in each place where it has only `{}` and `other` a map:
+/// `{}` is also the empty map.
+pub(super) fn with_maps(m: &Model, t: &Ty, other: &Ty) -> Ty {
+    let go = |a: &Ty, b: &Ty| with_maps(m, a, b);
+    let bx = |a: &Ty, b: &Ty| Box::new(with_maps(m, a, b));
+    let fields = |a: &[(u32, Ty)], b: &[(u32, Ty)]| -> Vec<_> {
+        let other = |n: u32| b.iter().find(|f| f.0 == n);
+        a.iter()
+            .map(|(n, t)| (*n, other(*n).map_or_else(|| t.clone(), |f| go(t, &f.1))))
+            .collect()
+    };
+    let Some(other) = plain(m, other) else {
+        return t.clone();
+    };
+    if let Ty::OneOf(_) = t {
+        return match plain(m, t) {
+            Some(parts) if parts != *t => match with_maps(m, &parts, &other) {
+                same if same == parts => t.clone(),
+                new => new,
+            },
+            _ => t.clone(),
+        };
+    }
+    match (t, present(&other)) {
+        (Ty::Optional(t), o) => Ty::Optional(bx(t, o)),
+        (Ty::Either(e), o) => Ty::either(e.types.iter().map(|t| go(t, o))),
+        (t, Ty::Either(e)) => e.types.iter().fold(t.clone(), |t, o| go(&t, o)),
+        (Ty::Set(t), o @ Ty::Map(..)) if is_nothing(t) => no_keys(o),
+        (Ty::Set(a), Ty::Set(b)) => Ty::Set(bx(a, b)),
+        (Ty::List(a, n), Ty::List(b, _)) => Ty::List(bx(a, b), *n),
+        (Ty::Map(k, v, some), Ty::Map(l, w, _)) => {
+            let keys = bx(k, l);
+            // `{}` was the only key of its type, and may be one of many now.
+            let some = if keys == *k { *some } else { Keys::Some };
+            Ty::Map(keys, bx(v, w), some)
+        }
+        (Ty::Tuple(a), Ty::Tuple(b)) if a.len() == b.len() => {
+            Ty::Tuple(a.iter().zip(b).map(|(a, b)| go(a, b)).collect())
+        }
+        (Ty::Record(a), Ty::Record(b)) => Ty::Record(Arc::new(fields(a, b))),
+        (Ty::Union(a), Ty::Union(b)) => {
+            let same = |n: u32| b.iter().find(|v| v.0 == n);
+            let all = a.iter().map(|(n, fs)| match same(*n) {
+                Some((_, gs)) => (*n, fields(fs, gs)),
+                None => (*n, fs.clone()),
+            });
+            Ty::Union(Arc::new(all.collect()))
+        }
+        _ => t.clone(),
+    }
+}
+
 /// The type of one value.
 pub(super) fn of_value(m: &Model, v: &Value) -> Option<Ty> {
-    let all = |vs: Vec<&Value>| {
-        vs.into_iter()
-            .try_fold(nothing(), |t, v| kept(m, &t, &of_value(m, v)?))
-    };
     Some(match v {
         Value::Bool(_) | Value::Int(_) => one_of([v.clone()]),
         Value::None => Ty::Optional(Box::new(nothing())),
@@ -56,13 +128,13 @@ pub(super) fn of_value(m: &Model, v: &Value) -> Option<Ty> {
             let fields = fs.iter().map(|(n, v)| Some((*n, of_value(m, v)?)));
             Ty::Record(Arc::new(fields.collect::<Option<_>>()?))
         }
-        Value::Set(vs) => Ty::Set(Box::new(all(vs.iter().collect())?)),
-        Value::List(vs) => Ty::List(Box::new(all(vs.iter().collect())?), vs.len()),
-        Value::Map(kvs) => Ty::Map(
-            Box::new(all(kvs.keys().collect())?),
-            Box::new(all(kvs.values().collect())?),
-            Keys::All,
-        ),
+        Value::Set(vs) => Ty::Set(Box::new(of_values(m, vs.iter())?)),
+        Value::List(vs) => Ty::List(Box::new(of_values(m, vs.iter())?), vs.len()),
+        Value::Map(kvs) => {
+            let keys = of_values(m, kvs.keys())?;
+            let some = keys_for(&keys, kvs.len());
+            Ty::Map(Box::new(keys), Box::new(of_values(m, kvs.values())?), some)
+        }
     })
 }
 
@@ -88,8 +160,7 @@ pub(super) fn plain(m: &Model, t: &Ty) -> Option<Ty> {
     if s.iter().all(simple) && kinds.all(|k| Some(k) == first) {
         return Some(t.clone());
     }
-    s.iter()
-        .try_fold(nothing(), |t, v| kept(m, &t, &of_value(m, v)?))
+    of_values(m, s.iter())
 }
 
 /// The type of a value that is one of `a` or one of `b`, if those are not
@@ -191,7 +262,7 @@ pub(super) fn placed(m: &Model, from: &Ty, to: &Ty) -> Ty {
         (Ty::Actor { actor, .. }, _) => keys(m, *actor).unwrap_or_else(|| from.clone()),
         (Ty::Set(a), Ty::Set(b)) => Ty::Set(bx(a, b)),
         (Ty::List(a, n), Ty::List(b, _)) => Ty::List(bx(a, b), *n),
-        (Ty::Map(k, v, _), Ty::Map(l, w, _)) => Ty::Map(bx(k, l), bx(v, w), Keys::All),
+        (Ty::Map(k, v, some), Ty::Map(l, w, _)) => Ty::Map(bx(k, l), bx(v, w), *some),
         (Ty::Tuple(a), Ty::Tuple(b)) if a.len() == b.len() => {
             Ty::Tuple(a.iter().zip(b).map(|(a, b)| placed(m, a, b)).collect())
         }
@@ -347,8 +418,13 @@ pub(super) fn names_in(m: &Model, t: &Ty) -> Option<Ty> {
 
 /// The parts of `t`, first those whose values are names.
 pub(super) fn names_first(m: &Model, t: &Ty) -> Vec<Ty> {
-    let (names, others): (Vec<_>, _) = each(t).iter().cloned().partition(|t| is_names(m, t));
-    names.into_iter().chain::<Vec<_>>(others).collect()
+    let (names, others) = apart(m, each(t));
+    names.into_iter().chain(others).collect()
+}
+
+/// The types whose values are names, and the others.
+pub(super) fn apart(m: &Model, types: &[Ty]) -> (Vec<Ty>, Vec<Ty>) {
+    types.iter().cloned().partition(|t| is_names(m, t))
 }
 
 /// Whether TLC can compare values of the types `a` and `b`, which have no
@@ -446,7 +522,10 @@ fn one_kind(m: &Model, a: &Ty, b: &Ty) -> Option<Ty> {
         }
         (Ty::Set(x), Ty::Set(y)) => Ty::Set(bx(x, y)?),
         (Ty::List(x, n), Ty::List(y, k)) => Ty::List(bx(x, y)?, *n.max(k)),
-        (Ty::Map(k, v, _), Ty::Map(l, w, _)) => Ty::Map(bx(k, l)?, bx(v, w)?, Keys::All),
+        (Ty::Map(k, v, a), Ty::Map(l, w, b)) => {
+            let some = if k == l { a.or(*b) } else { Keys::Some };
+            Ty::Map(bx(k, l)?, bx(v, w)?, some)
+        }
         // A copy of `actor A in S` is written as its element of `S`.
         (Ty::Actor { actor, .. }, other) | (other, Ty::Actor { actor, .. }) => {
             match join(m, &keys(m, *actor)?, other)? {
@@ -556,6 +635,20 @@ pub(super) fn fits(m: &Model, from: &Ty, to: &Ty) -> bool {
         let taken = |a: &Ty| each(present(to)).iter().any(|b| fits(m, a, b));
         return (none(to) || !none(from)) && each(present(from)).iter().all(taken);
     }
+    if from == to {
+        return true;
+    }
+    // Not each pair is one of a set of pairs, whatever is in them.
+    if let Ty::OneOf(some) = present(to) {
+        let whole = |v: &Value| !matches!(v, Value::Bool(_) | Value::Int(_) | Value::Sym(_));
+        if some.iter().any(whole) {
+            let few = from.cardinality().is_some_and(|n| n <= some.len() as u128);
+            let all = few.then(|| present(from).values().ok()).flatten();
+            let none = matches!(to, Ty::Optional(_)) || !matches!(from, Ty::Optional(_));
+            let known = all.is_some_and(|all| all.iter().all(|v| some.contains(v)));
+            return is_nothing(from) || none && known;
+        }
+    }
     let (Some(from), Some(to)) = (&plain(m, from), &plain(m, to)) else {
         return false;
     };
@@ -587,7 +680,8 @@ pub(super) fn fits(m: &Model, from: &Ty, to: &Ty) -> bool {
         }
         (Ty::Set(a), Ty::Set(b)) => fits(m, a, b),
         (Ty::List(a, n), Ty::List(b, k)) => n <= k && fits(m, a, b),
-        (Ty::Map(k, v, _), Ty::Map(l, w, _)) => k == l && fits(m, v, w),
+        (Ty::Map(k, v, _), Ty::Map(l, w, Keys::Some)) => fits(m, k, l) && fits(m, v, w),
+        (Ty::Map(k, v, some), Ty::Map(l, w, _)) => *some == Keys::All && k == l && fits(m, v, w),
         // The number of a copy, or its key, where the declared type wants it.
         (Ty::Actor { actor, .. }, to) => keys(m, *actor).is_some_and(|k| fits(m, &k, to)),
         (from, to) => match (numbers(from), numbers(to)) {
@@ -625,7 +719,7 @@ pub(super) fn bounded(t: &Ty, reach: Reach) -> Ty {
         Ty::Optional(x) => Ty::Optional(b(x)),
         Ty::List(x, ANY_LENGTH) => Ty::List(b(x), reach.list),
         Ty::List(x, n) => Ty::List(b(x), *n),
-        Ty::Map(k, v, _) => Ty::Map(b(k), b(v), Keys::All),
+        Ty::Map(k, v, some) => Ty::Map(b(k), b(v), *some),
         Ty::Tuple(ts) => Ty::Tuple(ts.iter().map(|t| bounded(t, reach)).collect()),
         Ty::Either(e) => Ty::either(e.types.iter().map(|t| bounded(t, reach))),
         Ty::Record(fs) => Ty::Record(Arc::new(fields(fs))),
@@ -848,7 +942,7 @@ action Stay:
             ("high_list", "longer", "list of 0..6 max 3"),
             ("items", "flag_list", "-"),
             ("table", "high_map", "map 0..1 to 0..6"),
-            ("table", "high_keys", "map 0..6 to 0..1"),
+            ("table", "high_keys", "partial map 0..6 to 0..1"),
             ("table", "flag_map", "-"),
             ("table", "flag_keys", "-"),
             ("pair", "high_pair", "(0..6, bool)"),
@@ -908,7 +1002,12 @@ action Stay:
             ("k", "low", "-", "K or 0..1"),
             ("k", "k", "K", "K"),
             ("name_map", "table", "-", "map 0..1 to {ana, ben} or 0..1"),
-            ("table", "name_keys", "-", "map 0..1 or {ana, ben} to 0..1"),
+            (
+                "table",
+                "name_keys",
+                "-",
+                "partial map 0..1 or {ana, ben} to 0..1",
+            ),
             ("name_pair", "pair", "-", "({ana, ben} or 0..1, bool)"),
             ("from_name", "v", "-", "Full(n: {ana, ben} or 0..1) | Bare"),
         ];
@@ -1449,5 +1548,50 @@ action Stay:
         assert_eq!(looked("sets", "both"), (ty("sets"), true));
         assert_eq!(looked("sets", "sets"), (ty("sets"), false));
         assert_eq!(looked("or_none", "or_none"), (ty("both"), false));
+    }
+
+    #[test]
+    fn empty_maps_next_to_maps() {
+        let src = "type N = ana | ben\nvar q: partial map 0..1 to 0..1 = {}\n\
+                   var name: N = ana\n";
+        let model = qedo_core::parse(src).model;
+        let mut m = crate::compile::compile(src, &model).unwrap().remove(0);
+        m.names_apart = true;
+        let m = &m;
+        let (map, names) = (&m.slots[0].ty, &m.slots[1].ty);
+        let (empty, low) = (Ty::Set(Box::new(nothing())), Ty::Range(0, 1));
+        let pair = |a: &Ty| Ty::Tuple(vec![a.clone(), low.clone()]);
+        let three = |a: &Ty| Ty::Tuple(vec![a.clone(), low.clone(), low.clone()]);
+        let or_name = |a: &Ty| Ty::either([a.clone(), names.clone()]);
+        let as_map = |a: &Ty, b: &Ty| with_maps(m, a, b);
+        let no_key = no_keys(map);
+        assert_eq!(as_map(&empty, map), no_key);
+        assert_eq!(as_map(&pair(&empty), &pair(map)), pair(&no_key));
+        assert_eq!(as_map(&three(&empty), &pair(map)), three(&empty));
+        assert_eq!(as_map(&pair(&empty), &three(map)), pair(&empty));
+        assert_eq!(as_map(&or_name(&empty), map), or_name(&no_key));
+        assert_eq!(as_map(&empty, &or_name(map)), no_key);
+    }
+
+    #[test]
+    fn maps_with_fewer_keys_fit() {
+        let map =
+            |keys: &Ty, to: &Ty, some| Ty::Map(Box::new(keys.clone()), Box::new(to.clone()), some);
+        let (low, mid) = (&Ty::Range(0, 1), &Ty::Range(0, 6));
+        let Types(m) = &Types::new();
+        let into = map(low, low, Keys::Some);
+        for (keys, to, fit) in [
+            (low, low, true),
+            (mid, low, false),
+            (low, mid, false),
+            (mid, mid, false),
+        ] {
+            for some in [Keys::All, Keys::Some] {
+                assert_eq!(fits(m, &map(keys, to, some), &into), fit);
+            }
+            let wide = map(mid, mid, Keys::Some);
+            assert!(fits(m, &map(keys, to, Keys::Some), &wide));
+        }
+        assert!(!fits(m, &into, &map(low, low, Keys::All)));
     }
 }

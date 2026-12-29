@@ -1,0 +1,32 @@
+# Maps that may lack keys: keys come, go and change.
+type Name = ana | ben
+var m: partial map Name to 0..2 = {}
+var n: partial map 0..2 to (partial map Name to bool) = {}
+var t: map Name to 0..1 = {k: 0 for k in Name}
+var x: 0..2 = 0
+action Add:
+    pick k from Name
+    pick v from 0..2
+    m[k] = v
+action Inc:
+    when ana in m and m[ana] < 2
+    m[ana] += 1
+action Drop:
+    pick k from keys(m)
+    m = without(m, k)
+action Nest:
+    pick i from 0..1
+    n[i] = {ana: true}
+    n[i][ben] = false
+action Clear:
+    n = {}
+    m = {}
+action Two:
+    m[ana] = 0
+    m[ben] = 1
+    x = len(m)
+expect "a": possible len(m) == 2
+expect "b": possible len(n) == 2
+expect "c": always all k in m: m[k] in 0..2
+expect "d": always x != 2
+expect "e": always m == {} or len(m) > 0

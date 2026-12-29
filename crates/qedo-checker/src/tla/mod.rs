@@ -17,7 +17,7 @@ mod step;
 mod types;
 
 use crate::ir::*;
-use crate::ty::{Keys, Ty};
+use crate::ty::Ty;
 use crate::value::{Sym, Value};
 use expr::{quoted, Cx, AND, COMPARE, IMPLIES, NOT, OPEN, OPERATOR, OR, X};
 use qedo_core::ast::{BinaryOp, QuantKind};
@@ -80,10 +80,12 @@ enum Helper {
     Sum,
     Closure,
     Merged,
+    Partial,
+    Without,
 }
 
 impl Helper {
-    const ALL: [Helper; 13] = [
+    const ALL: [Helper; 15] = [
         Helper::Abs,
         Helper::Quot,
         Helper::Min,
@@ -97,6 +99,8 @@ impl Helper {
         Helper::Sum,
         Helper::Closure,
         Helper::Merged,
+        Helper::Partial,
+        Helper::Without,
     ];
 
     fn name(self) -> &'static str {
@@ -114,6 +118,8 @@ impl Helper {
             Helper::Sum => "Sum",
             Helper::Closure => "Closure",
             Helper::Merged => "Merged",
+            Helper::Partial => "Partial",
+            Helper::Without => "Without",
         }
     }
 
@@ -193,6 +199,15 @@ impl Helper {
                  CHOOSE f \\in {\n        \
                  [k \\in UNION {DOMAIN m: m \\in S} |-> (CHOOSE m \\in S: k \\in DOMAIN m)[k]]:\n            \
                  S \\in {maps}}: TRUE\n"
+            }
+            Helper::Partial => {
+                "\\* The maps with some of the keys.\n\
+                 Partial(keys, values) == UNION {[S -> values]: S \\in SUBSET keys}\n"
+            }
+            Helper::Without => {
+                "\\* The map without some keys.\n\
+                 Without(map, keys) ==\n    \
+                 CHOOSE f \\in {[k \\in DOMAIN m \\ keys |-> m[k]]: m \\in {map}}: TRUE\n"
             }
         }
     }
@@ -925,7 +940,7 @@ impl<'m> Writer<'m> {
             Ty::Optional(t) => Ty::Optional(wide(t)),
             Ty::Set(t) => Ty::Set(wide(t)),
             Ty::List(t, _) => Ty::List(wide(t), usize::MAX),
-            Ty::Map(k, t, _) => Ty::Map(k.clone(), wide(t), Keys::All),
+            Ty::Map(k, t, some) => Ty::Map(k.clone(), wide(t), *some),
             Ty::Tuple(ts) => Ty::Tuple(ts.iter().map(|t| self.widen(t)).collect()),
             _ => t,
         }
@@ -1043,14 +1058,14 @@ impl<'m> Writer<'m> {
     }
 
     /// A call of a definition that looks at the current state.
-    fn operator(&mut self, id: u32, args: Vec<X>, cx: &Cx, span: Span) -> R<X> {
+    fn operator(&mut self, id: u32, args: Vec<X>, cx: &mut Cx, span: Span) -> R<X> {
         let me = self.reads(id).me.then(|| cx.me.clone()).flatten();
         let me = me.filter(|(a, _)| !self.m.actors[*a as usize].single);
         let of = cx.me.as_ref().map(|m| m.0);
         let fits = |o: &Operator| {
             o.def == id
                 && (o.params.iter().zip(&args)).all(|(p, a)| {
-                    let a = self.as_map(a, p).ty;
+                    let a = types::with_maps(self.m, &a.ty, p);
                     types::fits(self.m, &a, p) && !types::confuses(self.m, &a, p, false)
                 })
         };
@@ -1063,9 +1078,9 @@ impl<'m> Writer<'m> {
             (None, Some(k)) => {
                 let mut params = vec![];
                 for (p, a) in self.operators[k].params.iter().zip(&args) {
-                    let a = self.widen(&self.as_map(a, p).ty);
+                    let a = self.widen(&types::with_maps(self.m, &a.ty, p));
                     // The `{}` that it was called with first is a map then.
-                    let p = self.as_map(&X::tight("{}", p.clone()), &a).ty;
+                    let p = types::with_maps(self.m, p, &a);
                     params.push(self.kept(&p, &a, span)?);
                 }
                 self.operators[k].params = params;
@@ -1076,10 +1091,9 @@ impl<'m> Writer<'m> {
                 self.write_operator(id, wide, of, me.is_some())?
             }
         };
-        let params = &self.operators[k].params;
-        let args: Vec<X> = (args.iter().zip(params))
-            .map(|(a, p)| self.as_map(a, p))
-            .collect();
+        let params = self.operators[k].params.clone();
+        let args = args.into_iter().zip(&params);
+        let args: Vec<X> = args.map(|(a, p)| self.like(a, p, cx)).collect();
         let o = &mut self.operators[k];
         o.recursive |= o.busy;
         self.guessed |= o.busy && types::is_nothing(&o.ty);
@@ -1087,7 +1101,9 @@ impl<'m> Writer<'m> {
         let known = o.recursive || self.resolving.contains(&id);
         if !known && !self.operators.iter().any(|o| o.busy) {
             // How many values there may be depends on the arguments.
-            ty = self.result(id, &args, of).unwrap_or(ty);
+            // It is written with maps where the parameters have them.
+            let own = self.result(id, &args, of);
+            ty = own.map_or(ty.clone(), |own| types::with_maps(self.m, &own, &ty));
         }
         let o = &self.operators[k];
         let all: Vec<&str> = (me.iter().map(|m| m.1.as_str()))
@@ -1125,7 +1141,7 @@ impl<'m> Writer<'m> {
         let ty = match self.operators[k].recursive {
             true => {
                 // The `{}` of the last round may be a map after all.
-                let old = self.as_map(&X::tight("{}", o.ty.clone()), &body.ty).ty;
+                let old = types::with_maps(self.m, &o.ty, &body.ty);
                 self.kept(&old, &self.widen(&body.ty), def.body.span)?
             }
             false => body.ty,
@@ -1158,6 +1174,7 @@ impl<'m> Writer<'m> {
     fn start_set(&mut self, init: &Init, ty: &Ty, cx: &mut Cx, span: Span) -> R<X> {
         if let Init::Value(e) | Init::AnyOf(e) = init {
             let x = self.expr(e, cx, None)?;
+            let x = self.like(x, &Ty::Set(Box::new(ty.clone())), cx);
             return Ok(self.as_set(&x, e.span)?.0);
         }
         if let Some(x) = self.set_of(ty) {
@@ -1249,7 +1266,7 @@ impl<'m> Writer<'m> {
                 _ => (ty, None),
             };
             let text = match (&copies, most) {
-                (Some(c), None) => match self.whole_type(&each) {
+                (Some(c), None) => match self.set_to_ask(&each, &each) {
                     Some(set) => format!("{name} \\in [{c} -> {}]", set.s),
                     None => {
                         let i = self.binder(&mut cx, "c");
@@ -1596,9 +1613,6 @@ fn is_progress(c: &Check) -> bool {
 
 /// Writes model `m` as the TLA+ module `name`.
 pub fn export(m: &Model, name: &str) -> R<Export> {
-    if let Some(span) = m.partial {
-        return Err(Why::new(span, "a `partial map` has no translation yet"));
-    }
     let mut own;
     let mut m = m;
     if module::mixes_names(m) {

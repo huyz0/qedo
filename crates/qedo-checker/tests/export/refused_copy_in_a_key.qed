@@ -1,0 +1,6 @@
+# The key `(me, 0)` is kept as `(ana, 0)`, which is another value in Qedo.
+const S = {ana, ben}
+var x: partial map (S, 0..1) to 0..1 = {}
+actor Q in S:
+    action A:
+        x[(me, 0)] = 1
