@@ -262,6 +262,25 @@ impl Contract {
         Ok(())
     }
 
+    /// What no name of the model starts with.
+    fn fresh(&self) -> String {
+        let actors = self.actors.iter().map(|(name, _)| name);
+        let names = self.actions.iter().map(|action| &action.name);
+        let names = || self.vars.keys().chain(actors.clone()).chain(names.clone());
+        let mut prefix = String::from("qedoNext");
+        for _ in 0..4 {
+            if !names().any(|name| name.starts_with(&prefix)) {
+                return prefix;
+            }
+            prefix.push('X');
+        }
+        // A name can go on like this for long.
+        let numbers = names().filter_map(|name| name.strip_prefix("qedoNext")?.split_once('_'));
+        let numbers: BTreeSet<_> = numbers.map(|(number, _)| number).collect();
+        let free = (0..).find(|n: &usize| !numbers.contains(&*n.to_string()));
+        format!("qedoNext{}_", free.unwrap_or_default())
+    }
+
     fn render(&self) -> Result<String, String> {
         if self.name.is_empty() || self.vars.is_empty() || self.actions.is_empty() {
             return Err("inline model requires model, var and action directives".into());
@@ -271,13 +290,7 @@ impl Contract {
             self.name,
             self.declarations.join("\n")
         );
-        let mut prefix = String::from("qedoNext");
-        while self.vars.keys().any(|s| s.starts_with(&prefix))
-            || self.actors.iter().any(|(s, _)| s.starts_with(&prefix))
-            || self.actions.iter().any(|a| a.name.starts_with(&prefix))
-        {
-            prefix.push('X')
-        }
+        let prefix = self.fresh();
         let top = (String::new(), String::new());
         for (owner, count) in std::iter::once(&top).chain(&self.actors) {
             let indent = if owner.is_empty() {

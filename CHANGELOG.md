@@ -123,6 +123,7 @@ If you used the repository before this release, these names, results and rules c
 - `qedo links` prints which code belongs to each model of a folder, as JSON for other tools. With `--within DIR` it reads nothing outside of that folder.
 - Qedo finds the methods of a Go type also in the other files of its package, and those of types with parameters in Go and Rust, such as `func (j *Jar[T]) Take()` and `impl<T> Jar<T>`. `qedo links` also gives the last line of each method, as `endLine`.
 - `qedo links` finds the methods that a mapping names, in the model file or in a file that ends with `.attach.yaml`.
+- `qedo links` lists models that are written in the comments of code, with their text as a model for Qedo.
 - In a file with several models, annotations above a later model belong to that model. They used to go to the one before it. A bracket without its end no longer hides the models below it.
 - A model with many or very deep modules, or with very long names for them, is an error instead of filling the memory: at most 1,000 modules, 20 levels and 100 letters.
 - `qedo dap` steps through a run of a model in any editor that speaks the Debug Adapter Protocol: forwards, back, to breakpoints, or another way at any state.
