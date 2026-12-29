@@ -15,8 +15,8 @@ export async function testAutocomplete(page: Page) {
   };
   /** Takes the suggestion that is selected in a list that shows already. */
   const accept = async (key: "Enter" | "Tab") => {
-    // The editor ignores a list in its first 25 ms (`interactionDelay`), so an
-    // earlier key would go into the text.
+    // For the first 25 ms of a list (`interactionDelay`), keys go into the text
+    // and do not take a suggestion.
     await page.waitForTimeout(50);
     await keys.press(key);
   };
