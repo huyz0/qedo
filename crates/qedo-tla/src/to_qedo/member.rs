@@ -2,12 +2,14 @@
 
 use super::code::*;
 use super::expr::{Arg, Bound, Env, Writer, Written};
-use super::form::{form, is_same, never_equal, stops, Function};
+use super::form::{form, is_same, kinds_of, never_equal, stops, Function};
+use super::share::if_else;
 use super::uses::{row_of_sets, Sets};
 use crate::flat::FlatBody;
 use crate::names::{Names as Binder, *};
 use crate::types::find::Out;
-use crate::types::{Constant, Name, Plain, TypeId, NOTHING};
+use crate::types::{Constant, Name, Plain, Question, TypeId, NOTHING};
+use std::collections::BTreeSet;
 use std::rc::Rc;
 
 impl<'a> Writer<'a> {
@@ -103,7 +105,10 @@ impl<'a> Writer<'a> {
         }
         let both = self.find.kinds.join(value.of, member);
         let sets = self.find.kinds.set(both);
-        let names = self.find.kinds.get(value.of).names.clone();
+        let kind = self.find.kinds.get(value.of).clone();
+        let [_, others @ ..] = kinds_of(&kind);
+        let is_bool = !others.contains(&true);
+        let names = &kind.names;
         let value = self.to(value, both, at, env)?;
         let mut set = self.to(set, sets, at, env)?;
         if let Node::Set(items) = &*set {
@@ -121,7 +126,7 @@ impl<'a> Writer<'a> {
             set = Rc::new(Node::Set(items));
         }
         let is_bools = *set == Node::Set(vec![truth(false), truth(true)]);
-        if is_bools && is_short(&value) {
+        if is_bools && is_bool && is_short(&value) {
             return Ok(truth(true));
         }
         if let Node::Call("powerset", args) = &*set {
@@ -249,6 +254,9 @@ impl<'a> Writer<'a> {
                 writer.member(value, set, at, env)
             });
         }
+        if let Some(code) = self.by_kinds(&value, set, at, env)? {
+            return Ok(code);
+        }
         let kind = self.find.kinds.get(value.of).clone();
         let mut only = kind.as_ref().clone();
         match &*set.kind {
@@ -266,6 +274,9 @@ impl<'a> Writer<'a> {
                     _ => match &*flat.name {
                         "Seq" => return self.is_list_of(value, &args[0], at, env),
                         "Nat" | "Int" => {
+                            if kind.int == Plain::No {
+                                return self.never_there(&kind, set, env);
+                            }
                             only.int = Plain::No;
                             if !self.is_nothing(only) {
                                 return Err(self.mixed(set, env));
@@ -283,31 +294,48 @@ impl<'a> Writer<'a> {
                 self.member(value, body, at, &inner)
             }
             TermKind::Word("STRING") => {
-                only.names = Default::default();
                 let is_string = |name: &Name| matches!(name, Name::String(_));
+                if !kind.names.iter().any(is_string) {
+                    return self.never_there(&kind, set, env);
+                }
+                only.names = Default::default();
                 if !self.is_nothing(only) || !kind.names.iter().all(is_string) {
                     return Err(self.mixed(set, env));
                 }
                 Ok(truth(true))
             }
             TermKind::Op(op, args) if op.name == "SUBSET" => {
+                if kind.set.is_none() {
+                    return self.never_there(&kind, set, env);
+                }
                 only.set = None;
                 if !self.is_nothing(only) {
                     return Err(self.mixed(set, env));
-                }
-                if kind.set.is_none() {
-                    return Ok(self.no_value(NOTHING).code);
                 }
                 self.each_member(value, at, env, |writer, value, env| {
                     writer.member(value, &args[0], at, env)
                 })
             }
+            TermKind::Op(op, args) if op.name == "UNION" => match &*args[0].kind {
+                TermKind::Set(sets) => {
+                    let sets = sets.iter();
+                    let tests = sets.map(|set| self.member(value.clone(), set, at, env));
+                    Ok(join(Op::Or, tests.collect::<Out<_>>()?))
+                }
+                _ => Err(self.endless(set, env)),
+            },
             TermKind::Op(..) => {
                 let (first, rest) = row_of_sets(set);
+                let mut is_large = self.is_like(Sets::Large, first, env);
                 let mut code = self.member(value.clone(), first, at, env)?;
                 for (name, set) in rest {
                     let next = self.member(value.clone(), set, at, env)?;
+                    // TLC asks a set that it can list first, so `1 \in STRING \cup {1}` is true.
+                    let is_next_large = self.is_like(Sets::Large, set, env);
+                    let is_first = is_large && !is_next_large;
+                    is_large |= is_next_large;
                     code = match name {
+                        "\\cup" if is_first => join(Op::Or, vec![next, code]),
                         "\\cup" => join(Op::Or, vec![code, next]),
                         "\\cap" => join(Op::And, vec![code, next]),
                         _ => join(Op::And, vec![code, not(&next)]),
@@ -338,6 +366,11 @@ impl<'a> Writer<'a> {
                 Ok(choice(test, yes, self.member(value, no, at, env)?))
             }
             TermKind::Let { body, .. } => self.member(value, body, at, env),
+            TermKind::Product(_) | TermKind::Records(_) | TermKind::Functions(..)
+                if kind.function.is_none() =>
+            {
+                self.never_there(&kind, set, env)
+            }
             TermKind::Product(sets) => {
                 let is_tuple = |of: &crate::types::FunctionOf| {
                     of.tuple
@@ -419,6 +452,120 @@ impl<'a> Writer<'a> {
             }
             _ => Err(self.endless(set, env)),
         }
+    }
+
+    /// `value \in set` for a value of several kinds, which asks first which one it is.
+    fn by_kinds(
+        &mut self,
+        value: &Written,
+        set: &'a Term,
+        at: &'a Term,
+        env: &Env<'a>,
+    ) -> Out<Option<Code>> {
+        let parts = self.find.kinds.parts_to_ask(value.of);
+        if parts.len() < 2 {
+            return Ok(None);
+        }
+        let mut found: Option<Code> = None;
+        // Those that need no question come last.
+        for (part, question) in parts.into_iter().rev() {
+            let own = Written {
+                code: value.code.clone(),
+                of: part,
+            };
+            let code = self.member(own, set, at, env)?;
+            let Some(rest) = found else {
+                found = Some(code);
+                continue;
+            };
+            let test = self.is_part(value, (part, question), at, env)?;
+            found = Some(if_else(&code, &test, &rest));
+        }
+        Ok(found)
+    }
+
+    /// The test that `question` stands for, which is about the kind `of`.
+    pub fn is_part(
+        &mut self,
+        value: &Written,
+        (of, question): (TypeId, Question),
+        at: &Term,
+        env: &Env,
+    ) -> Out<Code> {
+        let is_one_of = |code: Code, answers: Vec<Code>| match &answers[..] {
+            [one] => row(Op::Equal, code, one.clone()),
+            _ => row(Op::In, code, Rc::new(Node::Set(answers))),
+        };
+        let all = |names: &BTreeSet<Name>| {
+            let names = names.iter().map(|name| Rc::new(Node::Name(name.clone())));
+            names.collect()
+        };
+        let code = &value.code;
+        Ok(match &question {
+            Question::Names(names) => is_one_of(code.clone(), all(names)),
+            Question::Bool => is_one_of(code.clone(), vec![truth(false), truth(true)]),
+            Question::Field(name, names) => is_one_of(field(code.clone(), name), all(names)),
+            Question::Fields(first) => {
+                let form = self.form(of, at, env)?;
+                let Some(Function::Records(shapes)) = form.function.as_deref() else {
+                    unreachable!("only records have fields");
+                };
+                let shape = shapes[0].clone();
+                let first = first.iter();
+                let mut tests: Vec<_> = first
+                    .map(|(name, names)| is_one_of(field(code.clone(), name), all(names)))
+                    .collect();
+                let own = shape.names.iter().map(|name| field(code.clone(), name));
+                let own = Rc::new(Node::Record(shape.clone(), own.collect()));
+                tests.push(row(Op::Equal, code.clone(), own));
+                join(Op::And, tests)
+            }
+        })
+    }
+
+    /// `write` for each kind of record that `value` can be, with a value of the type `found`.
+    /// `None` if there is only one, or if no question can tell them apart. `others` are the texts
+    /// that `write` uses.
+    pub fn each_record(
+        &mut self,
+        value: Written,
+        found: TypeId,
+        others: &[&Code],
+        at: &Term,
+        env: &Env,
+        mut write: impl FnMut(&mut Self, Written) -> Out<Written>,
+    ) -> Out<Option<Written>> {
+        let parts = self.find.kinds.records_to_ask(value.of);
+        if parts.len() < 2 {
+            return Ok(None);
+        }
+        let name = match is_short(&value.code) {
+            true => None,
+            false => {
+                let around: Vec<_> = others.iter().copied().chain([&value.code]).collect();
+                Some(self.locals.fresh("r", &around))
+            }
+        };
+        let own = Written {
+            code: name.as_ref().map_or(value.code.clone(), local),
+            of: value.of,
+        };
+        let mut all: Option<Code> = None;
+        for (of, question) in parts.into_iter().rev() {
+            let code = own.code.clone();
+            let part = write(self, Written { code, of })?;
+            let part = self.to(part, found, at, env)?;
+            all = Some(match all {
+                None => part,
+                Some(rest) => choice(self.is_part(&own, (of, question), at, env)?, part, rest),
+            });
+        }
+        let code = all.expect("there are two");
+        let code = match name {
+            Some(name) => with_value(&name, value.code, code),
+            None => code,
+        };
+        Ok(Some(Written { code, of: found }))
     }
 
     /// `value \in {a, b}`, without the members that are never this value. Qedo refuses to compare
@@ -510,6 +657,20 @@ impl<'a> Writer<'a> {
         Ok(never_equal(kinds, value.of, member) || forms.unwrap_or(false))
     }
 
+    /// The answer if a value of this kind is never in `set`, which has no name that is a model value.
+    /// Only for such a name TLC says so, else it stops.
+    fn never_there(&mut self, kind: &crate::types::Type, set: &Term, env: &Env) -> Out<Code> {
+        let is_one = kinds_of(kind).into_iter().filter(|is| *is).count() == 1;
+        if !is_one {
+            return Err(self.mixed(set, env));
+        }
+        let is_model = |name: &Name| matches!(name, Name::Model(_));
+        Ok(match kind.names.iter().any(is_model) {
+            true => truth(false),
+            false => self.no_value(NOTHING).code,
+        })
+    }
+
     fn is_nothing(&mut self, kind: crate::types::Type) -> bool {
         kind == crate::types::Type::default()
     }
@@ -552,9 +713,10 @@ impl<'a> Writer<'a> {
         at: &'a Term,
         env: &Env<'a>,
     ) -> Out<Code> {
-        let mut only = self.find.kinds.get(value.of).as_ref().clone();
+        let kind = self.find.kinds.get(value.of).clone();
+        let mut only = kind.as_ref().clone();
         let Some(of) = only.function.take() else {
-            return Ok(self.no_value(NOTHING).code);
+            return self.never_there(&kind, at, env);
         };
         if !self.is_nothing(only) {
             return Err(self.mixed(at, env));

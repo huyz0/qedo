@@ -55,11 +55,6 @@ impl Parts {
     }
 }
 
-const KINDS: Refused = (
-    "Qedo has no type for values of several kinds yet",
-    "a variable can only hold one kind of value for now, such as numbers or names",
-);
-
 const KEYS: Refused = (
     "Qedo has no type for functions with different keys yet",
     "a variable can only hold lists for now, or functions that all have the same keys, which have \
@@ -650,10 +645,11 @@ impl<'a> Writer<'a> {
                         parts.map(|part| self.type_text(*part, types)).collect();
                     format!("({})", parts?.join(", "))
                 }
-                super::form::Function::Records(shapes) => match &shapes[..] {
-                    [shape] => types.record(shape),
-                    _ => return Err(KINDS),
-                },
+                super::form::Function::Records(shapes) => {
+                    let texts = shapes.iter().map(|shape| types.record(shape));
+                    let texts: Vec<_> = texts.collect();
+                    texts.join(" or ")
+                }
                 super::form::Function::Map(..) => {
                     let keys = of.keys.as_ref().ok_or(KEYS)?;
                     let keys = self.set_text(keys, of.key, types);
@@ -665,7 +661,18 @@ impl<'a> Writer<'a> {
             // No value ever gets there.
             [] => Ok("int".to_string()),
             [one] => Ok(one.clone()),
-            _ => Err(KINDS),
+            _ => {
+                // `set of A or B` is a set of both.
+                let is_open = |text: &String| {
+                    let words = ["set of ", "list of ", "map "];
+                    words.iter().any(|word| text.starts_with(word))
+                };
+                let all = all.into_iter().map(|text| match is_open(&text) {
+                    true => format!("({text})"),
+                    false => text,
+                });
+                Ok(all.collect::<Vec<_>>().join(" or "))
+            }
         }
     }
 

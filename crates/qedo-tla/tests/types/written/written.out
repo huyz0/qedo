@@ -210,15 +210,15 @@ var x47: bool = all x_2 in {1, 3}: x_2 >= 0 and x_2 != 2
 
 ({1, 2} \subseteq Nat \cup {-1})
 const N = 3
-var x48: bool = all x_2 in {1, 2}: x_2 >= 0 or x_2 == -1
+var x48: bool = all x_2 in {1, 2}: x_2 == -1 or x_2 >= 0
 
 ({1, -1} \subseteq Nat \cup {-1})
 const N = 3
-var x49: bool = all x_2 in {1, -1}: x_2 >= 0 or x_2 == -1
+var x49: bool = all x_2 in {1, -1}: x_2 == -1 or x_2 >= 0
 
 ({1, -2} \in SUBSET (Nat \cup {-1} \cup {-3}))
 const N = 3
-var x50: bool = all v in {{1, -2}}: all x_2 in v: x_2 >= 0 or x_2 == -1 or x_2 == -3
+var x50: bool = all v in {{1, -2}}: all x_2 in v: x_2 == -3 or x_2 == -1 or x_2 >= 0
 
 (3 \in Nat \cap Int \cap 1..5)
 const N = 3
@@ -285,7 +285,7 @@ var x64: bool = all v in {(1, 2)}: all x_2 in [v[0], v[1]]: x_2 in 1..2
 const N = 3
 const Names = {a}
 var x65: bool = (
-    all v in {(1, a)}: (all x_2 in [v[0], v[1]]: x_2 in {1, 2, 3}) or v == (1, a)
+    all v in {(1, a)}: v == (1, a) or (all x_2 in [v[0], v[1]]: x_2 in {1, 2, 3})
 )
 
 (<<1, "a">> \in Nat \X STRING)
@@ -444,8 +444,11 @@ def q = [4, 5, 6] if big else []
 def big = N > 2
 
 Append(q, "z")
-Terms.tla: error: Qedo has no type for values of several kinds yet
-   = help: a variable can only hold one kind of value for now, such as numbers or names
+const N = 3
+const X93_value = {z}
+var x93: list of int or X93_value = append(q, z)
+def q = [4, 5, 6] if big else []
+def big = N > 2
 
 Append(<<>>, a)
 const N = 3
@@ -496,8 +499,9 @@ type Proc = a_2 | b_2
 var x102: Proc = first([a_2, 1])
 
 Tail(<<a, 1>>)
-Terms.tla: error: Qedo has no type for values of several kinds yet
-   = help: a variable can only hold one kind of value for now, such as numbers or names
+const N = 3
+type Proc = a_2 | b_2
+var x103: list of int or Proc = rest([a_2, 1])
 
 SubSeq(q, 2, 3)
 const N = 3
@@ -1031,8 +1035,9 @@ const N = 3
 var x182: set of int = {x_3 for x_2 in 1..N for x_3 in 1..x_2}
 
 (SUBSET {1, a})
-Terms.tla: error: Qedo has no type for values of several kinds yet
-   = help: a variable can only hold one kind of value for now, such as numbers or names
+const N = 3
+type Proc = a_2 | b_2
+var x183: set of set of int or Proc = powerset({1, a_2})
 
 (SUBSET {})
 const N = 3

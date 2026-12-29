@@ -425,12 +425,14 @@ INIT Init
 NEXT Next
 CONSTANT S = {1, 2, {3}}
 -----
-M.tla: error: Qedo has no type for values of several kinds yet
- --> 4:11
-  |
-4 | VARIABLES x
-  |           ^
-  = help: a variable can only hold one kind of value for now, such as numbers or names
+model "M"
+
+const S = {1, 2, {3}}
+
+var x: set of int or (set of int) = S
+
+check:
+    int in -2147483648..2147483647
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 CONSTANT S
@@ -995,12 +997,14 @@ Next == x' = x
 INIT Init
 NEXT Next
 -----
-M.tla: error: Qedo has no type for values of several kinds yet
- --> 4:11
-  |
-4 | VARIABLES x
-  |           ^
-  = help: a variable can only hold one kind of value for now, such as numbers or names
+model "M"
+
+const X_value = {a}
+
+var x: set of int or X_value = {1, a}
+
+check:
+    int in -2147483648..2147483647
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
@@ -1011,12 +1015,12 @@ Next == x' = x
 INIT Init
 NEXT Next
 -----
-M.tla: error: Qedo has no type for values of several kinds yet
- --> 4:11
-  |
-4 | VARIABLES x
-  |           ^
-  = help: a variable can only hold one kind of value for now, such as numbers or names
+model "M"
+
+var x: int or (set of int) = 1 if true else {}
+
+check:
+    int in -2147483648..2147483647
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
@@ -1075,12 +1079,15 @@ Next == x' = x
 INIT Init
 NEXT Next
 -----
-M.tla: error: Qedo has no type for values of several kinds yet
- --> 4:11
-  |
-4 | VARIABLES x
-  |           ^
-  = help: a variable can only hold one kind of value for now, such as numbers or names
+model "M"
+
+type A = { a: int }
+type B = { b: int }
+
+var x: set of A or B = {A { a: 1 }, B { b: 1 }}
+
+check:
+    int in -2147483648..2147483647
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
@@ -1235,12 +1242,15 @@ Next == x' = x
 INIT Init
 NEXT Next
 -----
-M.tla: error: the value that may be in this set can be of several kinds
- --> 5:20
-  |
-5 | Init == x = (5 \in [Nat -> Nat])
-  |                    ^^^^^^^^^^^^
-  = help: Qedo can only look into it if all its values are of one kind
+model "M"
+
+var x: bool = no_value
+
+# ends the run with a mistake
+def no_value = first([])
+
+check:
+    int in -2147483648..2147483647
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
@@ -1251,12 +1261,15 @@ Next == x' = x
 INIT Init
 NEXT Next
 -----
-M.tla: error: the value that may be in this set can be of several kinds
- --> 5:27
-  |
-5 | Init == x = (<<1, 2>> \in Nat)
-  |                           ^^^
-  = help: Qedo can only look into it if all its values are of one kind
+model "M"
+
+var x: bool = all v in {(1, 2)}: no_value
+
+# ends the run with a mistake
+def no_value = first([])
+
+check:
+    int in -2147483648..2147483647
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
@@ -1379,12 +1392,12 @@ Next == x' = x
 INIT Init
 NEXT Next
 -----
-M.tla: error: this set has no end
- --> 5:27
-  |
-5 | Init == x = (1 \in UNION {Nat, Int})
-  |                           ^^^
-  = help: Qedo can only ask what is in it, with `\in` or `\subseteq`. The `.cfg` file can put a smaller set in its place, as in `Nat <- MCNat`
+model "M"
+
+var x: bool = 1 >= 0 or true
+
+check:
+    int in -2147483648..2147483647
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
@@ -1736,12 +1749,15 @@ Next == x' = x
 INIT Init
 NEXT Next
 -----
-M.tla: error: the value that may be in this set can be of several kinds
- --> 5:22
-  |
-5 | Init == x = ("a" \in Nat)
-  |                      ^^^
-  = help: Qedo can only look into it if all its values are of one kind
+model "M"
+
+var x: bool = no_value
+
+# ends the run with a mistake
+def no_value = first([])
+
+check:
+    int in -2147483648..2147483647
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
@@ -1752,12 +1768,15 @@ Next == x' = x
 INIT Init
 NEXT Next
 -----
-M.tla: error: the value that may be in this set can be of several kinds
- --> 5:22
-  |
-5 | Init == x = ({1} \in Nat)
-  |                      ^^^
-  = help: Qedo can only look into it if all its values are of one kind
+model "M"
+
+var x: bool = all v in {{1}}: no_value
+
+# ends the run with a mistake
+def no_value = first([])
+
+check:
+    int in -2147483648..2147483647
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
@@ -1768,12 +1787,15 @@ Next == x' = x
 INIT Init
 NEXT Next
 -----
-M.tla: error: the value that may be in this set can be of several kinds
- --> 5:20
-  |
-5 | Init == x = (1 \in STRING)
-  |                    ^^^^^^
-  = help: Qedo can only look into it if all its values are of one kind
+model "M"
+
+var x: bool = no_value
+
+# ends the run with a mistake
+def no_value = first([])
+
+check:
+    int in -2147483648..2147483647
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
@@ -1784,12 +1806,15 @@ Next == x' = x
 INIT Init
 NEXT Next
 -----
-M.tla: error: the value that may be in this set can be of several kinds
- --> 5:22
-  |
-5 | Init == x = ({1} \in STRING)
-  |                      ^^^^^^
-  = help: Qedo can only look into it if all its values are of one kind
+model "M"
+
+var x: bool = all v in {{1}}: no_value
+
+# ends the run with a mistake
+def no_value = first([])
+
+check:
+    int in -2147483648..2147483647
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
@@ -1800,12 +1825,15 @@ Next == x' = x
 INIT Init
 NEXT Next
 -----
-M.tla: error: the value that may be in this set can be of several kinds
- --> 5:24
-  |
-5 | Init == x = (<<1>> \in STRING)
-  |                        ^^^^^^
-  = help: Qedo can only look into it if all its values are of one kind
+model "M"
+
+var x: bool = all v in {[1]}: no_value
+
+# ends the run with a mistake
+def no_value = first([])
+
+check:
+    int in -2147483648..2147483647
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
@@ -1816,12 +1844,18 @@ Next == UNCHANGED <<x, y>>
 INIT Init
 NEXT Next
 -----
-M.tla: error: the value that may be in this set can be of several kinds
- --> 5:54
-  |
-5 | Init == y = 0 /\ x = ((IF y = 1 THEN 1 ELSE "a") \in STRING)
-  |                                                      ^^^^^^
-  = help: Qedo can only look into it if all its values are of one kind
+model "M"
+
+const Names = {a}
+
+var y: int = 0
+var x: bool = all v in {1 if y == 1 else a}: v == a or no_value
+
+# ends the run with a mistake
+def no_value = first([])
+
+check:
+    int in -2147483648..2147483647
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
@@ -1832,12 +1866,18 @@ Next == UNCHANGED <<x, y>>
 INIT Init
 NEXT Next
 -----
-M.tla: error: the value that may be in this set can be of several kinds
- --> 5:54
-  |
-5 | Init == y = 0 /\ x = ((IF y = 1 THEN 1 ELSE "a") \in Nat)
-  |                                                      ^^^
-  = help: Qedo can only look into it if all its values are of one kind
+model "M"
+
+const Names = {a}
+
+var y: int = 0
+var x: bool = all v in {1 if y == 1 else a}: no_value if v == a else v >= 0
+
+# ends the run with a mistake
+def no_value = first([])
+
+check:
+    int in -2147483648..2147483647
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
@@ -1864,12 +1904,15 @@ Next == x' = x
 INIT Init
 NEXT Next
 -----
-M.tla: error: the value that may be in this set can be of several kinds
- --> 5:20
-  |
-5 | Init == x = (1 \in SUBSET Nat)
-  |                    ^^^^^^^^^^
-  = help: Qedo can only look into it if all its values are of one kind
+model "M"
+
+var x: bool = no_value
+
+# ends the run with a mistake
+def no_value = first([])
+
+check:
+    int in -2147483648..2147483647
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
@@ -1880,12 +1923,15 @@ Next == x' = x
 INIT Init
 NEXT Next
 -----
-M.tla: error: the value that may be in this set can be of several kinds
- --> 5:20
-  |
-5 | Init == x = (1 \in Nat \X Nat)
-  |                    ^^^^^^^^^^
-  = help: Qedo can only look into it if all its values are of one kind
+model "M"
+
+var x: bool = no_value
+
+# ends the run with a mistake
+def no_value = first([])
+
+check:
+    int in -2147483648..2147483647
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
@@ -1896,12 +1942,15 @@ Next == x' = x
 INIT Init
 NEXT Next
 -----
-M.tla: error: the value that may be in this set can be of several kinds
- --> 5:21
-  |
-5 | Init == x = ({} \in Nat \X Nat)
-  |                     ^^^^^^^^^^
-  = help: Qedo can only look into it if all its values are of one kind
+model "M"
+
+var x: bool = all v in {{}}: no_value
+
+# ends the run with a mistake
+def no_value = first([])
+
+check:
+    int in -2147483648..2147483647
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
@@ -1912,12 +1961,15 @@ Next == x' = x
 INIT Init
 NEXT Next
 -----
-M.tla: error: the value that may be in this set can be of several kinds
- --> 5:20
-  |
-5 | Init == x = (1 \in [a : Nat])
-  |                    ^^^^^^^^^
-  = help: Qedo can only look into it if all its values are of one kind
+model "M"
+
+var x: bool = no_value
+
+# ends the run with a mistake
+def no_value = first([])
+
+check:
+    int in -2147483648..2147483647
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
@@ -1947,12 +1999,15 @@ Next == x' = x
 INIT Init
 NEXT Next
 -----
-M.tla: error: the value that may be in this set can be of several kinds
- --> 5:20
-  |
-5 | Init == x = (1 \in [1..2 -> Nat])
-  |                    ^^^^^^^^^^^^^
-  = help: Qedo can only look into it if all its values are of one kind
+model "M"
+
+var x: bool = no_value
+
+# ends the run with a mistake
+def no_value = first([])
+
+check:
+    int in -2147483648..2147483647
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
@@ -2553,12 +2608,13 @@ Next == UNCHANGED <<x, y>>
 INIT Init
 NEXT Next
 -----
-M.tla: error: Qedo has no type for values of several kinds yet
- --> 4:14
-  |
-4 | VARIABLES y, x
-  |              ^
-  = help: a variable can only hold one kind of value for now, such as numbers or names
+model "M"
+
+var y: int = any of {1, 2}
+var x: int or (set of int) = [1, {1}][y - 1]
+
+check:
+    int in -2147483648..2147483647
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
@@ -2585,12 +2641,12 @@ Next == x' = x
 INIT Init
 NEXT Next
 -----
-M.tla: error: Qedo has no type for values of several kinds yet
- --> 4:11
-  |
-4 | VARIABLES x
-  |           ^
-  = help: a variable can only hold one kind of value for now, such as numbers or names
+model "M"
+
+var x: set of bool or int = {true, 1}
+
+check:
+    int in -2147483648..2147483647
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
@@ -6261,4 +6317,287 @@ M.tla: error: this has too many values inside of values
 5 | Inv == [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> x]]]]]]]]]]]]]]]]]]]]]]]]]]]]]] # [a |-> 1]
   |                                                                                                                                                                                                                   ^^^^^^^^^
   = help: Qedo needs a type for them, so write it with fewer brackets
+=====
+EXTENDS Naturals
+VARIABLE x
+Init == x \in {5, [k |-> "a", v |-> 1], [k |-> "b"]}
+Next == x' = x /\ x \in [k : {"a"}, v : Nat]
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: the value that may be in this set can be of several kinds
+ --> 5:25
+  |
+5 | Next == x' = x /\ x \in [k : {"a"}, v : Nat]
+  |                         ^^^^^^^^^^^^^^^^^^^^
+  = help: Qedo can only look into it if all its values are of one kind
+=====
+EXTENDS Naturals
+VARIABLE x
+Init == x \in {[k |-> 5, v |-> 1], [k |-> "a", v |-> 1], [k |-> "b"]}
+Next == x' = x /\ x \in [k : {"b", 5}, v : Nat]
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+const Names = {b}
+const X_value = {a}
+type K = { k: Names }
+type K_v = { k: int, v: int }
+type K_v_2 = { k: int or X_value, v: int }
+type K_v_3 = { k: X_value, v: int }
+
+var x: K or K_v_2 = any of {K_v { k: 5, v: 1 }, K_v_3 { k: a, v: 1 }, K { k: b }}
+
+action Next (unfair):
+    when x.k != b and x.k == 5 and x.v >= 0
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Naturals
+VARIABLE x
+Init == x \in {[k |-> "b", v |-> 1], [k |-> "a", v |-> 1], [k |-> "b"]}
+Next == x' = x /\ x \in [k : {"b"}, v : Nat]
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+type X_value = b | a
+type K = { k: X_value }
+type K_v = { k: X_value, v: int }
+
+var x: K or K_v = any of {K_v { k: b, v: 1 }, K_v { k: a, v: 1 }, K { k: b }}
+
+action Next (unfair):
+    when not (x.k == b and x == K { k: x.k }) and x.k == b and x.v >= 0
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Naturals
+CONSTANTS N, M
+VARIABLE x
+Init == x \in {[v |-> 0], [v |-> N], [v |-> 0, n |-> 1], [v |-> M, n |-> 1]}
+Next == x' = x /\ "n" \in DOMAIN x
+\* cfg
+CONSTANTS N = N M = M
+INIT Init
+NEXT Next
+-----
+M.tla: error: Qedo cannot change these values into the form that they need here
+ --> 6:27
+  |
+6 | Next == x' = x /\ "n" \in DOMAIN x
+  |                           ^^^^^^^^
+  = help: values of several kinds come together in this place, such as lists and records
+=====
+EXTENDS Naturals
+CONSTANTS N, M
+VARIABLE x
+Init == x \in {[v |-> N], [v |-> N, n |-> 1], [v |-> TRUE, n |-> 1]}
+Next == x' = x /\ "n" \in DOMAIN x
+\* cfg
+CONSTANTS N = N M = M
+INIT Init
+NEXT Next
+-----
+M.tla: error: Qedo cannot change these values into the form that they need here
+ --> 6:27
+  |
+6 | Next == x' = x /\ "n" \in DOMAIN x
+  |                           ^^^^^^^^
+  = help: values of several kinds come together in this place, such as lists and records
+=====
+EXTENDS Naturals
+CONSTANTS N, M
+VARIABLE x
+Init == x \in {[v |-> N], [v |-> N, n |-> 1], [v |-> 1, n |-> 1]}
+Next == x' = x /\ "n" \in DOMAIN x
+\* cfg
+CONSTANTS N = N M = M
+INIT Init
+NEXT Next
+-----
+M.tla: error: Qedo cannot change these values into the form that they need here
+ --> 6:27
+  |
+6 | Next == x' = x /\ "n" \in DOMAIN x
+  |                           ^^^^^^^^
+  = help: values of several kinds come together in this place, such as lists and records
+=====
+EXTENDS Naturals
+CONSTANTS N, M
+VARIABLE x
+Init == x \in {[v |-> {1}], [v |-> {N}, n |-> 1]}
+Next == x' = x /\ "n" \in DOMAIN x
+\* cfg
+CONSTANTS N = N M = M
+INIT Init
+NEXT Next
+-----
+M.tla: error: Qedo cannot change these values into the form that they need here
+ --> 6:27
+  |
+6 | Next == x' = x /\ "n" \in DOMAIN x
+  |                           ^^^^^^^^
+  = help: values of several kinds come together in this place, such as lists and records
+=====
+EXTENDS Naturals
+CONSTANTS N, M
+VARIABLE x
+Init == x \in {[v |-> 1], [v |-> TRUE, n |-> 1]}
+Next == x' = x /\ "n" \in DOMAIN x
+\* cfg
+CONSTANTS N = N M = M
+INIT Init
+NEXT Next
+-----
+M.tla: error: Qedo cannot change these values into the form that they need here
+ --> 6:27
+  |
+6 | Next == x' = x /\ "n" \in DOMAIN x
+  |                           ^^^^^^^^
+  = help: values of several kinds come together in this place, such as lists and records
+=====
+EXTENDS Naturals
+CONSTANTS N, M
+VARIABLE x
+Init == x \in {[v |-> TRUE], [v |-> 1, n |-> 1]}
+Next == x' = x /\ "n" \in DOMAIN x
+\* cfg
+CONSTANTS N = N M = M
+INIT Init
+NEXT Next
+-----
+M.tla: error: Qedo cannot change these values into the form that they need here
+ --> 6:27
+  |
+6 | Next == x' = x /\ "n" \in DOMAIN x
+  |                           ^^^^^^^^
+  = help: values of several kinds come together in this place, such as lists and records
+=====
+EXTENDS Naturals
+CONSTANTS N, M
+VARIABLE x
+Init == x \in {[v |-> 1], [v |-> 1, n |-> 1], [v |-> {}, n |-> 1]}
+Next == x' = x /\ "n" \in DOMAIN x
+\* cfg
+CONSTANTS N = N M = M
+INIT Init
+NEXT Next
+-----
+M.tla: error: Qedo cannot change these values into the form that they need here
+ --> 6:27
+  |
+6 | Next == x' = x /\ "n" \in DOMAIN x
+  |                           ^^^^^^^^
+  = help: values of several kinds come together in this place, such as lists and records
+=====
+EXTENDS Naturals
+CONSTANTS N, M
+VARIABLE x
+Init == x \in {[v |-> 1], [v |-> 1, n |-> 1], [v |-> <<>>, n |-> 1]}
+Next == x' = x /\ "n" \in DOMAIN x
+\* cfg
+CONSTANTS N = N M = M
+INIT Init
+NEXT Next
+-----
+M.tla: error: Qedo cannot change these values into the form that they need here
+ --> 6:27
+  |
+6 | Next == x' = x /\ "n" \in DOMAIN x
+  |                           ^^^^^^^^
+  = help: values of several kinds come together in this place, such as lists and records
+=====
+EXTENDS Naturals, Sequences
+CONSTANTS N, M
+VARIABLE x
+Init == x \in {[v |-> <<1, N>>], [v |-> <<N, 1>>, n |-> 1]}
+Next == x' = x /\ "n" \in DOMAIN x
+\* cfg
+CONSTANTS N = N M = M
+INIT Init
+NEXT Next
+-----
+M.tla: error: Qedo cannot change these values into the form that they need here
+ --> 6:27
+  |
+6 | Next == x' = x /\ "n" \in DOMAIN x
+  |                           ^^^^^^^^
+  = help: values of several kinds come together in this place, such as lists and records
+=====
+EXTENDS Naturals, Sequences
+CONSTANTS N, M
+VARIABLE x
+Init == x \in {[v |-> <<1>>], [v |-> <<N>>, n |-> 1]}
+Next == x' = x /\ "n" \in DOMAIN x
+\* cfg
+CONSTANTS N = N M = M
+INIT Init
+NEXT Next
+-----
+M.tla: error: Qedo cannot change these values into the form that they need here
+ --> 6:27
+  |
+6 | Next == x' = x /\ "n" \in DOMAIN x
+  |                           ^^^^^^^^
+  = help: values of several kinds come together in this place, such as lists and records
+=====
+EXTENDS Naturals, Sequences
+CONSTANTS N, M
+VARIABLE x
+Init == x \in {[v |-> [i \in {N} |-> 1]], [v |-> [i \in {M} |-> 1], n |-> 1]}
+Next == x' = x /\ "n" \in DOMAIN x
+\* cfg
+CONSTANTS N = N M = M
+INIT Init
+NEXT Next
+-----
+M.tla: error: Qedo cannot change these values into the form that they need here
+ --> 6:27
+  |
+6 | Next == x' = x /\ "n" \in DOMAIN x
+  |                           ^^^^^^^^
+  = help: values of several kinds come together in this place, such as lists and records
+=====
+EXTENDS Naturals, Sequences
+CONSTANTS N, M
+VARIABLE x
+Init == x \in {[v |-> [a |-> 1, b |-> N]], [v |-> [a |-> N, b |-> 1], n |-> 1]}
+Next == x' = x /\ "n" \in DOMAIN x
+\* cfg
+CONSTANTS N = N M = M
+INIT Init
+NEXT Next
+-----
+M.tla: error: Qedo cannot change these values into the form that they need here
+ --> 6:27
+  |
+6 | Next == x' = x /\ "n" \in DOMAIN x
+  |                           ^^^^^^^^
+  = help: values of several kinds come together in this place, such as lists and records
+=====
+EXTENDS Naturals, Sequences
+CONSTANTS N, M
+VARIABLE x
+Init == x \in {[v |-> [i \in {N} |-> 1]], [v |-> [i \in {N} |-> N], n |-> 1]}
+Next == x' = x /\ "n" \in DOMAIN x
+\* cfg
+CONSTANTS N = N M = M
+INIT Init
+NEXT Next
+-----
+M.tla: error: Qedo cannot change these values into the form that they need here
+ --> 6:27
+  |
+6 | Next == x' = x /\ "n" \in DOMAIN x
+  |                           ^^^^^^^^
+  = help: values of several kinds come together in this place, such as lists and records
 =====

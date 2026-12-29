@@ -420,7 +420,7 @@ impl Kinds {
     /// also takes strings apart and puts them together.
     pub fn pass_text(&mut self, found: TypeId, args: &[TypeId]) -> TypeId {
         match args.first() {
-            Some(list) if self.has_names(*list) => {
+            Some(list) if self.has_strings(*list) => {
                 let unknown = self.unknown();
                 self.join(found, unknown)
             }
@@ -444,8 +444,9 @@ impl Kinds {
         }
     }
 
-    fn has_names(&self, id: TypeId) -> bool {
-        !self.get(id).names.is_empty()
+    pub fn has_strings(&self, id: TypeId) -> bool {
+        let is_string = |name: &Name| matches!(name, Name::String(_));
+        self.get(id).names.iter().any(is_string)
     }
 
     /// `Append`, `Tail`, `SubSeq` or `\o`, for lists.
@@ -515,7 +516,7 @@ impl Kinds {
                 self.set(list)
             }
             // Strings have a length too.
-            "Len" if self.has_names(one) => self.number(),
+            "Len" if self.has_strings(one) => self.number(),
             "Len" => match self.function_in(one) {
                 Some(of) => match of.keys {
                     Some(keys) => self.int(Plain::One(keys.len() as i64)),
