@@ -1113,6 +1113,30 @@ fn a_log_that_can_mean_two_values() {
             );
         }
     }
+    // Also inside of other values, where only the type tells it from a set.
+    let src = "const K = {k for k in 1..1 if k > 1}\ntype M = map K to bool\n\
+               type U = Hi(m: M, s: set of 0..1) | red\ntype R = {m: M, s: set of 0..1}\n\
+               var u: U = Hi(m: {}, s: {})\nvar r: R = R {m: {}, s: {}}\nvar t: (M, set of 0..1) = ({}, {})\n\
+               var l: list of M max 1 = [{}]\nvar s: set of M = {{}}\nvar v: map 0..0 to M = {0: {}}\n\
+               var k: map M to 0..1 = {{}: 1}\nvar o: M or none = {}\n";
+    let inside = qedo_checker::compile::compile(src, &qedo_core::parse(src).model).unwrap();
+    let first = &qedo_checker::explore::initial_states(&inside[0]).unwrap()[0];
+    for (var, json) in [
+        ("u", r#"{"Hi":{"m":{},"s":[]}}"#),
+        ("r", r#"{"m":{},"s":[]}"#),
+        ("t", "[{},[]]"),
+        ("l", "[{}]"),
+        ("s", "[{}]"),
+        ("v", r#"{"0":{}}"#),
+        ("k", r#"{"{}":1}"#),
+        ("o", "{}"),
+    ] {
+        let slot = inside[0].slots.iter().position(|s| s.name == var).unwrap();
+        let got = values::encode_as(&inside[0], &inside[0].slots[slot].ty, &first[slot]);
+        assert_eq!(got.text(), json, "{var}");
+        // None of these types has two values that are written the same way.
+        assert!(!values::may_look_alike(&inside[0].slots[slot].ty), "{var}");
+    }
     // Two values of a variable with one text: a test cannot say which it needs.
     let tests = |src: &str| {
         let m = qedo_checker::compile::compile(src, &qedo_core::parse(src).model).unwrap();

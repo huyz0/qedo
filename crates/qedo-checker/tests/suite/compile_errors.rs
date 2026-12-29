@@ -1042,6 +1042,8 @@ fn weights() {
         "the weight of 2 is green; a weight is a whole number from 1",
     );
     t.rejects(&pick("[9, 1]"), "the weights are [9, 1], not a map");
+    t.rejects(&pick("{1, 2}"), "the weights are {1, 2}, not a map");
+    t.accepts(&pick("{}"));
     t.rejects_with_help(
         &pick("7"),
         "write a map from values to whole numbers, like `{a: 9, b: 1}`",
