@@ -13,12 +13,12 @@
     qedo induct --try 'expect "owner": always (all w in Worker: (w is at critical) == (holder == w))' lock.qed
     ```
 
-5. Read the [results](#what-the-results-mean), improve the rules and repeat. Try all rules together, as they may need each other. A complete set at once is better than one rule in each round.
-6. When the exit code is 0, add the tried rules that are `PROVED` to the model and run `qedo induct` without `--try`.
+5. Read the [results](#what-the-results-mean), improve the rules and repeat. Try all rules together, as they may need each other. A complete set at once is better than one rule in each round. A mistake in one rule stops all of them, with a message that shows it.
+6. When `no step fails` and every rule of the model that is covered are `PROVED`, add the tried rules that are `PROVED` to the model and run `qedo induct` without `--try`.
 
 Never weaken a rule of the model or change the model only to get a proof. If there is still no proof, say so. `qedo check` then covers the sizes under `check:`, and no more.
 
-`qedo induct --suggest` looks for helper rules by itself, for up to 10 minutes. It finds simple conditions, but no sums or counts.
+On the command line, `qedo induct --suggest` looks for helper rules by itself, for up to 10 minutes. It finds simple conditions, but no sums or counts.
 
 ## What the results mean
 
@@ -27,8 +27,8 @@ Never weaken a rule of the model or change the model only to get a proof. If the
 | `Left out` | A run breaks your rule. The run shows what you forgot. If a rule has two halves with `and`, one of them may still be true: make it two rules. |
 | `PROVED` | Keep it. |
 | `NOT PROVED` | The rule needs help too. Its example is the next question. A rule without a proof does not help the others. |
-| `UNKNOWN` | Read the reason. After `it can fail for some counts` or `it may fail, but no example …`, a helper rule is probably missing, but there is no example to look at. After `the solver found no answer`, write the rule in a [simpler way](#when-the-solver-gives-up). |
-| `not covered` | The prover cannot read this kind of rule, and the line says why. Write it in another way. Rules with `possible` or `eventually` always say this: leave them to `qedo check`. |
+| `UNKNOWN` | Read the reason. After `it can fail for some counts` or `it may fail, but …`, a helper rule is probably missing, but there is no example to look at. After `the solver found no answer`, write the rule in a [simpler way](#when-the-solver-gives-up). |
+| `not covered` | The prover cannot read this, and the line says why. See [below](#when-a-rule-is-not-covered). Rules with `possible` or `eventually` always say this: leave them to `qedo check`. |
 | `BROKEN` | False at the start, or a run breaks a rule of the model. Look at the model, not for helper rules. |
 
 Two results come without a rule of yours, and need helper rules in the same way:
@@ -36,7 +36,9 @@ Two results come without a rule of yours, and need helper rules in the same way:
 - `no step fails`: no number leaves its type, no key is missing and no `assert` is false. For each `x += …`, say why there is room. Until this is proved, the other proofs count only for runs without such an error.
 - `a step is always possible`: there is no deadlock.
 
-The exit code is 0 when all rules of the model and these two are proved. It says nothing about the rules that you tried: read `Tried rules:` in the summary.
+The proof does not know `explore only where` and `max depth`. If only such a line keeps a number inside its type, `no step fails` cannot be proved, and no helper rule changes that. Say so in your report.
+
+The exit code is 0 when nothing of the model is `NOT PROVED`, `UNKNOWN` or `BROKEN`. It ignores what is `not covered`, so name those rules in your report. It also says nothing about the rules that you tried: read `Tried rules:` in the summary. The MCP tool shows no exit code, so read the lines.
 
 The proof covers every value of a constant that `check:` varies, also values that it does not name, such as 0. If the example has a size that makes no sense, add an `assume N > 0` right after the constants and say so in your report. Never use an `assume` for anything else.
 
@@ -83,7 +85,7 @@ check:
 expect "every seat is somewhere": always free + (sum s in Shop: s.stock) + (sum s in Shop: (sum m in to_shop[s]: (0 if m == Hello else m.n))) == Seats
 ```
 
-`m.n` can only be read where `m` is a `Give`. So exclude the other kinds of messages first. If they have fields, it is shorter to name the kind that you want, with all of its values: `(m.n if (some i in 1..Seats: m == Give(n: i)) else 0)`. If two kinds have a field with the same name, the prover cannot read that field. In a rule with `all`, compare the whole message instead: `(all m in net: (all i in 1..Seats: m == Give(n: i) implies i <= Seats))`.
+`m.n` can only be read where `m` is a `Give`. So exclude the other kinds of messages first. If they have fields, it is shorter to name the kind that you want, with all of its values: `(m.n if (some i in 1..Seats: m == Give(n: i)) else 0)`. If two kinds have a field with the same name, the prover cannot read that field. In a rule with `all`, compare the whole message instead: `(all m in net: (all i in 1..Seats: m == Give(n: i) implies i + free <= Seats))`. In a sum, add up over the values: `(sum i in 1..Seats: (i if m == Give(n: i) else 0))`. That works if `Seats` is not under `check:`.
 
 ### A message says something about its sender
 
@@ -130,7 +132,7 @@ expect "one permission": always (count c in Client: c is at critical) + (sum c i
 
 There is one permission, and the rule names each place where it can be. That is stronger than “at most one” and easier to prove. A count or sum over the messages of a channel needs a fixed `max`, such as `max 2`. With `max N` and `N` under `check:`, `count` and `sum` do not work, but `len`, `in`, `all` and `some` do. So give the messages that a rule counts a channel of their own.
 
-If the order of messages matters, compare their positions: `(all i, j in 0..2: i < j and j < len(net) implies …)` with `net[i]` and `net[j]`. A channel with `reorder` has no positions.
+If the order of messages matters, compare their positions: `(all i, j in 0..2: i < j and j < len(net) implies …)` with `net[i]` and `net[j]`, for a channel with `max 3`. Without `j < len(net)` the rule reads past the end, which is an error. A channel with `reorder` has no positions.
 
 ### A place in a process says something about the variables
 
@@ -272,19 +274,28 @@ expect "tickets differ": always (all a, b in Client where a != b: a.ticket != b.
 expect "tickets were drawn": always (all a in Client: a.ticket <= last)
 ```
 
+## When a rule is not covered
+
+- If the line names a line of the model, the reason is a step or a definition there. No rule changes that.
+- If a count or sum depends on a name from `all`, such as `(all r in 1..R: inside[r] == (count p in Person: p.room == r))`, take `R` out of `check:` in a copy of the file. The number of copies can stay.
+- After `an expression that gets this long`, use one name instead of two, such as `net[i]` and `net[i + 1]` instead of `net[i]` and `net[j]`, or a smaller size.
+
+If you change a size for this, say in your report which size is proved.
+
 ## When the solver gives up
 
 First test the state in the example against each rule that is `PROVED`. If it breaks one, the example does not count: no rule that excludes this state helps, because the solver failed at something else.
 
-Then find out whether your rules or the solver are to blame. In a copy of the file, take the number of copies out of `check:`, so that the proof is for one size. If it works there, your rules are probably right, and every size is too hard. You can report the proof for that one size.
+Then find out whether your rules or the solver are to blame. In a copy of the file, take the number of copies out of `check:`, so that the proof is for one size. If it works there, your rules are probably right, but too hard in this form. Try the changes below before you report a proof for only that size.
 
 These changes often help:
 
-- Read a field instead of a sum over all the values that it can have.
+- If the example has no room left although each copy has a limit, add up what is free instead of what is used: `used + (sum w in Worker: 2 - w.part) == 2 * N`. The solver does not know that a sum over any number of copies stays below copies times limit.
+- Read a field instead of a sum over all the values that it can have, if only one kind of message has that field.
 - Give every condition its own rule instead of one long rule with `and`.
 - Products, `/` and `mod` can be hard when both values vary. Try the plain equation first, such as `sent == p * Size`. If it is `UNKNOWN`, name the cases: one rule for each of `q == p`, `q == p + 1` and so on, each with the equation that then holds.
 - If the number of copies is fixed and not under `check:`, a rule can name them: `Node[1].part + Node[2].part`.
 - Leave out rules that do not help. Each one makes every question longer. If the summary says that rules of the model only have a proof without the tried ones, try fewer.
-- More time helps now and then: `--timeout-ms 40000`, or `timeout` of the MCP tool.
+- More time helps now and then: `--timeout-ms 40000`, or `timeout: 40` (seconds) of the MCP tool.
 
 [Proofs for every size](https://github.com/huyz0/qedo/blob/main/design/induction.md) has all the details, also about [`--try`](https://github.com/huyz0/qedo/blob/main/design/induction.md#rules-of-your-own).
