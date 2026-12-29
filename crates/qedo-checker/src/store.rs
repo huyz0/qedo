@@ -117,12 +117,15 @@ pub struct Layout {
     view: usize,
     /// The position of each slot in `order`.
     pos: Vec<u32>,
+    /// How many slots there are besides those of the model.
+    marks: usize,
 }
 
 impl Layout {
     /// A layout for states of `slots` slots, without the `ignored` ones in
-    /// their identity.
-    pub fn new(slots: usize, ignored: &[u32]) -> Layout {
+    /// their identity, and then `marks` more that only the search knows.
+    pub fn new(slots: usize, marks: usize, ignored: &[u32]) -> Layout {
+        let slots = slots + marks;
         let skip = |i: &usize| ignored.contains(&(*i as u32));
         let mut order: Vec<usize> = (0..slots).filter(|i| !skip(i)).collect();
         let view = order.len();
@@ -131,11 +134,30 @@ impl Layout {
         for (k, &i) in order.iter().enumerate() {
             pos[i] = k as u32;
         }
-        Layout { order, view, pos }
+        Layout {
+            order,
+            view,
+            pos,
+            marks,
+        }
     }
 
     pub fn slots(&self) -> usize {
         self.order.len()
+    }
+
+    /// Whether states have a value that only the search knows, so that two of
+    /// them can have the same values otherwise.
+    pub fn marked(&self) -> bool {
+        self.marks > 0
+    }
+
+    /// The values of a state that make it another one than others, without
+    /// those that only the search knows.
+    pub fn identity(&self, state: &[Value]) -> Vec<Value> {
+        let known = |i: &&usize| **i < self.order.len() - self.marks;
+        let order = self.order[..self.view].iter().filter(known);
+        order.map(|&i| state[i].clone()).collect()
     }
 
     /// Whether every slot is part of the identity.
@@ -813,9 +835,11 @@ impl StateStore {
         }
     }
 
-    /// State `i`, decoded.
+    /// State `i`, decoded, as the model knows it.
     pub fn get(&self, i: u32) -> Arc<[Value]> {
-        decode(self.bytes(i), &self.layout).into()
+        let mut state = decode(self.bytes(i), &self.layout);
+        state.truncate(self.layout.slots() - self.layout.marks);
+        state.into()
     }
 
     /// The identity part of state `i`'s encoding.
@@ -1177,7 +1201,7 @@ mod tests {
     use super::*;
 
     fn lay(n: usize) -> Layout {
-        Layout::new(n, &[])
+        Layout::new(n, 0, &[])
     }
 
     /// Every way of changing a few slots of `sample()`, encoded from the
@@ -1188,10 +1212,10 @@ mod tests {
         let n = s.len();
         let layouts = [
             lay(n),
-            Layout::new(n, &[0]),
-            Layout::new(n, &[3, 9]),
-            Layout::new(n, &[(n - 1) as u32]),
-            Layout::new(n, &(0..n as u32).collect::<Vec<_>>()),
+            Layout::new(n, 0, &[0]),
+            Layout::new(n, 0, &[3, 9]),
+            Layout::new(n, 0, &[(n - 1) as u32]),
+            Layout::new(n, 0, &(0..n as u32).collect::<Vec<_>>()),
         ];
         let news = [
             Value::Int(1000),
@@ -1239,7 +1263,7 @@ mod tests {
     #[test]
     fn decoding_gives_slot_ends() {
         let s = sample();
-        for l in [lay(s.len()), Layout::new(s.len(), &[2, 4])] {
+        for l in [lay(s.len()), Layout::new(s.len(), 0, &[2, 4])] {
             let (mut bytes, mut ends) = (Vec::new(), Vec::new());
             encode_slots(&s, &l, &mut bytes, &mut ends);
             let (mut out, mut ends2) = (Vec::new(), Vec::new());
@@ -1286,7 +1310,7 @@ mod tests {
     fn incremental_decode_tracks_moving_slot_boundaries() {
         let mut state = sample();
         let n = state.len();
-        for layout in [lay(n), Layout::new(n, &[1, 11, 16])] {
+        for layout in [lay(n), Layout::new(n, 0, &[1, 11, 16])] {
             let (mut previous, mut ends, mut out) = (Vec::new(), Vec::new(), Vec::new());
             encode(&state, &layout, &mut previous);
             decode_into(&previous, &layout, &mut out, &mut ends);
@@ -1435,7 +1459,7 @@ mod tests {
 
     #[test]
     fn ignored_slots_are_kept_but_left_out_of_identity() {
-        let l = Layout::new(3, &[1]);
+        let l = Layout::new(3, 0, &[1]);
         assert!(!l.whole());
         let a = [Value::Int(1), Value::Int(100), Value::Bool(true)];
         let b = [Value::Int(1), Value::Int(200), Value::Bool(true)];
@@ -1460,7 +1484,7 @@ mod tests {
         assert_eq!(&*st.get(1), &c[..]);
         assert_eq!(decode(st.bytes(1), &l), c.to_vec());
         // Every slot ignored: the view is empty.
-        let all = Layout::new(2, &[0, 1]);
+        let all = Layout::new(2, 0, &[0, 1]);
         let mut bytes = Vec::new();
         assert_eq!(encode(&[Value::Int(1), Value::Int(2)], &all, &mut bytes), 0);
         assert_eq!(all.slots(), 2);
@@ -1497,7 +1521,7 @@ mod tests {
     /// low bits, to pick the same shard, or all 64 bits).
     #[test]
     fn a_batch_is_numbered_like_single_inserts() {
-        let layout = Layout::new(2, &[1]);
+        let layout = Layout::new(2, 0, &[1]);
         let enc = |i: i64, j: i64| {
             let mut b = Vec::new();
             let view = encode(&[Value::Int(i), Value::Int(j)], &layout, &mut b);
@@ -1588,7 +1612,7 @@ mod tests {
 
     #[test]
     fn a_saved_store_loads_the_same() {
-        for layout in [Layout::new(2, &[1]), lay(2)] {
+        for layout in [Layout::new(2, 0, &[1]), lay(2)] {
             let mut st = StateStore::new(layout.clone());
             filled(&mut st, 0, 700);
             assert!(st.segments.len() > 2);
@@ -1625,7 +1649,7 @@ mod tests {
 
     #[test]
     fn inconsistent_checkpoints_are_refused() {
-        let layout = Layout::new(2, &[1]);
+        let layout = Layout::new(2, 0, &[1]);
         let mut st = StateStore::new(layout.clone());
         filled(&mut st, 0, 10);
         let load = |st: &StateStore, layout: &Layout| {
@@ -1709,7 +1733,7 @@ mod tests {
     fn states_can_live_on_disk_and_come_back() {
         let d = crate::disk::tests::temp_dir("store");
         let path = d.join(STATES);
-        let layout = Layout::new(2, &[1]);
+        let layout = Layout::new(2, 0, &[1]);
         let mut mem = StateStore::new(layout.clone());
         let mut st = StateStore::new(layout.clone());
         st.store_in(&d).unwrap();
@@ -1918,7 +1942,7 @@ mod tests {
 
     #[test]
     fn memory_counts_every_part() {
-        let mut st = StateStore::new(Layout::new(2, &[1]));
+        let mut st = StateStore::new(Layout::new(2, 0, &[1]));
         assert!(st.is_empty());
         let mut seen = 0;
         for i in 0..2000i64 {
@@ -1948,7 +1972,7 @@ mod tests {
 
     #[test]
     fn encoding_appends_to_what_is_there() {
-        let two = Layout::new(2, &[1]);
+        let two = Layout::new(2, 0, &[1]);
         let mut alone = Vec::new();
         let v1 = encode(&[Value::Int(5), Value::Int(6)], &two, &mut alone);
         let mut after = vec![9, 9, 9];

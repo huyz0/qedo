@@ -692,7 +692,10 @@ pub enum Engine {
 #[derive(Clone, Debug)]
 pub struct Settings {
     pub max_depth: Option<usize>,
-    pub constraint: Option<E>,
+    /// No steps are followed from states where one of these is false.
+    pub constraint: Vec<E>,
+    /// Nothing is followed after a step for which one of these is false.
+    pub step_limits: Vec<E>,
     pub deadlock: bool,
     pub reach: Reach,
     pub max_states: usize,
@@ -731,7 +734,8 @@ impl Default for Settings {
     fn default() -> Self {
         Settings {
             max_depth: None,
-            constraint: None,
+            constraint: vec![],
+            step_limits: vec![],
             deadlock: true,
             reach: Reach::default(),
             max_states: 5_000_000,

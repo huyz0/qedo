@@ -388,6 +388,36 @@ Incomplete: exploration stopped at `explore only where`. Results cover only the 
 
 At 5 steps the condition is false, so the walk ends there. It is good for counters that grow and are not what you want to check.
 
+The condition can also be about a step, with [`was`](properties.md#was) or [`last step is`](properties.md#last-step). Then Qedo looks at the state after a step for which it is false, but goes no further from there:
+
+```qedo
+var jar: 0..6 = 0
+
+action Bake:
+    pick n from 1..6
+    when jar + n <= 6
+    jar += n
+
+done when jar == 6
+
+expect "never 4 at once": always jar - was jar < 4
+
+check:
+    explore only where jar - was jar < 3
+```
+
+```text
+✗ "never 4 at once" fails after 1 step:
+  0. initial state: jar = 0
+  1. Bake: jar = 4
+```
+
+```text
+Incomplete: exploration stopped at `explore only where`. Results cover only the explored part; a pass is not a proof.
+```
+
+A step that changes nothing, or only what [`ignore`](#ignore) names, is always fine. If you write several lines with `explore only where`, or join conditions with `and`, all of them must be true.
+
 ### Stopping is fine: `deadlock off` {#deadlock-off}
 
 ```qedo
@@ -509,7 +539,7 @@ check:
 
 The answers stay the same, but a story may no longer be the shortest one. It helps when actors do several things on their own. It doesn’t help much if every step touches the same variable, such as one jar.
 
-Some rules need all orders, such as those with `was`, `eventually` or [events](events.md). Then Qedo tries all of them and says so in a `Note`. The name in books is **partial-order reduction**.
+Some rules need all orders, such as those with `was`, `eventually` or [events](events.md). So does an `explore only where` with `was` or `last step is`. Then Qedo tries all of them and says so in a `Note`. The name in books is **partial-order reduction**.
 
 ### Random stories: `engine simulate` {#simulate}
 

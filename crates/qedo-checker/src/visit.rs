@@ -248,6 +248,7 @@ pub fn model(m: &Model, f: &mut dyn FnMut(&E, Option<Slot>)) {
         .iter()
         .chain(&m.done_when)
         .chain(&m.settings.constraint)
+        .chain(&m.settings.step_limits)
     {
         f(e, None);
     }

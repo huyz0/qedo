@@ -469,6 +469,15 @@ fn runs_that_break_a_rule() {
         out.contains("Not looked for: runs that leave `explore only where`, "),
         "{out}"
     );
+    for (limit, why) in [
+        ("a > was a", "`was` in `explore only where`"),
+        ("last step is Go", ""),
+    ] {
+        let limited = format!("{MONEY}check:\n    explore only where {limit}\n");
+        let (code, out, err) = induct(&[&at("limited.qed", &limited), "--steps", "1"]);
+        assert_eq!(code, Some(2), "{out}{err}");
+        assert!(format!("{out}{err}").contains(why), "{out}{err}");
+    }
     let path = at(
         "sizes.qed",
         "const N = 1\nconst M = 0\nvar x: 0..9 = N\nexpect \"r\": x + M < 3\n\

@@ -158,7 +158,7 @@ impl<W: Write> Out<W> {
 
 /// The layout of a single value.
 fn one() -> crate::store::Layout {
-    crate::store::Layout::new(1, &[])
+    crate::store::Layout::new(1, 0, &[])
 }
 
 /// Checks that `r` holds data and then the checksum [`Out::finish`] wrote.

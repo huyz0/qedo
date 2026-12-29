@@ -204,7 +204,7 @@ impl Plan {
         for inst in m.properties.iter().flat_map(|p| &p.instances) {
             visit::check(&inst.check, &mut |e| reads(m, e, None, &mut watched));
         }
-        if let Some(e) = &m.settings.constraint {
+        for e in &m.settings.constraint {
             reads(m, e, None, &mut watched);
         }
         let mut seen = vec![false; m.slots.len()];
@@ -361,6 +361,9 @@ fn possible(m: &Model) -> Result<(), &'static str> {
     });
     if asks {
         return Err("`enabled` may depend on every variable");
+    }
+    if !m.settings.step_limits.is_empty() {
+        return Err("`explore only where` looks at the steps");
     }
     let mut looks_back = false;
     for inst in m.properties.iter().flat_map(|p| &p.instances) {

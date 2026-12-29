@@ -578,7 +578,26 @@ fn what_check_does_differently_from_a_walk() {
         text.contains("from here (`explore only where`).\n"),
         "{text}"
     );
+    let steps = limits("explore only where x < 2 or was x != 1");
+    assert!(!walk(&steps, json!([0])).contains("does not go on"));
+    for run in [json!([0, 0]), json!([0, 0, 0])] {
+        let text = walk(&steps.replace("x < 3", "x < 9"), run);
+        assert!(
+            text.contains("does not go on after a step of this run (`explore only where`), "),
+            "{text}"
+        );
+    }
     let end = json!([0, 0, 0]);
+    // The last step can be past the limit, the ones before it cannot.
+    let note = "\n`check` does not follow this run to its end (`explore only where`), ";
+    for (limit, noted) in [
+        ("x != 1", true),
+        ("was x != 1", true),
+        ("was x != 2", false),
+    ] {
+        let text = walk(&limits(&format!("explore only where {limit}")), end.clone());
+        assert_eq!(text.contains(note), noted, "{limit}: {text}");
+    }
     let text = walk(&only, end.clone());
     assert!(
         text.contains(

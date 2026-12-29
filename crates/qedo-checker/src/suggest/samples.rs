@@ -5,9 +5,11 @@ use super::reads::{reads, repeats};
 use crate::compile::compile;
 use crate::eval::{eval, Env};
 use crate::exec::{some_successors, Only, Outcome};
-use crate::explore::{assumed, combinations, first_values, holds, initial_values, Rng, Starts};
+use crate::explore::{
+    assumed, combinations, explored, first_values, followed_to, initial_values, Rng, Starts,
+};
 use crate::fxhash::FxBuild;
-use crate::ir::{Delivery, Model, E};
+use crate::ir::{Delivery, Model};
 use crate::ty::Ty;
 use crate::value::Value;
 use qedo_core::{Diagnostic, ParseResult};
@@ -366,8 +368,15 @@ impl Sized {
         let mut found = vec![];
         for unit in 0..self.m.units.len() {
             for outcome in some_successors(&self.m, state, unit, Some(only)) {
-                if let Outcome::Next { state, .. } = outcome {
-                    found.push(state);
+                if let Outcome::Next {
+                    state: next,
+                    events,
+                    progress,
+                } = outcome
+                {
+                    if followed_to(&self.m, state, &next, &events, progress) {
+                        found.push(next);
+                    }
                 }
             }
         }
@@ -376,8 +385,7 @@ impl Sized {
 
     /// `explore only where` lets the steps from this state count.
     pub fn explored(&self, state: &[Value]) -> bool {
-        let explored = |e: &E| matches!(holds(&self.m, e, 0, state, state, &[], false), Ok(true));
-        self.m.settings.constraint.iter().all(explored)
+        explored(&self.m, state)
     }
 
     /// The initial states, or some of them if there are very many or no time is
