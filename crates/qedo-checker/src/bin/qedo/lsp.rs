@@ -351,12 +351,12 @@ fn definition(src: &str, uri: &str, pos: &Value, roots: &[PathBuf]) -> Result<Va
         return Ok(Value::Null);
     };
     native::resolve(&key, &mut target)?;
-    let file = &target.files[0];
+    let file = target.method_file();
     let text = std::fs::read_to_string(file).map_err(|e| e.to_string())?;
     let start = target.definition.unwrap();
-    let method = target.method.unwrap();
+    let method = target.method.as_deref().unwrap();
     let end = start + method.len();
-    if text.get(start..end) != Some(method.as_str()) {
+    if text.get(start..end) != Some(method) {
         return Err("definition changed, try again".into());
     }
     let link = Url::from_file_path(file).map_err(|_| "invalid source path")?;

@@ -110,7 +110,7 @@ action.Kid.take: Grab
 - **Watch out:** the names in `state` are only as right as you write them. If two of them have changed places, the tests fail.
 - `reset` and `observe` are used only if the file names them. `qedo attach` writes them if it finds `reset` with parameters that have the names of the variables, and `observe` that returns something.
 - In Java, `observe` can return an object. Then list its getters too: `observe: balances getFirst getSecond`.
-- Each name must belong to one method in this file. A type can inherit nothing that you need, and two methods cannot share a name. Otherwise bind a small class around it.
+- Each name must belong to one method in this file, or in Go in [another file of the package](native-annotations.md#discovery). A type can inherit nothing that you need, and two methods cannot share a name. Otherwise bind a small class around it.
 - A proof and `qedo instrument` need `reset`, `observe`, `state` and every variable. They refuse `field` and `ignore`, and structs.
 
 The names of the results and what counts as a no are the same for all ways to bind: see [Arguments](bindings.md#arguments), [State](bindings.md#state)

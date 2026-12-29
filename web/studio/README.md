@@ -152,7 +152,8 @@ the model. Try `examples/attached/bank.qed` in `huyz0/qedo`.
 - As in an editor, a path cannot be absolute or go through a link.
 - Studio reads just the modules of the model, the files that these use, and
   those that a binding can refer to. It asks first if there are more than 60.
-  A narrow `@location` needs fewer.
+  A narrow `@location` needs fewer. If a method of Go is not in the file of its
+  type, that includes the other files of the folder.
 - If a module cannot be read or has a mistake, Studio says so and shows only
   the actions of the model itself.
 - Each of those files must be readable. One in Git LFS or above 1 MB stops the

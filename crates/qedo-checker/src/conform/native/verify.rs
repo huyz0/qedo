@@ -1,5 +1,5 @@
 use super::{
-    super::{bind, project::Project},
+    super::{attach, bind, project::Project},
     *,
 };
 use crate::ir::{Model as Ir, SlotInit};
@@ -133,10 +133,24 @@ pub fn direct_project(
         .ok_or_else(|| format!("unbound action {key}"))?
         .clone();
     resolve(key, &mut target)?;
+    if let Some(file) = &target.apart {
+        return Err(format!(
+            "{}.{} is in {}, not in the file of its type, which this command needs",
+            target.host,
+            target.method.unwrap_or_default(),
+            file.display()
+        ));
+    }
     let mut directives = contract(m, &b, &target, true)?;
     directives.push_str(&directive(key, &target)?);
     let file = target.files.remove(0);
     let source = fs::read_to_string(&file).map_err(|e| e.to_string())?;
+    if attach::has_arguments(ext(&file), &source, target.definition.unwrap_or_default())? {
+        return Err(format!(
+            "{} has type or lifetime parameters, which this command does not support",
+            target.host
+        ));
+    }
     let mut p = Project::attached(file, source, text.into(), directives);
     p.fields = b.fields;
     Ok(p)

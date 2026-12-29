@@ -1,8 +1,7 @@
 //! External bindings use the same checked adapter generator as source comments.
 use super::{bind, project};
 use crate::ir::Model;
-use std::collections::BTreeMap;
-use std::path::Path;
+use std::{collections::BTreeMap, ops::Range, path::Path};
 
 /// A flat YAML subset. Values are plain names, space-separated names or a path.
 #[derive(Default)]
@@ -64,17 +63,10 @@ impl Attachment {
             .ok_or_else(|| format!("missing attachment field {key}"))
     }
 
-    /// The adapter for a type in `file`, whose text is `source`, the first
-    /// in `code`.
-    pub fn generate(
-        &self,
-        m: &Model,
-        file: &Path,
-        source: &str,
-        code: &[&str],
-    ) -> Result<String, String> {
+    /// The adapter for a type in `file`, whose text is the first in `code`.
+    pub fn generate(&self, m: &Model, file: &Path, code: &[&str]) -> Result<String, String> {
         let lang = project::ext(file);
-        let directives = self.directives(lang, source, true)?;
+        let directives = self.directives(lang, code, true)?;
         bind::generate_for(m, lang, &directives, code, &[file])
     }
 
@@ -96,7 +88,7 @@ impl Attachment {
             return Err(format!("only generated tests can use {key}"));
         }
         bind::action_ids(m)?;
-        let bindings = self.directives(lang, &source, false)?;
+        let bindings = self.directives(lang, &[&source], false)?;
         // Go and TypeScript need a name in the adapter, but nobody uses this one.
         let module = match lang {
             "go" | "ts" if self.get("package").is_err() => "// @qedo.package module\n",
@@ -106,13 +98,15 @@ impl Attachment {
         Ok(project::Project::attached(path, source, model, bindings))
     }
 
-    fn directives(&self, lang: &str, source: &str, structs: bool) -> Result<String, String> {
+    /// `code` are the texts to look in, of which the first declares the type.
+    fn directives(&self, lang: &str, code: &[&str], structs: bool) -> Result<String, String> {
+        let source = code[0];
         let host = self.get("host")?;
         let mut methods = declarations(lang, source, host)?;
         if methods.is_none() && structs {
             methods = struct_methods(lang, source, host)?;
         }
-        let methods = match methods {
+        let mut methods = match methods {
             Some(methods) => methods,
             None if struct_methods(lang, source, host)?.is_some() => {
                 return Err(format!(
@@ -122,6 +116,21 @@ impl Attachment {
             }
             None => return Err(format!("missing host {host}")),
         };
+        let mut others = Methods::new();
+        for other in &code[1..] {
+            let (declared, methods) = methods_outside(lang, other, host)?;
+            // Another type of that name, as in `native::resolve`.
+            if declared {
+                continue;
+            }
+            for (name, places) in methods {
+                others.entry(name).or_default().extend(places);
+            }
+        }
+        // What stands beside the type wins.
+        for (name, places) in others {
+            methods.entry(name).or_insert(places);
+        }
         let mut directives = format!("// @qedo.model {} {host}\n", self.get("model")?);
         for (key, value) in &self.0 {
             match key.as_str() {
@@ -147,6 +156,10 @@ impl Attachment {
     }
 }
 
+/// Where a type has its methods: for each name where the name stands, and where
+/// the method ends.
+pub(super) type Methods<'a> = BTreeMap<&'a str, Vec<Range<usize>>>;
+
 /// Whether the source declares exactly one method of this name for the type.
 pub fn declares_one(lang: &str, source: &str, host: &str, name: &str) -> Result<bool, String> {
     let mut methods = declarations(lang, source, host)?;
@@ -162,13 +175,13 @@ pub(super) fn declarations<'a>(
     lang: &str,
     src: &'a str,
     host: &str,
-) -> Result<Option<BTreeMap<&'a str, Vec<usize>>>, String> {
+) -> Result<Option<Methods<'a>>, String> {
     let tree = project::parse(lang, src)?;
     let root = tree.root_node();
     if root.has_error() {
         return Err("cannot parse attachment source".into());
     }
-    let mut methods = BTreeMap::<_, Vec<usize>>::new();
+    let mut methods = Methods::new();
     let mut found = false;
     let mut stack = vec![root];
     while let Some(n) = stack.pop() {
@@ -222,57 +235,129 @@ pub(super) fn declarations<'a>(
                 methods
                     .entry(&src[id.byte_range()])
                     .or_default()
-                    .push(id.start_byte());
+                    .push(id.start_byte()..method.end_byte());
             }
         }
     }
     Ok(found.then_some(methods))
 }
 
-/// `Host` in the Go method `func (s *Host) name()`.
+/// `Host` in the Go methods `func (s *Host) name()` and `func (s Host[T]) name()`.
 pub(super) fn receiver<'a>(method: tree_sitter::Node, src: &'a str) -> Option<&'a str> {
-    let ty = method
-        .child_by_field_name("receiver")?
-        .named_child(0)?
-        .child_by_field_name("type")?;
-    Some(src[ty.byte_range()].trim_start_matches('*'))
+    let ty = without_arguments(receiver_type(method)?);
+    Some(&src[ty.byte_range()])
+}
+
+/// `Host` or `Host[T]` in a Go method.
+fn receiver_type(method: tree_sitter::Node) -> Option<tree_sitter::Node> {
+    let ty = first(method.child_by_field_name("receiver")?)?.child_by_field_name("type")?;
+    match ty.kind() {
+        "pointer_type" => first(ty),
+        _ => Some(ty),
+    }
+}
+
+/// What stands first in a node, without comments.
+fn first(n: tree_sitter::Node) -> Option<tree_sitter::Node> {
+    let mut all = n.walk();
+    let found = n.named_children(&mut all).find(|n| !n.is_extra());
+    found
+}
+
+/// The type in `func (s *Host[T]) name()` of Go and `impl Host<T> { fn name() }`
+/// of Rust.
+fn implemented<'t>(lang: &str, method: tree_sitter::Node<'t>) -> Option<tree_sitter::Node<'t>> {
+    match (lang, method.kind()) {
+        ("go", "method_declaration") => receiver_type(method),
+        ("rs", "function_item") => {
+            let of = method.parent()?.parent()?;
+            let of = Some(of).filter(|of| of.kind() == "impl_item")?;
+            of.child_by_field_name("type")
+        }
+        _ => None,
+    }
+}
+
+/// Whether the method whose name stands at `at` is one of a Go or Rust type with
+/// arguments, such as `Jar<T>`.
+pub(super) fn has_arguments(lang: &str, src: &str, at: usize) -> Result<bool, String> {
+    let tree = project::parse(lang, src)?;
+    let mut node = tree.root_node().descendant_for_byte_range(at, at);
+    while let Some(n) = node {
+        if let Some(ty) = implemented(lang, n) {
+            return Ok(without_arguments(ty) != ty);
+        }
+        node = n.parent();
+    }
+    Ok(false)
+}
+
+/// `Jar` in the Go type `Jar[T]` and the Rust type `Jar<T>`.
+fn without_arguments(ty: tree_sitter::Node) -> tree_sitter::Node {
+    let generic = Some(ty).filter(|ty| ty.kind() == "generic_type");
+    generic
+        .and_then(|ty| ty.child_by_field_name("type"))
+        .unwrap_or(ty)
 }
 
 /// Methods declared for a Go or Rust struct, which are outside its declaration.
+/// None if the source does not declare the struct.
 pub(super) fn struct_methods<'a>(
     lang: &str,
     src: &'a str,
     host: &str,
-) -> Result<Option<BTreeMap<&'a str, Vec<usize>>>, String> {
+) -> Result<Option<Methods<'a>>, String> {
+    let (found, methods) = methods_outside(lang, src, host)?;
+    Ok(found.then_some(methods))
+}
+
+/// [`struct_methods`], and whether the source declares the struct.
+pub(super) fn methods_outside<'a>(
+    lang: &str,
+    src: &'a str,
+    host: &str,
+) -> Result<(bool, Methods<'a>), String> {
     let tree = project::parse(lang, src)?;
-    let mut methods = BTreeMap::<_, Vec<usize>>::new();
+    let mut methods = Methods::new();
+    // Those of `impl Jar<u8>`, which has a name with arguments.
+    let mut special = Methods::new();
     let mut found = false;
     let mut stack = vec![tree.root_node()];
     while let Some(n) = stack.pop() {
-        stack.extend(n.named_children(&mut n.walk()));
+        // In Go, a type in the body of a function is another one.
+        if lang != "go" || matches!(n.kind(), "source_file" | "type_declaration") {
+            stack.extend(n.named_children(&mut n.walk()));
+        }
         let name = n.child_by_field_name("name");
         let owner = match (lang, n.kind()) {
             ("go", "type_spec") | ("rs", "struct_item" | "enum_item" | "union_item") => {
                 found |= name.is_some_and(|id| &src[id.byte_range()] == host);
                 continue;
             }
-            ("go", "method_declaration") => receiver(n, src),
-            ("rs", "function_item") => n
-                .parent()
-                .and_then(|body| body.parent())
-                .filter(|p| p.kind() == "impl_item")
-                .and_then(|p| p.child_by_field_name("type"))
-                .map(|t| &src[t.byte_range()]),
-            _ => continue,
+            _ => implemented(lang, n),
         };
-        if let (true, Some(id)) = (owner == Some(host), name) {
+        let Some((owner, name)) = owner.zip(name) else {
+            continue;
+        };
+        let plain = without_arguments(owner);
+        if &src[plain.byte_range()] == host {
+            // A method of Go has the arguments always.
+            let methods = if lang == "rs" && plain != owner {
+                &mut special
+            } else {
+                &mut methods
+            };
             methods
-                .entry(&src[id.byte_range()])
+                .entry(&src[name.byte_range()])
                 .or_default()
-                .push(id.start_byte());
+                .push(name.start_byte()..n.end_byte());
         }
     }
-    Ok(found.then_some(methods))
+    // `impl Jar` is for the usual one if the parameters have defaults.
+    for (name, places) in special {
+        methods.entry(name).or_insert(places);
+    }
+    Ok((found, methods))
 }
 
 pub fn discover(m: &Model, go: bool, base: &str) -> Result<String, String> {

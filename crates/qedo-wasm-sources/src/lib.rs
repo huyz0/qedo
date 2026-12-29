@@ -87,11 +87,11 @@ impl Repository {
                     "host": target.host,
                 });
                 let place = result.and_then(|()| {
-                    let text = self.files.read(&target.files[0])?;
+                    let text = self.files.read(target.method_file())?;
                     let at = target.definition.unwrap_or_default();
                     Ok(json!({
                         "method": target.method,
-                        "file": target.files[0],
+                        "file": target.method_file(),
                         "line": line(&text, at),
                     }))
                 });
@@ -167,6 +167,22 @@ mod tests {
         repo.unavailable("src/Bank.java", "src/Bank.java is too large".into());
         let answer = ask(&repo, MODEL);
         assert_eq!(answer["actions"][0]["error"], "src/Bank.java is too large");
+    }
+
+    #[test]
+    fn asks_for_the_package_of_a_go_type() {
+        let files = ["src/jar.go", "src/take.go", "src/in/other.go", "m/bank.qed"];
+        let mut repo = Repository::new(files.map(String::from).to_vec(), vec![]);
+        let model = "@location(\"../src/jar.go\")\nmodel \"Jar\"\nvar n: 0..1 = 0\naction take:\n    n = 1\n";
+        assert_eq!(ask(&repo, model), json!({"wanted": ["src/jar.go"]}));
+        repo.provide("src/jar.go", "package a\ntype Jar struct{}\n".into());
+        assert_eq!(ask(&repo, model), json!({"wanted": ["src/take.go"]}));
+        let take = "package a\n\n\nfunc (j *Jar) Take() {}\n";
+        repo.provide("src/take.go", take.into());
+        assert_eq!(
+            ask(&repo, model)["actions"][0]["found"],
+            json!({"method": "Take", "file": "src/take.go", "line": 4})
+        );
     }
 
     #[test]

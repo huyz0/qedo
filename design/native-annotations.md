@@ -373,6 +373,7 @@ It prints JSON for programs, but you can read it too:
 | --- | --- |
 | `host`, `method` | the type and the method of this action |
 | `files` | where they are |
+| `definition_file` | the file with the method. Only there if it is not the one with the type, as in Go |
 | `reset`, `observe`, `commit` | what the annotations of the same name say, or `null` |
 | `fields` | the field of each variable |
 | `ignored` | what has an `@ignore` |
@@ -396,7 +397,7 @@ It takes files and folders, and prints one line of JSON. For the jar above, that
   {"name":"Jar","file":"party/jar.qed","line":2,"digest":"d6544c15c0f0756e","reads":[],
    "link":"annotations","linkError":null,"fields":{"cookies":"cookies"},"ignored":[],"errors":[],
    "actions":[{"name":"Kid.take","line":7,
-     "code":{"file":"party/src/kitchen.go","line":6,"type":"Jar","method":"Take"}}]}]}
+     "code":{"file":"party/src/kitchen.go","line":6,"endLine":12,"type":"Jar","method":"Take"}}]}]}
 ```
 
 | Part | What it says |
@@ -407,7 +408,7 @@ It takes files and folders, and prints one line of JSON. For the jar above, that
 | `digest` | changes when the text of the model changes, or that of a file that it reads. Comments at the end of the model do not count. Compare digests of one version of Qedo only. |
 | `reads` | the files that the model takes in with `use` and `refines`, also through others |
 | `link` | how the model says which code belongs to it: `annotations`, `mapping` for [a mapping](attached-models.md) in the model file, `service` for [a service](#a-service), or `null` if it does not |
-| `actions` | each action with the method that belongs to it as `code`, or with an `error` that says why there is none |
+| `actions` | each action with the method that belongs to it as `code`, from its `line` to its `endLine`, or with an `error` that says why there is none |
 | `linkError` | why Qedo cannot tell which code belongs to the model, such as an `@location` where there is none, or `null` |
 | `errors` in a model | mistakes that keep Qedo from reading the model or a file that it names. It then has no links. |
 | `errors` at the end | files that Qedo cannot read |
@@ -445,6 +446,14 @@ It stops with a message if it finds nothing, or if it cannot choose:
 
 It finds methods in classes and interfaces of Java, Kotlin and TypeScript, in structs and interfaces of Go, and in
 structs and traits of Rust. It does not find those that a type inherits.
+
+- In Go, a method can be in another file than its type. If the file with the type does not have it, Qedo looks in the others of the
+  same folder and package, but does not follow links to files there. If several have it, such as `jar_linux.go` and `jar_windows.go`, Qedo cannot choose: bind a small method
+  beside the type that calls it. A `Reset` or `Observe` in another file needs `@reset` or `@observe`.
+- `qedo prove` and `qedo instrument` need the type and its methods in one file.
+- A type can have parameters of its own, such as `Jar[T]` or `Jar<T>`. Name it without them: `@bind("Jar")`. `qedo bindings` and
+  `qedo links` then find its methods in all languages. `qedo bind` writes adapters for such a type only in Java, and `qedo prove`
+  and `qedo instrument` do not support one in Go or Rust.
 
 ## Verification without application edits
 
