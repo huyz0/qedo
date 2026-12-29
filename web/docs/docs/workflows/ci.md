@@ -42,7 +42,7 @@ CI is a computer that checks every change before it gets in. It never gets tired
    qedo verify --complete cookie-jar.qed party.log
    ```
 
-5. **Prove** the methods and models that you [proved before](../connect/prove.mdx). This needs Z3 on the build server:
+5. **Prove** the methods and models that you [proved before](../connect/prove.mdx). The first proof downloads Z3. Keep the folder `~/.cache/qedo` between builds, or each one downloads it again:
 
    ```sh
    qedo induct any-jar.qed

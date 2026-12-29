@@ -174,8 +174,8 @@ correct bank, and on wrong ones that must fail.
 
 ## Static proofs
 
-A test tries some numbers. A **proof** shows that a method follows its action for all numbers. It needs the program
-[Z3](https://github.com/Z3Prover/z3) on your PATH. Try it with [a bank in Java](../examples/attached/Bank.java), from the root of the Qedo repository:
+A test tries some numbers. A **proof** shows that a method follows its action for all numbers. The first one
+[downloads Z3](https://huyz0.github.io/qedo/docs/command-line/#install), the program that looks for the proof. Try it with [a bank in Java](../examples/attached/Bank.java), from the root of the Qedo repository:
 
 ```sh
 qedo prove examples/bank.qed --attach examples/attached/bank.attach.yaml \

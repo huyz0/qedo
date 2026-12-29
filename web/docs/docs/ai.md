@@ -56,11 +56,13 @@ Other programs ask for a command and its arguments, often in a file like this:
 | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | `check`   | Checks a model and shows a run that breaks each rule. It explores for a minute unless the agent asks for longer.                                |
 | `explore` | Follows one run, step by step: the state, the rules it breaks, the steps that are possible next, and the value of any expression.               |
-| `prove`   | Tries to [prove the rules for any number of actors](generated/induction.md), like `qedo induct`. It needs [z3](https://github.com/Z3Prover/z3). |
+| `prove`   | Tries to [prove the rules for any number of actors](generated/induction.md), like `qedo induct`. The first time, it downloads [Z3](command-line.md#install). |
 | `verify`  | Compares [logs of real code](real-code.md) with a model.                                                                                        |
 | `guide`   | Gives pages about the language, with examples and patterns.                                                                                     |
 
 The first line of a check says `HOLDS`, `FAILS` or `NOT DECIDED`, so that an unfinished check is not taken for a pass.
+
+`prove` can take long the first time, because it downloads Z3. Your agent may stop waiting before that is done. On a slow connection, run `qedo induct` once in a terminal first.
 
 ## What to ask
 

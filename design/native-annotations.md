@@ -423,7 +423,7 @@ qedo instrument examples/native-bank.qed --impl Bank --action Teller.transfer --
 | Command | What it does | What it needs |
 | --- | --- | --- |
 | `qedo bind` | writes the [adapter](bindings.md) for generated tests | one type with a method for every action |
-| `qedo prove` | [proves](#proofs-from-compiler-output) that one method follows its action | the program [Z3](https://github.com/Z3Prover/z3) on your PATH, and the fields of all variables. It works without `reset` and `observe`. |
+| `qedo prove` | [proves](#proofs-from-compiler-output) that one method follows its action | the fields of all variables. The first proof [downloads Z3](https://huyz0.github.io/qedo/docs/command-line/#install). It works without `reset` and `observe`. |
 | `qedo instrument` | writes a copy of the file in which one method also [logs its steps](attached-models.md#runtime-instrumentation) | the fields of all variables, and `--actor-id` with the variable that holds the number of the copy |
 
 `qedo prove` without `--lower` and `qedo instrument` accept only models with two variables, and methods of a [very simple shape](attached-models.md#static-proofs).
@@ -432,7 +432,7 @@ qedo instrument examples/native-bank.qed --impl Bank --action Teller.transfer --
 
 Add `--lower`, and Qedo proves the method as the compiler sees it. This accepts nearly ordinary code:
 local variables, calls of other methods, early returns, pointers, loops with an end and locks.
-It works for Go, Java, Kotlin, Rust and TypeScript, and needs Z3 and the compiler of the language: Go 1.25, JDK 17 or
+It works for Go, Java, Kotlin, Rust and TypeScript, and needs the compiler of the language: Go 1.25, JDK 17 or
 later, `rustc`, or Node.js with the package `typescript`, version 5, 6, or 7.1 or newer, in your project. The lesson
 [Prove a method](https://huyz0.github.io/qedo/docs/connect/prove/) shows it step by step.
 [Build Kotlin first](flow-format.md#java-and-kotlin).
