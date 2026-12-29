@@ -29,6 +29,9 @@ pub struct Bindings {
     pub ignored: BTreeSet<String>,
 }
 
+/// Longer names of code are not used, as many actions can share one.
+pub const LONGEST_NAME: usize = 1000;
+
 impl Target {
     /// The file with the method, once it is resolved.
     pub fn method_file(&self) -> &Path {
@@ -259,6 +262,12 @@ pub fn bindings_in(
     whole: Option<&Model>,
     workspace: Option<&Path>,
 ) -> Result<Bindings, String> {
+    // Each action gets those of its model or actor.
+    let values = model.annotations.values().flatten();
+    let mut values = values.flat_map(|tag| tag.args.iter().map(|(_, value)| &value.value));
+    if values.any(|value| value.len() > LONGEST_NAME) {
+        return Err("a name in an annotation is too long".into());
+    }
     let ctx = Context {
         model,
         files: locations_in(at, path, model, workspace)?,
@@ -266,6 +275,9 @@ pub fn bindings_in(
     let mut defaults = Target::default();
     for item in &model.items {
         if let ItemKind::Model(name) = &item.kind {
+            if name.value.len() > LONGEST_NAME {
+                return Err("the name of the model is too long for a type".into());
+            }
             defaults.host = name.value.clone();
             defaults = ctx.scope(item.span, &defaults);
         }

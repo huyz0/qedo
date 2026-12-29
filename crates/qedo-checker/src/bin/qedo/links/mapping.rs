@@ -75,6 +75,14 @@ impl Names {
             variables,
         }
     }
+
+    pub fn actions(&self) -> BTreeSet<&str> {
+        self.actions.iter().map(|(name, _)| name.as_str()).collect()
+    }
+
+    pub fn variables(&self) -> BTreeSet<&str> {
+        self.variables.iter().map(String::as_str).collect()
+    }
 }
 
 type Mapped = (native::Bindings, Vec<Value>);
@@ -93,9 +101,7 @@ pub(super) fn mapped(
         return Err(format!("the mapping is for a model {model}"));
     }
     let source = find(places, folder, mapping.get("source")?)?;
-    let actions = names.actions.iter().map(|(name, _)| name.as_str());
-    let variables = names.variables.iter().map(String::as_str);
-    let mut plan = mapping.bindings(&source, &actions.collect(), &variables.collect())?;
+    let mut plan = mapping.bindings(&source, &names.actions(), &names.variables())?;
     let mut seen = places.seen.borrow_mut();
     let mut actions = vec![];
     for (name, line) in &names.actions {

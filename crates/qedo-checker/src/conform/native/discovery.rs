@@ -181,6 +181,27 @@ pub fn resolve(key: &str, t: &mut Target) -> Result<(), String> {
     resolve_in(&Disk, key, t, &mut Seen::default())
 }
 
+/// The files that a type can be in, for many actions of it: the only one, two if it
+/// is ambiguous, or the first that cannot be parsed. Else one without it.
+pub fn declaring(at: &dyn Sources, files: &[PathBuf], host: &str, seen: &mut Seen) -> Vec<PathBuf> {
+    let mut found = vec![];
+    for file in files {
+        match seen.methods(at, file, host) {
+            Ok(None) => continue,
+            Ok(Some(_)) => found.push(file.clone()),
+            Err(_) if found.is_empty() => return vec![file.clone()],
+            Err(_) => return vec![found.remove(0), file.clone()],
+        }
+        if found.len() == 2 {
+            return found;
+        }
+    }
+    if found.is_empty() {
+        found.extend(files.first().cloned());
+    }
+    found
+}
+
 /// [`resolve`], with files from elsewhere than the disk, and for one of several
 /// actions of the same code.
 pub fn resolve_in(
