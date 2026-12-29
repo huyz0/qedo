@@ -13,6 +13,7 @@
 #![forbid(unsafe_code)]
 
 mod data;
+mod division;
 mod example;
 mod expr;
 mod model;

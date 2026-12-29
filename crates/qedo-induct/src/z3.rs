@@ -1,7 +1,7 @@
 //! Runs questions with Z3.
 
 use crate::query::OTHER_SEARCH;
-use crate::Answer;
+use crate::{smt, Answer};
 use std::io::{Error, Read, Result, Write};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
@@ -59,7 +59,11 @@ impl Z3 {
         if left == 0 {
             return Ok(Answer::Unknown("there was no time for it".into()));
         }
-        let timeout = limit(script, self.timeout).min(left);
+        // The option in a script would count instead of a lower limit here. A
+        // script has one if it is only a try, so it leaves time for the others.
+        let (own, script) = smt::limit(script);
+        let own = own.map_or(u32::MAX, |own| own.min(left / 10).max(1));
+        let timeout = limit(script, self.timeout).min(own).min(left);
         let mut child = Command::new(&self.program)
             .args(["-in", "-smt2", &format!("-t:{timeout}")])
             // Values in full, without names for parts of them.

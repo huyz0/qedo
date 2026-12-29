@@ -748,7 +748,7 @@ Three mistakes show up only when Qedo starts the model. They begin with `Model e
 
 ## Proofs for every size {#proofs-for-every-size}
 
-`qedo check` tries the sizes that you name. If a jar with 1, 2 and 3 cookies works, does one with 1000? `qedo induct` looks for a proof that covers every size at once. It needs the program [Z3](command-line.md#install).
+`qedo check` tries the sizes that you name. If a jar with 1, 2 and 3 cookies works, does one with 1000? `qedo induct` looks for a proof that covers every size at once. It uses the program [Z3](command-line.md#install), which it downloads the first time.
 
 Name the size below `check:`, such as [`Size in 1..3`](#sweep). The proof is then for every `Size`, not only for these three. Without that line, it is a proof for one size only.
 

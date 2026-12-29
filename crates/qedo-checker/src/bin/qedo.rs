@@ -88,6 +88,9 @@ mod resolve;
 #[path = "qedo/service.rs"]
 mod service;
 #[cfg(not(target_family = "wasm"))]
+#[path = "qedo/solver.rs"]
+mod solver;
+#[cfg(not(target_family = "wasm"))]
 #[path = "qedo/studio.rs"]
 mod studio;
 #[cfg(not(target_family = "wasm"))]

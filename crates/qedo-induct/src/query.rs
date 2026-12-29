@@ -1,6 +1,7 @@
 //! The questions a proof asks a solver, and what the answers mean.
 
 use crate::data::{Example, Named};
+use crate::division;
 use crate::example;
 use crate::expr::{sort, Cx, Duty, Env, State, Total, R};
 use crate::model::{Model, Name, Stop};
@@ -34,6 +35,9 @@ pub struct Limits {
     /// A question about an example with more bytes than this stays without an
     /// answer. The solver has no time limit while it reads one.
     pub text: usize,
+    /// How long the solver looks for an answer to one question. `ask` sees to
+    /// that. Here it only says whether a first try can be shorter.
+    pub question: Duration,
     /// Asks about each rule whether it holds at the start, and whether steps keep
     /// it if all rules about single states hold before them, also those that are
     /// not proved. So the rules are proved only if the report says that of every
@@ -59,6 +63,7 @@ impl Default for Limits {
             named: vec![],
             writing: Duration::from_secs(10),
             text: 16 << 20,
+            question: Duration::MAX,
             together: None,
         }
     }
@@ -128,6 +133,16 @@ const BATCH: usize = 32;
 /// helps, so [`crate::Z3`] gives it little time.
 pub const OTHER_SEARCH: &str =
     "(set-option :smt.arith.solver 2)\n(set-option :smt.auto_config false)\n";
+
+/// How to ask questions.
+#[derive(Clone, Copy)]
+enum Way {
+    Plain,
+    /// With little time for those that divide by a number that is not known.
+    Quick,
+    /// With [`OTHER_SEARCH`].
+    Other,
+}
 
 /// Why the solver was not asked. Other settings do not make a question shorter.
 const TOO_LONG: &str = "the question is too long";
@@ -1152,6 +1167,10 @@ impl<'a> Search<'_, 'a> {
     /// Asks as [`Search::answers`] does, and once more in other ways where the
     /// solver has no answer. A list of the members of sets can help it. It can
     /// also take much longer with one, so the questions without lists come first.
+    ///
+    /// A question about a proof that divides by an unknown number has little
+    /// time at first. Without an answer, the solver gets facts about divisions,
+    /// then the question itself again.
     fn settle(
         &mut self,
         proof: &mut Proof,
@@ -1160,13 +1179,17 @@ impl<'a> Search<'_, 'a> {
         asked: Vec<(usize, Question)>,
         find: bool,
     ) -> Vec<(usize, Question, Answer)> {
-        let mut out = self.answers(proof, asked, find, "");
+        let quick = !find && self.limits.question > division::FIRST;
+        let first = if quick { Way::Quick } else { Way::Plain };
+        let mut out = self.answers(proof, asked, find, first);
         if find {
             let open = unanswered(&out);
             let again = out.iter().filter(|a| open.contains(&(a.0, a.1.place)));
             let again = again.filter(|a| a.2 != Answer::Unknown(TOO_LONG.into()));
             let again = again.map(|a| (a.0, a.1.clone())).collect();
-            replace(&mut out, self.answers(proof, again, find, OTHER_SEARCH));
+            replace(&mut out, self.answers(proof, again, find, Way::Other));
+        } else {
+            self.settle_divisions(proof, &mut out, quick);
         }
         let open = unanswered(&out);
         let mut again = vec![];
@@ -1180,8 +1203,49 @@ impl<'a> Search<'_, 'a> {
             let questions = questions.into_iter().map(|q| (i, q));
             again.extend(questions.filter(|(i, q)| open.contains(&(*i, q.place))));
         }
-        replace(&mut out, self.answers(proof, again, find, ""));
+        replace(&mut out, self.answers(proof, again, find, Way::Plain));
         out
+    }
+
+    /// Asks open questions that divide by an unknown number with facts about
+    /// divisions. Those without a proof are asked again as they are, if they
+    /// were only tried for a short time (`quick`).
+    fn settle_divisions(
+        &mut self,
+        proof: &Proof,
+        out: &mut [(usize, Question, Answer)],
+        quick: bool,
+    ) {
+        let open = unanswered(out);
+        let open = (0..out.len()).filter(|n| open.contains(&(out[*n].0, out[*n].1.place)));
+        let open: Vec<_> = open.collect();
+        let asked: Vec<_> = open.iter().map(|n| &out[*n].1).collect();
+        let proved = self.divided(proof, &asked);
+        let mut again = vec![];
+        for (n, proved) in open.into_iter().zip(proved) {
+            match proved {
+                Some(true) => out[n].2 = Answer::Unsat,
+                Some(false) if quick => again.push((out[n].0, out[n].1.clone())),
+                _ => {}
+            }
+        }
+        replace(out, self.answers(proof, again, false, Way::Plain));
+    }
+
+    /// Which of some questions have a proof with the facts of [`division`], or
+    /// nothing for one that these say nothing about.
+    fn divided(&mut self, proof: &Proof, asked: &[&Question]) -> Vec<Option<bool>> {
+        let mut proved = vec![];
+        for asked in asked.chunks(BATCH) {
+            let write = |q: &&Question| division::with_facts(&proof.script(q, false));
+            let scripts: Vec<_> = asked.iter().map(write).collect();
+            let has_facts: Vec<_> = scripts.iter().map(Option::is_some).collect();
+            let scripts: Vec<_> = scripts.into_iter().flatten().collect();
+            let mut answers = self.ask(&scripts).into_iter();
+            let next = |has: bool| has.then(|| answers.next() == Some(Answer::Unsat));
+            proved.extend(has_facts.into_iter().map(next));
+        }
+        proved
     }
 
     /// Asks about each part until one of its questions is satisfiable.
@@ -1190,13 +1254,20 @@ impl<'a> Search<'_, 'a> {
         proof: &Proof,
         mut questions: Vec<(usize, Question)>,
         find: bool,
-        settings: &str,
+        way: Way,
     ) -> Vec<(usize, Question, Answer)> {
         let mut out = vec![];
         let mut settled = BTreeSet::new();
         while !questions.is_empty() {
             let rest = questions.split_off(questions.len().min(BATCH));
-            let write = |(_, q): &(usize, Question)| settings.to_owned() + &proof.script(q, find);
+            let write = |(_, q): &(usize, Question)| {
+                let script = proof.script(q, find);
+                match way {
+                    Way::Plain => script,
+                    Way::Quick => division::quickly(script),
+                    Way::Other => OTHER_SEARCH.to_owned() + &script,
+                }
+            };
             let write = || questions.iter().map(write).collect::<Vec<_>>();
             let scripts = match find {
                 true => self.timed(|_| write()),

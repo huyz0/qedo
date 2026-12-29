@@ -419,7 +419,7 @@ The comments need the lines `state`, `reset` and `observe`, with every variable 
 `state`. For [`--lower`](native-annotations.md#proofs-from-compiler-output) `state` is enough, and the fields must have the
 names of the variables. The lines `field` and `ignore` are for tests only.
 
-Use the native CLI with Z3 (default) or cvc5 on `PATH`. Both check the same
+Use the native CLI with Z3 (default, downloaded for the first proof) or cvc5 on `PATH`. Both check the same
 SMT-LIB queries. The command reads the annotated source without executing the
 bank or generating schedules. Run the normal host build and tests as well.
 They check types, dispatch and integration assumptions that the solver cannot see.
@@ -814,7 +814,8 @@ contract through an incorrect guard, incorrect arithmetic or stale arguments.
 
 ### Running the checks
 
-After phase 10 setup, install Z3 or cvc5 on PATH. The default solver is Z3.
+After phase 10 setup, nothing is needed for Z3, the default solver, which the first proof
+downloads. Install cvc5 on PATH to use that instead.
 Use a new output directory, since report creation refuses to overwrite files.
 
 ```sh

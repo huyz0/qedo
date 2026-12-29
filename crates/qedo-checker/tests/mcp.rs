@@ -23,7 +23,11 @@ impl Client {
     }
 
     /// With commands from these directories.
-    fn with(mut dirs: Vec<PathBuf>) -> Client {
+    fn with(dirs: Vec<PathBuf>) -> Client {
+        Client::with_env(dirs, &[])
+    }
+
+    fn with_env(mut dirs: Vec<PathBuf>, set: &[(&str, &Path)]) -> Client {
         // The mutation job keeps the solver off `PATH`, and names its directory.
         dirs.extend(std::env::var_os("QEDO_TEST_SOLVER").map(PathBuf::from));
         dirs.extend(std::env::split_paths(&std::env::var_os("PATH").unwrap()));
@@ -31,6 +35,7 @@ impl Client {
             .arg("mcp")
             .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
             .env("PATH", std::env::join_paths(dirs).unwrap())
+            .envs(set.iter().copied())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -828,6 +833,31 @@ fn solvers_end_with_their_call() {
     c.child.wait().unwrap();
     solver.wait(|n| n == 0);
     fs::remove_dir_all(solver.0).unwrap();
+}
+
+/// A note about the solver is no error. Without a connection it comes each time.
+#[cfg(unix)]
+#[test]
+fn rules_that_are_not_proved_with_another_solver() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = std::env::temp_dir().join(format!("qedo mcp other {}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let solver = "[ \"$1\" = --version ] && echo Z3 version 4.8.12 && exit\n\
+                  while read -r line; do :; done\necho unknown";
+    for (name, text) in [("z3", solver), ("curl", "echo no network >&2\nexit 6")] {
+        fs::write(dir.join(name), format!("#!/bin/sh\n{text}\n")).unwrap();
+        fs::set_permissions(dir.join(name), fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let cache = dir.join("cache");
+    let set = [("QEDO_Z3", Path::new("")), ("QEDO_CACHE", &cache)];
+    let mut c = Client::with_env(vec![dir.clone()], &set);
+    let text = c
+        .call("prove", json!({"path": "examples/lock.qed"}))
+        .unwrap();
+    assert!(text.contains("UNKNOWN one at a time"), "{text}");
+    assert!(text.contains("using Z3 4.8.12 from PATH"), "{text}");
+    c.close();
+    fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]

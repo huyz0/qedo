@@ -118,7 +118,7 @@ pub(super) fn list() -> Value {
             "prove",
             "Prove rules for every size",
             "Tries to prove the rules of a model for any number of actors, not only the number that it \
-             names. Needs the solver z3. NOT PROVED does not mean that a rule is wrong: it shows a \
+             names. Downloads the solver Z3 the first time. NOT PROVED does not mean that a rule is wrong: it shows a \
              state that needs another rule to exclude it.",
             &["path"],
             json!({
@@ -620,7 +620,7 @@ fn command(job: &Job, args: &[String]) -> Outcome {
     match status.code() {
         Some(0..=1) => Ok(text),
         // Rules that were not proved are an answer too.
-        Some(2) if errors.is_empty() => Ok(text),
+        Some(2) if errors.lines().all(crate::solver::is_note) => Ok(text),
         _ => Err(format!("qedo {}: {status}\n{text}", args[0])),
     }
 }

@@ -1,0 +1,4 @@
+# `cargo test` and `cargo run` use the `z3` on `PATH`, whatever its version, and
+# download nothing. The installed command does.
+[env]
+QEDO_Z3 = "z3"

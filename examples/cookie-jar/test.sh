@@ -1,7 +1,8 @@
 #!/bin/sh
 # Does what the lessons under "Connect your code" say, in the languages given
 # (default: all). The jar must pass, and must fail once it is broken. QEDO names
-# the qedo command. The proofs need Z3.
+# the qedo command. The proofs download
+# Z3 unless its tested version is on PATH.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 qedo=${QEDO:-qedo}

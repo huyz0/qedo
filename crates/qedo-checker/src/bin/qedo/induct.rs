@@ -34,6 +34,14 @@ fn for_search(left: Duration) -> Duration {
     left / 4 * 3
 }
 
+/// The same limits, with this many milliseconds for each question.
+fn with_time(limits: &Limits, ms: u32) -> Limits {
+    Limits {
+        question: Duration::from_millis(ms.into()),
+        ..limits.clone()
+    }
+}
+
 fn export(dir: &Path, first: usize, scripts: &[String]) -> std::io::Result<()> {
     std::fs::create_dir_all(dir)?;
     for (i, script) in scripts.iter().enumerate() {
@@ -100,7 +108,6 @@ pub(super) fn run(rest: &[String]) -> ExitCode {
         Ok(src) => src,
         Err(code) => return code,
     };
-    let begun = Instant::now();
     let err = ExitCode::from(2);
     // The checker finds mistakes in the model with better messages.
     let parsed = qedo_core::refine::parse(&src, Some(&loader(path)));
@@ -127,16 +134,23 @@ pub(super) fn run(rest: &[String]) -> ExitCode {
         suggest: suggest.then_some(time.as_secs()),
         helped: suggest::helped(&models),
     };
+    let program = super::solver::find("z3");
+    // A download does not count.
+    let begun = Instant::now();
     let mut sent = 0;
     let mut ask_for = |scripts: &[String], ms: u32, time: Duration| {
-        let z3 = Z3 {
-            program: "z3".into(),
-            timeout: ms,
-        };
+        // They are of use without a solver too.
         if let Some(dir) = args.value("--smt-out") {
             export(Path::new(dir), sent, scripts)?;
         }
         sent += scripts.len();
+        let program = program.as_ref();
+        let z3 = Z3 {
+            program: program
+                .map_err(|e| std::io::Error::other(format!("z3: {e}")))?
+                .clone(),
+            timeout: ms,
+        };
         z3.ask_within(scripts, time)
     };
     // Everything takes this much time together.
@@ -165,6 +179,7 @@ pub(super) fn run(rest: &[String]) -> ExitCode {
         },
         writing: Duration::from_millis(ms.into()),
         text: Limits::default().text,
+        question: Duration::from_millis(ms.into()),
         together: None,
     };
     let live = suggest && std::io::stderr().is_terminal();
@@ -188,7 +203,13 @@ pub(super) fn run(rest: &[String]) -> ExitCode {
         let left = until.map(|until| until.saturating_duration_since(Instant::now()));
         ask_for(scripts, first, left.unwrap_or(Duration::MAX))
     };
-    let proved = prove(&src, &parsed.model, limits.clone(), &mut ask, &mut confirm);
+    let proved = prove(
+        &src,
+        &parsed.model,
+        with_time(&limits, first),
+        &mut ask,
+        &mut confirm,
+    );
     let mut report = match unpacked(proved) {
         Ok(report) => report,
         Err(stop) => return stopped(stop),
@@ -222,6 +243,7 @@ pub(super) fn run(rest: &[String]) -> ExitCode {
                 named: q.sizes.to_vec(),
                 writing: Duration::from_millis(ms.into()),
                 text: Limits::default().text,
+                question: Duration::from_millis(ms.into()),
                 together: q.together,
             };
             let mut ask = |scripts: &[String]| {
@@ -455,6 +477,12 @@ mod tests {
     #[test]
     fn parts_of_the_time() {
         assert_eq!([1, 29, 30, 20_000].map(quick), [1, 1, 1, 666]);
+        let all = Limits {
+            size: 7,
+            ..Limits::default()
+        };
+        let short = with_time(&all, 250);
+        assert_eq!((short.size, short.question.as_millis()), (7, 250));
         let parts = [0, 8, 600].map(|s| for_search(Duration::from_secs(s)).as_secs());
         assert_eq!(parts, [0, 6, 450]);
         assert_eq!(for_proof(Duration::from_secs(600)).as_secs(), 300);
