@@ -560,6 +560,17 @@ pub enum EventPat {
     Progress,
 }
 
+impl EventPat {
+    pub fn who(&self) -> Option<&Who> {
+        match self {
+            EventPat::Step { who, .. }
+            | EventPat::Send { who, .. }
+            | EventPat::Receive { who, .. } => Some(who),
+            EventPat::State(_) | EventPat::Progress => None,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub enum Link {
     Then,
@@ -787,7 +798,7 @@ pub struct Model {
     pub either: Option<Span>,
     /// Variants without fields of types that also have variants with fields.
     pub constants: HashSet<Sym>,
-    /// Interchangeable actor copies, when the check uses symmetry reduction
+    /// Interchangeable actor copies and names, when the check uses symmetry reduction
     /// (set by [`crate::report::run_with`]).
     pub symmetry: Option<std::sync::Arc<crate::symmetry::Symmetry>>,
     /// The text of the model and its modules, to show parts of them.
@@ -795,6 +806,38 @@ pub struct Model {
 }
 
 impl Model {
+    /// The code of a unit that has some.
+    pub fn program(&self, unit: &Unit) -> Option<u32> {
+        match (&unit.kind, unit.owner) {
+            (UnitKind::Program { prog, .. }, _) => Some(*prog),
+            (UnitKind::Process, Some((a, _))) => {
+                Some(self.actors[a as usize].process.as_ref()?.prog)
+            }
+            _ => None,
+        }
+    }
+
+    /// Whether `enabled` with this pattern, and so many values, looks at the
+    /// steps of `unit`, if they are of the right copy.
+    pub fn asks_about(&self, pat: &EventPat, values: usize, unit: &Unit) -> bool {
+        if values > 0 && !self.takes(unit, values) {
+            return false;
+        }
+        match (pat, &unit.kind, unit.owner) {
+            (EventPat::Step { name, .. }, UnitKind::Program { event, .. }, _) => {
+                *event == Some(*name)
+            }
+            (EventPat::Step { name, .. }, UnitKind::Process, Some((a, _))) => {
+                let process = self.actors[a as usize].process.as_ref();
+                process.is_some_and(|p| p.label_at.values().any(|label| label == name))
+            }
+            (EventPat::Send { .. } | EventPat::Receive { .. }, kind, _) => {
+                matches!(kind, UnitKind::Program { .. } | UnitKind::Process)
+            }
+            _ => false,
+        }
+    }
+
     /// Whether `unit` can take so many values for its parameters.
     pub fn takes(&self, unit: &Unit, values: usize) -> bool {
         let UnitKind::Program { prog, .. } = &unit.kind else {

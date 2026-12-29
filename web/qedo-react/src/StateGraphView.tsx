@@ -24,7 +24,7 @@ export function stateLabel(model: Model, s: State, index: number): string {
 export function tracePath(graph: StateGraph, trace: Trace | null): number[] {
   if (trace === null) return [];
   const index = new Map(graph.states.map((s, i) => [JSON.stringify(s), i]));
-  return trace.steps.map((s) => index.get(JSON.stringify(s.state)) ?? -1);
+  return trace.steps.map((s) => s.at ?? index.get(JSON.stringify(s.state)) ?? -1);
 }
 
 /** The step an edge takes: the action, or for a process the copy and step. */

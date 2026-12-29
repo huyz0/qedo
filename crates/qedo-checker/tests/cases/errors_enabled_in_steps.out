@@ -1,0 +1,53 @@
+error: `Go` asks whether it is possible itself
+  --> 12:10
+   |
+12 |     when go
+   |          ^^
+   = help: a step can only ask about steps that do not ask about it, also not through others
+error: this step has already changed something or taken a message, so `enabled` cannot say what was possible when it started
+  --> 16:9
+   |
+16 |     x = 1 if enabled Go else 0
+   |         ^^^^^^^^^^^^^^^^^^^^^^
+   = help: ask before the first change, or write `was enabled …`
+error: this step has already changed something or taken a message, so `enabled` cannot say what was possible when it started
+  --> 25:12
+   |
+25 |     assert go
+   |            ^^
+   = help: ask before the first change, or write `was enabled …`
+error: whether `A.One` is possible would depend on itself: it asks about `A.Two`, which asks about `A.Three`, which asks about `A.One`
+  --> 29:14
+   |
+29 |         when not enabled A[1].Two
+   |              ^^^^^^^^^^^^^^^^^^^^
+   = help: a step can only ask about steps that do not ask about it, also not through others
+error: this step has already changed something or taken a message, so `enabled` cannot say what was possible when it started
+  --> 38:13
+   |
+38 |         x = 1 if enabled me.One else 0
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: ask before the first change, or write `was enabled …`
+error: whether `B.One` is possible would depend on itself: it asks about `on Pong` of `C`, which asks about `B.One`
+  --> 42:14
+   |
+42 |         when enabled A[2].One and enabled (C receives _)
+   |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: a step can only ask about steps that do not ask about it, also not through others
+error: the process of `B` asks whether it is possible itself
+  --> 46:18
+   |
+46 |             when enabled B.next
+   |                  ^^^^^^^^^^^^^^
+   = help: a step can only ask about steps that do not ask about it, also not through others
+error: this step has already changed something or taken a message, so `enabled` cannot say what was possible when it started
+  --> 51:24
+   |
+51 |                 assert go
+   |                        ^^
+   = help: ask before the first change, or write `was enabled …`
+error: a step of a monitor cannot ask what is `enabled`
+  --> 62:13
+   |
+62 |         n = 1 if go else 0
+   |             ^^^^^^^^^^^^^^

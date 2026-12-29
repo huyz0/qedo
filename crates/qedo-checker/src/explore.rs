@@ -267,6 +267,10 @@ pub struct TraceStep {
     pub unit: Option<u32>,
     pub events: Vec<Event>,
     pub state: State,
+    /// The number of this state in the graph of the search, if it comes from
+    /// there. The state there can have other names for the copies, for
+    /// example.
+    pub at: Option<u32>,
 }
 
 #[derive(Clone, Debug)]
@@ -292,6 +296,7 @@ impl Trace {
                         .map(|(_, ev)| g.events[ev as usize].0.clone())
                         .unwrap_or_default(),
                     state: g.state(*s),
+                    at: Some(*s),
                 })
                 .collect(),
             loop_start: None,
@@ -661,6 +666,7 @@ pub fn holds<'a>(
         start: false,
         depth: Cell::new(0),
         reads: None,
+        patience: None,
     };
     let mut f = vec![Value::None; frame];
     let v = eval(&env, e, &mut f)?;
@@ -871,6 +877,10 @@ pub struct Progress {
     pub memory: usize,
 }
 
+/// The stack of a worker thread. By default it is smaller than that of the main
+/// one, and definitions and questions about `enabled` can go deep.
+pub(crate) const STACK: usize = 8 << 20;
+
 /// Runs `f` on `0..n` on up to `workers` threads, `chunk` items at a time,
 /// and returns the results in order.
 pub fn par_map<T: Send>(
@@ -885,22 +895,27 @@ pub fn par_map<T: Send>(
         return (0..n).map(f).collect();
     }
     let next = std::sync::atomic::AtomicUsize::new(0);
+    let work = || {
+        let mut mine = Vec::new();
+        loop {
+            let c = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let start = c * chunk;
+            if start >= n {
+                return mine;
+            }
+            mine.push((c, (start..(start + chunk).min(n)).map(&f).collect()));
+        }
+    };
     let mut parts: Vec<(usize, Vec<T>)> = std::thread::scope(|scope| {
-        let handles: Vec<_> = (0..threads)
-            .map(|_| {
-                scope.spawn(|| {
-                    let mut mine = Vec::new();
-                    loop {
-                        let c = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                        let start = c * chunk;
-                        if start >= n {
-                            return mine;
-                        }
-                        mine.push((c, (start..(start + chunk).min(n)).map(&f).collect()));
-                    }
-                })
-            })
-            .collect();
+        let start = |_| {
+            let thread = std::thread::Builder::new().stack_size(STACK);
+            thread.spawn_scoped(scope, work).ok()
+        };
+        // The system may allow fewer threads, or none.
+        let handles: Vec<_> = (0..threads).map_while(start).collect();
+        if handles.is_empty() {
+            return work();
+        }
         handles
             .into_iter()
             .flat_map(|h| h.join().expect("a worker thread panicked"))
@@ -2766,6 +2781,7 @@ fn step_matches(
         start: false,
         depth: Cell::new(0),
         reads: None,
+        patience: None,
     };
     match pat {
         EventPat::State(c) => {
@@ -3897,6 +3913,16 @@ mod patience_tests {
 
     #[test]
     fn long_steps_ask_whether_to_stop() {
+        // Each of 13 actions asks twice about the one before, so action `i` leads
+        // to 2 + 4 + … + 2^i questions.
+        let ask = |i: usize| {
+            format!(
+                "action s{}:\n    when enabled s{i} or enabled s{i}\n",
+                i + 1
+            )
+        };
+        let questions: Vec<String> = (0..12).map(ask).collect();
+        let questions = format!("action s0:\n    when x > 0\n{}", questions.concat());
         // One question before each state, and one for each 65
         // actions and choices in it.
         for (model, states, asks) in [
@@ -3940,6 +3966,7 @@ mod patience_tests {
                 200,
                 200 + 100 * 3 + 1,
             ),
+            (&questions, 1, 1 + (2 * 8191 - 13) / 65),
         ] {
             let model = format!("var x: 0..9 = 0\n{model}");
             let (asked, ex) = search(&model, usize::MAX);

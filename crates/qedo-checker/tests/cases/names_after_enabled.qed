@@ -1,0 +1,13 @@
+# Names that a rule asks `enabled` about: one of them is told apart, the others are alike.
+type Name = ana | ben | cy
+var held: set of Name = {}
+var last: Name or none = none
+action Take(n: Name, twice: bool):
+    when n not in held and (twice or last == none)
+    held = with(held, n)
+    last = n
+action Drop(n: Name):
+    when n in held
+    held = without(held, n)
+expect "free can be taken": always ana in held or enabled Take(ana, _)
+expect "wrong": always all n in Name: enabled Take(n, false)

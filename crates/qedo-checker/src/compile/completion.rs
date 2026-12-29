@@ -1252,6 +1252,11 @@ mod tests {
             assert!(has(&q, "Go") && has(&q, "Kid"), "{rule}");
         }
         assert!(has(&at("enabled Kid[1]."), "Up"));
+        // Steps can ask, too.
+        let q = query(&format!("{base}action Stay:\n    when not enabled "));
+        assert!(has(&q, "Go") && has(&q, "Kid"));
+        let q = query(&format!("{base}action Stay:\n    when "));
+        assert!(q.keywords.contains(&"enabled") && !has(&q, "Go"));
         // Its values are like any others.
         for rule in ["", "enabled Go(", "enabled Go(x) == "] {
             let q = at(rule);

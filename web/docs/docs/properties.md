@@ -174,7 +174,7 @@ expect "two at once only with empty hands": always (books[ana] == 1 implies not 
 
 Without brackets, any values will do: `enabled Borrow` means the same as `enabled Borrow(_, _)`. For an action of a copy, write `enabled kid.Eat(1)`, or `enabled Kid.Eat(1)` for any of the copies.
 
-An action can’t ask `last step is` or `enabled`. They are only for rules.
+[A step can ask it too](language/actions.md#when-enabled), such as `when not enabled Eat`. `last step is` is only for rules.
 
 ### An amount that stays the same: `conserved` {#conserved}
 

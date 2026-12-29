@@ -509,6 +509,8 @@ impl Sink {
 #[derive(Clone)]
 pub(super) struct Asks {
     pub kind: Kind,
+    /// Which state the question is about.
+    pub src: Src,
     /// The variables in the state that the question is about, unless it is
     /// the current one.
     pub state: Changes,
@@ -2067,7 +2069,10 @@ impl<'m> Writer<'m> {
         path.cx.view.events = events.to_string();
         path.watching = true;
         let before = path.clone();
-        let c = self.event(&h.event, ev, &mut path.cx)?;
+        self.watching = true;
+        let c = self.event(&h.event, ev, &mut path.cx);
+        self.watching = false;
+        let c = c?;
         let code = Code {
             prog,
             process: None,
@@ -2461,12 +2466,14 @@ impl<'m> Writer<'m> {
         let events = asks.kind != Kind::Step;
         let names = std::mem::take(&mut self.step_names);
         let before = (self.events, self.fuel, self.still, self.leaves, self.found);
+        let reached = std::mem::take(&mut self.reached);
         let asks = self.asks.replace(asks);
         (self.events, self.fuel, self.found) = (events, FUEL, !events);
         let items = self.conditions(unit, at);
         let found = self.found;
         (self.events, self.fuel, self.still, self.leaves, self.found) = before;
         self.asks = asks;
+        self.reached = reached;
         self.step_names = names;
         let items = items?;
         Ok(found.then(|| used(&items, &mut String::new())))

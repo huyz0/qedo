@@ -10,4 +10,5 @@ Checking "FIFO buffer"
     6. Store: input = { value: m1, ready: 1, ack: 1 }, queue = [m1, m1, m1]
   ✓ no runtime errors
   ✓ no deadlock
-All 4 properties hold in all 3,864 reachable states.
+All 4 properties hold in all 676 reachable states.
+Note: symmetry: the names `m1`, `m2` and `m3` are interchangeable, so states that differ only in which name is which were checked once (`symmetry off` checks every one).

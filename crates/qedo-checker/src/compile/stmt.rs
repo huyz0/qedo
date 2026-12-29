@@ -618,6 +618,7 @@ impl Compiler<'_> {
         }
         let (fairness, progress_first) = self.unit_modifiers(modifiers);
         let mut cx = Cx::new(Some(a));
+        cx.step = true;
         cx.proc = Some(ProcBuild::default());
         let mut code = Vec::new();
         self.block(&mut cx, body, &mut code);

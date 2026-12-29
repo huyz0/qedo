@@ -18,6 +18,7 @@ func startDatabase(t *testing.T) string {
 	port := door.Addr().(*net.TCPAddr).Port
 	door.Close()
 	database := embedded.NewDatabase(embedded.DefaultConfig().
+		Version("18.7.0").
 		Port(uint32(port)).
 		RuntimePath(t.TempDir()).
 		StartTimeout(time.Minute).

@@ -207,7 +207,7 @@ upgrading wasm-bindgen.
 
 ```sh
 rustup target add wasm32-unknown-unknown
-cargo install wasm-bindgen-cli --version 0.2.130 --locked
+cargo install wasm-bindgen-cli --version 0.2.131 --locked
 sh web/studio/checker.sh
 cd web/studio
 npm ci

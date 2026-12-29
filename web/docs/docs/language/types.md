@@ -463,8 +463,10 @@ done when len(baked) == 2
 ```
 
 ```text
-All 3 properties hold in all 5 reachable states.
+All 3 properties hold in all 3 reachable states.
 ```
+
+There are five lists, but only three states: with none, one or two flavours. The model treats both flavours the same way, so Qedo [looks at only one of them](../checking.md#symmetry-names).
 
 If nothing keeps it short, there is always a longer list to look at. Qedo follows such a list up to 1,000 items, and tells you if there was more to see:
 

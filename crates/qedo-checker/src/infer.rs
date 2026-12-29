@@ -32,7 +32,7 @@ pub fn wide_ty_of(m: &Model, e: &E, local: &dyn Fn(Local) -> Option<Ty>) -> Opti
 
 /// The most parts of definitions that [`wide_ty_of`] looks at. One that uses
 /// another twice, and so on, would take forever.
-const MOST_PARTS: usize = 5000;
+const MOST_PARTS: usize = 500;
 
 /// What [`wide_ty_of`] may still look at.
 #[derive(Clone, Copy)]
@@ -182,7 +182,10 @@ fn known(m: &Model, e: &E, local: &dyn Fn(Local) -> Option<Ty>, wide: Option<Wid
 
 /// The type of `a - b`, `a & b`, `a | b` or `a + b` for sets and lists.
 fn joined(a: Ty, b: Option<Ty>, op: BinaryOp) -> Option<Ty> {
-    let list = matches!(a, Ty::List(..));
+    let list = match &a {
+        Ty::OneOf(all) => all.iter().all(|v| matches!(v, Value::List(_))),
+        a => matches!(a, Ty::List(..)),
+    };
     let (x, y) = (element_ty(a)?, b.and_then(element_ty));
     let of = |t: Ty| match list {
         true => Ty::List(Box::new(t), usize::MAX),
@@ -243,6 +246,22 @@ pub fn present(t: Ty) -> Ty {
     }
 }
 
+/// The actor of which all values of a type are copies.
+pub fn copies_of(t: Ty) -> Option<u32> {
+    match t {
+        Ty::Actor { actor, .. } => Some(actor),
+        Ty::OneOf(s) => {
+            let mut copies = s.iter().map(|v| match v {
+                Value::Actor(a, _) => Some(*a),
+                _ => None,
+            });
+            let first = copies.next()??;
+            copies.all(|a| a == Some(first)).then_some(first)
+        }
+        _ => None,
+    }
+}
+
 /// The value of a type that has just one.
 pub fn only(t: &Ty) -> Option<Value> {
     match t {
@@ -289,7 +308,8 @@ pub fn part_types(t: Ty) -> Option<Vec<Ty>> {
             let mut parts: Vec<Vec<Value>> = vec![];
             for v in all.iter() {
                 let Value::Tuple(vs) = v else { return None };
-                parts.resize(vs.len(), vec![]);
+                // Another one may be longer: `(1, 2)` beside `(1, 2, 3)`.
+                parts.resize(parts.len().max(vs.len()), vec![]);
                 parts.iter_mut().zip(vs.iter()).for_each(|(p, v)| {
                     p.push(v.clone());
                 });

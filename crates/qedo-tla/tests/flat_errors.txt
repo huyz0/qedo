@@ -1,0 +1,879 @@
+CONSTANT N
+\* cfg
+=====
+CONSTANTS F(_)
+\* cfg
+CONSTANT N = 1
+=====
+D == 1
+\* cfg
+CONSTANT E <- D
+=====
+CONSTANT N
+D == 1
+\* cfg
+CONSTANT N <- E
+=====
+VARIABLE v
+\* cfg
+CONSTANT v <- v
+=====
+VARIABLE v
+\* cfg
+CONSTANT v = 1
+INVARIANT v
+=====
+CONSTANT N
+VARIABLE v
+\* cfg
+CONSTANT N <- v
+=====
+EXTENDS Naturals
+CONSTANT N
+ASSUME T == N > 0
+I == INSTANCE A WITH K <- 1
+\* cfg
+CONSTANT N <- T
+\* A
+CONSTANT K
+=====
+CONSTANT N
+I == INSTANCE A
+\* cfg
+CONSTANT N <- I
+\* A
+D == 1
+=====
+D == 1
+\* cfg
+CONSTANT I <- D T <- D
+=====
+CONSTANT N
+D(x) == x
+\* cfg
+CONSTANT N <- D
+=====
+CONSTANT N(_, _)
+D(x) == x
+\* cfg
+CONSTANT N <- D
+=====
+F(x, G(_)) == x
+D(x, y) == x
+\* cfg
+CONSTANT F <- D
+=====
+CONSTANT N(_)
+\* cfg
+CONSTANT N(1, 2) = 3
+=====
+CONSTANT N(_)
+\* cfg
+CONSTANT N(1) = 3 N(1, 2) = 4
+=====
+CONSTANT N(_)
+\* cfg
+CONSTANT N(1) = 3 N = 4
+=====
+CONSTANT N
+D == 1
+E == 2
+\* cfg
+CONSTANT N <- D D <- E
+=====
+D == 1
+\* cfg
+CONSTANT D <- [A]D
+=====
+EXTENDS A
+D == 1
+\* cfg
+CONSTANT E <- [A]D
+\* A
+F == 1
+=====
+CONSTANT N
+EXTENDS_A == 1
+\* cfg
+CONSTANT N <- [M]EXTENDS_A
+=====
+D == 1
+Init == TRUE
+Next == TRUE
+\* cfg
+SPECIFICATION D
+NEXT Next
+=====
+D == 1
+Init == TRUE
+Next == TRUE
+\* cfg
+SPECIFICATION D
+INIT Init
+=====
+Init == TRUE
+\* cfg
+INIT Init
+=====
+Next == TRUE
+\* cfg
+NEXT Next
+=====
+VARIABLE v
+\* cfg
+=====
+\* cfg
+SPECIFICATION Spec
+=====
+Spec(x) == x
+\* cfg
+SPECIFICATION Spec
+=====
+VARIABLE v
+Spec == v = 1
+\* cfg
+SPECIFICATION v
+=====
+Spec == TRUE
+\* cfg
+SPECIFICATION Spec
+CONSTANT Spec = TRUE
+=====
+VARIABLE v
+Spec == v = 1
+Inv == TRUE
+\* cfg
+SPECIFICATION Spec
+CONSTANT Inv = FALSE
+INVARIANT Inv
+=====
+VARIABLE v
+Spec == v = 1
+Inv == TRUE
+\* cfg
+SPECIFICATION Spec
+CONSTANT Inv = TRUE
+VIEW Inv
+=====
+VARIABLE v
+Spec == v = 1
+THEOREM T == v = 1
+\* cfg
+SPECIFICATION Spec
+INVARIANT T
+=====
+VARIABLE v
+Spec == v = 1
+THEOREM T == v = 1
+\* cfg
+SPECIFICATION Spec
+PROPERTY T
+=====
+VARIABLE v
+Init == v = 1
+THEOREM T == Init => v = 1
+\* cfg
+INIT Init
+NEXT Init
+PROPERTY T
+=====
+VARIABLE v
+Spec == v = 1
+THEOREM T == ASSUME v = 1 PROVE TRUE
+\* cfg
+SPECIFICATION Spec
+PROPERTY T
+=====
+VARIABLE v
+Spec == (v = 1) \cdot (v' = 2)
+\* cfg
+SPECIFICATION Spec
+=====
+VARIABLE v
+F(G(_)) == G(v = 1)
+Spec == F(ENABLED)
+\* cfg
+SPECIFICATION Spec
+=====
+EXTENDS A, Naturals
+I(n) == INSTANCE A WITH N <- N + n
+D(x) == I(x)!G(x)
+VARIABLE v
+Spec == v = G(1)
+\* cfg
+SPECIFICATION Spec
+CONSTANTS
+  N = 1
+  F <- D
+\* A
+EXTENDS Naturals
+CONSTANT N
+F(x) == x
+G(x) == F(x) + 1
+=====
+EXTENDS A
+VARIABLE v
+Spec == v = 1
+Inv == TRUE
+\* cfg
+SPECIFICATION Spec
+CONSTANTS
+  X = 3
+  X = [Zz]3
+  X = [A]4
+  v = 1
+  Inv = TRUE
+INVARIANT Inv
+\* A
+Y == 1
+=====
+CONSTANT C
+VARIABLE v
+Init == v = 1
+\* cfg
+INIT Init
+NEXT Init
+CONSTANT C = 5
+INVARIANT C
+=====
+CONSTANT C
+VARIABLE v
+Init == v = 1
+\* cfg
+INIT Init
+NEXT Init
+CONSTANT C = TRUE
+INVARIANT C
+=====
+I == INSTANCE A
+\* cfg
+INIT I
+NEXT I
+\* A
+D == 1
+=====
+D == 1
+\* cfg
+CONSTANT D!x = 3
+=====
+I == INSTANCE A WITH N <- 1
+\* cfg
+CONSTANTS I!N = 3
+\* A
+CONSTANT N
+=====
+CONSTANT N
+\* cfg
+CONSTANTS N = 3 N!N = 4
+=====
+VARIABLE v
+Spec == v = 1
+Other == v = 1
+THEOREM T == Other => v = 1
+\* cfg
+SPECIFICATION Spec
+PROPERTY T
+=====
+VARIABLE v
+Spec == v = 1
+THEOREM T == Spec /\ v = 1
+\* cfg
+SPECIFICATION Spec
+PROPERTY T
+=====
+Prop == TRUE
+\* cfg
+PROPERTY Prop
+=====
+EXTENDS A
+CONSTANT N
+D == 1
+\* cfg
+CONSTANT N <- K K <- [A]D
+\* A
+K == 2
+=====
+CONSTANTS N, M
+D == 1
+\* cfg
+CONSTANT N <- M M <- D
+=====
+CONSTANT N
+---- MODULE In ----
+K == 2
+====
+D == 1
+\* cfg
+CONSTANT N <- [In]D
+=====
+EXTENDS A, Naturals
+VARIABLE v
+D(x) == LET I == INSTANCE A WITH N <- x IN IF x = 0 THEN 0 ELSE I!H(x - 1)
+Spec == v = H(1)
+\* cfg
+SPECIFICATION Spec
+CONSTANT N = 1 F <- D
+\* A
+CONSTANT N
+F(x) == x
+H(x) == F(x)
+=====
+EXTENDS A
+VARIABLE v
+I == INSTANCE A WITH x <- v
+D == ENABLED (x' = 1 /\ v' = 2)
+Init == x = 1 /\ v = 2 /\ I!E
+\* cfg
+INIT Init
+NEXT Init
+CONSTANT K <- [A] D
+\* A
+VARIABLE x
+K == TRUE
+E == K
+=====
+EXTENDS P, Q
+VARIABLE v
+I == INSTANCE A WITH x <- v
+B == INSTANCE Fair WITH y <- v
+D == B!Keeps
+Init == x = 1 /\ v = 2 /\ I!E
+\* cfg
+INIT Init
+NEXT Init
+CONSTANT K <- [A] D
+\* P
+VARIABLE x
+\* Q
+VARIABLE x
+\* A
+EXTENDS Q
+K == TRUE
+E == K
+\* Fair
+VARIABLE y
+Keeps == WF_y(y' = 1)
+=====
+EXTENDS Clock
+VARIABLE h
+MCNext == Tick /\ h' = x
+MCSpec == x = 0 /\ h = 0 /\ [][MCNext]_<<x, h>>
+I == INSTANCE Clock WITH x <- h
+P == I!Live
+\* cfg
+SPECIFICATION MCSpec
+PROPERTY P
+CONSTANT Next <- MCNext
+\* Clock
+EXTENDS Naturals
+VARIABLE x
+Tick == x' = (x + 1) % 3
+Next == Tick
+Live == WF_x(Next)
+=====
+VARIABLE v
+I == INSTANCE A WITH x <- v
+D == LET step == UNCHANGED v IN step
+Init == v = 1 /\ I!J!E
+\* cfg
+INIT Init
+NEXT Init
+CONSTANT K <- [B] D
+\* A
+VARIABLE x
+J == INSTANCE B WITH y <- x
+\* B
+VARIABLE y
+K == TRUE
+E == ENABLED (y' = 1 /\ K)
+=====
+EXTENDS Naturals
+VARIABLES v, z
+all == <<v, z>>
+Spec == v = 0 /\ z = 0 /\ [][v' = 1 - v /\ z' = z]_v
+I == INSTANCE A WITH x <- v, w <- z
+P == I!Live
+\* cfg
+SPECIFICATION Spec
+PROPERTY P
+CONSTANT rest <- [A] all
+\* A
+EXTENDS Naturals
+VARIABLES x, w
+rest == w
+Step == x' = 1 - x /\ UNCHANGED rest
+Live == WF_x(Step)
+=====
+VARIABLE v
+K == TRUE
+D == v' = 2
+I == INSTANCE A WITH x <- v, op <- K
+Init == v = 1 /\ I!E
+\* cfg
+INIT Init
+NEXT Init
+CONSTANT K <- D
+\* A
+CONSTANT op
+VARIABLE x
+E == ENABLED (x' = 1 /\ op)
+=====
+CONSTANT C(_)
+VARIABLE v
+D(a) == v' = a
+I == INSTANCE A WITH x <- v
+Init == v = 1 /\ I!E
+\* cfg
+INIT Init
+NEXT Init
+CONSTANT C <- D
+\* A
+CONSTANT C(_)
+VARIABLE x
+E == ENABLED (x' = 1 /\ C(2))
+=====
+EXTENDS V
+VARIABLE v
+I == INSTANCE A WITH x <- 5
+D == x
+Init == v = 1 /\ x = 1 /\ I!J!E
+\* cfg
+INIT Init
+NEXT Init
+CONSTANT K <- [B] D
+\* V
+VARIABLE x
+\* A
+EXTENDS V
+J == INSTANCE B WITH y <- x
+\* B
+VARIABLE y
+K == TRUE
+E == ENABLED (y' = 1 /\ UNCHANGED K)
+=====
+EXTENDS A
+I == INSTANCE A WITH y <- x
+Can(P) == ENABLED P
+Init == x = 1 /\ y = 1 /\ I!T
+\* cfg
+INIT Init
+NEXT Init
+CONSTANT K <- Can
+\* A
+VARIABLES x, y
+K(P) == ENABLED P
+T == K(x' = 1 /\ y' = 2)
+=====
+VARIABLE v
+INSTANCE A WITH x <- v
+Same(P) == UNCHANGED P
+Init == v = 1 /\ T
+\* cfg
+INIT Init
+NEXT Init
+CONSTANT K <- [B] Same
+\* A
+VARIABLE x
+J == INSTANCE B WITH y <- x
+T == J!E
+\* B
+VARIABLE y
+K(P) == TRUE
+E == ENABLED (y' = 1 /\ K(y))
+=====
+VARIABLE v
+INSTANCE A WITH x <- v
+All == v
+Init == v = 1 /\ T
+\* cfg
+INIT Init
+NEXT Init
+CONSTANT K <- [A] All
+\* A
+VARIABLE x
+K == 1
+T == WF_x(x' = K)
+=====
+EXTENDS A
+D == 2
+E == 3
+\* cfg
+CONSTANT N = 1
+CONSTANTS F <- [A] D F <- [B] E
+\* A
+CONSTANT N
+INSTANCE B
+K == F
+\* B
+F == 1
+=====
+EXTENDS A
+\* cfg
+CONSTANT N = 1
+CONSTANTS F = [A] 2 F = [B] 3
+\* A
+CONSTANT N
+INSTANCE B
+K == F
+\* B
+F == 1
+=====
+EXTENDS A
+\* cfg
+CONSTANTS F(1) = [A] 2 F = [B] 2
+\* A
+INSTANCE B
+\* B
+F(x) == x
+=====
+EXTENDS A
+\* cfg
+CONSTANTS F = [A] 2 F(1) = [B] 2
+\* A
+INSTANCE B
+\* B
+F(x) == x
+=====
+VARIABLE v
+Init == v = 1
+Next == v'' = 1
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLE v
+Init == v = 1
+Next == (v' = 1)' /\ v = 1
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLE v
+Init == v = 1
+F(x) == x' = 1
+Next == F(v')
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLE v
+Init == v = 1
+F(o(_)) == o(1)' = 1
+Next == F(LAMBDA y : v')
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLE v
+Init == v = 1
+F(o(_)) == o(v') = 1
+Next == F(LAMBDA y : y')
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLE v
+Init == v = 1
+Next == UNCHANGED <<v, v'>>
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLE v
+Init == v = 1
+Next == [v' = 1]_(v')
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLE v
+Init == v = 1
+Next == ENABLED ([]v)
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLE v
+Init == v = 1
+Next == v = ([](v = 1))
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLE v
+Init == v = 1
+Next == LET a == v' IN a' = 1
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLE v
+Init == v = 1
+F(x) == LET a(y) == x' = y IN a(1)
+Next == F(v')
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLE v
+Init == v = 1
+Next == \E x \in ([]v) : x = 1
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLE v
+Init == v = 1
+Next == WF_(v')(v = 1)
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLE v
+Init == v = 1
+Next == v' = 1
+Spec == Init /\ [][Next]_v
+P == v' = 1
+\* cfg
+INIT Init
+NEXT Next
+INVARIANT P
+=====
+VARIABLE v
+Init == v = 1
+Next == v' = 1
+Spec == Init /\ [][Next]_v
+P == [](v = 1)
+\* cfg
+INIT Init
+NEXT Next
+INVARIANT P
+=====
+VARIABLE v
+Init == v = 1
+Next == v' = 1
+Spec == Init /\ [][Next]_v
+P == v' = 1
+\* cfg
+INIT Init
+NEXT Next
+PROPERTY P
+=====
+VARIABLE v
+Init == v = 1
+Next == v' = 1
+Spec == Init /\ [][Next]_v
+P == v' = 1
+\* cfg
+INIT Init
+NEXT Next
+CONSTRAINT P
+=====
+VARIABLE v
+Init == v = 1
+Next == v' = 1
+Spec == Init /\ [][Next]_v
+P == <>(v = 1)
+\* cfg
+INIT Init
+NEXT Next
+ACTION_CONSTRAINT P
+=====
+VARIABLE v
+Init == v = 1
+Next == v' = 1
+Spec == Init /\ [][Next]_v
+P == v'
+\* cfg
+INIT Init
+NEXT Next
+VIEW P
+=====
+VARIABLE v
+Init == v = 1
+Next == v' = 1
+Spec == Init /\ [][Next]_v
+P == [a |-> []v]
+\* cfg
+INIT Init
+NEXT Next
+ALIAS P
+=====
+VARIABLE v
+Init == v = 1
+Next == v' = 1
+Spec == Init /\ [][Next]_v
+P == {v}
+\* cfg
+INIT Init
+NEXT Next
+SYMMETRY P
+=====
+VARIABLE v
+Init == v = 1
+Next == v' = 1
+Spec == Init /\ [][Next]_v
+P == v = 1
+\* cfg
+INIT Init
+NEXT Next
+POSTCONDITION P
+=====
+VARIABLE v
+Init == v' = 1
+\* cfg
+INIT Init
+NEXT Init
+=====
+VARIABLE v
+Init == v = 1
+Next == Init /\ [][Init]_v
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLE v
+Spec == v' = 1
+\* cfg
+SPECIFICATION Spec
+=====
+CONSTANT C
+VARIABLE v
+D == v
+Init == v = C
+\* cfg
+CONSTANT C <- D
+INIT Init
+NEXT Init
+=====
+VARIABLE v
+One == 1
+D == v
+ASSUME One = 1
+Init == v = 1
+\* cfg
+CONSTANT One <- D
+INIT Init
+NEXT Init
+=====
+VARIABLE v
+I == INSTANCE A WITH x <- v'
+Init == I!D
+\* cfg
+INIT Init
+NEXT Init
+\* A
+VARIABLE x
+D == x' = 1
+=====
+VARIABLE v
+F(o(_, _), x) == o(x, x)
+Init == v = 1
+Next == F(LAMBDA a, b : a = b', v')
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLE v
+F(o(_), x) == o(x)
+Init == v = 1
+Next == F(DOMAIN, []v) = 1
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLE v
+Init == v = 1
+Next == [v' EXCEPT ![1] = LET a(y) == @' = y IN a(1)]
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLES v, w
+Init == v = 1 /\ w = 1
+F(x, y) == x /\ y'
+Next == F(v', w')
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLES v, w
+Init == v = 1 /\ w = 1
+F(o(_), p) == o(v') = 1 /\ p
+H(y) == ENABLED (y')
+Next == F(H, v')
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLES v, w
+Init == v = 1 /\ w = 1
+Next == [v' EXCEPT ![1] = LET a(y) == @' = y IN a(v)]
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLES v, w
+Init == v = 1 /\ w = 1
+P == [Init]_v
+Next == P'
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLES v, w
+Init == v = 1 /\ w = 1
+Next == Init
+V == TRUE
+W == v' = 1
+\* cfg
+CONSTANT V <- W
+INVARIANT V
+INIT Init
+NEXT Next
+=====
+VARIABLE v
+Init == v = 1
+Next == ([]Init)'
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLE v
+Init == v = 1
+F(A(_), B(_)) == A(v') /\ B(1)
+Next == F(LAMBDA x : ENABLED (x' = 1), LAMBDA x : [](v = x))
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLE v
+Init == v = 1
+F(A(_)) ==
+  LET D(B(_)) ==
+        B(1) /\ A(v') = 1
+  IN  D(LAMBDA z : v' = z)
+Next == F(LAMBDA x : x')
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLE v
+Init == v = 1
+F(A(_), B(_)) == A(B(1))
+Next == F(LAMBDA x : x', LAMBDA x : v')
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLE v
+I == INSTANCE A
+Init == v = 1
+Next == I!D
+\* cfg
+INIT Init
+NEXT Next
+\* A
+VARIABLE v
+A(o(_)) == o(1)
+D == A(LAMBDA y : v'' = y)

@@ -287,6 +287,7 @@ impl<R: Read> In<R> {
                     None => return Err(bad("an unknown limit")),
                 },
             },
+            deep: false,
         })
     }
     pub fn event(&mut self) -> io::Result<Event> {
@@ -343,6 +344,7 @@ mod tests {
             message: "boom ✗".into(),
             span: Span { start: 3, end: 9 },
             beyond: Some(Beyond::Int),
+            deep: false,
         };
         let big: Vec<u32> = (0..5_000).map(|i| i * 3).collect();
         let bigger: Vec<u64> = (0..4_100).map(|i| u64::MAX - i).collect();

@@ -6,7 +6,7 @@ import { delimiter, join, relative } from "node:path";
 import { largest } from "./local-api.ts";
 import { createBitbucket } from "./local-bitbucket.ts";
 import { createApi } from "./local-hosts.ts";
-import { run, type Result, type Run } from "./local-command.ts";
+import { run, type Result } from "./local-command.ts";
 import {
   adviceIn,
   commit,
@@ -237,7 +237,7 @@ async function testProgram(api: string) {
 
 /** Lists that Bitbucket shortens, or that hold more than files. */
 async function testLists() {
-  const signed: Run = says(signedIn());
+  const signed = says(signedIn());
   const listed = async (answer: RequestListener) => {
     let found: unknown;
     let status: unknown;
@@ -339,7 +339,7 @@ async function testLists() {
 }
 
 async function testAnswers() {
-  const signed: Run = says(signedIn());
+  const signed = says(signedIn());
   const cases: [number, Record<string, string>, string, number, RegExp][] = [
     [
       403,

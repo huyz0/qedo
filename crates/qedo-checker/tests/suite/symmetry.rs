@@ -3,13 +3,14 @@
 
 use qedo_checker::explore::{self, Options};
 use qedo_checker::ir::Model;
-use qedo_checker::symmetry::{detect, Symmetry};
+use qedo_checker::symmetry::{detect, Of, Symmetry};
 use qedo_checker::value::Value;
 use qedo_checker::{render, Verdict};
 use std::collections::HashSet;
 use std::sync::Arc;
 
 const CASE: &str = include_str!("../cases/symmetry.qed");
+const NAMES: &str = include_str!("../cases/names_alike.qed");
 const LOCALS: &str = include_str!("../cases/locals_hidden.qed");
 const READERS: &str = include_str!("../../../qedo-core/tests/scenarios/readers_writers.qed");
 
@@ -52,6 +53,46 @@ actor Client count 4:
 expect \"no one befriends themselves\": always (all c in Client: c.friend != c)
 ";
 
+/// Names in every kind of value, in a local of a process, and next to copies.
+const PLACES: &str = "model \"Places\"
+
+type Colour = red | green | blue
+type Paint = Mix(a: Colour, b: Colour) | One(c: Colour) | nothing
+type Pot = { inside: Colour or none, full: bool }
+
+var pot: Pot = Pot { inside: none, full: false }
+var can: Paint = nothing
+var next: map Colour to (Colour or none) = map c in Colour: none
+var row: list of Colour max 2 = []
+var pair: (Colour, bool) = any
+
+action Fill(c: Colour):
+    when not pot.full
+    pot = Pot { inside: c, full: true }
+    can = One(c: c)
+
+action Link(c: Colour, d: Colour):
+    when c != d and next[c] == none and len(row) == 0
+    next[c] = d
+
+action Pour(c: Colour):
+    when can == One(c: c) and c != pair[0]
+    can = Mix(a: c, b: pair[0])
+    row = [c, pair[0]]
+
+actor Hand count 2:
+    var holds: Colour or none = none
+    process:
+        pick c from Colour
+        when pot.full
+        then taken
+        holds = pot.inside
+
+expect \"never mixed\": always can == nothing or (some c in Colour: can == One(c: c))
+expect \"a pair of links\": possible (count c in Colour: next[c] != none) == 2
+expect \"both hold it\": possible (all h in Hand: h.holds != none and h.holds == pair[0])
+";
+
 fn model(src: &str) -> Model {
     let parsed = qedo_core::parse(src);
     assert!(!parsed.has_errors(), "{:?}", parsed.diagnostics);
@@ -88,6 +129,38 @@ fn one_state_is_kept_per_class() {
     }
 }
 
+/// With several groups, the states kept still stand for all states, and for no
+/// others.
+#[test]
+fn the_states_kept_stand_for_all() {
+    for (src, groups) in [(NAMES, 3), (PLACES, 2)] {
+        let mut m = model(src);
+        let sym = symmetry_of(&m).expect("something is interchangeable");
+        assert_eq!(sym.groups.len(), groups);
+        let full: HashSet<Vec<Value>> = states(&m).into_iter().collect();
+        m.symmetry = Some(Arc::new(sym.clone()));
+        let reduced = states(&m);
+        // All states that are the same as this one, with other names.
+        let same = |s: &Vec<Value>| {
+            let mut all = vec![s.clone()];
+            for (gi, group) in sym.groups.iter().enumerate() {
+                let orders = orders(group.size);
+                let of = |s: &Vec<Value>| orders.iter().map(|p| sym.permute(gi, s, p)).collect();
+                all = all.iter().flat_map(|s| -> Vec<_> { of(s) }).collect();
+            }
+            all
+        };
+        let mut found = HashSet::new();
+        for s in &reduced {
+            // One state of each class here, though that is not so in every
+            // model with several groups.
+            assert!(!found.contains(s));
+            found.extend(same(s));
+        }
+        assert!(found == full);
+    }
+}
+
 /// Every order of `0..n`.
 fn orders(n: u32) -> Vec<Vec<u32>> {
     if n == 0 {
@@ -108,10 +181,12 @@ fn orders(n: u32) -> Vec<Vec<u32>> {
 /// undone by the inverse renaming, and a form is its own form.
 #[test]
 fn the_form_of_a_state_does_not_depend_on_its_arrangement() {
-    for src in [CASE, LOCK, LOCALS, FRIENDS] {
+    for src in [CASE, LOCK, LOCALS, FRIENDS, NAMES, PLACES] {
         let m = model(src);
-        let sym = symmetry_of(&m).expect("copies are interchangeable");
-        let n = sym.groups[0].copies;
+        let mut sym = symmetry_of(&m).expect("something is interchangeable");
+        // With several groups, a form may have another form.
+        sym.groups.truncate(1);
+        let n = sym.groups[0].size;
         let all = orders(n);
         assert_eq!(all.len(), (1..=n as usize).product::<usize>());
         for s in states(&m) {
@@ -165,7 +240,7 @@ fn fired_counts_add_up() {
 
 #[test]
 fn verdicts_are_the_same_with_and_without_symmetry() {
-    for src in [CASE, READERS, LOCK, LOCALS] {
+    for src in [CASE, READERS, LOCK, LOCALS, NAMES, PLACES] {
         let with = &qedo_checker::check(src).unwrap()[0];
         let off = Options {
             symmetry: Some(false),
@@ -185,7 +260,7 @@ fn verdicts_are_the_same_with_and_without_symmetry() {
                 .collect()
         };
         assert_eq!(verdict(with), verdict(without));
-        assert!(render(with).contains("Note: symmetry: the copies of"));
+        assert!(render(with).contains("Note: symmetry: the "));
         assert!(!render(without).contains("Note: symmetry"));
     }
 }
@@ -201,14 +276,14 @@ fn traces_are_real_runs() {
         )
         .replace("var inside", "var ticks: 0..3 = 0\nvar inside")
         + "\ncheck:\n    ignore ticks\n";
-    for src in [LOCK.to_string(), ticking] {
+    for src in [LOCK.to_string(), ticking, NAMES.into(), PLACES.into()] {
         traces_replay(&src, 8);
     }
 }
 
 fn traces_replay(src: &str, min_steps: usize) {
     let r = &qedo_checker::check(src).unwrap()[0];
-    assert!(render(r).contains("Note: symmetry: the copies"));
+    assert!(r.model.symmetry.is_some());
     let m = &r.model;
     let mut checked = 0;
     for p in &r.results {
@@ -301,6 +376,9 @@ actor Client count 3:
         "expect \"x\": always {0: c for c in Client}[0].v <= 3\n",
         "expect \"x\": always {c.v: c for c in Client}[0].v <= 3\n",
         "expect \"x\": always ((holder if n > 1 else none) < holder or true)\n",
+        "expect \"x\": always (map c, d in Client: d) != {}\n",
+        "actor Q count 2:\n    var w: 0..1 = 0\ndef low(q: Q or none) = q < holder\nexpect \"x\": always low(Q[1] if n == 0 else none) or true\n",
+        "def low(p: Client or none) = p < holder\nexpect \"x\": always low(holder) or true\n",
     ];
     for extra in cases {
         let src = format!("{base}{extra}");
@@ -1139,4 +1217,302 @@ fn maps_with_more_than_one_for() {
     ] {
         assert_eq!(reduced(map), kept, "{map}");
     }
+}
+
+/// The groups of names that are alike in a model.
+fn names_alike(src: &str) -> Vec<Vec<String>> {
+    let m = model(src);
+    let groups = symmetry_of(&m).map_or(vec![], |sym| sym.groups);
+    let names = groups.iter().filter_map(|g| match &g.of {
+        Of::Names(all) => Some(all.iter().map(|s| m.syms.name(*s).to_string()).collect()),
+        Of::Copies(_) => None,
+    });
+    names.collect()
+}
+
+/// Whatever tells names apart, in all the places where names can stand.
+#[test]
+fn names_told_apart_are_not_alike() {
+    let base = "type V = a | b | c
+type U = Got(v: V) | nothing | nil
+var x: V or none = none
+var u: U = nothing
+var s: set of V = {}
+var l: list of V max 3 = []
+var m: map V to 0..3 = map v in V: 0
+var n: 0..3 = 0
+action Set(v: V):
+    x = v
+";
+    let all = || vec![vec!["a", "b", "c"], vec!["nothing", "nil"]];
+    let without = |gone: &str| {
+        let mut all = all();
+        all.iter_mut().for_each(|g| g.retain(|name| *name != gone));
+        all.retain(|g| g.len() > 1);
+        all
+    };
+    assert_eq!(names_alike(base), without("nothing"));
+    // From here on, `u` starts with either.
+    let base = base.replace("var u: U = nothing", "var u: U = any of {nothing, nil}");
+    assert_eq!(names_alike(&base), all());
+    let of_v = || without("nil");
+    let of_u = || all()[1..].to_vec();
+    let cases = [
+        // One name.
+        ("expect \"x\": always x != a or true", without("a")),
+        ("expect \"x\": always x in {c, none} or true", without("c")),
+        ("action T:\n    when u == nil\n    n = 1", of_v()),
+        ("action T:\n    match u:\n        case nil:\n            n = 1\n        case _:\n            n = 2", of_v()),
+        ("action T:\n    match u:\n        case Got(v: b):\n            n = 1\n        case _:\n            n = 2", without("b")),
+        ("action T:\n    match u:\n        case Got(v: v):\n            x = v\n        case _:\n            n = 2", all()),
+        ("var y: V = c", without("c")),
+        ("var y: V = any of {a, b}", without("c")),
+        ("const K = {a, b}\nvar y: set of K = {}", without("c")),
+        ("const K = {{a, b}, {a, c}, {b, c}}\nvar y: set of K = {}", all()),
+        ("const K = {{a, b}, {b, c}}\nvar y: set of K = {}", without("b")),
+        ("expect \"x\": always s in {{}, {a, b, c}} or true", all()),
+        ("expect \"x\": always (x, x) in {(a, a), (b, b), (c, c)} or true", all()),
+        ("expect \"x\": always (x, x) in {(a, a), (b, c), (c, b)} or true", without("a")),
+        ("expect \"x\": always l in {[a, a], [b, b], [c, c]} or true", all()),
+        ("expect \"x\": always l in {[a, b], [b, a], [c, c]} or true", without("c")),
+        ("expect \"x\": always m in {{a: 1}, {b: 1}, {c: 1}} or true", all()),
+        ("const K = [a, b]\nvar y: set of V = {k for k in K}", of_u()),
+        ("const K = {a: b, b: c, c: a}\nvar y: V or none = none\naction T:\n    y = K[x] if x != none else none", of_u()),
+        ("const K = {a: a, b: b, c: c}\nvar y: V or none = none\naction T:\n    y = K[x] if x != none else none", all()),
+        ("channel ch: U max 1\nactor R:\n    on nil from ch:\n        n = 1", of_v()),
+        ("channel ch: U max 1\nactor R:\n    on Got(v: v) from ch:\n        x = v\n    ignore nil", of_v()),
+        ("channel ch: U max 1\naction T:\n    send Got(v: a) on ch", without("a")),
+        ("channel ch: U max 1\nactor R:\n    action T:\n        send Got(v: x if x != none else l[0]) on ch\nmonitor \"m\":\n    var k: 0..1 = 0\n    on R sends nil:\n        k = 1", of_v()),
+        ("channel ch: U max 1\nactor R:\n    action T:\n        send Got(v: x if x != none else l[0]) on ch\nexpect \"x\": always not (last step is R sends Got(v: b)) or true", without("b")),
+        ("actor R in V:\n    var k: 0..1 = 0", of_u()),
+        ("assume x != a or true", without("a")),
+        ("done when x == a", without("a")),
+        ("check:\n    explore only where x != a or true", without("a")),
+        ("view:\n    state when x == a as colour \"red\"\n    group G = x == b\n    group X = x", all()),
+        ("expect \"x\": for each v in V: always x != v or true", of_u()),
+        // Their order.
+        ("expect \"x\": always (x == none or x < x) or true", of_u()),
+        ("expect \"x\": always (x == none or x < 3) or true", all()),
+        ("expect \"x\": always max(x, x) == x", of_u()),
+        ("expect \"x\": always max(n, 1) == n or true", all()),
+        ("expect \"x\": always first(V) in V", of_u()),
+        ("expect \"x\": always len(l) == 0 or first(l) in V", all()),
+        ("expect \"x\": always len(values(map v in V: v)) == 3", vec![]),
+        ("expect \"x\": always len([v for v in V]) == 3", of_u()),
+        ("expect \"x\": always (choose v in V: true) in V", of_u()),
+        ("expect \"x\": always {0: v for v in V}[0] in V", of_u()),
+        ("expect \"x\": always (map v, w in V: w) != {}", of_u()),
+        ("expect \"x\": always (map v in V: v) != {}", all()),
+        ("def two(d: set of V) = some v, w in d: v < w\nexpect \"x\": always two(s) or true", of_u()),
+        ("expect \"x\": always (all v, w in {1, a, b, c}: v < w) or true", of_u()),
+        ("expect \"x\": always {v: 0 for v in V} == m or true", all()),
+        ("expect \"x\": always (fold t from none for v in V: v) != none", of_u()),
+        ("action T:\n    for v in V:\n        x = v", of_u()),
+        ("action T:\n    for i in 1..3:\n        n = i", all()),
+        ("expect \"x\": conserved x", of_u()),
+        ("expect \"x\": conserved len(s)", all()),
+        ("def low(p: V or none, q: V or none) = p < q\nexpect \"x\": always low(x, x) or true", of_u()),
+        ("def low(p: V or none) = p < x\nexpect \"x\": always low(none) or true", all()),
+        // A definition counts for the values that it is called with.
+        ("def low(p: V or none) = p < x\nexpect \"x\": always low(x) or true", of_u()),
+        ("def low(p: int, q: int) = p < q\nexpect \"x\": always low(n, 3) or true", all()),
+        ("def low(p: int, q: int) = p < q", all()),
+        ("def is_a(p: V or none) = p == a", all()),
+        ("def is_a(p: V or none) = p == a\nexpect \"x\": always is_a(x) or true", without("a")),
+        ("def is_a(p: V or none) = p == a\ndef by(p: V or none) = is_a(p)\naction T:\n    when by(x)\n    n = 1", without("a")),
+        ("def one(p: V or none) = if_any(p)\ndef if_any(p: V or none) = p in s\nexpect \"x\": always one(x) or true", all()),
+        ("def head(q: list of V) = q[0]\nexpect \"x\": always len(l) == 0 or head(l) in V", all()),
+        ("def count(p: int, q: set of V) = 0 if q == {} else p + count(p, q - {first(q)})\nexpect \"x\": always count(1, s) >= 0", of_u()),
+        ("def down(p: int) = 0 if p < 1 else down(p - 1)\nexpect \"x\": always down(n) == 0", all()),
+        ("def deep(p: int, k: int) = 0 if k < 1 else deep((p, p), k - 1)\nexpect \"x\": always deep(n, n) == 0", all()),
+        ("def deep(p: V, k: int) = 0 if k < 1 else deep((p, p), k - 1)\nexpect \"x\": always deep(a, n) == 0", without("a")),
+        ("def deep(p: set of V, k: int) = 0 if k < 1 else deep([p, p], k - 1)\nexpect \"x\": always deep({a, b}, n) == 0", without("c")),
+        // An empty set or list, and other values that are no names, are not numbers.
+        ("def next_of(p: set of V, q: set of V) = first(p - q)\nexpect \"x\": always next_of(V, {}) != x or true", of_u()),
+        ("def next_of(p: set of V, q: V) = first(p - {q})\nexpect \"x\": always next_of(V, none) != x or true", of_u()),
+        ("def join(p: list of V, q: list of V) = first({p + q})\nexpect \"x\": always join([], l) != l or true", vec![]),
+        ("def low(p: V or none) = p < 3\nexpect \"x\": always low(true) or true", all()),
+        ("expect \"x\": always [v for v in {}] == []", all()),
+        ("expect \"x\": always len([v for v in {1, true}]) == 2", all()),
+    ];
+    for (extra, want) in cases {
+        assert_eq!(names_alike(&format!("{base}{extra}\n")), want, "{extra}");
+    }
+}
+
+/// What a variable goes through when it holds one of several constant sets or
+/// lists: `V - z` is a set, and its first member tells names and copies apart.
+#[test]
+fn members_of_constant_collections() {
+    // Whether the rule fails, and whether fewer states were checked, which
+    // must not change the answer.
+    let results = |src: &str| {
+        let off = Options {
+            symmetry: Some(false),
+            ..Options::default()
+        };
+        let with = &qedo_checker::check(src).unwrap()[0];
+        let without = &qedo_checker::check_with(src, &off).unwrap()[0];
+        let fails = |r: &qedo_checker::Report| matches!(r.results[0].verdict, Verdict::Fails(_));
+        assert_eq!(fails(with), fails(without), "{src}");
+        (fails(with), with.states < without.states)
+    };
+    for of in [
+        "{{{}}, {{}, {1}}}",
+        "{[{}], [{1}, {}]}",
+        "{{{}: 1}, {{}: 2}}",
+    ] {
+        for (v, head) in [
+            ("V", "type V = a | b\n"),
+            ("P", "actor P count 2:\n    var j: 0..1 = 0\n"),
+        ] {
+            let src = format!(
+                "{head}var x: {v} = any\nconst K = {of}\nvar k: K = any of K\nexpect \"r\": always (some z in k: first({v} - z) == x)\ndone when true\n"
+            );
+            assert_eq!(results(&src), (true, false), "{src}");
+        }
+    }
+    // Tuples of different lengths: the last part of the first one is a set.
+    let src = "type V = a | b\nvar x: V = any\nconst K = {(1, 2, {}), (1, 3), (1, 4, 5)}\nvar k: K = (1, 2, {})\nvar bad: bool = false\naction Go:\n    when k == (1, 2, {})\n    let (p, q, z) = k\n    bad = first(V - z) != x\n    k = (1, 3)\nexpect \"r\": always not bad\ndone when true\n";
+    assert_eq!(results(src), (true, false));
+    // Numbers in such a collection can be compared, and tell nothing apart.
+    for of in [
+        "{{}, {1}, {1, 2}}",
+        "{[], [1], [1, 2]}",
+        "{{1: 5}, {1: 5, 2: 5}}",
+    ] {
+        let src = format!("type V = a | b\nvar x: V = any\nconst K = {of}\nvar k: K = any of K\nexpect \"r\": always (all z, w in k: z < w or w <= z)\ndone when true\n");
+        assert_eq!(results(&src), (false, true), "{src}");
+    }
+}
+
+/// Numbers count as one kind of argument, however many there are.
+#[test]
+fn definitions_called_with_many_numbers() {
+    let head = "type V = a | b | c\nvar x: V = any\ndef low(p: int, q: int) = p < q\n";
+    let numbers: Vec<String> = (0..12).map(|i| format!("low({i}, {i})")).collect();
+    let numbers = format!(
+        "{head}expect \"x\": always {} or true\n",
+        numbers.join(" or ")
+    );
+    assert_eq!(names_alike(&numbers), [["a", "b", "c"]]);
+    let vars: String = (0..12)
+        .map(|i| format!("var n{i}: 0..{} = 0\n", i + 1))
+        .collect();
+    let calls: Vec<String> = (0..12).map(|i| format!("low(n{i}, n{i})")).collect();
+    let vars = format!(
+        "{head}{vars}expect \"x\": always {} or true\n",
+        calls.join(" or ")
+    );
+    assert_eq!(names_alike(&vars), [["a", "b", "c"]]);
+}
+
+/// In a random run, names that are taken more often are special.
+#[test]
+fn weighted_names_are_told_apart() {
+    let src = |weights: &str, engine: &str| {
+        format!(
+            "type V = a | b | c\nvar x: V or none = none\naction T:\n    \
+             pick v from V weighted {weights}\n    x = v\ncheck:\n    engine {engine}\n"
+        )
+    };
+    let some = "{a: 2, b: 1, c: 1}";
+    let all = "{a: 2, b: 2, c: 2}";
+    let abc = vec![vec!["a", "b", "c"]];
+    assert_eq!(names_alike(&src(some, "simulate")), [["b", "c"]]);
+    assert_eq!(names_alike(&src(all, "simulate")), abc);
+    assert_eq!(names_alike(&src(some, "explore")), abc);
+}
+
+/// More names than anyone could try in all orders, of which a state has few.
+#[test]
+fn many_names_of_which_a_state_has_few() {
+    let names: Vec<String> = (0..40).map(|i| format!("v{i}")).collect();
+    let src = format!(
+        "const V = {{{}}}\nvar s: set of V = {{}}\nvar last: V or none = none\n\
+         action T(v: V):\n    when len(s) < 9\n    s = s | {{v}}\n    last = v\n",
+        names.join(", ")
+    );
+    let r = &qedo_checker::check(&src).unwrap()[0];
+    // Empty, or of 1 to 9 names with the last one among them.
+    assert_eq!(r.states, 10);
+    assert!(render(r).contains("the names `v0`, `v1`, `v2` and 37 more are"));
+}
+
+/// Names that all differ in a state are sorted by what they stand for.
+#[test]
+fn names_that_all_differ_are_sorted() {
+    let src = "type V = a | b | c | d | e | f | g | h
+var m: map V to 0..8 = map v in V: 0
+action T(v: V, k: 1..8):
+    when m[v] == 0 and (all w in V: m[w] != k)
+    m[v] = k
+";
+    let r = &qedo_checker::check(src).unwrap()[0];
+    // Which numbers are taken.
+    assert_eq!(r.states, 256);
+}
+
+/// A sum depends on no order, also where a part of it is too large.
+#[test]
+fn sums_over_names() {
+    let big = "m[v] * 4611686018427387904";
+    let src = |rule: &str| {
+        format!(
+            "type V = a | b | c\nvar m: map V to -2..1 = any\n\
+             def ones() = (count v in V: m[v] == 1) == 2 and (count v in V: m[v] == -2) == 1\n\
+             expect \"x\": {rule}\n"
+        )
+    };
+    let holds = |rule: &str| {
+        let r = &qedo_checker::check(&src(rule)).unwrap()[0];
+        matches!(r.results[0].verdict, Verdict::Holds)
+    };
+    assert!(holds(&format!(
+        "always ones() implies (sum v in V: {big}) == 0"
+    )));
+    assert!(!holds(&format!(
+        "always (all v in V: m[v] == 1) implies (sum v in V: {big}) > 0"
+    )));
+    assert!(!holds(&format!(
+        "always (all v in V: m[v] == -2) implies (sum v in V: {big}) < 0"
+    )));
+}
+
+#[test]
+fn the_note_says_what_is_alike() {
+    let note = |src: &str| {
+        let text = render(&qedo_checker::check(src).unwrap()[0]);
+        let at = text.find("Note: symmetry: ").expect("a note");
+        text[at + 16..]
+            .split(" (`symmetry off`")
+            .next()
+            .unwrap()
+            .to_string()
+    };
+    let names = "type V = a | b\nvar x: V = any\n";
+    let four = "type W = c | d | e | f\nvar y: W = any\n";
+    let copies = "actor K count 2:\n    var n: 0..1 = 0\nactor L count 2:\n    var n: 0..1 = 0\n";
+    let one = "are interchangeable, so states that differ only in which";
+    let end = "is which were checked once";
+    let some = "is which were not all checked";
+    assert_eq!(
+        note(names),
+        format!("the names `a` and `b` {one} name {end}")
+    );
+    assert_eq!(
+        note(&format!("{names}{four}{copies}")),
+        format!(
+            "the copies of `K`, `L`, and the names `a` and `b`, and the names \
+             `c`, `d`, `e` and `f` {one} one {some}"
+        )
+    );
+    assert_eq!(
+        note(copies),
+        format!("the copies of `K`, `L` {one} copy {some}")
+    );
+    // Not every order of more than 6 is tried.
+    let of = |n: u32| note(&format!("actor K count {n}:\n    var n: 0..1 = 0\n"));
+    assert_eq!(of(6), format!("the copies of `K` {one} copy {end}"));
+    assert_eq!(of(7), format!("the copies of `K` {one} copy {some}"));
 }

@@ -5,6 +5,7 @@
 //! enforced here and on every assignment, while operator misuse (adding a set
 //! to a number, say) is reported when a step first evaluates it.
 
+mod asks;
 mod expr;
 mod props;
 pub mod references;
@@ -392,6 +393,8 @@ pub(crate) struct Cx {
     pub state: bool,
     /// Inside a property: `is at`, `last step is` and `was` are allowed.
     pub property: bool,
+    /// Inside a step: `enabled` is allowed.
+    pub step: bool,
     /// Process being built, if any.
     pub proc: Option<ProcBuild>,
     /// Loop locals of enclosing `for` statements (kept across `then`).
@@ -446,6 +449,7 @@ impl Cx {
             names: vec![],
             state: true,
             property: false,
+            step: false,
             proc: None,
             for_locals: vec![],
             effect: false,
@@ -1988,6 +1992,7 @@ impl<'a> Compiler<'a> {
                 span: p.name.span,
             });
         }
+        cx.step = true;
         self.block(cx, &a.body, &mut code);
         code.push(Ins {
             i: I::End,
@@ -2077,6 +2082,7 @@ impl<'a> Compiler<'a> {
                 }
                 ast::ActorItem::Handler(h) => {
                     let mut cx = Cx::new(Some(a));
+                    cx.step = true;
                     let mut code = Vec::new();
                     let Some(chan) = &h.channel else {
                         self.error(h.span, "a message handler needs `from channel`");
@@ -2374,7 +2380,7 @@ impl<'a> Compiler<'a> {
         self.monitors();
         self.properties();
         self.progress_property();
-        self.enabled_in_steps();
+        self.questions_in_steps();
         self.m.has_processes = self.m.actors.iter().any(|a| a.process.is_some());
     }
 
@@ -2385,25 +2391,6 @@ impl<'a> Compiler<'a> {
             self.error(
                 e.span,
                 format!("{place} is about one state, so it cannot use `was` or `last step is`"),
-            );
-        }
-    }
-
-    /// Reports a step that asks, through a definition, what is `enabled`: the
-    /// answer could depend on the step itself.
-    fn enabled_in_steps(&mut self) {
-        let mut found = vec![];
-        for ins in self.m.programs.iter().flat_map(|p| &p.code) {
-            crate::visit::instruction(&ins.i, &mut |e, _| {
-                if crate::explore::asks_enabled(&self.m.defs, e) {
-                    found.push(e.span);
-                }
-            });
-        }
-        for span in found {
-            self.error(
-                span,
-                "`enabled` is only allowed in properties, not in a step",
             );
         }
     }
@@ -2493,7 +2480,7 @@ impl<'a> Compiler<'a> {
             } else if crate::visit::asked(&self.m, slot) {
                 let name = &self.m.slots[slot as usize].name;
                 self.m.note(self.ignore_spans[&slot], format!(
-                    "`ignore {name}`: a rule uses `enabled`, and whether a step can happen may depend on `{name}`, so treating states that differ only in it as the same can hide or invent failures."
+                    "`ignore {name}`: something asks what is `enabled`, and whether a step can happen may depend on `{name}`, so treating states that differ only in it as the same can hide or invent failures."
                 ));
             }
         }

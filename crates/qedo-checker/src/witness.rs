@@ -182,6 +182,7 @@ impl Size {
                 unit: None,
                 events: vec![],
                 state: state.into(),
+                at: None,
             }];
             let ends = |state: &[Value]| broken(m, &checks, state);
             go_on(m, &next, &ends, last, &mut run).then_some(run)
@@ -476,6 +477,7 @@ fn go_on(
                     unit: Some(unit as u32),
                     events,
                     state: state.into(),
+                    at: None,
                 });
                 if go_on(m, next, ends, last, run) {
                     return true;

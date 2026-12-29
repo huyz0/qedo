@@ -1380,14 +1380,14 @@ function setGrouping(key: string) {
       ? explorer(
           m,
           worker,
-          (changed: boolean) => {
+          (changed) => {
             if (changed) {
               if (!layoutFor(m, key).positions.size) zoom = null;
               stop();
             }
             render();
           },
-          (id: number) => {
+          (id) => {
             stop();
             trace = null;
             selected = id;
@@ -1629,6 +1629,12 @@ function move(dir: number) {
   }
   render();
 }
+/** The number of a step's state in the graph, or -1. */
+function inGraph(graph: T.Graph, { at, state }: T.Trace["steps"][number]) {
+  if (at !== undefined) return at;
+  const text = JSON.stringify(state);
+  return graph.states.findIndex((s) => JSON.stringify(s) === text);
+}
 function render(modelSnapshot = model) {
   const visible = !$("preview").matches(".building, .debugging");
   $("graph").classList.toggle("active", visible && !inspecting);
@@ -1640,10 +1646,7 @@ function render(modelSnapshot = model) {
     canvas = $("canvas");
   if (large) {
     if (!visible) return;
-    if (trace && graph) {
-      const stateText = JSON.stringify(atIndex(trace.steps, step).state);
-      selected = graph.states.findIndex((s) => JSON.stringify(s) === stateText);
-    }
+    if (trace && graph) selected = inGraph(graph, atIndex(trace.steps, step));
     if (trace?.ids)
       selected =
         atIndex(trace.ids, step) === 0xffffffff ? -1 : atIndex(trace.ids, step);
@@ -1671,10 +1674,7 @@ function render(modelSnapshot = model) {
       followAction(editor, action, frame.roles?.[0]);
     if (frame && !action) editor.highlight(null);
   }
-  if (trace && graph)
-    selected = graph.states.findIndex(
-      (s) => JSON.stringify(s) === JSON.stringify(state),
-    );
+  if (trace && graph) selected = inGraph(graph, atIndex(trace.steps, step));
   if (inspecting || (!graph && !large)) {
     const row = (a: string, b: string, colour = styles.field(a, b)) =>
       "<p><span>" +
@@ -1867,13 +1867,13 @@ function render(modelSnapshot = model) {
         canvas,
         model,
         grouping,
-        (key: string) => {
+        (key) => {
           stop();
           zoom = null;
           setGrouping(key);
           render();
         },
-        (key: string) => {
+        (key) => {
           building(true);
           $("appearanceMode").click();
           const section = $("groupRules");
@@ -1990,9 +1990,9 @@ function render(modelSnapshot = model) {
       view,
       esc,
       (
-        scale: number,
-        before: DOMMatrix,
-        committed: boolean,
+        scale,
+        before,
+        committed,
         rename?: { ref: string; next: string },
       ) => {
         stop();

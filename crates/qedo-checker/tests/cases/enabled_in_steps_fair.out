@@ -1,0 +1,15 @@
+Checking "Polite"
+  ✓ "tidy in the end" holds
+      relies on fairness: Tidy and Kid.Eat happen some day if they stay possible
+  ✗ "no rush for ever" fails after 6 steps (a run that repeats forever):
+    0. initial state: here = 0, served = false, Kid[1].fed = false, Kid[2].fed = false
+    1. Kid[1].Eat: Kid[1].fed = true
+    2. Kid[2].Eat: Kid[2].fed = true
+    3. Tidy: served = true
+    4. Wait: here = 2
+    5. Tidy
+    6. Wait (back to step 3; repeats forever)
+  ✓ "tidy only once" holds
+  ✓ no runtime errors
+  ✓ no deadlock
+10 reachable states, 21 steps, longest shortest path 4.
