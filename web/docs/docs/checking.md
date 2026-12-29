@@ -126,26 +126,26 @@ Two rules are always there, also if you don’t write them: `no runtime errors` 
 
 ### What a line can say {#result-words}
 
-| Qedo prints                                                     | What it means                                                                                            |
-| --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `holds`                                                         | The rule is true in everything that Qedo looked at.                                                      |
-| `relies on fairness: …`                                         | The rule holds only because of [these promises](properties.md#relies). Are they true?                    |
-| `holds; it is reached in 2 steps`                               | It can happen, and here is a story that shows it.                                                        |
-| `fails after 2 steps`                                           | It can break, and here is a story that shows it.                                                         |
-| `no reachable state satisfies it`                               | A `possible` that can’t happen. Often Qedo also says [which part is never true](properties.md#possible). |
-| `no run contains this sequence of events`                       | A [scenario](events.md#scenarios) that can’t happen, and often how far a story gets.                     |
-| `could not be checked: not found in the part that was explored` | Qedo was [stopped](#incomplete) before it found what a `possible` asks for.                              |
-| `no step is possible here, and this is not a finished state`    | Everybody is stuck. This is a [deadlock](properties.md#deadlock-and-termination).                        |
-| `waits for …, but …`                                            | What somebody needs before it can go on, [when everybody is stuck](properties.md#waits).                 |
-| `(back to step 1; repeats forever)`                             | The story [goes round for ever](properties.md#lasso) from here.                                          |
-| `could happen while this repeats, but …`                        | The part that repeats leaves this out, [and nothing forces it](properties.md#lasso).                     |
-| `nothing more happens (the run stays here)`                     | The story stops, because nobody has to do anything.                                                      |
-| `from here, the rule is broken whatever comes next`             | Qedo saw no more of this story, but the rule is already broken: no way to go on can repair it.           |
-| `the pattern is complete here`                                  | The [events](events.md) of a `never (…)` have all happened.                                              |
-| `from here, the condition can never become true again`          | There is no way back. This belongs to [`always possible`](properties.md#always-possible).                |
-| `tried a step and hit an error`                                 | Something went wrong in the middle of a step, for example a number got too big.                          |
-| `(for k = Kid[1])`                                              | The rule has a [`for each`](properties.md#for-each), and fails for this one.                             |
-| `lose a message from post`, `time passes`, `Kid[1] crashes`     | A step that nobody in the model does. It comes from a [channel, a timer or a fault](messaging.md).       |
+| Qedo prints                                                     | What it means                                                                                                 |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `holds`                                                         | The rule is true in everything that Qedo looked at.                                                           |
+| `relies on fairness: …`                                         | The rule holds only because of [these promises](properties.md#relies). Are they true?                         |
+| `holds; it is reached in 2 steps`                               | It can happen, and here is a story that shows it.                                                             |
+| `fails after 2 steps`                                           | It can break, and here is a story that shows it.                                                              |
+| `no reachable state satisfies it`                               | A `possible` that can’t happen. Often Qedo also says [which part is never true](properties.md#possible).      |
+| `no run contains this sequence of events`                       | A [scenario](events.md#scenarios) that can’t happen, and often how far a story gets.                          |
+| `could not be checked: not found in the part that was explored` | Qedo was [stopped](#incomplete) before it found what a `possible` asks for.                                   |
+| `no step is possible here, and this is not a finished state`    | Everybody is stuck. This is a [deadlock](properties.md#deadlock-and-termination).                             |
+| `waits for …, but …`                                            | What somebody needs before it can go on, [when everybody is stuck](properties.md#waits).                      |
+| `(back to step 1; repeats forever)`                             | The story [goes round for ever](properties.md#lasso) from here.                                               |
+| `could happen while this repeats, but …`                        | The part that repeats leaves this out, [and nothing forces it](properties.md#lasso).                          |
+| `nothing more happens (the run stays here)`                     | The story stops, because nobody has to do anything.                                                           |
+| `from here, the rule is broken whatever comes next`             | Qedo saw no more of this story, but the rule is [already broken](#incomplete): no way to go on can repair it. |
+| `the pattern is complete here`                                  | The [events](events.md) of a `never (…)` have all happened.                                                   |
+| `from here, the condition can never become true again`          | There is no way back. This belongs to [`always possible`](properties.md#always-possible).                     |
+| `tried a step and hit an error`                                 | Something went wrong in the middle of a step, for example a number got too big.                               |
+| `(for k = Kid[1])`                                              | The rule has a [`for each`](properties.md#for-each), and fails for this one.                                  |
+| `lose a message from post`, `time passes`, `Kid[1] crashes`     | A step that nobody in the model does. It comes from a [channel, a timer or a fault](messaging.md).            |
 
 ### Did everything happen? `Never happened` {#never-happened}
 
@@ -203,6 +203,34 @@ Incomplete: exploration stopped at the `int` range. Results cover only the explo
 ```
 
 An `int` has no end, so Qedo stops at [8](#int). For a list without `max`, it stops at [1,000 items](language/types.md#list-any). A ✓ then only means that nothing was found so far. A ✗ is still right, because the story it shows can happen. There is one exception: a rule with [`always possible`](properties.md#always-possible) can also fail because the way back needs a bigger number than 8 or a longer list. So for such a rule, use a range or `max`, or [look at bigger numbers](#int).
+
+A rule about whole stories can break before Qedo stops. Then the story ends where nothing can save the rule any more:
+
+```qedo
+var steps: int = 0
+
+action Walk:
+    steps += 1
+
+expect "no 5 on the way to 20": steps != 5 until steps == 20
+```
+
+```text
+✗ "no 5 on the way to 20" fails after 5 steps:
+  0. initial state: steps = 0
+  1. Walk: steps = 1
+  2. Walk: steps = 2
+  3. Walk: steps = 3
+  4. Walk: steps = 4
+  5. Walk: steps = 5
+  from here, the rule is broken whatever comes next
+✓ no runtime errors
+✓ no deadlock
+9 reachable states, 8 steps, longest shortest path 8.
+Incomplete: exploration stopped at the `int` range. Results cover only the explored part; a pass is not a proof.
+```
+
+Qedo never gets to 20. But the 5 is already there, so it doesn’t matter what comes after it.
 
 A line that starts with `Note` is not a failure. Often it says how Qedo [saved work](#symmetry), that a setting does nothing, or that [a rule says nothing](properties.md#vacuity).
 
