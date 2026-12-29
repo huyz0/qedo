@@ -394,7 +394,7 @@ It takes files and folders, and prints one line of JSON. For the jar above, that
 ```json
 {"version":1,"errors":[],"models":[
   {"name":"Jar","file":"party/jar.qed","line":2,"digest":"d6544c15c0f0756e","reads":[],
-   "link":"annotations","fields":{"cookies":"cookies"},"ignored":[],"errors":[],
+   "link":"annotations","linkError":null,"fields":{"cookies":"cookies"},"ignored":[],"errors":[],
    "actions":[{"name":"Kid.take","line":7,
      "code":{"file":"party/src/kitchen.go","line":6,"type":"Jar","method":"Take"}}]}]}
 ```
@@ -408,10 +408,11 @@ It takes files and folders, and prints one line of JSON. For the jar above, that
 | `reads` | the files that the model takes in with `use` and `refines`, also through others |
 | `link` | how the model says which code belongs to it: `annotations`, `mapping` for [a mapping](attached-models.md) in the model file, `service` for [a service](#a-service), or `null` if it does not |
 | `actions` | each action with the method that belongs to it as `code`, or with an `error` that says why there is none |
-| `errors` in a model | mistakes that keep Qedo from reading the model or its links |
+| `linkError` | why Qedo cannot tell which code belongs to the model, such as an `@location` where there is none, or `null` |
+| `errors` in a model | mistakes that keep Qedo from reading the model or a file that it names. It then has no links. |
 | `errors` at the end | files that Qedo cannot read |
 
-- One mistake does not hide the rest: the command exits 0 and reports it in `errors` or `error`. It exits 2 only if it cannot start, for example without a file.
+- One mistake does not hide the rest: the command exits 0 and reports it in `errors`, `linkError` or `error`. It exits 2 only if it cannot start, for example without a file.
 - `actions` is filled only for a model with annotations. Mapping files beside a model and models in the comments of code are not in the list yet.
 - It does not look for all mistakes in a model. Use `qedo check` for that. If a model has `errors`, its `reads` and `digest` can leave out files.
 - A model whose files are longer than 1 MB together, or that reads more than 256, is an error.

@@ -228,6 +228,7 @@ fn model(places: &Places, path: &Path, text: &str, name: Option<&str>, first: us
     let link = kind(&own, text);
     let mut actions = vec![];
     let mut plan = native::Bindings::default();
+    let mut unlinked = None;
     if errors.is_empty() && link == Some("annotations") {
         match bound(places, path, text, &own, &whole.model) {
             Ok((bindings, results)) => {
@@ -237,17 +238,17 @@ fn model(places: &Places, path: &Path, text: &str, name: Option<&str>, first: us
                     .map(|(name, found)| action(places, &plan, &line, name, found))
                     .collect();
             }
-            Err(e) => errors.push(places.tidy(&native::with_lines(&e, line))),
+            Err(e) => unlinked = Some(places.tidy(&native::with_lines(&e, line))),
         }
     }
     if let (Some("mapping"), Err(e)) = (link, attach::header(text)) {
-        errors.push(e);
+        unlinked = Some(e);
     }
     let reads: Vec<_> = read.files.iter().map(|file| places.show(file)).collect();
     json!({
         "name": name, "file": places.show(path), "line": first,
         "digest": format!("{:016x}", digest.finish()), "reads": reads,
-        "link": link, "actions": actions, "fields": plan.fields, "ignored": plan.ignored,
+        "link": link, "linkError": unlinked, "actions": actions, "fields": plan.fields, "ignored": plan.ignored,
         "errors": errors,
     })
 }

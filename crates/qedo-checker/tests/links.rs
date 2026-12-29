@@ -57,6 +57,12 @@ fn texts(list: &Value) -> Vec<&str> {
     list.map(|text| text.as_str().unwrap()).collect()
 }
 
+/// Why a model that can be read has no links.
+fn unlinked(model: &Value) -> &str {
+    assert_eq!(model["errors"], serde_json::json!([]));
+    model["linkError"].as_str().unwrap()
+}
+
 #[test]
 fn each_action_has_its_method() {
     let dir = Folder::new("action");
@@ -68,6 +74,7 @@ fn each_action_has_its_method() {
         assert_eq!(model["line"], 2);
         assert_eq!(model["link"], "annotations");
         assert_eq!(model["errors"], serde_json::json!([]));
+        assert_eq!(model["linkError"], Value::Null);
         assert_eq!(model["fields"]["cookies"], "cookies");
         assert!(model.get("text").is_none());
         let take = serde_json::json!([{
@@ -108,7 +115,7 @@ fn mistakes_hide_no_other_model() {
     assert!(texts(&models[0]["errors"])[0].starts_with("line 2: "));
     // `qedo check` looks for other mistakes. The code still belongs to it.
     assert!(models[1]["actions"][0]["code"].is_object());
-    assert!(texts(&models[2]["errors"])[0].contains("gone.go"));
+    assert!(unlinked(&models[2]).contains("gone.go"));
     assert!(models[3]["actions"][0]["code"].is_object());
     assert_eq!(models[4]["name"], Value::Null);
     assert_eq!(models[4]["line"], 1);
@@ -221,7 +228,7 @@ fn errors_have_the_line_in_the_file() {
     );
     let report = dir.links(&["two.qed"]);
     let why = "no matching source for @location on line 4 (gone.go, package *)";
-    assert_eq!(texts(&report["models"][1]["errors"]), [why]);
+    assert_eq!(unlinked(&report["models"][1]), why);
 }
 
 #[test]
@@ -305,9 +312,9 @@ fn what_links_a_model() {
     assert_eq!(model["actions"], serde_json::json!([]));
     let broken = dir.model(&mapped.replace("# @qedo.end\n", ""));
     assert_eq!(broken["link"], "mapping");
-    assert_eq!(texts(&broken["errors"]), ["missing # @qedo.end"]);
+    assert_eq!(unlinked(&broken), "missing # @qedo.end");
     let both = dir.model(&mapped.replace("model \"Jar\"", "@location(\"jar.go\")\nmodel \"Jar\""));
-    assert!(texts(&both["errors"])[0].contains("cannot combine"));
+    assert!(unlinked(&both).contains("cannot combine"));
 }
 
 #[test]
@@ -359,7 +366,7 @@ fn nothing_outside_is_read() {
     let why = "cannot read ../secret.txt: it is not in the folder of `--within`";
     assert_eq!(texts(&models[0]["errors"]), [why]);
     assert_eq!(models[0]["reads"], serde_json::json!([]));
-    assert_eq!(models[1]["errors"].as_array().unwrap().len(), 1);
+    assert_eq!(unlinked(&models[1]), "source outside workspace");
     assert_eq!(models[1]["actions"], serde_json::json!([]));
     assert_eq!(report["errors"].as_array().unwrap().len(), 1);
     // Without the option they are.
@@ -385,8 +392,9 @@ fn links_to_the_outside_are_not_followed() {
     assert!(!report.to_string().contains("hunter2"));
     let models = report["models"].as_array().unwrap();
     assert_eq!(models.len(), 3);
-    for model in models {
-        assert_eq!(model["errors"].as_array().unwrap().len(), 1, "{model}");
+    assert_eq!(models[0]["errors"].as_array().unwrap().len(), 1);
+    for model in &models[1..] {
+        assert!(unlinked(model).contains("symlinks"), "{model}");
         assert_eq!(model["actions"], serde_json::json!([]));
     }
     // By the name of the link, which tells nothing of where it leads.
