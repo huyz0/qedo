@@ -4,7 +4,7 @@
 use super::code::*;
 use crate::cfg::Value;
 use crate::flat::{FlatBody, Given, Spec};
-use crate::names::{Step, SymbolId, Term, TermKind};
+use crate::names::{SymbolId, Term, TermKind};
 use crate::types::Name;
 use qedo_core::lexer::{lex, TokenKind};
 use qedo_core::modules::FUNCTIONS;
@@ -212,6 +212,7 @@ impl Words {
         }
     }
 
+    /// A field that no record gets here needs no name, as no value has it.
     fn term(&mut self, term: &Term) {
         let mut waiting = vec![term];
         while let Some(term) = waiting.pop() {
@@ -221,16 +222,8 @@ impl Words {
                     // `"a" :> 1` is a record too.
                     self.field(text);
                 }
-                TermKind::Field(_, name) => self.field(name),
                 TermKind::Record(all) | TermKind::Records(all) => {
                     all.iter().for_each(|(name, _)| self.field(name));
-                }
-                TermKind::Except { changes, .. } => {
-                    for step in changes.iter().flat_map(|change| &change.path) {
-                        if let Step::Field(name) = step {
-                            self.field(name);
-                        }
-                    }
                 }
                 _ => {}
             }
@@ -295,5 +288,18 @@ impl Text<'_> {
             Callee::Def(at) => self.defs[at].clone(),
             Callee::Helper(helper) => self.helpers[&helper].clone(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn short_names() {
+        assert_eq!(short("F"), "F");
+        assert_eq!(short("I!J!F"), "F");
+        // An operator that is written `a !! b`.
+        assert_eq!(short("!!"), "!!");
     }
 }

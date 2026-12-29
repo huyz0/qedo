@@ -2169,3 +2169,19 @@ Next == UNCHANGED x
 \* cfg
 INIT Init
 NEXT Next
+=====
+VARIABLES x
+G(r) == r.or_
+Init == x = G([or |-> 1, or_ |-> 2])
+Next == UNCHANGED x
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLES x
+G(r) == [r EXCEPT !.or_ = 3]
+Init == x = G([or |-> 1, or_ |-> 2])
+Next == UNCHANGED x
+\* cfg
+INIT Init
+NEXT Next

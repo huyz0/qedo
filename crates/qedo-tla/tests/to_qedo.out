@@ -5837,3 +5837,41 @@ var x: set of (bool, bool, bool, bool, bool, bool) = {
 check:
     int in -2147483648..2147483647
 =====
+VARIABLES x
+G(r) == r.or_
+Init == x = G([or |-> 1, or_ |-> 2])
+Next == UNCHANGED x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+type Or_or_ = { or_: int, or__2: int }
+
+var x: int = G(Or_or_ { or_: 1, or__2: 2 })
+
+def G(r: Or_or_) = r.or__2
+
+check:
+    int in -2147483648..2147483647
+=====
+VARIABLES x
+G(r) == [r EXCEPT !.or_ = 3]
+Init == x = G([or |-> 1, or_ |-> 2])
+Next == UNCHANGED x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+type Or_or_ = { or_: int, or__2: int }
+
+var x: Or_or_ = G(Or_or_ { or_: 1, or__2: 2 })
+
+def G(r: Or_or_) = Or_or_ { or_: r.or_, or__2: 3 }
+
+check:
+    int in -2147483648..2147483647
+=====
