@@ -1,4 +1,4 @@
-"""Compares the states in `tests/types` with those that TLC finds.
+"""Compares the values of the variables in `tests/types` with those that TLC finds.
 
 Usage: values.py TLA2TOOLS_JAR TESTS_FOLDER. `UPDATE=1` writes them.
 """
@@ -19,13 +19,19 @@ for folder in sorted((tests / "types").iterdir()):
         if "No error has been found" not in result.stdout:
             sys.exit(f"{folder.name}:\n{result.stdout}")
         # The order of the states and of the variables is not always the same.
-        states = dump.read_text().strip().split("\n\n")
-        states = {state.split("\n", 1)[1] for state in states}
-    text = "".join(f"State {at}:\n{state}\n\n" for at, state in enumerate(sorted(states), 1))
+        values = {}
+        for state in dump.read_text().strip().split("\n\n"):
+            for line in state.split("\n/\\ ")[1:]:
+                name, value = line.split(" = ", 1)
+                values.setdefault(name, set()).add(value.rstrip())
+    text = ""
+    for name in sorted(values):
+        lines = "".join(f"/\\ {name} = {value}\n" for value in sorted(values[name]))
+        text += f"State of {name}:\n{lines}\n"
+        count += len(values[name])
     golden = folder / "states"
     if os.environ.get("UPDATE"):
         golden.write_text(text)
     elif golden.read_text() != text:
-        sys.exit(f"{folder.name}: TLC finds other states:\n{text}")
-    count += len(states)
-print(f"{count} states")
+        sys.exit(f"{folder.name}: TLC finds other values:\n{text}")
+print(f"{count} values")

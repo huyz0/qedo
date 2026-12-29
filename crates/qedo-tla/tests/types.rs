@@ -1,7 +1,7 @@
 //! Which values the variables of a model may have.
 //!
-//! Each folder in `tests/types` has a module `M` with `M.cfg`, and in `states` what TLC finds.
-//! `tests/sany/values.py` checks these. All these values have to be in the types.
+//! Each folder in `tests/types` has a module `M` with `M.cfg`, and in `states` the values that
+//! TLC finds, which `tests/sany/values.py` checks. All of them have to be in the types.
 
 #[path = "support/dump.rs"]
 mod dump;
