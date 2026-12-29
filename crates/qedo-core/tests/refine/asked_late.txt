@@ -88,7 +88,7 @@ var next: Client or none = none
 actor Client in Ids:
   var c: Color = red
 expect "starts like simple.qed": (and (== g {}) (== (if true next none) none))
-expect "each step is a step of simple.qed": (always (or (or (and (== g (was g)) (== next (was next))) (some [me'1 in Client] (and (all [x'2 in (set me'1)] (in x'2 Ids)) (and (and (in (was next) Client) (some [n'4 in (.. 0 2)] (and (== n'4 (call len (was g))) (and (== n'4 1) (and (all [x'5 in {}] (in x'5 Ids)) true))))) (and (or (== (if true me'1 none) none) (in me'1 Client)) (and (== g (set-for (. x'3 id) [x'3 in (set me'1)])) (== next me'1))))))) (or (some [me'1 in Client] (and (all [x'2 in (set me'1)] (in x'2 Ids)) (and (not (and (in (was next) Client) (some [n'4 in (.. 0 2)] (and (== n'4 (call len (was g))) (and (== n'4 1) (and (all [x'5 in {}] (in x'5 Ids)) true)))))) (and (== g (set-for (. x'3 id) [x'3 in (set me'1)])) (== (if true next none) none))))) (some [me'1 in Client] (some [n'6 in (.. 0 2)] (and (== n'6 1) (and (all [x'7 in {}] (in x'7 Ids)) (and (== g {}) (== next (was next))))))))))
+expect "each step is a step of simple.qed": (always (or (or (and (== g (was g)) (== next (was next))) (some [me'1 in Client] (and (all [x'2 in (set me'1)] (in x'2 Ids)) (and (and (in (was next) Client) (some [n'4 in (.. 0 2)] (and (== n'4 (call len (was g))) (and (== n'4 1) true)))) (and (or (== (if true me'1 none) none) (in me'1 Client)) (and (== g (set-for (. x'3 id) [x'3 in (set me'1)])) (== next me'1))))))) (or (some [me'1 in Client] (and (all [x'2 in (set me'1)] (in x'2 Ids)) (and (not (and (in (was next) Client) (some [n'4 in (.. 0 2)] (and (== n'4 (call len (was g))) (and (== n'4 1) true))))) (and (== g (set-for (. x'3 id) [x'3 in (set me'1)])) (== (if true next none) none))))) (some [me'1 in Client] (some [n'5 in (.. 0 2)] (and (== n'5 1) (and (== g {}) (== next (was next)))))))))
 -----
 const Ids = (.. 1 2)
 type Color = red | blue
@@ -97,8 +97,8 @@ var next: Client or none = none
 actor Client in (set ana ben):
   var c: Color = red
 expect "starts like simple.qed": (and (== g {}) (== (if true next none) none))
-expect "each step is a step of simple.qed": (always (or (or (and (== g (was g)) (== next (was next))) (some [me'1 in Client] (and (all [x'2 in (set me'1)] (in x'2 Ids)) (and (and (or (some [one'4 in Client] (== (was next) one'4)) (in (was next) Client)) (some [n'5 in (.. 0 2)] (and (== n'5 (call len (was g))) (and (== n'5 1) (and (all [x'6 in {}] (in x'6 Ids)) true))))) (and (or (== (if true me'1 none) none) (or (some [one'7 in Client] (== me'1 one'7)) (in me'1 Client))) (and (== g (set me'1)) (== next me'1))))))) (or (some [me'1 in Client] (and (all [x'2 in (set me'1)] (in x'2 Ids)) (and (not (and (or (some [one'4 in Client] (== (was next) one'4)) (in (was next) Client)) (some [n'5 in (.. 0 2)] (and (== n'5 (call len (was g))) (and (== n'5 1) (and (all [x'6 in {}] (in x'6 Ids)) true)))))) (and (== g (set me'1)) (== (if true next none) none))))) (some [me'1 in Client] (some [n'8 in (.. 0 2)] (and (== n'8 1) (and (all [x'9 in {}] (in x'9 Ids)) (and (== g {}) (== next (was next))))))))))
-looks at the kinds of values 17 times
+expect "each step is a step of simple.qed": (always (or (or (and (== g (was g)) (== next (was next))) (some [me'1 in Client] (and (all [x'2 in (set me'1)] (in x'2 Ids)) (and (and (or (some [one'4 in Client] (== (was next) one'4)) (in (was next) Client)) (some [n'5 in (.. 0 2)] (and (== n'5 (call len (was g))) (and (== n'5 1) true)))) (and (or (== (if true me'1 none) none) (or (some [one'6 in Client] (== me'1 one'6)) (in me'1 Client))) (and (== g (set me'1)) (== next me'1))))))) (or (some [me'1 in Client] (and (all [x'2 in (set me'1)] (in x'2 Ids)) (and (not (and (or (some [one'4 in Client] (== (was next) one'4)) (in (was next) Client)) (some [n'5 in (.. 0 2)] (and (== n'5 (call len (was g))) (and (== n'5 1) true))))) (and (== g (set me'1)) (== (if true next none) none))))) (some [me'1 in Client] (some [n'7 in (.. 0 2)] (and (== n'7 1) (and (== g {}) (== next (was next)))))))))
+looks at the kinds of values 14 times
 -----
 error: simple.qed, line 8: `refines` does not support a step here: its actor is not clear
  --> 7:9
@@ -119,7 +119,7 @@ var next: Client or none = none
 actor Client in Ids:
   var c: Color = red
 expect "starts like simple.qed": (and (== g {}) (== (if true next none) none))
-expect "each step is a step of simple.qed": (always (or (or (and (== g (was g)) (== next (was next))) (some [me'1 in Client] (some [s'2 in (call powerset Ids)] (some [p'5 in (joined (set-for (set-for (tuple t'3 t'4) [t'4 in (.. 0 1)]) [t'3 in Ids]))] (some [m'6 in (call maps (.. 0 1) (| Ids (set none)))] (and (and (== s'2 (set 1)) (== ([] p'5 0) 2)) (and (all [x'7 in s'2] (in x'7 Ids)) (and (== g s'2) (== next (was next)))))))))) (some [me'1 in Client] (and (some [me'8 in Client] (some [s'9 in (call powerset Ids)] (and (== s'9 (set-for (. x'10 id) [x'10 in (set me'1)])) (some [p'13 in (joined (set-for (set-for (tuple t'11 t'12) [t'12 in (.. 0 1)]) [t'11 in Ids]))] (and (== p'13 (tuple (. ([] (tuple me'1 1) 0) id) ([] (tuple me'1 1) 1))) (some [m'14 in (call maps (.. 0 1) (| Ids (set none)))] (and (== m'14 (map-for k'15: (if (== (if true ([] (map 0: me'1 1: none) k'15) none) none) none (. ([] (map 0: me'1 1: none) k'15) id)) [k'15 in (map 0: me'1 1: none)])) (and (and (== s'9 (set 1)) (== ([] p'13 0) 2)) (and (all [x'16 in s'9] (in x'16 Ids)) true))))))))) (and (all [x'17 in {}] (in x'17 Ids)) (and (== g {}) (== next (was next))))))))
+expect "each step is a step of simple.qed": (always (or (or (and (== g (was g)) (== next (was next))) (some [me'1 in Client] (some [s'2 in (call powerset Ids)] (some [p'5 in (joined (set-for (set-for (tuple t'3 t'4) [t'4 in (.. 0 1)]) [t'3 in Ids]))] (some [m'6 in (call maps (.. 0 1) (| Ids (set none)))] (and (and (== s'2 (set 1)) (== ([] p'5 0) 2)) (and (all [x'7 in s'2] (in x'7 Ids)) (and (== g s'2) (== next (was next)))))))))) (some [me'1 in Client] (and (some [me'8 in Client] (some [s'9 in (call powerset Ids)] (and (== s'9 (set-for (. x'10 id) [x'10 in (set me'1)])) (some [p'13 in (joined (set-for (set-for (tuple t'11 t'12) [t'12 in (.. 0 1)]) [t'11 in Ids]))] (and (== p'13 (tuple (. ([] (tuple me'1 1) 0) id) ([] (tuple me'1 1) 1))) (some [m'14 in (call maps (.. 0 1) (| Ids (set none)))] (and (== m'14 (map-for k'15: (if (== (if true ([] (map 0: me'1 1: none) k'15) none) none) none (. ([] (map 0: me'1 1: none) k'15) id)) [k'15 in (map 0: me'1 1: none)])) (and (and (== s'9 (set 1)) (== ([] p'13 0) 2)) (and (all [x'16 in s'9] (in x'16 Ids)) true))))))))) (and (== g {}) (== next (was next)))))))
 -----
 error: simple.qed, line 10: `refines` does not support copies of an actor inside a value for a step, with this detailed model
  --> 7:9
@@ -158,7 +158,7 @@ var next: Client or none = none
 actor Client in Ids:
   var c: Color = red
 expect "starts like simple.qed": (and (== g {}) (== (if true next none) none))
-expect "each step is a step of simple.qed": (always (or (and (== g (was g)) (== next (was next))) (some [me'1 in Client] (and (all [x'2 in {}] (in x'2 Ids)) (and (== g {}) (== next (was next)))))))
+expect "each step is a step of simple.qed": (always (or (and (== g (was g)) (== next (was next))) (some [me'1 in Client] (and (== g {}) (== next (was next))))))
 -----
 const Ids = (.. 1 2)
 type Color = red | blue
@@ -167,5 +167,4 @@ var next: Client or none = none
 actor Client in (set ana ben):
   var c: Color = red
 expect "starts like simple.qed": (and (== g {}) (== (if true next none) none))
-expect "each step is a step of simple.qed": (always (or (and (== g (was g)) (== next (was next))) (some [me'1 in Client] (and (all [x'2 in {}] (in x'2 Ids)) (and (== g {}) (== next (was next)))))))
-looks at the kinds of values 1 times
+expect "each step is a step of simple.qed": (always (or (and (== g (was g)) (== next (was next))) (some [me'1 in Client] (and (== g {}) (== next (was next))))))

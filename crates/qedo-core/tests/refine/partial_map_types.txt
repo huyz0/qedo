@@ -1,0 +1,77 @@
+type T = partial map 0..1 to bool
+var m: T = any
+action Set(new: T):
+    m = new
+-----
+type T = map 0..1 to bool
+var m: T = any
+action Set(new: T):
+    m = new
+-----
+var m: partial map 0..1 to bool = {}
+action Set(new: partial map 0..1 to bool):
+    m = new
+=====
+type T = partial map 0..1 to bool
+var m: T = any
+refines "simple.qed"
+-----
+type T = map 0..1 to bool
+var m: T = any
+refines "simple.qed"
+-----
+def without(a: 0..1) = a
+def powerset(a: 0..1) = a
+type T = partial map 0..1 to bool
+var m: T = any
+refines "simple.qed"
+=====
+type T = partial map (0..1) to (bool)
+var m: T = any
+expect "starts like simple.qed": (all [k'1 in m] (and (in k'1 (.. 0 1)) (in ([] m k'1) (set false true))))
+expect "each step is a step of simple.qed": (always (or (== m (was m)) (some [new'2 in T] (and (all [k'3 in new'2] (in k'3 (.. 0 1))) (== m new'2)))))
+-----
+type T = map (0..1) to (bool)
+var m: T = any
+expect "starts like simple.qed": (all [k'1 in m] (and (in k'1 (.. 0 1)) (in ([] m k'1) (set false true))))
+expect "each step is a step of simple.qed": (always (or (== m (was m)) (some [new'3 in (joined (set-for (call maps some'2 (set false true)) [some'2 in (call powerset (.. 0 1))]))] (and (all [k'4 in new'3] (in k'4 (.. 0 1))) (== m new'3)))))
+-----
+def without(a: 0..1) = a
+def powerset(a: 0..1) = a
+type T = partial map (0..1) to (bool)
+var m: T = any
+expect "starts like simple.qed": (all [k'1 in m] (and (in k'1 (.. 0 1)) (in ([] m k'1) (set false true))))
+expect "each step is a step of simple.qed": (always (or (== m (was m)) (some [new'2 in T] (and (all [k'3 in new'2] (in k'3 (.. 0 1))) (== m new'2)))))
+-----
+type T = partial map (0..1) to (bool)
+var m: T = any
+expect "starts like simple.qed": (and (all [k'1 in m] (and (in k'1 (.. 0 1)) (in ([] m k'1) (set false true)))) (all [k'2 in (.. 0 1)] (in k'2 m)))
+expect "each step is a step of simple.qed": (always (or (== m (was m)) (some [new'3 in (call maps (.. 0 1) (set false true))] (and (and (all [k'4 in new'3] (in k'4 (.. 0 1))) (all [k'5 in (.. 0 1)] (in k'5 new'3))) (== m new'3)))))
+-----
+type T = map (0..1) to (bool)
+var m: T = any
+expect "starts like simple.qed": (and (all [k'1 in m] (and (in k'1 (.. 0 1)) (in ([] m k'1) (set false true)))) (all [k'2 in (.. 0 1)] (in k'2 m)))
+expect "each step is a step of simple.qed": (always (or (== m (was m)) (some [new'3 in T] (and (and (all [k'4 in new'3] (in k'4 (.. 0 1))) (all [k'5 in (.. 0 1)] (in k'5 new'3))) (== m new'3)))))
+-----
+def without(a: 0..1) = a
+def powerset(a: 0..1) = a
+type T = partial map (0..1) to (bool)
+var m: T = any
+expect "starts like simple.qed": (and (all [k'1 in m] (and (in k'1 (.. 0 1)) (in ([] m k'1) (set false true)))) (all [k'2 in (.. 0 1)] (in k'2 m)))
+expect "each step is a step of simple.qed": (always (or (== m (was m)) (some [new'3 in (call maps (.. 0 1) (set false true))] (and (and (all [k'4 in new'3] (in k'4 (.. 0 1))) (all [k'5 in (.. 0 1)] (in k'5 new'3))) (== m new'3)))))
+-----
+type T = partial map (0..1) to (bool)
+var m: T = any
+expect "starts like simple.qed": (== m {})
+expect "each step is a step of simple.qed": (always (or (== m (was m)) (some [new'2 in (joined (set-for (call maps some'1 (set false true)) [some'1 in (call powerset (.. 0 1))]))] (and (all [k'3 in new'2] (in k'3 (.. 0 1))) (== m new'2)))))
+-----
+type T = map (0..1) to (bool)
+var m: T = any
+expect "starts like simple.qed": (== m {})
+expect "each step is a step of simple.qed": (always (or (== m (was m)) (some [new'2 in (joined (set-for (call maps some'1 (set false true)) [some'1 in (call powerset (.. 0 1))]))] (and (all [k'3 in new'2] (in k'3 (.. 0 1))) (== m new'2)))))
+-----
+error: simple.qed, line 2: `refines` does not support a choice of a map where the detailed model declares its own `powerset`
+ --> 5:9
+  |
+5 | refines "simple.qed"
+  |         ^^^^^^^^^^^^

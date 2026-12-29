@@ -941,6 +941,21 @@ impl Simple<'_> {
         Ok(!fine)
     }
 
+    /// The same for a value of this kind and the keys of a map.
+    fn odd_key(&self, keys: &TypeExpr, kind: Option<&Kind>, span: Span) -> Res<bool> {
+        let keys = self.own.typed(keys).map(Kind::set);
+        self.odd_kinds(true, [kind.cloned(), keys], span)
+    }
+
+    /// An error for a key that may be a copy or its id, if a map of this type
+    /// can have both as keys and they are not told apart in the detailed model.
+    fn key_of_several(&self, keys: &TypeExpr, index: &Expr, env: &Env) -> Res<()> {
+        if self.own.typed(keys).is_some_and(|key| self.own.mixed(&key)) {
+            self.odd_key(keys, self.kind(index, env).as_ref(), index.span)?;
+        }
+        Ok(())
+    }
+
     /// Whether values of these kinds may be equal in the detailed model where
     /// the simpler model has a copy of an actor and another value.
     fn confuses(&self, a: &Kind, b: &Kind) -> bool {
@@ -1433,9 +1448,6 @@ impl Simple<'_> {
             TypeKind::Tuple(ts) => ts.iter().try_for_each(|t| self.one_kind(t)),
             TypeKind::Set(t) | TypeKind::Optional(t) | TypeKind::List { elem: t, .. } => {
                 self.one_kind(t)
-            }
-            TypeKind::Map { partial: true, .. } => {
-                self.unsupported(ty.span, "a `partial map` in the simpler model yet")
             }
             TypeKind::Map { key, value, .. } => {
                 self.one_kind(key)?;
@@ -2223,6 +2235,18 @@ impl Simple<'_> {
         each
     }
 
+    /// What has the keys of a `partial map`: the map, or what it was made from.
+    fn keys_of(&self, map: &Expr) -> Expr {
+        match &map.kind {
+            ExprKind::Quantifier {
+                kind: QuantKind::Map,
+                domain,
+                ..
+            } => (**domain).clone(),
+            _ => map.clone(),
+        }
+    }
+
     /// `old[at]`. If this step made `old` by a change to one part, the others
     /// are not worked out for that.
     fn part_of(&self, old: Expr, at: Expr) -> Expr {
@@ -2696,7 +2720,52 @@ impl Simple<'_> {
         };
         let (ty, def) = self.resolve(ty);
         match (&place.kind, &ty.kind, def) {
+            (
+                ExprKind::Index { index, .. },
+                TypeKind::Map {
+                    key,
+                    value: of,
+                    partial: true,
+                },
+                _,
+            ) => {
+                let kind = self.kind(index, &path.env);
+                let odd = self.odd_key(key, kind.as_ref(), index.span)?;
+                let at = self.expr(index, &path.env)?;
+                let sets = rest.is_empty() && matches!(op, AssignOp::Set);
+                let keys = self.keys_of(&old);
+                if !sets {
+                    // Only a key that is there has a part to change.
+                    let known = self.within(key, at.clone(), keys.clone());
+                    path.parts.push(Part::Holds(known));
+                    let part = self.part_of(old.clone(), at.clone());
+                    let new = self.change(part, of, rest, op, value, path)?;
+                    return Ok(self.replaced(old, keys, at, new));
+                }
+                if let Some(fits) = self.fits(key, at.clone(), By::Simple)? {
+                    path.parts.push(Part::Holds(fits));
+                }
+                let at = self.stored(key, kind.as_ref(), &at).unwrap_or(at);
+                let new = self.change(at.clone(), of, rest, op, value, path)?;
+                let keys = match keys.kind {
+                    // A set, as after an earlier change that gave it a key.
+                    ExprKind::Binary {
+                        op: BinaryOp::Union,
+                        ..
+                    }
+                    | ExprKind::EmptyBraces => keys,
+                    _ => {
+                        let k = self.new_name("k");
+                        self.each(self.name(&k.name), k, keys)
+                    }
+                };
+                let one = self.mk(ExprKind::Set(vec![at.clone()]));
+                let keys = self.binary(BinaryOp::Union, keys, one);
+                let keys = if odd { keys } else { self.looked(keys) };
+                Ok(self.replaced(old, keys, at, new))
+            }
             (ExprKind::Index { index, .. }, TypeKind::Map { key, value: of, .. }, _) => {
+                self.key_of_several(key, index, &path.env)?;
                 let at = self.expr(index, &path.env)?;
                 let keys = self.values(key)?;
                 let known = self.within(key, at.clone(), keys.clone());
@@ -3040,6 +3109,17 @@ impl Simple<'_> {
                 let all = self.values_of(value, span, what)?;
                 self.function_of("maps", vec![keys, all], "a choice of a map", span)
             }
+            // The maps from each set of keys.
+            TypeKind::Map { key, value, .. } => {
+                let keys = self.values_of(key, span, what)?;
+                let all = self.values_of(value, span, what)?;
+                let sets = self.function_of("powerset", vec![keys], "a choice of a map", span)?;
+                let some = self.new_name("some");
+                let args = vec![self.name(&some.name), all];
+                let maps = self.function_of("maps", args, "a choice of a map", span)?;
+                let maps = self.each(maps, some, sets);
+                Ok(self.mk(ExprKind::Joined(CollectionKind::Set, Box::new(maps))))
+            }
             TypeKind::Tuple(ts) => {
                 let parts = ts.iter().map(|t| self.values_of(t, span, what));
                 let parts = parts.collect::<Res<_>>()?;
@@ -3200,10 +3280,31 @@ impl Simple<'_> {
                 let fits = self.fits(t, value, by)?;
                 fits.map(|fits| self.binary(BinaryOp::Or, none, fits))
             }
+            // `{}` has nothing to check.
+            TypeKind::Set(_) | TypeKind::Map { partial: true, .. }
+                if matches!(value.kind, ExprKind::EmptyBraces) =>
+            {
+                None
+            }
             TypeKind::Set(t) => {
                 let x = self.new_name("x");
                 let fits = self.fits(t, self.name(&x.name), by)?;
                 fits.map(|fits| self.over(QuantKind::All, x, value, fits))
+            }
+            TypeKind::Map {
+                key,
+                value: t,
+                partial: true,
+            } => {
+                let k = self.new_name("k");
+                let at = self.name(&k.name);
+                let known = self.fits(key, at.clone(), by)?;
+                let fits = self.fits(t, self.index(value.clone(), at), by)?;
+                let both: Vec<_> = known.into_iter().chain(fits).collect();
+                (!both.is_empty()).then(|| {
+                    let both = self.all_of(both);
+                    self.over(QuantKind::All, k, value, both)
+                })
             }
             TypeKind::Map { key, value: t, .. } => {
                 // Its keys are all the values of the key type.
@@ -3450,10 +3551,16 @@ impl Simple<'_> {
             }
             ExprKind::IsAt { subject, step } => return self.is_at(subject, Some(step), env),
             ExprKind::IsDone(subject) => return self.is_at(subject, None, env),
-            ExprKind::Index { base, index } => ExprKind::Index {
-                base: self.boxed(base, env)?,
-                index: self.boxed(index, env)?,
-            },
+            ExprKind::Index { base, index } => {
+                let ty = self.ty_of(base, env).and_then(|ty| self.present(&ty));
+                if let Some(TypeKind::Map { key, .. }) = ty.map(|ty| ty.kind) {
+                    self.key_of_several(&key, index, env)?;
+                }
+                ExprKind::Index {
+                    base: self.boxed(base, env)?,
+                    index: self.boxed(index, env)?,
+                }
+            }
             ExprKind::Call { callee, args } => return self.apply(e, callee, args, env),
             ExprKind::Record { name, fields } => {
                 // It can be another name for the record.

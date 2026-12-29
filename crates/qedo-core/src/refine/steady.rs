@@ -110,7 +110,7 @@ impl Kind {
         }
     }
 
-    fn set(self) -> Kind {
+    pub fn set(self) -> Kind {
         Kind::Set(Box::new(self))
     }
 

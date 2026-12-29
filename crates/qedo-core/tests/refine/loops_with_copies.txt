@@ -78,7 +78,7 @@ var g: set of (Ids) = {}
 actor Client in Ids:
   var own: set of (Ids) = {}
 expect "starts like simple.qed": (and (and (== one 1) (== g {})) (all [me'2 in Client] (== ([] (map-of [c'1 in Client] (. c'1 own)) me'2) {})))
-expect "each step is a step of simple.qed": (always (or (and (and (== one (was one)) (== g (was g))) (== (map-of [c'1 in Client] (. c'1 own)) (was (map-of [c'1 in Client] (. c'1 own))))) (some [me'3 in Client] (and (all [x'4 in (set me'3)] (in x'4 Ids)) (some [l'9 in (fold all'6 (set (tuple false (set-for (. x'5 id) [x'5 in (set me'3)]))) [x'7 in (.. 0 1)] (joined (set-for (if (all [x'10 in {}] (in x'10 Ids)) (set (tuple false {})) {}) [t'8 in all'6])))] (and (== ([] l'9 1) {}) (and (and (== one (was one)) (== g ([] l'9 1))) (== (map-of [c'1 in Client] (. c'1 own)) (was (map-of [c'1 in Client] (. c'1 own)))))))))))
+expect "each step is a step of simple.qed": (always (or (and (and (== one (was one)) (== g (was g))) (== (map-of [c'1 in Client] (. c'1 own)) (was (map-of [c'1 in Client] (. c'1 own))))) (some [me'3 in Client] (and (all [x'4 in (set me'3)] (in x'4 Ids)) (some [l'9 in (fold all'6 (set (tuple false (set-for (. x'5 id) [x'5 in (set me'3)]))) [x'7 in (.. 0 1)] (joined (set-for (set (tuple false {})) [t'8 in all'6])))] (and (== ([] l'9 1) {}) (and (and (== one (was one)) (== g ([] l'9 1))) (== (map-of [c'1 in Client] (. c'1 own)) (was (map-of [c'1 in Client] (. c'1 own)))))))))))
 -----
 const Ids = (.. 1 2)
 var one: Ids = 1
