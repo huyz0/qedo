@@ -923,21 +923,54 @@ fn a_rule_that_a_search_cannot_help() {
     assert!(!out.contains("The search"), "{out}");
 }
 
+/// A directory with a solver that knows nothing about the questions of `case`,
+/// unless its command says so.
+#[cfg(unix)]
+fn slow_solver(name: &str, head: &str, case: &str) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = std::env::temp_dir().join(format!("qedo-induct-{name}-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let solver = format!(
+        "#!/bin/sh\n{head}\ntext=$(cat)\ncase $text in {case} || {{ echo unknown; exit; }};; \
+         esac\nPATH=${{PATH#*:}}\nprintf '%s\\n' \"$text\" | z3 \"$@\"\n"
+    );
+    let program = dir.join("z3");
+    std::fs::write(&program, solver).unwrap();
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+    dir
+}
+
+/// This solver has no answer for `small` where it is also told about `far`.
+#[cfg(unix)]
+#[test]
+fn a_rule_to_try_that_costs_another_proof() {
+    let case = "*'x 424242))'*'(not (< '*' 9)))'*) false";
+    let dir = slow_solver("costs", "", case);
+    let model = dir.join("costs.qed");
+    std::fs::write(&model, COUNTER).unwrap();
+    let far = "expect \"far\": always x < 424242";
+    let args = ["induct", model.to_str().unwrap(), "--try", far];
+    let out = qedo_with(&args, Some(&dir));
+    std::fs::remove_dir_all(&dir).unwrap();
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(out.status.code(), Some(0), "{text}");
+    for line in [
+        "\nPROVED small\nPROVED far\n",
+        "\n    With the tried rules, some rules of the model have no proof. They are proved without them.\n",
+        "\n  - Do not add all of the tried rules: they make other proofs too hard.",
+    ] {
+        assert!(text.contains(line), "{line}: {text}");
+    }
+}
+
 /// A question that needs much time gets it in the end, also when the search found
 /// helper rules for another rule. This solver knows nothing about one number until
 /// it has 10 seconds.
 #[cfg(unix)]
 #[test]
 fn a_hard_question_next_to_a_search() {
-    use std::os::unix::fs::PermissionsExt;
-    let dir = std::env::temp_dir().join(format!("qedo-induct-hard-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let solver = "#!/bin/sh\nfor a in \"$@\"; do case $a in -t:*) t=${a#-t:};; esac; done\n\
-                  text=$(cat)\ncase $text in *424242*) [ \"$t\" -ge 10000 ] || { echo unknown; \
-                  exit; };; esac\nPATH=${PATH#*:}\nprintf '%s\\n' \"$text\" | z3 \"$@\"\n";
-    let program = dir.join("z3");
-    std::fs::write(&program, solver).unwrap();
-    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let head = "for a in \"$@\"; do case $a in -t:*) t=${a#-t:};; esac; done";
+    let dir = slow_solver("hard", head, "*424242*) [ \"$t\" -ge 10000 ]");
     let lock = std::fs::read_to_string(root().join(ALONE)).unwrap();
     let more = "\nvar hard: 1..1000000 = any\nexpect \"start\": always hard != 424242\n";
     let model = dir.join("hard.qed");
