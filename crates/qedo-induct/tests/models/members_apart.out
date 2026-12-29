@@ -1,0 +1,13 @@
+for every: N
+who voted is done: proved
+one vote each: proved
+no more votes than voters: proved
+all voted: proved
+all are done: proved
+fewer votes than voters: unknown: it can fail for some counts of a large set, perhaps not for its real count
+one pick for a color: proved
+at most three picks: proved
+three picks have each color: proved
+at most two picks: unknown: it can fail for some counts of a large set, perhaps not for its real count
+no more notes than voters: unknown: it can fail for some counts of a large set, perhaps not for its real count
+no step fails: proved

@@ -30,6 +30,11 @@ maps: 110 questions, eeb0ac871d699f72
 maps_name: 15 questions, 7519f3bce9b4b3ab
 maps_of_any_size: 48 questions, a98dde2a47b87aeb
 maps_own: 15 questions, 414ec43ca78276ce
+members_apart: 118 questions, beb63f75fa6b11ad
+members_apart_helper: 53 questions, f98b15823966a2cf
+members_apart_moving: 38 questions, f0fbc49541bacadb
+members_apart_values: 115 questions, ab8256cc6d6fbb04
+members_apart_votes: 43 questions, 7eeaa63009156e42
 monitor: 7 questions, 943311b8b79c927a
 names_twice: 37 questions, b14e7cb95cb2fac6
 not_covered: 19 questions, cb4d435e194977fe

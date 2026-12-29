@@ -1,0 +1,33 @@
+# The count that matters is only in the second rule. The step has two others.
+model "Decide when all have voted"
+
+const N = 2
+
+actor Voter count N:
+    action Say(yes: bool):
+        when all v in votes: v[0] != me
+        votes = with(votes, (me, yes))
+        n = len(votes)
+
+    action See(x: 0..9):
+        seen = with(seen, x)
+        notes = with(notes, (me, x))
+
+actor Boss:
+    action Decide:
+        when n == N and len(seen) > 0 and len(notes) > 0
+        decided = true
+
+var votes: set of (Voter, bool) = {}
+var seen: set of 0..9 = {}
+var notes: set of (Voter, 0..9) = {}
+var n: int = 0
+var decided: bool = false
+
+expect "one each": always (all v, w in votes where v != w: v[0] != w[0])
+expect "the number of votes": always n == len(votes)
+expect "all have voted": always (decided implies (all i in Voter: (some v in votes: v[0] == i)))
+
+check:
+    N in 1..3
+    deadlock off

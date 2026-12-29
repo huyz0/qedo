@@ -3,7 +3,7 @@
 use crate::data::{Example, Named};
 use crate::division;
 use crate::example;
-use crate::expr::{sort, Cx, Duty, Env, State, Total, R};
+use crate::expr::{sort, Cx, Duty, Env, State, Total, Values, R};
 use crate::model::{Model, Name, Stop};
 use crate::smt;
 use crate::step::{Path, System};
@@ -155,6 +155,12 @@ const MOST_NAMED: usize = 100;
 /// The time for the question whether the proved rules imply another one. It has
 /// no step in it, so most answers take much less.
 const FOLLOWS: Duration = Duration::from_secs(2);
+
+/// The time for a question with facts about members that differ in one part.
+const APART: Duration = Duration::from_secs(2);
+
+/// The most facts of this kind in one question.
+const MOST_APART: usize = 8;
 /// The result about runtime errors.
 pub const NO_FAILURE: &str = "no step fails";
 /// The result about deadlocks.
@@ -267,6 +273,8 @@ pub struct Question {
     sizes_only: bool,
     /// The most time for it, if it is less than for others.
     limit: Option<Duration>,
+    /// Whether it comes with facts about members that differ in one part.
+    apart: bool,
     /// Its number, and how many there are for the same part of the proof. The
     /// same place is the same question, with or without lists.
     place: (usize, usize),
@@ -284,6 +292,7 @@ impl Question {
             error: None,
             sizes_only: false,
             limit: None,
+            apart: false,
             place: (0, 1),
         }
     }
@@ -296,6 +305,9 @@ impl Question {
         }
     }
 }
+
+/// A question about the part with this position, with its answer.
+type Answered = (usize, Question, Answer);
 
 /// A model of one size, or of every size.
 pub struct Proof<'a> {
@@ -410,7 +422,10 @@ impl<'a> Proof<'a> {
     fn script(&self, q: &Question, find: bool) -> String {
         let mut out = self.head(find);
         let used = self.totals(q);
-        let totals = lemmas(&used, q);
+        let mut totals = lemmas(&used, q);
+        if q.apart {
+            totals.extend(members_apart(&used, q));
+        }
         for name in &self.cx.m.swept {
             if !self.cx.fixed.contains_key(*name) {
                 out.push_str(&format!("(declare-const c_{name} Int)\n"));
@@ -672,8 +687,7 @@ fn lemmas(used: &[&Total], q: &Question) -> Vec<String> {
         out.push(smt::implies(&zero, &smt::eq(&t.name, "0")));
         out.push(smt::implies(&rest, &smt::eq(&t.name, &smt::sum(&some))));
         if let Some((lo, hi)) = &t.range {
-            let size = smt::math("+", &smt::math("-", hi, lo), "1");
-            let size = smt::ite(&smt::less("<=", lo, hi), &size, "0");
+            let size = range_size(lo, hi);
             let inside = smt::between(lo, &t.var, hi);
             let first = at(t, lo);
             let same = forall(t, smt::implies(&inside, &smt::eq(&t.value, &first)));
@@ -694,8 +708,7 @@ fn lemmas(used: &[&Total], q: &Question) -> Vec<String> {
             if let (true, true, Some((lo, hi)), true) =
                 (t.count, other.count, &t.range, t.range == other.range)
             {
-                let size = smt::math("+", &smt::math("-", hi, lo), "1");
-                let size = smt::ite(&smt::less("<=", lo, hi), &size, "0");
+                let size = range_size(lo, hi);
                 let both = smt::and([smt::eq(&t.value, "1"), smt::eq(&theirs, "1")]);
                 let shared = crate::expr::exists(&t.var, &t.sort, &both);
                 let many = smt::less(">", &smt::math("+", &t.name, &other.name), &size);
@@ -715,6 +728,105 @@ fn lemmas(used: &[&Total], q: &Question) -> Vec<String> {
         }
     }
     out
+}
+
+/// More true facts about counts. The solver can take long with them, so only a
+/// question without another proof has them, and only about parts where some
+/// formula compares two members. If none does, they are about all parts, but
+/// only for the counts in the step and in the last part of the question. In any
+/// case, those counts come first.
+fn members_apart(used: &[&Total], q: &Question) -> Vec<String> {
+    let conditions = q.path.iter().flat_map(|path| &path.cond);
+    let about: Vec<&String> = conditions.chain(q.parts.last()).collect();
+    let named = |t: &&&Total| about.iter().any(|text| text.contains(&t.name));
+    let (first, rest): (Vec<&Total>, Vec<&Total>) = used.iter().partition(named);
+    let near = first
+        .iter()
+        .flat_map(|t| t.parts.iter().map(move |part| (*t, part)));
+    let near: Vec<_> = near.collect();
+    let far = rest
+        .iter()
+        .flat_map(|t| t.parts.iter().map(move |part| (*t, part)));
+    let mut facts: Vec<_> = near.iter().copied().chain(far).collect();
+    facts.retain(|(t, (part, _))| q.parts.iter().any(|text| compares(text, t, part)));
+    if facts.is_empty() {
+        facts = near;
+    }
+    facts.truncate(MOST_APART);
+    let facts = facts.into_iter();
+    let facts = facts.map(|(t, (part, values))| one_each(t, part, values));
+    facts.collect()
+}
+
+/// Whether a formula compares this part of two different bound names, as in
+/// `(= (at0of2 b!1!) (at0of2 b!2!))`. The comparison of two whole members has
+/// one of each of their parts, which says nothing about a single one.
+fn compares(text: &str, t: &Total, part: &str) -> bool {
+    let Some((of, end)) = part.split_once(&t.var) else {
+        return false;
+    };
+    let (first, second) = (format!("(= {of}b!"), format!("{end} {of}b!"));
+    text.match_indices(&first).any(|(at, _)| {
+        let rest = &text[at + first.len()..];
+        let names = rest.split_once(&second).and_then(|(one, rest)| {
+            let (two, rest) = rest.split_once('!')?;
+            let one = one.strip_suffix('!')?;
+            rest.starts_with(end).then_some((one, two))
+        });
+        let number = |name: &str| name.bytes().all(|c| c.is_ascii_digit());
+        let Some((one, two)) = names.filter(|(one, two)| number(one) && number(two)) else {
+            return false;
+        };
+        let same = |term: &str| {
+            let of = |name: &str| term.replace(&t.var, &format!("b!{name}!"));
+            smt::eq(&of(one), &of(two))
+        };
+        let whole = smt::and(t.terms.iter().map(|term| same(term)));
+        let start = whole.find(&same(part)).and_then(|i| at.checked_sub(i));
+        let in_whole = start.is_some_and(|start| text[start..].starts_with(&whole));
+        one != two && (t.terms.len() == 1 || !in_whole)
+    })
+}
+
+/// If no two members have the same value in one part, there are as many members
+/// as values that some member has there.
+fn one_each(t: &Total, part: &str, values: &Values) -> String {
+    let forall = |body: &str| crate::expr::forall(&t.var, &t.sort, body);
+    let other = format!("{}other!", t.var);
+    let of = |text: &str| text.replace(&t.var, &other);
+    let member = smt::eq(&t.value, "1");
+    let both = smt::and([&member, &of(&member), &smt::eq(part, &of(part))]);
+    let same = smt::implies(&both, &smt::eq(&t.var, &other));
+    let differ = forall(&crate::expr::forall(&other, &t.sort, &same));
+    let some = |value: &str| {
+        let has = smt::and([&member, &smt::eq(part, value)]);
+        crate::expr::exists(&t.var, &t.sort, &has)
+    };
+    let (known, count) = match values {
+        Values::Each(values) => {
+            let each = values.iter().map(|v| smt::ite(&some(v), "1", "0"));
+            let count = smt::eq(&t.name, &smt::sum(&each.collect::<Vec<_>>()));
+            (smt::or(values.iter().map(|v| smt::eq(part, v))), count)
+        }
+        Values::Range(lo, hi) => {
+            let value = format!("{}value!", t.var);
+            let size = range_size(lo, hi);
+            let inside = smt::between(lo, &value, hi);
+            let all = smt::implies(&inside, &some(&value));
+            let all = crate::expr::forall(&value, "Int", &all);
+            let full = smt::eq(&smt::eq(&t.name, &size), &all);
+            let most = smt::less("<=", &t.name, &size);
+            (smt::between(lo, part, hi), smt::and([most, full]))
+        }
+    };
+    let known = forall(&smt::implies(&member, &known));
+    smt::implies(&smt::and([differ, known]), &count)
+}
+
+/// How many numbers a range has.
+fn range_size(lo: &str, hi: &str) -> String {
+    let size = smt::math("+", &smt::math("-", hi, lo), "1");
+    smt::ite(&smt::less("<=", lo, hi), &size, "0")
 }
 
 /// Proves what it can of a model. `ask` runs a batch of scripts and returns
@@ -1238,6 +1350,9 @@ impl<'a> Search<'_, 'a> {
     /// A question about a proof that divides by an unknown number has little
     /// time at first. Without an answer, the solver gets facts about divisions,
     /// then the question itself again.
+    ///
+    /// A question about a proof with a count of tuples or records can also get
+    /// more facts about it.
     fn settle(
         &mut self,
         proof: &mut Proof,
@@ -1245,18 +1360,34 @@ impl<'a> Search<'_, 'a> {
         known: &[&Rule],
         asked: Vec<(usize, Question)>,
         find: bool,
-    ) -> Vec<(usize, Question, Answer)> {
+    ) -> Vec<Answered> {
         let quick = !find && self.limits.question > division::FIRST;
         let first = if quick { Way::Quick } else { Way::Plain };
-        let mut out = self.answers(proof, asked, find, first);
+        let (mut out, mut left) = self.answers(proof, asked, find, first);
         if find {
             let open = unanswered(&out);
             let again = out.iter().filter(|a| open.contains(&(a.0, a.1.place)));
             let again = again.filter(|a| a.2 != Answer::Unknown(TOO_LONG.into()));
             let again = again.map(|a| (a.0, a.1.clone())).collect();
-            replace(&mut out, self.answers(proof, again, find, Way::Other));
-        } else {
-            self.settle_divisions(proof, &mut out, quick);
+            replace(&mut out, self.answers(proof, again, find, Way::Other).0);
+        }
+        let (mut done, mut tried) = (0, BTreeSet::new());
+        while !find && done < out.len() {
+            // An example keeps the other questions of its part from a proof, so
+            // the wrong ones go first.
+            self.settle_counts(proof, &mut out, &mut tried, true);
+            self.settle_divisions(proof, &mut out[done..], quick);
+            // With more time for a division, there can be another example.
+            self.settle_counts(proof, &mut out, &mut tried, true);
+            self.settle_counts(proof, &mut out, &mut tried, false);
+            done = out.len();
+            // Without its example, the other questions of a part count again.
+            let settled = with_example(&out);
+            let (skip, ask) = left.into_iter().partition(|(i, _)| settled.contains(i));
+            let (more, later) = self.answers(proof, ask, false, first);
+            left = skip;
+            left.extend(later);
+            out.extend(more);
         }
         let open = unanswered(&out);
         let mut again = vec![];
@@ -1270,22 +1401,15 @@ impl<'a> Search<'_, 'a> {
             let questions = questions.into_iter().map(|q| (i, q));
             again.extend(questions.filter(|(i, q)| open.contains(&(*i, q.place))));
         }
-        replace(&mut out, self.answers(proof, again, find, Way::Plain));
+        replace(&mut out, self.answers(proof, again, find, Way::Plain).0);
         out
     }
 
     /// Asks open questions that divide by an unknown number with facts about
     /// divisions. Those without a proof are asked again as they are, if they
     /// were only tried for a short time (`quick`).
-    fn settle_divisions(
-        &mut self,
-        proof: &Proof,
-        out: &mut [(usize, Question, Answer)],
-        quick: bool,
-    ) {
-        let open = unanswered(out);
-        let open = (0..out.len()).filter(|n| open.contains(&(out[*n].0, out[*n].1.place)));
-        let open: Vec<_> = open.collect();
+    fn settle_divisions(&mut self, proof: &Proof, out: &mut [Answered], quick: bool) {
+        let open: Vec<_> = open(out).collect();
         let asked: Vec<_> = open.iter().map(|n| &out[*n].1).collect();
         let proved = self.divided(proof, &asked);
         let mut again = vec![];
@@ -1296,7 +1420,57 @@ impl<'a> Search<'_, 'a> {
                 _ => {}
             }
         }
-        replace(out, self.answers(proof, again, false, Way::Plain));
+        replace(out, self.answers(proof, again, false, Way::Plain).0);
+    }
+
+    /// Asks questions without a proof again, with the facts of
+    /// [`members_apart`]: those with an example, which can be impossible for the
+    /// real count, or those without an answer. Each is `tried` only once.
+    fn settle_counts(
+        &mut self,
+        proof: &Proof,
+        out: &mut [Answered],
+        tried: &mut BTreeSet<(usize, (usize, usize))>,
+        examples: bool,
+    ) {
+        let has_facts = |q: &Question| proof.totals(q).iter().any(|t| !t.parts.is_empty());
+        let mut without: Vec<_> = match examples {
+            true => (0..out.len())
+                .filter(|n| matches!(out[*n].2, Answer::Sat(_)))
+                .collect(),
+            false => open(out).collect(),
+        };
+        without.retain(|n| has_facts(&out[*n].1) && tried.insert((out[*n].0, out[*n].1.place)));
+        let again = |n: usize| {
+            let (i, q, _) = &out[n];
+            let limit = q.limit.map_or(APART, |limit| limit.min(APART));
+            let q = Question {
+                apart: true,
+                limit: Some(limit),
+                ..q.clone()
+            };
+            (*i, q)
+        };
+        // A part with an example that stays has no proof, so its other examples
+        // wait for the first one.
+        let mut first = BTreeSet::new();
+        let asked = without.into_iter().map(again);
+        let (asked, wait): (Vec<_>, Vec<_>) =
+            asked.partition(|(i, _)| !examples || first.insert(*i));
+        let excluded = self.proofs(proof, asked);
+        let wait = wait.into_iter();
+        let wait = wait.filter(|(i, _)| excluded.iter().any(|a| a.0 == *i));
+        let wait = wait.collect();
+        replace(out, excluded);
+        let excluded = self.proofs(proof, wait);
+        replace(out, excluded);
+    }
+
+    /// Those of some questions that have a proof.
+    fn proofs(&mut self, proof: &Proof, asked: Vec<(usize, Question)>) -> Vec<Answered> {
+        let (mut answers, _) = self.answers(proof, asked, false, Way::Plain);
+        answers.retain(|(_, _, answer)| *answer == Answer::Unsat);
+        answers
     }
 
     /// Which of some questions have a proof with the facts of [`division`], or
@@ -1319,14 +1493,15 @@ impl<'a> Search<'_, 'a> {
     }
 
     /// Asks about each part until one of its questions is satisfiable.
+    /// Returns the answers, and the questions that were not asked.
     fn answers(
         &mut self,
         proof: &Proof,
         mut questions: Vec<(usize, Question)>,
         find: bool,
         way: Way,
-    ) -> Vec<(usize, Question, Answer)> {
-        let mut out = vec![];
+    ) -> (Vec<Answered>, Vec<(usize, Question)>) {
+        let (mut out, mut left) = (vec![], vec![]);
         let mut settled = BTreeSet::new();
         while !questions.is_empty() {
             let rest = questions.split_off(questions.len().min(BATCH));
@@ -1350,27 +1525,38 @@ impl<'a> Search<'_, 'a> {
                 }
                 out.push((i, q, answer));
             }
-            let open = rest.into_iter().filter(|(i, _)| !settled.contains(i));
-            questions = open.collect();
+            let (skip, open) = rest.into_iter().partition(|(i, _)| settled.contains(i));
+            left.extend::<Vec<_>>(skip);
+            questions = open;
         }
-        out
+        (out, left)
     }
 }
 
-/// The questions without an answer, by part and place. A part with an example
-/// needs no more answers.
-fn unanswered(asked: &[(usize, Question, Answer)]) -> BTreeSet<(usize, (usize, usize))> {
-    let sat = asked.iter().filter(|a| matches!(a.2, Answer::Sat(_)));
-    let settled: BTreeSet<_> = sat.map(|a| a.0).collect();
-    let unknown = asked.iter().filter(|a| matches!(a.2, Answer::Unknown(_)));
-    let open = unknown.filter(|a| !settled.contains(&a.0));
-    open.map(|a| (a.0, a.1.place)).collect()
+/// Where the questions are that have no answer, about parts that no other
+/// question settles.
+fn open(out: &[Answered]) -> impl Iterator<Item = usize> + '_ {
+    let settled = with_example(out);
+    let unknown = |n: &usize| matches!(out[*n].2, Answer::Unknown(_));
+    (0..out.len()).filter(move |n| unknown(n) && !settled.contains(&out[*n].0))
 }
 
-/// Puts new answers in the place of the old ones to the same questions.
-fn replace(out: &mut [(usize, Question, Answer)], new: Vec<(usize, Question, Answer)>) {
-    for (i, q, answer) in new {
-        let same = |a: &&mut (usize, Question, Answer)| (a.0, a.1.place) == (i, q.place);
+/// The questions of [`open`], by part and place.
+fn unanswered(out: &[Answered]) -> BTreeSet<(usize, (usize, usize))> {
+    let open = open(out).map(|n| &out[n]);
+    open.map(|(i, q, _)| (*i, q.place)).collect()
+}
+
+/// The parts with a question that has an example.
+fn with_example(out: &[Answered]) -> BTreeSet<usize> {
+    let sat = out.iter().filter(|a| matches!(a.2, Answer::Sat(_)));
+    sat.map(|a| a.0).collect()
+}
+
+/// Puts later answers in the place of those that the same questions had.
+fn replace(out: &mut [Answered], later: Vec<Answered>) {
+    for (i, q, answer) in later {
+        let same = |a: &&mut Answered| (a.0, a.1.place) == (i, q.place);
         if let Some(old) = out.iter_mut().find(same) {
             *old = (i, q, answer);
         }
@@ -1529,6 +1715,40 @@ fn translate(proof: &mut Proof, part: Part, known: &[&Rule], find: bool) -> R<Ve
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parts_that_two_members_have() {
+        let total = Total {
+            name: "total!0!".into(),
+            sort: "(Tup2 Int Int)".into(),
+            var: "b!7!".into(),
+            value: "(ite (select v.q b!7!) 1 0)".into(),
+            range: None,
+            count: true,
+            parts: vec![],
+            terms: vec!["(at0of2 b!7!)".into(), "(at1of2 b!7!)".into()],
+        };
+        let compares = |text: &str| compares(text, &total, "(at0of2 b!7!)");
+        for text in [
+            "(= (at0of2 b!1!) (at0of2 b!2!))",
+            "(and (= (at0of2 b!1!) (at0of2 b!2!)) (= (at1of2 b!1!) (at1of2 b!3!)))",
+            "(or (= (at0of2 b!1!) x) (not (= (at0of2 b!12!) (at0of2 b!2!))))",
+        ] {
+            assert!(compares(text), "{text}");
+        }
+        for text in [
+            "(= (at0of2 b!1!) (at0of2 b!1!))",
+            "(= (at1of2 b!1!) (at1of2 b!2!))",
+            "(= (at0of2 b!1!) (at1of2 b!2!))",
+            "(= (at0of2 b!1!) x)",
+            "(= (at0of2 b!1!) (+ (at0of2 b!2!) 1))",
+            "(= (at0of2 b!1!) y) (f (at0of2 b!2!))",
+            "(= (at0of2 b!1!) (at0of2 b!2!x))",
+            "(and (= (at0of2 b!1!) (at0of2 b!2!)) (= (at1of2 b!1!) (at1of2 b!2!)))",
+        ] {
+            assert!(!compares(text), "{text}");
+        }
+    }
 
     #[test]
     fn the_length_of_rules() {

@@ -1,0 +1,12 @@
+for every: N
+listed once: proved
+at most two listed: proved
+never one listed: not proved
+never two listed: not proved
+scored once: proved
+as many scores as voters: proved
+a small sum: not proved
+chosen once: proved
+at most three choices: proved
+at most two choices: not proved
+no step fails: proved
