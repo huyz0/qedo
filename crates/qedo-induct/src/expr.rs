@@ -300,7 +300,8 @@ impl<'a> Cx<'a> {
                 let max = max.as_ref().map(|max| self.int(&env, max)).transpose()?;
                 Ty::List(Box::new(self.ty(elem)?), max)
             }
-            TypeKind::Map { key, value } => {
+            TypeKind::Map { partial: true, .. } => return self.stop(t.span, "a `partial map`"),
+            TypeKind::Map { key, value, .. } => {
                 Ty::Map(Box::new(self.member_type(key)?), Box::new(self.ty(value)?))
             }
             TypeKind::Optional(t) => match self.ty(t)? {
@@ -333,7 +334,7 @@ impl<'a> Cx<'a> {
                 self.size_facts(elem, facts)
             }
             TypeKind::Optional(t) | TypeKind::Set(t) => self.size_facts(t, facts),
-            TypeKind::Map { key, value } => {
+            TypeKind::Map { key, value, .. } => {
                 self.size_facts(key, facts)?;
                 self.size_facts(value, facts)
             }

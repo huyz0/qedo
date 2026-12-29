@@ -13,7 +13,7 @@ mod stmt;
 
 use crate::eval;
 use crate::ir::*;
-use crate::ty::{Ty, ANY_LENGTH};
+use crate::ty::{Keys, Ty, ANY_LENGTH};
 use crate::value::{Names, Sym, Value};
 use qedo_core::ast::{self, BinaryOp, ExprKind, ItemKind, Multiplicity, TypeDef, TypeKind};
 use qedo_core::modules::{can_list, Sources};
@@ -124,6 +124,7 @@ impl Model {
             variant_fields: HashMap::new(),
             refined: vec![],
             either: None,
+            partial: None,
             names_apart: false,
             constants: HashSet::new(),
             symmetry: None,
@@ -1006,14 +1007,22 @@ impl<'a> Compiler<'a> {
                 // In a browser, a `usize` is too small for more.
                 Some(Ty::List(Box::new(e), max.min(HUGE) as usize))
             }
-            TypeKind::Map { key, value } => {
+            TypeKind::Map {
+                key,
+                value,
+                partial,
+            } => {
                 let k = self.ty(key)?;
                 let v = self.ty(value)?;
+                if *partial {
+                    self.m.partial.get_or_insert(t.span);
+                    return Some(Ty::Map(Box::new(k), Box::new(v), Keys::Some));
+                }
                 if k.cardinality().is_none() {
                     self.error(key.span, "a map's keys must come from a finite type");
                     return None;
                 }
-                Some(Ty::Map(Box::new(k), Box::new(v)))
+                Some(Ty::Map(Box::new(k), Box::new(v), Keys::All))
             }
             TypeKind::Optional(t) => Some(Ty::Optional(Box::new(self.ty(t)?))),
             TypeKind::Either(ts) => {

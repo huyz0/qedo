@@ -205,6 +205,8 @@ function distinct(values: Value[]): Value[] {
 /** The cells of a row with the column of each, or null if the value is not a row. */
 function inside(v: Value): [Value, Value][] | null {
   if (v.k === "map") return v.entries;
+  // A map without keys is the empty set.
+  if (v.k === "set" && v.items.length === 0) return [];
   return v.k === "list" || v.k === "tuple" ? v.items.map((x, i) => [{ k: "int", v: i }, x]) : null;
 }
 

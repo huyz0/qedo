@@ -9,7 +9,7 @@ use crate::eval::{
     self, as_bool, as_int, elements, eval, match_event, set_local, Env, EvalError, St, R,
 };
 use crate::ir::*;
-use crate::ty::{Beyond, Misfit, Reach, Ty};
+use crate::ty::{needs_coercion, stands_for, Beyond, Keys, Misfit, Reach, Ty};
 use crate::value::{Sym, Value};
 use qedo_core::ast::AssignOp;
 use qedo_core::Span;
@@ -423,6 +423,16 @@ fn part_at(
         };
     }
     Ok(cur)
+}
+
+/// Whether a map has another key that would be `k` if copies of an
+/// `actor A in S` inside of `k` were their elements of `S`.
+fn has_element_for(m: &Model, map: &Value, k: Option<&Value>) -> bool {
+    let (Value::Map(map), Some(k)) = (map, k) else {
+        return false;
+    };
+    map.iter()
+        .any(|(x, _)| x != k && stands_for(k, x, &key_fn(m)))
 }
 
 fn key_fn(m: &Model) -> impl Fn(u32, u32) -> Option<Value> + '_ {
@@ -1610,43 +1620,47 @@ impl Run<'_> {
         Ok(found)
     }
 
-    /// The part of a variable that a path leads to, to change it.
+    /// The part of a variable that a path leads to, to change it. If the last
+    /// step is a key that a map lacks, `new` is the key to add, if any.
     fn place<'w>(
         &self,
         w: &'w mut Work,
         slot: usize,
         path: &[PathStep],
         keys: &[Option<Value>],
+        new: Option<Value>,
         span: Span,
     ) -> R<&'w mut Value> {
         let mut place = w.slot_mut(slot);
-        for (p, k) in path.iter().zip(keys) {
+        for (i, (p, k)) in path.iter().zip(keys).enumerate() {
             let kind = eval::sequence(place);
+            let new = new.as_ref().filter(|_| i + 1 == path.len());
+            if let (Value::Set(s), Some(new)) = (&*place, new) {
+                if s.is_empty() {
+                    *place = Value::map([(new.clone(), Value::None)]);
+                }
+            }
             place = match (p, k, place) {
                 (PathStep::Index(_), Some(k), Value::Map(m)) => {
                     let m = Arc::make_mut(m);
-                    let key = if m.contains_key(k) {
-                        k.clone()
-                    } else {
-                        match k {
-                            Value::Actor(a, c) => match key_fn(self.m)(*a, *c) {
-                                Some(key) if m.contains_key(&key) => key,
-                                _ => {
-                                    return Err(EvalError::new(
-                                        span,
-                                        format!("{} is not a key of this map", self.m.show(k)),
-                                    ))
-                                }
-                            },
-                            _ => {
-                                return Err(EvalError::new(
-                                    span,
-                                    format!("{} is not a key of this map", self.m.show(k)),
-                                ))
-                            }
-                        }
+                    let element = || match k {
+                        Value::Actor(a, c) => key_fn(self.m)(*a, *c),
+                        _ => None,
                     };
-                    m.get_mut(&key).expect("key checked above")
+                    let there = match m.contains_key(k) {
+                        true => Some(k.clone()),
+                        false => element().filter(|k| m.contains_key(k)),
+                    };
+                    let Some(key) = there.or_else(|| new.cloned()) else {
+                        return Err(EvalError::new(
+                            span,
+                            format!("{} is not a key of this map", self.m.show(k)),
+                        ));
+                    };
+                    if !m.contains_key(&key) {
+                        m.insert(key.clone(), Value::None);
+                    }
+                    m.get_mut(&key).expect("the key is there now")
                 }
                 (PathStep::Index(_), Some(k), Value::List(l))
                 | (PathStep::Index(_), Some(k), Value::Tuple(l)) => {
@@ -1749,6 +1763,8 @@ impl Run<'_> {
         // `A or B`, has no type of its own: the whole value, found after this
         // many steps, must be one of the set or type.
         let mut whole = None;
+        // Setting the value for a key that a `partial map` lacks adds the key.
+        let mut new = None;
         for (i, (p, k)) in path.iter().zip(keys).enumerate() {
             while let Ty::Optional(t) = ty {
                 ty = t;
@@ -1759,8 +1775,11 @@ impl Run<'_> {
             }
             match (p, k) {
                 (PathStep::Index(_), Some(k)) => {
+                    if let (Ty::Map(of, _, Keys::Some), true) = (ty, i + 1 == path.len()) {
+                        new = Some((&**of, k));
+                    }
                     ty = match ty {
-                        Ty::Map(_, t) | Ty::List(t, _) => t,
+                        Ty::Map(_, t, _) | Ty::List(t, _) => t,
                         Ty::Tuple(ts) => match k {
                             Value::Int(i) if *i >= 0 && (*i as usize) < ts.len() => {
                                 &ts[*i as usize]
@@ -1820,6 +1839,38 @@ impl Run<'_> {
             };
             v = Value::Int(r.ok_or_else(|| EvalError::new(span, "the number is too large"))?);
         }
+        let new = match (new, whole, keys.last()) {
+            (Some((of, k)), ..) => {
+                let k = of.coerce(k.clone(), &key_fn(self.m), self.m.either.is_some());
+                of.check(&k, self.reach).map_err(|e| {
+                    EvalError::misfit(span, e, || {
+                        format!(
+                            "`{}` would get the key {}; its keys are of type {}",
+                            shown_name(path.len() - 1),
+                            self.m.show(&k),
+                            of.show(self.m)
+                        )
+                    })
+                })?;
+                Some(k)
+            }
+            // The whole value is checked, also this key.
+            (None, Some(_), Some(k)) if ty.may_lack_keys() => k.clone(),
+            _ => None,
+        };
+        // A new key with copies of an `actor A in S` in it, as it was given.
+        let given = keys.last().and_then(|k| k.as_ref());
+        let given = new.as_ref().and(given);
+        let given = given.filter(|k| needs_coercion(k, true));
+        let lost = || {
+            let message = format!(
+                "`{}` would get the key {} with a copy inside, but its keys have the \
+                 copy’s `id` there: write the `id`, such as `me.id`",
+                shown_name(path.len() - 1),
+                given.map_or_else(String::new, |k| self.m.show(k))
+            );
+            EvalError::new(span, message)
+        };
         let misfit = |v: &Value, misfit, len| {
             EvalError::misfit(span, misfit, || {
                 format!(
@@ -1835,13 +1886,26 @@ impl Run<'_> {
             ty.check(&v, self.reach)
                 .map_err(|e| misfit(&v, e, path.len()))?;
         }
-        *self.place(w, slot, path, keys, span)? = v;
+        *self.place(w, slot, path, keys, new, span)? = v;
         if let Some(n) = whole {
+            let (full, all) = (path, keys);
             let (path, keys) = (&path[..n], &keys[..n]);
             let v = part_at(&env(self, st!(w)), slot, path, keys, span)?;
             let v = ty.coerce(v, &key_fn(self.m), self.m.either.is_some());
-            ty.check(&v, self.reach).map_err(|e| misfit(&v, e, n))?;
-            *self.place(w, slot, path, keys, span)? = v;
+            if let Err(e) = ty.check(&v, self.reach) {
+                let map = &full[..full.len() - 1];
+                let map = part_at(&env(self, st!(w)), slot, map, all, span)?;
+                return Err(match (has_element_for(self.m, &map, given), e) {
+                    (true, Misfit::Outside) => lost(),
+                    (_, e) => misfit(&v, e, n),
+                });
+            }
+            *self.place(w, slot, path, keys, None, span)? = v;
+        }
+        // The map keeps the element of `S` where the key had a copy of an
+        // `actor A in S` inside, so nothing would find the key that was given.
+        if given.is_some() && self.place(w, slot, path, keys, None, span).is_err() {
+            return Err(lost());
         }
         Ok(())
     }

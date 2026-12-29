@@ -595,7 +595,7 @@ pub(crate) fn known(m: &Model, ty: &Ty, found: &Found) -> Option<Value> {
         (Ty::List(ty, _), Found::List(items, len)) if items.len() == *len => {
             Value::list(all(ty, items)?)
         }
-        (Ty::Map(keys, ty), Found::Map(entries, others)) => {
+        (Ty::Map(keys, ty, _), Found::Map(entries, others)) => {
             let mut values: BTreeMap<Value, Value> = BTreeMap::new();
             if let Some(others) = others {
                 let others = known(m, ty, others)?;

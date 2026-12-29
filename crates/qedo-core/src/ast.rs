@@ -411,10 +411,11 @@ pub enum TypeKind {
         elem: Box<TypeExpr>,
         max: Option<Box<Expr>>,
     },
-    /// `map K to V`
+    /// `map K to V`, or `partial map K to V`, which may lack keys.
     Map {
         key: Box<TypeExpr>,
         value: Box<TypeExpr>,
+        partial: bool,
     },
     /// `T or none`
     Optional(Box<TypeExpr>),

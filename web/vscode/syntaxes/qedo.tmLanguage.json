@@ -42,6 +42,10 @@
     },
     {
       "name": "keyword.control.qedo",
+      "match": "\\bpartial(?=\\s+map\\b)"
+    },
+    {
+      "name": "keyword.control.qedo",
       "match": "\\b(?:then|when|let|pick|from|if|elif|else|match|case|for|loop|stop|fail|assert|send|broadcast|on|receive|spawn|of|set|list|map|as|with|where|fold|choose)\\b"
     },
     {

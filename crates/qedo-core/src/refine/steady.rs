@@ -766,7 +766,7 @@ impl Detailed {
             }
             TypeKind::Set(t) => self.kind_of_type(t, seen)?.set(),
             TypeKind::List { elem, .. } => Kind::List(Box::new(self.kind_of_type(elem, seen)?)),
-            TypeKind::Map { key, value } => {
+            TypeKind::Map { key, value, .. } => {
                 let key = self.kind_of_type(key, seen)?;
                 Kind::Map(Box::new((key, self.kind_of_type(value, seen)?)))
             }

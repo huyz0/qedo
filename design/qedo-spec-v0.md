@@ -107,6 +107,7 @@ One model per `.qed` file. Indentation (4 spaces, tabs rejected) groups lines; `
 | `set of T` | `{}`, `{1, 2}` | `T` must be finite |
 | `list of T max N` | `[]`, `[a, b]` | ordered, at most N long; without `max` of any length, bounded at check time |
 | `map K to V` | `{a: 0, b: 3}`, `map k in K: expr` | total function from finite `K` |
+| `partial map K to V` | `{}`, `{a: 0}` | function from some values of `K`, which may be `int`; `m[k] = v` adds the key |
 | `T or none` | `none` or a `T` | optional |
 | `T or U` | those of `T` and those of `U` | any types; the values keep their kind, and values of different kinds are never equal, except a copy of `actor A in S` and its element of `S` |
 | `A` (an actor name) | `A[1]`, `me` | a reference to one copy of actor `A` |
@@ -133,7 +134,7 @@ The editor shows the upper bound on state-space size implied by the types, befor
 
 Comparisons do not chain (`a < b < c` is an error). **Quantifier-like forms** `all x in S: P`, `some x in S: P`, `count x in S: P`, `sum x in S: e`, `choose x in S: P`, `fold t from e for x in S: b` extend as far right as possible, and must be parenthesised when used inside a larger expression; the compiler rejects an unparenthesised one instead of guessing.
 
-**Built-ins:** `len`, `min`, `max`, `abs`, `first`, `last` (of a list, or the smallest and largest of a set), `rest`, `append(l, x)`, `with(s, x)` / `without(s, x)` (pure set update), `keys` (a set), `values` (a list in key order, so repeated values are kept), `range(a, b)`.
+**Built-ins:** `len`, `min`, `max`, `abs`, `first`, `last` (of a list, or the smallest and largest of a set), `rest`, `append(l, x)`, `with(s, x)` / `without(s, x)` (pure set update; `without(m, k)` is a map without the key `k`), `keys` (a set), `values` (a list in key order, so repeated values are kept), `range(a, b)`.
 
 **Collections:** set union `a | b`, intersection `a & b`, difference `a - b`, `a subset of b`, `powerset(S)`, `maps(S, T)` (all maps that give each value of S one of T). Comprehensions work like Python: `{p.id for p in Phil if p is at eat}`, `[x * 2 for x in l]`, `{k: 0 for k in Names}`, also with more than one `for`: `{(a, b) for a in S if P for b in T}`.
 

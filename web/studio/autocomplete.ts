@@ -86,6 +86,7 @@ const help: Record<string, string> = {
   show: "Display a computed value.",
   bool: "A Boolean value, true or false.",
   map: "Map each key in a finite domain to a typed value.",
+  "partial map": "Map some of the keys to a typed value. Others can be added.",
 };
 const icons: Record<string, string> = {
   builtin: "CodeXml",
