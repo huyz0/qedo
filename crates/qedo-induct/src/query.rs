@@ -1744,6 +1744,8 @@ mod tests {
             "(= (at0of2 b!1!) (+ (at0of2 b!2!) 1))",
             "(= (at0of2 b!1!) y) (f (at0of2 b!2!))",
             "(= (at0of2 b!1!) (at0of2 b!2!x))",
+            "(= (at0of2 b!1!) y) (= (g b!3!) (at0of2 b!2!))",
+            "(= (at0of2 b!1!) (at0of2 b!x!))",
             "(and (= (at0of2 b!1!) (at0of2 b!2!)) (= (at1of2 b!1!) (at1of2 b!2!)))",
         ] {
             assert!(!compares(text), "{text}");
