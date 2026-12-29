@@ -141,9 +141,6 @@ impl<'a> Places<'a> {
                                 waiting.push((arg, is_next));
                             }
                         }
-                        if self.spec.locals[param.at()].args > 0 {
-                            waiting.push((arg, is_next));
-                        }
                     }
                     Vec::new()
                 }

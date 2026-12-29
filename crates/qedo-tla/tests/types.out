@@ -403,3 +403,21 @@ NEXT Next
 x : int
 y : 0
 =====
+VARIABLES x, y, z
+F(n) == n
+Ap(Op(_, _), v, w) == Op(v, w)
+Put(e) == x' = e
+Give(O(_)) == O({F(1), 2})
+Init == x = 0 /\ y = 0 /\ z = 0
+Next == \/ Ap(=, y, "now") /\ UNCHANGED <<x, y, z>>
+        \/ ENABLED Ap(=, y', "enabled") /\ UNCHANGED <<x, y, z>>
+        \/ Give(Put) /\ UNCHANGED <<y, z>>
+        \/ Ap(=, z', {F(3), 4}) /\ UNCHANGED <<x, y>>
+\* cfg
+INIT Init
+NEXT Next
+-----
+x : 0 | set {1, 2}
+y : 0
+z : 0 | set {3, 4}
+=====

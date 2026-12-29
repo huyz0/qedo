@@ -103,3 +103,14 @@ x35 = 0
 x36 = 0
 x36' = Ap(LAMBDA v, w : Count(LAMBDA k : <<k, v>>, w), 1, 2)
     0 | <<2, 1>>
+x37 = 0
+Do(1, TRUE => x37' = "implied")
+    0 | "implied"
+x38 = 0
+Choice(x38' = "chosen")
+    0 | "chosen"
+x39 = 0
+Via2(LAMBDA k : Only(x39', k))
+    0 | "only"
+x40 = 0
+    int

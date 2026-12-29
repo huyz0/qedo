@@ -796,16 +796,12 @@ impl<'a> Find<'a> {
         }
         // Not each argument has to be a term here: an operator that is an argument gets all of its
         // own ones unread, and what is one in a step may only be read here.
-        let before = self.needs.len();
         for (name, meaning) in &mut own {
             if let Meaning::Term(id) = *meaning {
                 if !self.is_term(*name, self.terms[id.0].term, mode, 1) {
                     *meaning = Meaning::Value(self.apply(id, &[], Mode::Value)?);
                 }
             }
-        }
-        if self.needs.len() > before {
-            return Ok(NOTHING);
         }
         own.sort_unstable_by_key(|(name, _)| *name);
         let ring = self.rings[def.at()];
@@ -875,9 +871,8 @@ impl<'a> Find<'a> {
             _ if args.is_empty() => Ok(self.one(Key::Case(What::Term(outer), mode, Rc::new([])))),
             TermKind::Use { def, .. } => self.call_with(term, *def, args, &names, place, mode),
             TermKind::Op(op, _) => {
-                let before = self.needs.len();
                 let types = self.values(args)?;
-                if mode != Mode::Value && self.needs.len() == before {
+                if mode != Mode::Value {
                     self.assign_with(op.name, args, &types, mode)?;
                 }
                 Ok(self.kinds.operator(op.name, &types))

@@ -2,7 +2,7 @@
 \* Definitions that use themselves, also as steps, and values from TLC itself.
 EXTENDS Integers, Sequences, FiniteSets, TLC
 CONSTANT a
-VARIABLES q, x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15, x16, x17, x18, x19, x20, x21, x22, x23, x24, x25, x26, x27, x28, x29, x30, x31, x32, x33, x34, x35, x36
+VARIABLES q, x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15, x16, x17, x18, x19, x20, x21, x22, x23, x24, x25, x26, x27, x28, x29, x30, x31, x32, x33, x34, x35, x36, x37, x38, x39, x40
 
 Map(F(_), S) == {F(e) : e \in S}
 Tree == [id |-> "root", kids |-> {[id |-> "mid", kids |-> {[id |-> "leaf", kids |-> {}]}]}]
@@ -44,6 +44,15 @@ Tally(S, ok) ==
     IF S = {} THEN x35' = ok
     ELSE LET e == CHOOSE e \in S : TRUE IN Tally(S \ {e}, ok \/ e = 2)
 Count(F(_), e) == F(e)
+Choice(A) == CASE 1 = 1 -> A [] OTHER -> FALSE
+Only(v, e) == v = e
+Via2(A(_)) == A("only")
+Zero(n) == n * 0
+RECURSIVE Zeros(_)
+Zeros(n) ==
+    \/ n = 0 /\ x40' = n
+    \/ n > 1 /\ Zeros(Zero(n))
+    \/ n > 0 /\ Zeros(n - 1)
 
 Init ==
     /\ q = <<1, 2>>
@@ -83,6 +92,10 @@ Init ==
     /\ x34 = 0
     /\ x35 = 0
     /\ x36 = 0
+    /\ x37 = 0
+    /\ x38 = 0
+    /\ x39 = 0
+    /\ x40 = 0
 Next ==
     /\ q' = <<>>
     /\ x1' = LET RECURSIVE Ids(_)
@@ -122,6 +135,10 @@ Next ==
     /\ Run(q, x11)
     /\ Tally({1, 2}, FALSE)
     /\ x36' = Ap(LAMBDA v, w : Count(LAMBDA k : <<k, v>>, w), 1, 2)
+    /\ Do(1, TRUE => x37' = "implied")
+    /\ Choice(x38' = "chosen")
+    /\ Via2(LAMBDA k : Only(x39', k))
+    /\ Zeros(2)
     /\ Same(1)
     /\ \E p, r, s \in {5} :
         LET RECURSIVE A(_), B(_), C(_)
