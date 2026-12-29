@@ -121,7 +121,8 @@ pub(super) fn list() -> Value {
              names. Downloads the solver Z3 the first time. NOT PROVED does not mean that a rule is wrong: it shows a \
              state that needs another rule to exclude it. Pass such helper rules in `rules` to try them without \
              a change to the file: those that a run of the model breaks are left out, and the solver has to \
-             prove the others too. Then add those that are PROVED to the model.",
+             prove the others too. Then add those that are PROVED to the model. The page \
+             `proofs` of `guide` says how to find such rules.",
             &["path"],
             json!({
                 "path": path,

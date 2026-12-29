@@ -743,6 +743,31 @@ fn rules_of_the_model_that_a_run_breaks() {
     assert_eq!(code, Some(1), "{out}");
 }
 
+/// The examples of the page about finding helper rules.
+#[test]
+fn the_guide_for_helper_rules() {
+    let page = root().join("skills/qedo/references/proofs.md");
+    let page = std::fs::read_to_string(page).unwrap();
+    let mut blocks = page.split("\n```qedo\n").skip(1);
+    let mut seen = 0;
+    while let (Some(model), Some(rules)) = (blocks.next(), blocks.next()) {
+        let [model, rules] = [model, rules].map(|text| text.split_once("\n```\n").unwrap().0);
+        assert!(model.starts_with("model "), "{model}");
+        seen += 1;
+        let (code, out, err) = induct_text(&format!("guide-{seen}"), model, &[]);
+        assert_eq!((code, err.as_str()), (Some(2), ""), "{out}");
+        let rules: Vec<&str> = rules.lines().collect();
+        let (code, out, err) = try_text(&format!("guide-{seen}"), model, &rules);
+        assert_eq!((code, err.as_str()), (Some(0), ""), "{out}");
+        let tried = format!(
+            "Tried rules: {} proved, 0 without a proof, 0 left",
+            rules.len()
+        );
+        assert!(out.contains(&tried), "{out}");
+    }
+    assert_eq!(seen, 4);
+}
+
 #[test]
 fn unusual_models_with_rules_to_try() {
     // Rules of the model that are called like results of the checker.
