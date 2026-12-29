@@ -615,6 +615,7 @@ fn rules_to_try_next_to_the_rules_of_the_model() {
     for line in ["PROVED small", "PROVED long", "PROVED w"] {
         assert!(out.lines().any(|l| l == line), "{line}: {out}");
     }
+    assert!(!out.contains("the check ended before"), "{out}");
     // True in every state that occurs, but a step from 3 breaks it.
     let even = "expect \"no 5\": always x != 5";
     let (code, out, _) = try_text(

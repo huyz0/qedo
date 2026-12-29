@@ -77,7 +77,7 @@ pub(super) fn add(
         false => qedo_checker::compile::compile(&text, &parsed.model),
     };
     let models = models.map_err(|errors| mistakes(&text, &rules, &errors))?;
-    let (reports, ended) = reports(path, models);
+    let (reports, ended) = reports(models);
     let mut broken = BTreeMap::new();
     for report in &reports {
         // The checker's own results come after those of the rules.
@@ -121,10 +121,9 @@ pub(super) fn add(
 
 /// What the checker says about the rules at each size, and whether some sizes are
 /// missing.
-fn reports(path: &str, models: Vec<ir::Model>) -> (Vec<Report>, bool) {
+fn reports(models: Vec<ir::Model>) -> (Vec<Report>, bool) {
     let begun = Instant::now();
     let options = Options {
-        load: Some(Arc::new(loader(path))),
         stop: Some(Arc::new(move || begun.elapsed() >= TIME)),
         ..Options::all_cores()
     };
