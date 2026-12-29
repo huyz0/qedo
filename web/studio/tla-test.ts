@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import type { Browser } from "playwright-core";
+import { chooserAfter } from "./test-helpers.ts";
 import type { Answer, Note } from "./tla-files.ts";
 
 declare global {
@@ -314,9 +315,10 @@ export async function testTla(browser: Browser) {
     mimeType: "text/plain",
     buffer: Buffer.from(text),
   });
-  let chooser = page.waitForEvent("filechooser");
-  await page.keyboard.press("Control+o");
-  await (await chooser).setFiles([file("side.qed", model)]);
+  const byKey = () => page.keyboard.press("Control+o");
+  const byButton = () => page.click("#tlaAdd");
+  let chooser = await chooserAfter(page, byKey);
+  await chooser.setFiles([file("side.qed", model)]);
   await page.locator("#files").getByText("side.qed").waitFor();
   await says("Add the .tla file of the model.");
   await page.keyboard.press("Escape");
@@ -324,20 +326,16 @@ export async function testTla(browser: Browser) {
   await drop({ "Bank.tla": bank });
   await says("Add the .cfg file.");
   assert.equal((await requests()).length, count);
-  chooser = page.waitForEvent("filechooser");
-  await page.click("#tlaAdd");
-  await (await chooser).setFiles([file("Bank.cfg", config)]);
+  chooser = await chooserAfter(page, byButton);
+  await chooser.setFiles([file("Bank.cfg", config)]);
   await closed();
 
   // The dialog stays while the reader chooses more files.
   await answers("wait");
-  for (const more of ["key", "button"]) {
+  for (const addMore of [byKey, byButton]) {
     await drop({ "Bank.tla": bank, "Bank.cfg": config });
     await says("Importing…");
-    chooser = page.waitForEvent("filechooser");
-    if (more === "key") await page.keyboard.press("Control+o");
-    else await page.click("#tlaAdd");
-    await chooser;
+    await chooserAfter(page, addMore);
     await page.evaluate(() => window.late?.());
     await says("The model is ready.");
     await page.keyboard.press("Escape");
