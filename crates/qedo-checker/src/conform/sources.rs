@@ -119,13 +119,17 @@ impl Sources for Disk {
     }
     /// Without a look at the folders below.
     fn beside(&self, file: &Path) -> Result<Vec<PathBuf>, String> {
-        let folder = file.parent().filter(|dir| !dir.as_os_str().is_empty());
-        let folder = folder.unwrap_or(Path::new("."));
-        let entries = std::fs::read_dir(folder);
-        let entries = entries.map_err(|e| format!("{}: {e}", folder.display()))?;
+        let folder = file.parent().unwrap_or(Path::new(""));
+        let real = match folder.as_os_str().is_empty() {
+            true => Path::new("."),
+            false => folder,
+        };
+        let entries = std::fs::read_dir(real);
+        let entries = entries.map_err(|e| format!("{}: {e}", real.display()))?;
         let is_file =
             |entry: &std::fs::DirEntry| entry.file_type().is_ok_and(|kind| kind.is_file());
-        let files = entries.flatten().filter(is_file).map(|entry| entry.path());
+        let files = entries.flatten().filter(is_file);
+        let files = files.map(|entry| folder.join(entry.file_name()));
         let mut files: Vec<_> = files.filter(|path| listed(path)).collect();
         files.sort();
         Ok(files)

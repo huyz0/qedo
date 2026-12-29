@@ -23,6 +23,9 @@ type Place = (Option<PathBuf>, std::ops::Range<usize>);
 /// Where a type declares each of its methods.
 type Methods = BTreeMap<String, Vec<Place>>;
 
+/// A file with its text, or why there is none.
+type GoFile = (PathBuf, Result<String, String>);
+
 /// What the files say, so that a plan with many actions parses each file once.
 /// Files that cannot be read or parsed count too.
 #[derive(Default)]
@@ -30,6 +33,9 @@ pub struct Seen {
     packages: BTreeMap<(PathBuf, String), Result<bool, String>>,
     hosts: BTreeMap<(PathBuf, String), Result<Option<Methods>, String>>,
     others: BTreeMap<(PathBuf, String), Result<Others, String>>,
+    /// The Go files of the last folder that was looked through, as a package can
+    /// have many types.
+    folder: Option<(PathBuf, Vec<GoFile>)>,
 }
 
 impl Seen {
@@ -72,12 +78,13 @@ impl Seen {
         if ext(file) != "go" {
             return Err(missing);
         }
-        let others = self
-            .others
-            .entry((file.to_owned(), host.to_owned()))
-            .or_insert_with(|| others(at, file, host))
-            .as_ref()
-            .map_err(Clone::clone)?;
+        let key = (file.to_owned(), host.to_owned());
+        if !self.others.contains_key(&key) {
+            let own = at.read(file).and_then(|text| package(file, &text));
+            let found = own.and_then(|own| others(self.folder(at, file)?, file, own, host));
+            self.others.insert(key.clone(), found);
+        }
+        let others = self.others[&key].as_ref().map_err(Clone::clone)?;
         match (one(&others.methods, host, name)?, others.unread.first()) {
             (Some(place), _) => Ok(place.clone()),
             (None, None) => Err(missing),
@@ -85,6 +92,24 @@ impl Seen {
                 "{missing}. A file of the package was not read: {why}"
             )),
         }
+    }
+
+    /// The Go files in the folder of a file.
+    fn folder(&mut self, at: &dyn Sources, file: &Path) -> Result<&[GoFile], String> {
+        let folder = file.parent().unwrap_or(Path::new(""));
+        if self.folder.as_ref().is_none_or(|(path, _)| path != folder) {
+            // It may only be open to those who know the name of a file.
+            let mut files = at.beside(file).unwrap_or_default();
+            files.retain(|other| ext(other) == "go");
+            at.expect(&files)?;
+            let read = |path: PathBuf| {
+                let text = at.read(&path);
+                (path, text)
+            };
+            let files = files.into_iter().map(read).collect();
+            self.folder = Some((folder.to_owned(), files));
+        }
+        Ok(self.folder.as_ref().map_or(&[], |(_, files)| files))
     }
 }
 
@@ -114,21 +139,16 @@ struct Others {
     unread: Vec<String>,
 }
 
-fn others(at: &dyn Sources, file: &Path, host: &str) -> Result<Others, String> {
+fn others(all: &[GoFile], file: &Path, own: Option<String>, host: &str) -> Result<Others, String> {
     let mut found = Others::default();
-    // The folder may only be open to those who know the name of a file.
-    let mut files = at.beside(file).unwrap_or_default();
-    files.retain(|other| ext(other) == "go" && other != file);
-    at.expect(&files)?;
-    let own = package(file, &at.read(file)?)?;
-    for other in files {
+    for (other, text) in all.iter().filter(|(path, _)| path != file) {
         let added = (|| {
-            let text = at.read(&other)?;
+            let text = text.as_ref().map_err(Clone::clone)?;
             // Parsing is slow.
-            if !has_receiver(&text, host) || package(&other, &text)? != own {
+            if !text.contains(host) || package(other, text)? != own {
                 return Ok(());
             }
-            let (declared, methods) = methods_outside("go", &text, host)?;
+            let (declared, methods) = methods_outside("go", text, host)?;
             // A package declares a type once, so this one is of another program
             // or for another system.
             if declared {
@@ -145,15 +165,6 @@ fn others(at: &dyn Sources, file: &Path, host: &str) -> Result<Others, String> {
         found.unread.extend(added.err());
     }
     Ok(found)
-}
-
-/// Whether the text may have a method of the type.
-fn has_receiver(text: &str, host: &str) -> bool {
-    let mut receivers = text.split("func").skip(1).filter_map(|rest| {
-        let rest = rest.trim_start().strip_prefix('(')?;
-        rest.split(')').next()
-    });
-    receivers.any(|receiver| receiver.contains(host))
 }
 
 fn one<'a>(methods: &'a Methods, host: &str, name: &str) -> Result<Option<&'a Place>, String> {
@@ -277,28 +288,4 @@ pub fn discover_bindings(
         result?;
     }
     Ok(plan)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::has_receiver;
-
-    #[test]
-    fn files_without_methods_of_the_type() {
-        for text in [
-            "func (j *Jar) Take() {}",
-            "var n = 1\nfunc (Jar) Take() {}",
-            "func(j Jar[T]) Take() {}",
-            "func (\n\tj *Jar,\n) Take() {}",
-        ] {
-            assert!(has_receiver(text, "Jar"), "{text}");
-        }
-        for text in [
-            "// Jar is in jar.go",
-            "func NewJar() *Jar { return &Jar{} }",
-            "func (l *Lid) On(j *Jar) {}",
-        ] {
-            assert!(!has_receiver(text, "Jar"), "{text}");
-        }
-    }
 }

@@ -170,6 +170,22 @@ mod tests {
     }
 
     #[test]
+    fn asks_for_the_package_of_a_go_type() {
+        let files = ["src/jar.go", "src/take.go", "src/in/other.go", "m/bank.qed"];
+        let mut repo = Repository::new(files.map(String::from).to_vec(), vec![]);
+        let model = "@location(\"../src/jar.go\")\nmodel \"Jar\"\nvar n: 0..1 = 0\naction take:\n    n = 1\n";
+        assert_eq!(ask(&repo, model), json!({"wanted": ["src/jar.go"]}));
+        repo.provide("src/jar.go", "package a\ntype Jar struct{}\n".into());
+        assert_eq!(ask(&repo, model), json!({"wanted": ["src/take.go"]}));
+        let take = "package a\n\n\nfunc (j *Jar) Take() {}\n";
+        repo.provide("src/take.go", take.into());
+        assert_eq!(
+            ask(&repo, model)["actions"][0]["found"],
+            json!({"method": "Take", "file": "src/take.go", "line": 4})
+        );
+    }
+
+    #[test]
     fn stays_inside_the_repository() {
         let mut repo = repository();
         repo.provide("Top.java", JAVA.into());

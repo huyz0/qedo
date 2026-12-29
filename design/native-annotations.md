@@ -448,7 +448,7 @@ It finds methods in classes and interfaces of Java, Kotlin and TypeScript, in st
 structs and traits of Rust. It does not find those that a type inherits.
 
 - In Go, a method can be in another file than its type. If the file with the type does not have it, Qedo looks in the others of the
-  same folder and package. If several have it, such as `jar_linux.go` and `jar_windows.go`, Qedo cannot choose: bind a small method
+  same folder and package, but does not follow links to files there. If several have it, such as `jar_linux.go` and `jar_windows.go`, Qedo cannot choose: bind a small method
   beside the type that calls it. A `Reset` or `Observe` in another file needs `@reset` or `@observe`.
 - `qedo prove` and `qedo instrument` need the type and its methods in one file.
 - A type can have parameters of its own, such as `Jar[T]` or `Jar<T>`. Name it without them: `@bind("Jar")`. `qedo bindings` and

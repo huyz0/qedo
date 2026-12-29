@@ -244,15 +244,52 @@ pub(super) fn declarations<'a>(
 
 /// `Host` in the Go methods `func (s *Host) name()` and `func (s Host[T]) name()`.
 pub(super) fn receiver<'a>(method: tree_sitter::Node, src: &'a str) -> Option<&'a str> {
-    let ty = method
-        .child_by_field_name("receiver")?
-        .named_child(0)?
-        .child_by_field_name("type")?;
-    let ty = match ty.kind() {
-        "pointer_type" => ty.named_child(0)?,
-        _ => ty,
-    };
-    Some(&src[without_arguments(ty).byte_range()])
+    let ty = without_arguments(receiver_type(method)?);
+    Some(&src[ty.byte_range()])
+}
+
+/// `Host` or `Host[T]` in a Go method.
+fn receiver_type(method: tree_sitter::Node) -> Option<tree_sitter::Node> {
+    let ty = first(method.child_by_field_name("receiver")?)?.child_by_field_name("type")?;
+    match ty.kind() {
+        "pointer_type" => first(ty),
+        _ => Some(ty),
+    }
+}
+
+/// What stands first in a node, without comments.
+fn first(n: tree_sitter::Node) -> Option<tree_sitter::Node> {
+    let mut all = n.walk();
+    let found = n.named_children(&mut all).find(|n| !n.is_extra());
+    found
+}
+
+/// The type in `func (s *Host[T]) name()` of Go and `impl Host<T> { fn name() }`
+/// of Rust.
+fn implemented<'t>(lang: &str, method: tree_sitter::Node<'t>) -> Option<tree_sitter::Node<'t>> {
+    match (lang, method.kind()) {
+        ("go", "method_declaration") => receiver_type(method),
+        ("rs", "function_item") => {
+            let of = method.parent()?.parent()?;
+            let of = Some(of).filter(|of| of.kind() == "impl_item")?;
+            of.child_by_field_name("type")
+        }
+        _ => None,
+    }
+}
+
+/// Whether the method whose name stands at `at` is one of a Go or Rust type with
+/// arguments, such as `Jar<T>`.
+pub(super) fn has_arguments(lang: &str, src: &str, at: usize) -> Result<bool, String> {
+    let tree = project::parse(lang, src)?;
+    let mut node = tree.root_node().descendant_for_byte_range(at, at);
+    while let Some(n) = node {
+        if let Some(ty) = implemented(lang, n) {
+            return Ok(without_arguments(ty) != ty);
+        }
+        node = n.parent();
+    }
+    Ok(false)
 }
 
 /// `Jar` in the Go type `Jar[T]` and the Rust type `Jar<T>`.
@@ -287,35 +324,33 @@ pub(super) fn methods_outside<'a>(
     let mut found = false;
     let mut stack = vec![tree.root_node()];
     while let Some(n) = stack.pop() {
-        stack.extend(n.named_children(&mut n.walk()));
+        // In Go, a type in the body of a function is another one.
+        if lang != "go" || matches!(n.kind(), "source_file" | "type_declaration") {
+            stack.extend(n.named_children(&mut n.walk()));
+        }
         let name = n.child_by_field_name("name");
         let owner = match (lang, n.kind()) {
             ("go", "type_spec") | ("rs", "struct_item" | "enum_item" | "union_item") => {
                 found |= name.is_some_and(|id| &src[id.byte_range()] == host);
                 continue;
             }
-            ("go", "method_declaration") => receiver(n, src).map(|name| (name, false)),
-            ("rs", "function_item") => n
-                .parent()
-                .and_then(|body| body.parent())
-                .filter(|p| p.kind() == "impl_item")
-                .and_then(|p| p.child_by_field_name("type"))
-                .map(|t| {
-                    let name = without_arguments(t);
-                    (&src[name.byte_range()], name != t)
-                }),
-            _ => continue,
+            _ => implemented(lang, n),
         };
-        if let (Some((_, arguments)), Some(id)) = (owner.filter(|o| o.0 == host), name) {
-            let methods = if arguments {
+        let Some((owner, name)) = owner.zip(name) else {
+            continue;
+        };
+        let plain = without_arguments(owner);
+        if &src[plain.byte_range()] == host {
+            // A method of Go has the arguments always.
+            let methods = if lang == "rs" && plain != owner {
                 &mut special
             } else {
                 &mut methods
             };
             methods
-                .entry(&src[id.byte_range()])
+                .entry(&src[name.byte_range()])
                 .or_default()
-                .push(id.start_byte()..n.end_byte());
+                .push(name.start_byte()..n.end_byte());
         }
     }
     // `impl Jar` is for the usual one if the parameters have defaults.

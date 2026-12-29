@@ -267,6 +267,18 @@ fn methods_of_generic_types() {
     let dir = Folder::new("generic", &[("a.go", &plain), ("m.qed", &jar("a.go"))]);
     let wrong = dir.qedo(&prove).1;
     assert!(wrong.starts_with("UNSUPPORTED Jar take"), "{wrong}");
+    // Another type of that name does not matter.
+    let two = "struct Jar { n: u8 }\nimpl Jar { fn take(&mut self) { self.n = 1; } }\nmod view { struct Jar<'a>(&'a u8); }\n";
+    let dir = Folder::new("generic", &[("a.rs", two), ("m.qed", &jar("a.rs"))]);
+    let wrong = dir.qedo(&prove).1;
+    assert!(wrong.starts_with("UNSUPPORTED Jar take"), "{wrong}");
+    let one = "struct Jar<'a>(&'a u8);\nimpl Jar<'_> { fn take() {} }\n";
+    let dir = Folder::new("generic", &[("a.rs", one), ("m.qed", &jar("a.rs"))]);
+    let wrong = dir.qedo(&prove).1;
+    assert!(
+        wrong.contains("which this command does not support"),
+        "{wrong}"
+    );
 }
 
 const TYPE: &str = "package a\n\ntype Jar struct{ n int }\n";
@@ -451,6 +463,62 @@ fn other_types_of_the_same_name() {
         !adapter.contains(".Observe()") && !adapter.contains(".Reset("),
         "{adapter}"
     );
+}
+
+#[test]
+fn receivers_of_go() {
+    for (name, method) in [
+        ("funcJar", "func (j *funcJar) Take() {}"),
+        ("Jar", "func (funcs *Jar) Take() {}"),
+        ("Jar", "func (j /* the jar (big) */ *Jar) Take() {}"),
+        ("Jar", "func /* x */ (j *Jar) Take() {}"),
+        ("Jar", "func (/* x */ j * /* y */ Jar) Take() {}"),
+        ("Jar", "func (\n\t// the jar\n\tJar) Take() {}"),
+        (
+            "Jar",
+            "func (j *Jar) Take() {}\nfunc f() { type Jar struct{}; _ = Jar{} }",
+        ),
+    ] {
+        let own = format!("package a\ntype {name} struct{{ n int }}\n");
+        let model = jar("jar.go").replace("\"Jar\"", &format!("\"{name}\""));
+        let mapping = format!("# @qedo.attach\n# source: jar.go\n# model: {name}\n# host: {name}\n# action.take: Take\n# @qedo.end\nmodel \"{name}\"\nvar n: 0..1 = 0\naction take:\n    when n == 0\n    n = 1\n");
+        for (own, other) in [
+            (own.clone(), format!("package a\n{method}\n")),
+            (own + method + "\n", "package a\n".into()),
+        ] {
+            let files = [
+                ("jar.go", &*own),
+                ("take.go", &*other),
+                ("mapped.qed", &*mapping),
+            ];
+            let dir = Folder::new("receivers", &files);
+            assert!(
+                dir.method(&model).unwrap().1.starts_with("Take() {}"),
+                "{method}"
+            );
+            let (adapter, wrong) = dir.qedo(&["bind", "mapped.qed"]);
+            assert!(adapter.contains(".Take()"), "{method}: {wrong}");
+        }
+    }
+}
+
+#[test]
+fn packages_of_several_models() {
+    let files = [
+        ("a.qed", &*jar("a/jar.go")),
+        ("a/jar.go", TYPE),
+        ("a/take.go", TAKE),
+        ("b.qed", &*jar("b/jar.go")),
+        ("b/jar.go", TYPE),
+        ("b/take.go", &*format!("\n{TAKE}")),
+    ];
+    let dir = Folder::new("several", &files);
+    let (found, wrong) = dir.qedo(&["links", "."]);
+    let found: serde_json::Value = serde_json::from_str(&found).expect(&wrong);
+    let code = |i: usize| &found["models"][i]["actions"][0]["code"];
+    assert_eq!(code(0)["file"], "a/take.go", "{found}");
+    assert_eq!(code(1)["file"], "b/take.go", "{found}");
+    assert_eq!(code(1)["line"], 4);
 }
 
 #[test]
