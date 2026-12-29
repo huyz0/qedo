@@ -122,6 +122,10 @@ fn mistakes_hide_no_other_model() {
     let errors = report["errors"].as_array().unwrap();
     let files: Vec<_> = errors.iter().map(|e| e["file"].as_str().unwrap()).collect();
     assert_eq!(files, ["f.qed", "g.qed"]);
+    assert_ne!(
+        errors[1]["message"],
+        "it is not in the folder of `--within`"
+    );
 }
 
 #[test]
@@ -200,6 +204,44 @@ fn a_mistake_leaves_a_later_model_its_annotations() {
         };
         assert_eq!(digest("var x: 0..1 = 0"), digest("var x: (0..1 = 0"));
     }
+    // A bracket in a name closes nothing, also after a quote.
+    #[cfg(unix)]
+    for (file, named) in [("a)b.go", "a)b.go"), ("a\")b.go", "a\\\")b.go")] {
+        dir.write(&format!("in/{file}"), CODE);
+        let tag = format!("@location(\"{named}\")\n");
+        dir.write(
+            "in/two.qed",
+            &format!("model \"A\"\nvar x: (0..1 = 0\n\n{tag}\n{plain}"),
+        );
+        let report = dir.links(&["two.qed"]);
+        assert_eq!(report["models"][1]["actions"][0]["code"]["file"], file);
+    }
+    // Where the annotations of the second model start. The empty line below them
+    // tells a whole one from one without its end.
+    for (above, first) in [
+        ("@plain", 3),
+        ("@a(\")\")", 3),
+        ("@a(\"(\")", 3),
+        ("@a(\"\\\"\")", 3),
+        ("@a(\"\\\\\")", 3),
+        ("@a(\\)", 3),
+        ("@a((1)\n,(2))", 3),
+        ("@a(1", 4),
+        ("@a(1) b", 4),
+        ("@a(1) b(2)", 4),
+        ("@plain\nvar y: f(1)", 5),
+        ("@a(1)\nvar y: f(1)", 5),
+    ] {
+        let first_line = "model \"A\"\nvar x: (0..1 = 0\n";
+        dir.write("in/two.qed", &format!("{first_line}{above}\n\n{plain}"));
+        let report = dir.links(&["two.qed"]);
+        let blank = first > 3;
+        assert_eq!(
+            report["models"][1]["textLine"],
+            first + usize::from(blank),
+            "{above}"
+        );
+    }
     // An annotation of a variable is not one of the model below it.
     let field = "model \"A\"\nvar x: (0..1 = 0\n@field(\"y\")\nvar y: 0..1 = 0\n";
     dir.write("in/two.qed", &format!("{field}{plain}"));
@@ -271,6 +313,22 @@ fn a_model_that_reads_too_much() {
     assert_eq!(models[2]["errors"], serde_json::json!([]));
     assert!(models[3]["actions"][0]["code"].is_object());
     assert_eq!(report["errors"][0]["message"], "it is longer than 1 MB");
+    // Exactly as much as is allowed, in one file or in what a model reads.
+    let text = |more: usize| format!("model \"M\"\ndef v = 1\n{}", "#".repeat(more));
+    let most = (1 << 20) - text(0).len();
+    let read = |names: &[&str]| {
+        let uses = names
+            .iter()
+            .map(|name| format!("use \"{name}.qed\" as X{name}\n"));
+        let model = dir.model(&format!("{}model \"R\"\n", uses.collect::<String>()));
+        model["errors"].as_array().unwrap().len()
+    };
+    dir.write("in/full.qed", &text(most))
+        .write("in/small.qed", &text(0));
+    let report = dir.links(&["full.qed"]);
+    assert_eq!(report["models"][0]["errors"], serde_json::json!([]));
+    assert_eq!(read(&["full"]), 0);
+    assert_eq!(read(&["full", "small"]), 1);
 }
 
 #[cfg(unix)]
@@ -309,7 +367,18 @@ fn what_links_a_model() {
     let mapped = format!("# @qedo.attach\n# target:\n#   file: jar.go\n# @qedo.end\n{plain}");
     let model = dir.model(&mapped);
     assert_eq!(model["link"], "mapping");
+    assert_eq!(model["linkError"], Value::Null);
     assert_eq!(model["actions"], serde_json::json!([]));
+    // One that cannot be read gets no links.
+    for wrong in [
+        MODEL.replace("cookies > 0", "cookies >"),
+        plain.replace("cookies > 0", "cookies >"),
+    ] {
+        let model = dir.model(&wrong);
+        assert_ne!(model["errors"], serde_json::json!([]));
+        assert_eq!(model["linkError"], Value::Null);
+        assert_eq!(model["actions"], serde_json::json!([]));
+    }
     let broken = dir.model(&mapped.replace("# @qedo.end\n", ""));
     assert_eq!(broken["link"], "mapping");
     assert_eq!(unlinked(&broken), "missing # @qedo.end");
@@ -329,6 +398,8 @@ fn the_digest_follows_what_the_model_reads() {
     assert_eq!(first["errors"], serde_json::json!([]));
     assert_eq!(texts(&first["reads"]), ["lib/deep.qed", "lib/near.qed"]);
     assert_eq!(dir.model(text)["digest"], first["digest"]);
+    let more = format!("{text}var more: 0..1 = 0\n");
+    assert_ne!(dir.model(&more)["digest"], first["digest"]);
     dir.write("in/lib/deep.qed", "model \"Deep\"\ndef one = 3\n");
     assert_ne!(dir.model(text)["digest"], first["digest"]);
     // Two modules that swap their texts are other modules.
@@ -369,6 +440,13 @@ fn nothing_outside_is_read() {
     assert_eq!(unlinked(&models[1]), "source outside workspace");
     assert_eq!(models[1]["actions"], serde_json::json!([]));
     assert_eq!(report["errors"].as_array().unwrap().len(), 1);
+    // Nor does it tell whether there is something.
+    let report = dir.links(&["--within", ".", "../out.qed", "../none.qed", "none.qed"]);
+    for error in report["errors"].as_array().unwrap() {
+        let message = error["message"].as_str().unwrap();
+        assert_eq!(message, "it is not in the folder of `--within`");
+    }
+    assert_eq!(report["errors"].as_array().unwrap().len(), 3);
     // Without the option they are.
     let report = dir.links(&["b.qed"]);
     assert!(report["models"][0]["actions"][0]["code"].is_object());

@@ -154,7 +154,8 @@ fn models_in(places: &Places, path: &Path) -> Result<Vec<Value>, String> {
     // From one to the next, as a file can have thousands.
     let (mut line, mut at) = (1, 0);
     let mut line_at = |offset: usize| {
-        line += models::line_of(&source[at..offset], offset - at) - 1;
+        let between = &source[at..offset];
+        line += models::line_of(between, between.len()) - 1;
         at = offset;
         line
     };
