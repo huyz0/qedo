@@ -3655,18 +3655,67 @@ fn proved_rules_can_imply_others() {
     assert_eq!(get("ab"), pair("abcabC", "ab"));
     // Nothing follows from no proof, but it can hold in every state.
     assert_eq!(get("ABC"), pair("abcABC", "abc"));
-    // The others get another try, with what was found.
-    assert_eq!(get("aB"), pair("abcaBCcC", "ab"));
-    let late = asked_about_rules(|asked, rule| match rule {
-        'c' => asked.contains('B'),
-        _ => "aB".contains(rule),
-    });
-    assert_eq!(late, pair("abcaBCc", "abc"));
+    // Then the others may follow too. They had its help before, so they do not
+    // get another try.
+    assert_eq!(get("aB"), pair("abcaBCC", "ab"));
     let late = asked_about_rules(|asked, rule| match rule {
         'C' => asked.contains('C'),
         _ => "aB".contains(rule),
     });
-    assert_eq!(late, pair("abcaBCcC", "abc"));
+    assert_eq!(late, pair("abcaBCC", "abc"));
+    // Here c fails without b, which follows later.
+    let late = asked_about_rules(|asked, rule| match rule {
+        'c' => !asked.contains('c') || asked.contains('B'),
+        _ => "aB".contains(rule),
+    });
+    assert_eq!(late, pair("abcacaBCc", "abc"));
+}
+
+/// Two rules without a proof that imply each other do not prove each other.
+#[test]
+fn rules_do_not_follow_from_unproved_ones() {
+    let src = "const N = 2\nvar n: 0..9 = 0\nactor A count N:\n    var busy: bool = false\n    \
+               action On:\n        when not busy\n        busy = true\n        n += 1\n    \
+               action Off:\n        when busy\n        busy = false\n        n -= 1\n\
+               expect \"n\": always n == (count a in A: a.busy)\n\
+               expect \"p\": always (all a in A: a.busy implies n != 5)\n\
+               expect \"q\": always (all a in A: a.busy implies n != 5)\n\
+               check:\n    N in 1..3\n    deadlock off\n";
+    let proved = names(src, |v| *v == Verdict::Proved);
+    assert_eq!(proved, ["n"]);
+}
+
+/// Each try of the question whether a rule follows has little time, also one
+/// with facts about divisions.
+#[test]
+fn following_with_a_division_has_a_limit() {
+    let src = "const N = 2\nvar x: 0..N - 1 = 0\naction Go:\n    x = (x + 1) mod N\n\
+               expect \"rule\": always (x + 7) mod N != 3\n\
+               check:\n    N in 1..2\n    deadlock off\n";
+    let mut limits = std::collections::BTreeSet::new();
+    let mut starts = 1;
+    let mut ask = |scripts: &[String]| {
+        let answers = scripts.iter().map(|script| {
+            if script.contains(":smt.ematching false") {
+                return Answer::Unknown("no example".into());
+            }
+            if starts > 0 {
+                starts -= 1;
+                return Answer::Unsat;
+            }
+            if script.contains("mod! ") {
+                limits.insert(script.lines().next().unwrap_or_default().to_owned());
+            }
+            Answer::Unknown("no answer".into())
+        });
+        Ok(answers.collect())
+    };
+    let model = qedo_core::parse(src).model;
+    let report = prove(src, &model, at_most(1), &mut ask, &mut |_, _| true);
+    report.unwrap().unwrap();
+    let limits: Vec<_> = limits.iter().map(String::as_str).collect();
+    let times = ["(set-option :timeout 2000)", "(set-option :timeout 3000)"];
+    assert_eq!(limits, times);
 }
 
 /// A rule that is an error where the proved ones hold does not follow from them.

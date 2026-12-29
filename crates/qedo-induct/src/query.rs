@@ -902,8 +902,9 @@ impl<'a> Search<'_, 'a> {
                 settled.insert(rule.at);
             }
         }
-        // The rules without an answer, which may get one once others are proved.
-        let mut unknown: Vec<&Rule> = vec![];
+        // The rules without an answer, with the rules that could help each. One
+        // may get an answer once a rule is proved that could not help before.
+        let mut unknown: Vec<(&Rule, BTreeSet<usize>)> = vec![];
         loop {
             kept.sort_by_key(|r| r.at);
             let states = kept.iter().filter(|r| r.kind == Kind::State);
@@ -918,7 +919,7 @@ impl<'a> Search<'_, 'a> {
                     failed = true;
                     kept.retain(|r| r.at != rule.at);
                     if matches!(verdict, Verdict::Unknown(_)) {
-                        unknown.push(rule);
+                        unknown.push((rule, states.iter().map(|r| r.at).collect()));
                     }
                 }
                 verdicts[rule.at].1 = Some(verdict);
@@ -928,15 +929,24 @@ impl<'a> Search<'_, 'a> {
             }
             // Those that are left are proved, also without any that come later.
             settled.extend(states.iter().map(|r| r.at));
-            let follow = self.follow(&mut proof, &unknown, &states);
-            if follow.is_empty() {
+            let open: Vec<&Rule> = unknown.iter().map(|(rule, _)| *rule).collect();
+            let follow = self.follow(&mut proof, &open, &states);
+            let known = states.iter().map(|r| r.at).chain(follow.iter().copied());
+            let known: BTreeSet<usize> = known.collect();
+            for at in follow {
+                verdicts[at].1 = Some(Verdict::Proved);
+                settled.insert(at);
+            }
+            // With nothing new to help it, a rule would get the same answer.
+            let again = |(rule, helped): &(&Rule, BTreeSet<usize>)| {
+                known.contains(&rule.at) || !known.is_subset(helped)
+            };
+            let (again, rest): (Vec<_>, _) = unknown.into_iter().partition(again);
+            unknown = rest;
+            if again.is_empty() {
                 break;
             }
-            for at in &follow {
-                verdicts[*at].1 = Some(Verdict::Proved);
-            }
-            settled.extend(follow);
-            kept.append(&mut unknown);
+            kept.extend(again.into_iter().map(|(rule, _)| rule));
         }
         let steps = kept.iter().filter(|r| r.kind == Kind::Step);
         let steps = steps.filter(|r| !settled.contains(&r.at));
@@ -977,9 +987,9 @@ impl<'a> Search<'_, 'a> {
 
     /// Which of the rules without an answer the proved ones imply, by position.
     /// What is true in every state that occurs implies only what is true there
-    /// too. The solver may see that although it finds no proof with a step: a
-    /// step has a state before and after it, and it looks at facts about counts
-    /// only in the one that the rule is about.
+    /// too. The solver may see that although it finds no proof with a step: there
+    /// the proved rules are only known before the step, and the rule is about the
+    /// state after it.
     fn follow(&mut self, proof: &mut Proof, rules: &[&Rule], known: &[&Rule]) -> Vec<usize> {
         let parts: Vec<_> = rules.iter().map(|r| Part::Follows(r)).collect();
         let mut asked = vec![];
