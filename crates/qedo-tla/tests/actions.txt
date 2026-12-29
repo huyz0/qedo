@@ -1,0 +1,275 @@
+\* TLC: 6 states
+EXTENDS Integers
+VARIABLES a, b, c
+Init == a = 1 /\ b = 2 /\ c = 3
+Swap == a' = b /\ b' = a /\ UNCHANGED c
+Turn == a' = b /\ b' = c /\ c' = a
+Next == Swap \/ Turn
+\* cfg
+INIT Init
+NEXT Next
+=====
+\* TLC: 192 states
+EXTENDS Integers, Sequences
+VARIABLES n, m, s, l
+Init == n = 9 /\ m = 1 /\ s = {} /\ l = <<>>
+Down == n > 3 /\ n' = n - 1 - m /\ m' = m /\ UNCHANGED <<s, l>>
+Up == n < 12 /\ n' = n + 1 + m /\ UNCHANGED <<m, s, l>>
+Mixed == n = 12 /\ n' = n + 1 - m /\ m' = m - 1 /\ UNCHANGED <<s, l>>
+Sets == m = 1 /\ s' = (s \cup {n}) \ {9} /\ l' = l \o <<>> /\ UNCHANGED <<n, m>>
+Lists == Len(l) < 1 /\ m = 0 /\ l' = l \o <<n>> /\ s' = s \ {n} /\ UNCHANGED <<n, m>>
+Next == Down \/ Up \/ Mixed \/ Sets \/ Lists
+Small == n \in 0..13 /\ s \subseteq 0..13
+\* cfg
+INIT Init
+NEXT Next
+INVARIANT Small
+CHECK_DEADLOCK FALSE
+=====
+\* TLC: 648 states
+EXTENDS Integers
+CONSTANTS P, Max
+VARIABLES f, r, at
+Init == f = [p \in P |-> 0] /\ r = [p \in P |-> [n |-> 0, on |-> FALSE]] /\ at = 1
+Both(p) == f' = [f EXCEPT ![p] = (@ + r[p].n) % 3, ![3 - p] = 1] /\ r' = [r EXCEPT ![p].n = f[p], ![p].on = ~@] /\ UNCHANGED at
+Chain == f' = [f EXCEPT ![1] = 2, ![2] = f[1]] /\ UNCHANGED <<r, at>>
+Own == f[1] \in P /\ f' = [f EXCEPT ![f[1]] = 0] /\ UNCHANGED <<r, at>>
+Key == at' = 3 - at /\ f' = [f EXCEPT ![at] = 2] /\ UNCHANGED r
+None(p) == f' = [f EXCEPT ![p] = 0] /\ UNCHANGED <<r, at>>
+Next == (\E p \in P : Both(p)) \/ Chain \/ Own \/ Key \/ \E p \in 1..Max : None(p)
+\* cfg
+CONSTANTS
+  P = {1, 2}
+  Max = 4
+INIT Init
+NEXT Next
+=====
+\* TLC: 57 states
+EXTENDS Integers
+CONSTANTS P, Q
+VARIABLES n, seen, p
+Init == n = 0 /\ seen = {} /\ p = 0
+Pair == \E a \in P, b \in Q : a # b /\ seen' = {<<a, b>>} /\ UNCHANGED <<n, p>>
+Tuples == \E <<a, b>> \in P \X {1, 2} : n' = b /\ seen' = {<<a, a>>} /\ p' = p
+Inner == \E a \in P : \E b \in {a} : \E b2 \in {q \in Q : q # b} : seen' = seen \ {<<a, b2>>} /\ n' = 0 /\ p' = p
+Seen == \E t \in seen : \E n1 \in 0..n : n' = n1 /\ p' = n1 /\ UNCHANGED seen
+Next == Pair \/ Tuples \/ Inner \/ Seen
+\* cfg
+CONSTANTS
+  P = {a1, a2}
+  Q = {a1, a2, a3}
+INIT Init
+NEXT Next
+=====
+\* TLC: 10 states
+EXTENDS Integers
+VARIABLES pick, when, n
+total == pick + when
+new_n == 1
+action(i) == pick' = i /\ when' = total % 3 /\ n' = total % 2
+Step == \E n1 \in 0..1 : action(n1)
+Step_2 == \E i \in 0..1, j \in 0..1 : when = 1 /\ n' = i /\ n' = j /\ when' = n' + new_n /\ pick' = 0
+Next == Step \/ (when = 0 /\ Step) \/ Step_2 \/ (n = 1 /\ UNCHANGED <<pick, when, n>>)
+Init == pick = 0 /\ when = 0 /\ n = 0
+\* cfg
+INIT Init
+NEXT Next
+=====
+\* TLC: 14 states
+EXTENDS Integers
+VARIABLES x, y, z
+vars == <<x, y, z>>
+Ifs ==
+  /\ IF x = 0 THEN x' = 1 ELSE IF x = 1 THEN x' = y ELSE UNCHANGED x
+  /\ IF y > x THEN UNCHANGED y ELSE y' = x
+  /\ z' = x + y
+Cases == CASE x = 0 -> x' = 2 /\ y' = x' /\ z' = z
+           [] y = 1 -> x' = z /\ y' = x /\ z' = 0
+           [] OTHER -> UNCHANGED vars
+Next == [Ifs]_vars \/ (z < 3 /\ Cases)
+Init == x = 0 /\ y = 0 /\ z = 0
+\* cfg
+INIT Init
+NEXT Next
+=====
+\* TLC: stops
+EXTENDS Integers, TLC
+VARIABLES x, y
+Init == x = 0 /\ y = 0
+Go == x < 3 /\ x' = x + 1 /\ Assert(x' < 3, "x has \"3\"") /\ y' = y
+Next == Go
+\* cfg
+INIT Init
+NEXT Next
+=====
+\* TLC: stops
+EXTENDS Integers
+VARIABLES x, y
+Init == x = 0 /\ y = 0
+Next == y' = 0 /\ CASE x = 0 -> x' = 1 [] x = 1 -> x' = 2
+\* cfg
+INIT Init
+NEXT Next
+=====
+\* TLC: stops
+EXTENDS Integers
+VARIABLES x, y
+Init == x = 0 /\ y = 0
+Next == x < 2 /\ x' = x + 1 /\ (x = 0 => y' = 0)
+\* cfg
+INIT Init
+NEXT Next
+=====
+\* TLC: 3 states, deadlock
+EXTENDS Integers
+VARIABLES x
+Init == x = 0
+Next == x < 2 /\ x' = x + 1
+\* cfg
+INIT Init
+NEXT Next
+=====
+\* TLC: 4 states
+EXTENDS Integers
+CONSTANT P
+VARIABLES last, f, n, m
+TypeOK == f \in [P -> 0..2] /\ n \in 0..3 /\ m \in BOOLEAN /\ last \in P
+Free == \A p \in P : f[p] # 1
+Init == TypeOK /\ Free /\ n = f[last] /\ m = (n > 0) /\ f[last] = 0
+Next == UNCHANGED <<last, f, n, m>>
+\* cfg
+CONSTANT P = {p, q}
+INIT Init
+NEXT Next
+=====
+\* TLC: 2 states
+EXTENDS Integers
+VARIABLES a, b, c
+Sum == b + c
+Init == c \in {1, 2} /\ b = 6 \div c /\ a = b * c + Sum
+Next == UNCHANGED <<a, b, c>>
+\* cfg
+INIT Init
+NEXT Next
+=====
+\* TLC: 6 states
+EXTENDS Integers
+VARIABLES a, b, c
+Sum == b + c
+Init == c \in 0..2 /\ c > 0 /\ b \in {6 \div c, 0} /\ Sum > 1 /\ a = Sum
+Next == a' = Sum /\ b' = 0 /\ c' = c
+\* cfg
+INIT Init
+NEXT Next
+=====
+\* TLC: 1 states
+EXTENDS Integers
+VARIABLES s, x
+Init == \E n \in 0..2, <<s1, t>> \in {1, 2} \X {5, 6} : n < s1 /\ (\E m \in {n + t} : x = m /\ m > 6) /\ s = {n, s1}
+Next == UNCHANGED <<s, x>>
+\* cfg
+INIT Init
+NEXT Next
+=====
+\* TLC: 5 states
+EXTENDS Integers
+CONSTANT N
+VARIABLES x, y, z
+Init ==
+  /\ z = N
+  /\ \/ x = 0 /\ y = 1
+     \/ x = 1 /\ y = z
+     \/ N = 2 /\ y \in {5, 6} /\ x = y + 1
+     \/ IF N = 2 THEN y = 3 /\ x = y ELSE x = 1
+     \/ N # 2 /\ CASE N = 1 -> x = 1
+Next == UNCHANGED <<x, y, z>>
+\* cfg
+CONSTANT N = 2
+INIT Init
+NEXT Next
+=====
+\* TLC: 4 states
+EXTENDS Integers
+VARIABLES x
+Init == x = 5 \/ x \in {1, 2} \/ (x = 5 /\ x > 3) \/ x = 7
+Next == UNCHANGED x
+\* cfg
+INIT Init
+NEXT Next
+=====
+\* TLC: stops
+EXTENDS Integers
+CONSTANT N
+VARIABLES x, y
+Init == y = 0 /\ CASE N = 1 -> x = 1 [] N = 3 -> x = 2
+Next == UNCHANGED <<x, y>>
+\* cfg
+CONSTANT N = 2
+INIT Init
+NEXT Next
+=====
+\* TLC: 1947 states
+EXTENDS Integers
+VARIABLES x, y, a, f, old
+RECURSIVE Rec(_)
+Rec(n) == IF n = 0 THEN x ELSE Rec(n - 1) + y
+Init == x = 0 /\ y = 1 /\ a = 0 /\ f = [i \in 0..1 |-> i] /\ old = <<0, 0>>
+Names == \E p \in 0..1 :
+  /\ x' = y
+  /\ y' = (LET l == Rec(1) IN l + l) % 3
+  /\ f' = [f EXCEPT ![p] = (LET l == Rec(1) IN l + l + @) % 3]
+  /\ old' = <<x, y>>
+  /\ UNCHANGED a
+Twice == \E p \in 0..1 :
+  /\ a' = (a + 1) % 3
+  /\ x' = (x + a) % 3
+  /\ y' = f[0]
+  /\ f' = [f EXCEPT ![1] = (@ + 1) % 3, ![p] = (@ + a + (LET l == Rec(1) IN l + l + @)) % 3]
+  /\ UNCHANGED old
+Inside == \E p \in 0..1 :
+  /\ x' = (f[0] + x) % 2
+  /\ IF y = 1 THEN f' = [f EXCEPT ![0] = (@ + 1) % 3, ![p] = (@ + x) % 3] /\ y' = f[0]
+     ELSE f' = [f EXCEPT ![1] = @ + 1 - x] /\ y' = f[1]
+  /\ a' = x
+  /\ old' = <<f[0], f[1]>>
+Next == f[0] < 3 /\ f[1] < 3 /\ (Names \/ Twice \/ (x < 2 /\ Inside))
+\* cfg
+INIT Init
+NEXT Next
+CHECK_DEADLOCK FALSE
+=====
+\* TLC: 12276 states
+EXTENDS Integers
+CONSTANTS P, p1, p2
+VARIABLES who, f, r, g
+Init == who = p1 /\ f = [p \in P |-> 0] /\ g = 0
+        /\ r = [p \in P |-> [n |-> 0, m |-> [q \in P |-> 0]]]
+Other == IF who = p1 THEN p2 ELSE p1
+Key == who' = Other /\ f' = [f EXCEPT ![who] = 2] /\ UNCHANGED <<r, g>>
+Field == who' = Other /\ r' = [r EXCEPT ![who].n = 1, ![who].m[who] = 1] /\ UNCHANGED <<f, g>>
+Around == g' = f[who] /\ f' = [f EXCEPT ![who] = (g + 1) % 3] /\ UNCHANGED <<who, r>>
+Fields == g' = r[who].n /\ r' = [r EXCEPT ![who].n = (g + 1) % 3] /\ UNCHANGED <<who, f>>
+All == who' = (IF f[who] = 0 THEN p1 ELSE p2) /\ g' = f[who] /\ f' = [f EXCEPT ![who] = g] /\ UNCHANGED r
+Turn == who' = (IF r[p1].n = 0 THEN p2 ELSE p1) /\ r' = [r EXCEPT ![who].n = 1, ![who].m[p2] = (@ + r[p1].n - r[who].n + 3) % 3] /\ UNCHANGED <<f, g>>
+Cycle == who' = (IF r[p1].n = 0 THEN p2 ELSE p1) /\ r' = [r EXCEPT ![who].n = 1 - @] /\ UNCHANGED <<f, g>>
+Only == who' = Other /\ r' = [r EXCEPT ![who].n = 1] /\ UNCHANGED <<f, g>>
+RECURSIVE Up(_)
+Up(n) == IF n = 0 THEN g ELSE Up(n - 1)
+Deep == g' = f[p1] /\ f' = [f EXCEPT ![p1] = LET h == Up(2) IN (h + h) % 3] /\ UNCHANGED <<who, r>>
+RECURSIVE Down(_)
+Down(n) == IF n = 0 THEN 0 ELSE 2 + Down(n - 1)
+Mixed == g' = f[p2] /\ f' = [f EXCEPT ![p1] = 1, ![p1] = LET h == Up(2) d == Down(@) IN (h + d + h) % 3] /\ UNCHANGED <<who, r>>
+Twice == g \in Int /\ f' = [f EXCEPT ![p1] = (@ + 1) % 3, ![p1] = (@ * 2) % 3] /\ UNCHANGED <<who, r, g>>
+Rings == \E n \in {1, 2} :
+  LET RECURSIVE B(_), A(_)
+      B(k) == A(k)
+      A(k) == IF k = 0 THEN n ELSE B(k - 1)
+  IN g' = B(2) /\ UNCHANGED <<who, f, r>>
+Next == Key \/ Field \/ Around \/ Fields \/ All \/ Turn \/ Cycle \/ Only \/ Deep \/ Mixed \/ Twice \/ Rings
+\* cfg
+CONSTANTS
+  P = {p1, p2}
+  p1 = p1
+  p2 = p2
+INIT Init
+NEXT Next

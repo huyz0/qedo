@@ -19,12 +19,7 @@ use qedo_core::diagnostic::Diagnostic;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-/// A term of a flat model.
-#[derive(Clone, Debug)]
-pub struct Part {
-    pub file: FileId,
-    pub term: Term,
-}
+pub use crate::write_out::Part;
 
 /// The types in a flat model.
 #[derive(Debug)]

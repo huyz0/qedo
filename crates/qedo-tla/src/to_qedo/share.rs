@@ -72,10 +72,7 @@ impl Writer<'_> {
             .collect();
         let same = |def: usize| self.defs[def].same.unwrap_or(def);
         let own = |code: &Code| share.all(&code.with_defs(&same));
-        for (.., first) in &mut parts.variables {
-            *first = first.as_ref().map(own);
-        }
-        for (_, code, _) in parts.once.iter_mut().chain(&mut parts.always) {
+        for code in parts.codes() {
             *code = own(code);
         }
         for (def, body) in self.defs.iter_mut().zip(bodies) {
@@ -132,6 +129,7 @@ struct Share<'b, 'a> {
 
 impl Share<'_, '_> {
     fn all(&self, code: &Code) -> Code {
+        let code = &self.all_before(code);
         if !self.has_open(code) {
             return code.clone();
         }
@@ -142,6 +140,15 @@ impl Share<'_, '_> {
             return code.clone();
         }
         self.readable(&found, &HashMap::new())
+    }
+
+    /// `code`, where this is done in what is about the state before the step. The rest leaves that
+    /// alone, since a name around it would have the value of the state that is there now.
+    fn all_before(&self, code: &Code) -> Code {
+        Rc::new(match &**code {
+            Node::Was(inner) => Node::Was(self.all(inner)),
+            _ => code.with(&mut |inner| self.all_before(inner)),
+        })
     }
 
     /// Counts one part more. Once there are too many, nothing that is found counts any more, as it may
@@ -292,6 +299,9 @@ impl Share<'_, '_> {
     }
 
     fn has_open(&self, code: &Code) -> bool {
+        if let Node::Was(_) = &**code {
+            return false;
+        }
         self.is_call(code) || code.inside().into_iter().any(|inner| self.has_open(inner))
     }
 
@@ -312,6 +322,7 @@ impl Share<'_, '_> {
             all.push((code.clone(), 1));
         }
         match &**code {
+            Node::Was(_) => {}
             Node::If([yes, test, no]) => {
                 all = self.counts(yes);
                 for (call, count) in self.counts(no) {
@@ -792,6 +803,9 @@ fn known_as(code: &Code, test: &Code, is_true: bool) -> Code {
     }
     if *code == not(test) {
         return truth(!is_true);
+    }
+    if let Node::Was(_) = &**code {
+        return code.clone();
     }
     let found = Rc::new(code.with(&mut |inner| known_as(inner, test, is_true)));
     match &*found {

@@ -538,7 +538,7 @@ impl<'a> Writer<'a> {
     }
 
     /// `f[a, b]` is `f[<<a, b>>]`.
-    fn key(&mut self, keys: &'a [Term], env: &Env<'a>) -> Out<Written> {
+    pub fn key(&mut self, keys: &'a [Term], env: &Env<'a>) -> Out<Written> {
         if let [key] = keys {
             return self.write(key, env);
         }

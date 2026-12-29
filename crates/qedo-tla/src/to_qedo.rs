@@ -1,5 +1,6 @@
 //! Writes a flat model as a model of Qedo.
 
+mod action;
 mod code;
 mod expr;
 mod form;
@@ -8,33 +9,41 @@ mod member;
 mod model;
 mod names;
 mod share;
+mod start;
 mod uses;
 
-use crate::flat::{FlatBody, Spec};
+use crate::flat::{Behavior, FlatBody, Spec};
 use crate::names::*;
+use crate::steps::Plain;
 use crate::types::find::{Find, Location, Out};
-use crate::types::{Part, NOTHING};
-use crate::write_out::problem_at;
+use crate::write_out::{place_of, problem_at};
 use expr::{Env, Writer};
 use model::Parts;
-use std::collections::HashMap;
 use std::iter;
 
-/// Writes a model with its rules. A variable that `starts` give a value with `x = value` starts with
-/// it, and all others with `any`. Steps are not written yet.
+/// Writes a model: one that starts as `starts` say, with an action for each of `steps`, and with its
+/// rules. Without a behaviour, there are only the assumptions of the modules. The rules about time, the
+/// promises and the limits of the `.cfg` file are not in it yet.
 pub fn write(
     spec: &Spec,
     name: &str,
-    starts: &[Part],
-    steps: &[Part],
+    starts: &[Plain],
+    steps: &[Plain],
 ) -> std::result::Result<String, Problem> {
+    let whole = |all: &[Plain]| all.iter().map(|one| one.whole.clone()).collect::<Vec<_>>();
+    let (first, next) = (whole(starts), whole(steps));
     let mut find = Find::new(spec);
-    find.run(starts, steps).map_err(|problem| *problem)?;
+    find.run(&first, &next).map_err(|problem| *problem)?;
     let mut writer = Writer::new(spec, find);
-    written(&mut writer, name, starts).map_err(|problem| *problem)
+    written(&mut writer, name, starts, steps).map_err(|problem| *problem)
 }
 
-fn written<'a>(writer: &mut Writer<'a>, name: &str, starts: &'a [Part]) -> Out<String> {
+fn written<'a>(
+    writer: &mut Writer<'a>,
+    name: &str,
+    starts: &'a [Plain],
+    steps: &'a [Plain],
+) -> Out<String> {
     let spec = writer.spec;
     let mut parts = Parts {
         name: name.to_string(),
@@ -46,56 +55,18 @@ fn written<'a>(writer: &mut Writer<'a>, name: &str, starts: &'a [Part]) -> Out<S
         place: Location { file, ring: None },
         case: None,
     };
-    let mut values = HashMap::new();
-    let mut waiting: Vec<_> = starts.iter().map(|part| (part.file, &part.term)).collect();
-    while let Some((file, term)) = waiting.pop() {
-        match &*term.kind {
-            TermKind::List { and: true, items } => {
-                waiting.extend(items.iter().rev().map(|item| (file, item)));
-            }
-            TermKind::Op(op, args) => match (op.name, &args[..]) {
-                ("/\\", [a, b]) => waiting.extend([(file, b), (file, a)]),
-                ("=", [left, right]) => {
-                    let TermKind::Symbol(id, _) = &*left.kind else {
-                        continue;
-                    };
-                    let of = writer.find.variables[id];
-                    let value = writer.write(right, &env(file))?;
-                    let value = writer.to(value, of, right, &env(file))?;
-                    let place = Place {
-                        file,
-                        span: right.span,
-                    };
-                    values.insert(*id, (value, place));
-                }
-                _ => {}
-            },
-            TermKind::Use { def, args, .. } if args.is_empty() => {
-                let flat = &spec.defs[def.at()];
-                if let (FlatBody::Term(body), Some(place)) = (&flat.body, flat.place) {
-                    waiting.push((place.file, body));
-                }
-            }
-            _ => {}
+    let rule = match &spec.behavior {
+        Behavior::None => None,
+        Behavior::InitNext(rule, _) | Behavior::Specification(rule) => Some(rule),
+    };
+    if let Some(rule) = rule {
+        if starts.is_empty() {
+            let place = place_of(spec, rule.def);
+            let help = "its conditions can never hold, so TLC finds nothing to check";
+            let message = "no state can be the first one";
+            return Err(Box::new(problem_at(spec, place, message, help)));
         }
-    }
-    writer.write_defs()?;
-    for id in &spec.variables {
-        let of = writer.find.variables[id];
-        if of == NOTHING {
-            if let Some((_, place)) = values.get(id) {
-                return Err(Box::new(problem_at(
-                    spec,
-                    *place,
-                    "this never has a value",
-                    "it cannot be computed from what the modules say, so TLC most likely stops here",
-                )));
-            }
-        } else {
-            parts
-                .variables
-                .push((*id, of, values.remove(id).map(|(code, _)| code)));
-        }
+        writer.start(starts, &mut parts)?;
     }
     for rule in &spec.invariants {
         let flat = &spec.defs[rule.def.at()];
@@ -124,9 +95,20 @@ fn written<'a>(writer: &mut Writer<'a>, name: &str, starts: &'a [Part]) -> Out<S
             parts.once.push((name, code, place));
         }
     }
+    parts.actions = writer.actions(steps)?;
     writer.write_defs()?;
-    let Some(first) = starts.first() else {
+    // Mistakes that have no place of their own are said to be here.
+    let place = starts.iter().map(|start| &start.whole);
+    let assumed = spec.assumes.iter().filter_map(|def| {
+        let def = &spec.defs[def.at()];
+        match (&def.body, def.place) {
+            (FlatBody::Term(term), Some(place)) => Some((term, place.file)),
+            _ => None,
+        }
+    });
+    let mut places = place.map(|part| (&part.term, part.file)).chain(assumed);
+    let Some((at, file)) = places.next() else {
         return Ok(String::new());
     };
-    writer.model(parts, &first.term, &env(first.file))
+    writer.model(parts, at, &env(file))
 }
