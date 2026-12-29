@@ -15,5 +15,6 @@ pub mod names;
 pub mod ops;
 mod parser;
 mod proof;
+pub mod types;
 
 pub use parser::parse;

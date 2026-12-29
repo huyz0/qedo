@@ -1,0 +1,554 @@
+//! What values a place may hold.
+//!
+//! TLA+ has no types, so a [`Type`] has one part for each kind of value, and several of them may
+//! be there. Each fact in it is joined for itself. So it does not matter in which order values are
+//! found.
+
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::fmt;
+use std::rc::Rc;
+
+/// Sets with more members are not kept as constants.
+pub const MAX_MEMBERS: usize = 10_000;
+
+/// No type is deeper than this. In a finite model none has to be.
+const MAX_DEPTH: usize = 20;
+
+/// A string or a model value. `"a"` and the model value `a` are different.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Name {
+    String(Rc<str>),
+    Model(Rc<str>),
+}
+
+/// A value that is known.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Constant {
+    Bool(bool),
+    Int(i64),
+    Name(Name),
+    Set(Constants),
+    /// Also tuples and records.
+    Function(Rc<BTreeMap<Constant, Constant>>),
+}
+
+pub type Constants = Rc<BTreeSet<Constant>>;
+
+/// The values of a kind that has no parts.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Plain<T> {
+    #[default]
+    No,
+    /// Always this one.
+    One(T),
+    Any,
+}
+
+impl<T: PartialEq> Plain<T> {
+    fn join(self, other: Plain<T>) -> Plain<T> {
+        match (self, other) {
+            (Plain::No, one) | (one, Plain::No) => one,
+            (Plain::One(one), Plain::One(other)) if one == other => Plain::One(one),
+            _ => Plain::Any,
+        }
+    }
+}
+
+/// A place in [`Kinds`]. Equal types have equal places.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct TypeId(u32);
+
+/// The type that no value has.
+pub const NOTHING: TypeId = TypeId(0);
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Type {
+    pub bool: Plain<bool>,
+    pub int: Plain<i64>,
+    pub names: Rc<BTreeSet<Name>>,
+    pub set: Option<SetOf>,
+    pub function: Option<FunctionOf>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct SetOf {
+    pub of: TypeId,
+    /// All members, if it is always the same set.
+    pub exact: Option<Constants>,
+    /// Whether it is always `1..n` for some `n`.
+    pub is_from_one: bool,
+}
+
+/// Functions, and so also sequences, tuples and records.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct FunctionOf {
+    pub key: TypeId,
+    pub value: TypeId,
+    /// The domain, if it is always the same.
+    pub keys: Option<Constants>,
+    /// Whether the domain is always `1..n` for some `n`.
+    pub is_list: bool,
+    /// The type of each part, if it is always written as `<<…>>` with that many.
+    pub tuple: Option<Rc<[TypeId]>>,
+    /// If the domain is always a known set of strings: each such set, with the types of the values.
+    pub shapes: Option<Rc<Shapes>>,
+}
+
+pub type Shapes = BTreeMap<Rc<[Rc<str>]>, Rc<[TypeId]>>;
+
+/// All types that there are, each once.
+#[derive(Debug)]
+pub struct Kinds {
+    all: Vec<Rc<Type>>,
+    depths: Vec<usize>,
+    ids: HashMap<Rc<Type>, TypeId>,
+    joined: HashMap<(TypeId, TypeId), TypeId>,
+    /// Whether a type was too deep. Something else stands for it.
+    pub is_too_deep: bool,
+}
+
+impl Default for Kinds {
+    fn default() -> Kinds {
+        let nothing = Rc::new(Type::default());
+        Kinds {
+            all: vec![nothing.clone()],
+            depths: vec![0],
+            ids: HashMap::from([(nothing, NOTHING)]),
+            joined: HashMap::new(),
+            is_too_deep: false,
+        }
+    }
+}
+
+impl Kinds {
+    pub fn get(&self, id: TypeId) -> &Rc<Type> {
+        &self.all[id.0 as usize]
+    }
+
+    fn id(&mut self, kind: Type) -> TypeId {
+        if let Some(id) = self.ids.get(&kind) {
+            return *id;
+        }
+        let mut inside = Vec::new();
+        if let Some(set) = &kind.set {
+            inside.push(set.of);
+        }
+        if let Some(function) = &kind.function {
+            inside.extend([function.key, function.value]);
+        }
+        let depths = inside.iter().map(|id| self.depths[id.0 as usize] + 1);
+        let depth = depths.max().unwrap_or(0);
+        if depth > MAX_DEPTH {
+            self.is_too_deep = true;
+            return NOTHING;
+        }
+        let id = TypeId(self.all.len() as u32);
+        let kind = Rc::new(kind);
+        self.all.push(kind.clone());
+        self.depths.push(depth);
+        self.ids.insert(kind, id);
+        id
+    }
+
+    pub fn bool(&mut self, bool: Plain<bool>) -> TypeId {
+        self.id(Type {
+            bool,
+            ..Type::default()
+        })
+    }
+
+    pub fn int(&mut self, int: Plain<i64>) -> TypeId {
+        self.id(Type {
+            int,
+            ..Type::default()
+        })
+    }
+
+    pub fn name(&mut self, name: Name) -> TypeId {
+        self.id(Type {
+            names: Rc::new(BTreeSet::from([name])),
+            ..Type::default()
+        })
+    }
+
+    /// Any sets of such members.
+    pub fn set(&mut self, of: TypeId) -> TypeId {
+        self.set_of(SetOf {
+            of,
+            exact: None,
+            is_from_one: false,
+        })
+    }
+
+    pub fn set_of(&mut self, set: SetOf) -> TypeId {
+        self.id(Type {
+            set: Some(set),
+            ..Type::default()
+        })
+    }
+
+    /// Always this set.
+    pub fn exact(&mut self, members: BTreeSet<Constant>) -> TypeId {
+        let kinds: Vec<_> = members.iter().map(|one| self.constant(one)).collect();
+        let of = self.all(&kinds);
+        let is_from_one = is_from_one(&members);
+        let exact = (members.len() <= MAX_MEMBERS).then(|| Rc::new(members));
+        self.set_of(SetOf {
+            of,
+            exact,
+            is_from_one,
+        })
+    }
+
+    pub fn function_of(&mut self, function: FunctionOf) -> TypeId {
+        self.id(Type {
+            function: Some(function),
+            ..Type::default()
+        })
+    }
+
+    /// All functions from a set to such values.
+    pub fn function(&mut self, from: &SetOf, value: TypeId) -> TypeId {
+        if from.exact.as_ref().is_some_and(|keys| keys.is_empty()) {
+            return self.tuple(&[]);
+        }
+        let strings = from.exact.as_ref().and_then(|keys| strings(keys));
+        let shapes = strings.map(|names| {
+            let values = vec![value; names.len()];
+            Rc::new(Shapes::from([(names, values.into())]))
+        });
+        self.function_of(FunctionOf {
+            key: from.of,
+            value,
+            keys: from.exact.clone(),
+            is_list: from.is_from_one,
+            tuple: None,
+            shapes,
+        })
+    }
+
+    pub fn list(&mut self, value: TypeId) -> TypeId {
+        let key = self.int(Plain::Any);
+        self.function_of(FunctionOf {
+            key,
+            value,
+            keys: None,
+            is_list: true,
+            tuple: None,
+            shapes: None,
+        })
+    }
+
+    pub fn tuple(&mut self, parts: &[TypeId]) -> TypeId {
+        let places = (1..=parts.len() as i64).map(Constant::Int);
+        let keys: BTreeSet<_> = places.collect();
+        let key = match parts.len() {
+            0 => NOTHING,
+            1 => self.int(Plain::One(1)),
+            _ => self.int(Plain::Any),
+        };
+        let value = self.all(parts);
+        let shapes = parts.is_empty().then(|| {
+            let none: (Rc<[Rc<str>]>, Rc<[TypeId]>) = (Rc::new([]), Rc::new([]));
+            Rc::new(Shapes::from([none]))
+        });
+        self.function_of(FunctionOf {
+            key,
+            value,
+            keys: Some(Rc::new(keys)),
+            is_list: true,
+            tuple: Some(parts.into()),
+            shapes,
+        })
+    }
+
+    pub fn record(&mut self, fields: &BTreeMap<Rc<str>, TypeId>) -> TypeId {
+        let names: Rc<[_]> = fields.keys().cloned().collect();
+        let values: Rc<[_]> = fields.values().copied().collect();
+        let strings = names.iter().map(|name| Name::String(name.clone()));
+        let strings: BTreeSet<_> = strings.collect();
+        let keys = strings.iter().cloned().map(Constant::Name).collect();
+        let key = self.id(Type {
+            names: Rc::new(strings),
+            ..Type::default()
+        });
+        let value = self.all(&values);
+        self.function_of(FunctionOf {
+            key,
+            value,
+            keys: Some(Rc::new(keys)),
+            is_list: false,
+            tuple: None,
+            shapes: Some(Rc::new(Shapes::from([(names, values)]))),
+        })
+    }
+
+    /// The type of one value.
+    pub fn constant(&mut self, value: &Constant) -> TypeId {
+        match value {
+            Constant::Bool(value) => self.bool(Plain::One(*value)),
+            Constant::Int(value) => self.int(Plain::One(*value)),
+            Constant::Name(name) => self.name(name.clone()),
+            Constant::Set(members) => self.exact((**members).clone()),
+            Constant::Function(function) => {
+                let values = function.values().map(|value| self.constant(value));
+                let values: Vec<_> = values.collect();
+                let keys: BTreeSet<_> = function.keys().cloned().collect();
+                if is_from_one(&keys) {
+                    return self.tuple(&values);
+                }
+                if let Some(names) = strings(&keys) {
+                    let fields = names.iter().cloned().zip(values);
+                    return self.record(&fields.collect());
+                }
+                let value = self.all(&values);
+                let from = self.exact(keys);
+                let from = self.get(from).set.clone().expect("it is a set");
+                self.function(&from, value)
+            }
+        }
+    }
+
+    /// The value, if this is always the same one.
+    pub fn known(&self, id: TypeId) -> Option<Constant> {
+        let kind = self.get(id);
+        let Type {
+            bool,
+            int,
+            names,
+            set,
+            function,
+        } = &**kind;
+        let mut found = Vec::new();
+        match bool {
+            Plain::No => {}
+            Plain::One(value) => found.push(Constant::Bool(*value)),
+            Plain::Any => return None,
+        }
+        match int {
+            Plain::No => {}
+            Plain::One(value) => found.push(Constant::Int(*value)),
+            Plain::Any => return None,
+        }
+        // Two of them are enough to see that there are several.
+        found.extend(names.iter().take(2).cloned().map(Constant::Name));
+        if let Some(set) = set {
+            found.push(Constant::Set(set.exact.clone()?));
+        }
+        if let Some(function) = function {
+            let keys = function.keys.as_ref()?;
+            let one_shape = function.shapes.as_ref().filter(|shapes| shapes.len() == 1);
+            let shape = one_shape.and_then(|shapes| shapes.values().next());
+            let values: Vec<_> = match function.tuple.as_ref().or(shape) {
+                // The keys of a record are in the order of its names.
+                Some(parts) => parts
+                    .iter()
+                    .map(|part| self.known(*part))
+                    .collect::<Option<_>>()?,
+                None => {
+                    let value = self.known(function.value)?;
+                    vec![value; keys.len()]
+                }
+            };
+            let pairs = keys.iter().cloned().zip(values);
+            found.push(Constant::Function(Rc::new(pairs.collect())));
+        }
+        match found.len() {
+            1 => found.pop(),
+            _ => None,
+        }
+    }
+
+    pub fn all(&mut self, kinds: &[TypeId]) -> TypeId {
+        // By halves, as to add thousands of names one by one copies them each time.
+        match kinds {
+            [] => NOTHING,
+            [one] => *one,
+            _ => {
+                let (a, b) = kinds.split_at(kinds.len() / 2);
+                let (a, b) = (self.all(a), self.all(b));
+                self.join(a, b)
+            }
+        }
+    }
+
+    /// The type of what has one of these types.
+    pub fn join(&mut self, one: TypeId, other: TypeId) -> TypeId {
+        if one == other {
+            return one;
+        }
+        let pair = (one.min(other), one.max(other));
+        if let Some(id) = self.joined.get(&pair) {
+            return *id;
+        }
+        let (a, b) = (self.get(one).clone(), self.get(other).clone());
+        let set = match (&a.set, &b.set) {
+            (Some(a), Some(b)) => Some(SetOf {
+                of: self.join(a.of, b.of),
+                exact: same(&a.exact, &b.exact),
+                is_from_one: a.is_from_one && b.is_from_one,
+            }),
+            (a, b) => a.clone().or(b.clone()),
+        };
+        let function = match (&a.function, &b.function) {
+            (Some(a), Some(b)) => Some(self.join_functions(a, b)),
+            (a, b) => a.clone().or(b.clone()),
+        };
+        let names = match a.names.is_superset(&b.names) {
+            true => a.names.clone(),
+            false => Rc::new(a.names.union(&b.names).cloned().collect()),
+        };
+        let id = self.id(Type {
+            bool: a.bool.join(b.bool),
+            int: a.int.join(b.int),
+            names,
+            set,
+            function,
+        });
+        self.joined.insert(pair, id);
+        id
+    }
+
+    fn join_functions(&mut self, a: &FunctionOf, b: &FunctionOf) -> FunctionOf {
+        let tuple = match (&a.tuple, &b.tuple) {
+            (Some(a), Some(b)) if a.len() == b.len() => Some(self.each(a, b)),
+            _ => None,
+        };
+        let shapes = match (&a.shapes, &b.shapes) {
+            (Some(a), Some(b)) => {
+                let mut all = (**a).clone();
+                for (names, values) in &**b {
+                    let joined = match all.get(names) {
+                        Some(own) => self.each(own, values),
+                        None => values.clone(),
+                    };
+                    all.insert(names.clone(), joined);
+                }
+                Some(Rc::new(all))
+            }
+            _ => None,
+        };
+        FunctionOf {
+            key: self.join(a.key, b.key),
+            value: self.join(a.value, b.value),
+            keys: same(&a.keys, &b.keys),
+            is_list: a.is_list && b.is_list,
+            tuple,
+            shapes,
+        }
+    }
+
+    fn each(&mut self, a: &[TypeId], b: &[TypeId]) -> Rc<[TypeId]> {
+        let pairs = a.iter().zip(b);
+        pairs.map(|(a, b)| self.join(*a, *b)).collect()
+    }
+}
+
+impl fmt::Display for Constant {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let list = |items: Vec<String>| items.join(", ");
+        match self {
+            Constant::Bool(value) => write!(f, "{}", if *value { "TRUE" } else { "FALSE" }),
+            Constant::Int(value) => write!(f, "{value}"),
+            Constant::Name(Name::String(text)) => write!(f, "\"{text}\""),
+            Constant::Name(Name::Model(name)) => write!(f, "{name}"),
+            Constant::Set(members) => {
+                write!(
+                    f,
+                    "{{{}}}",
+                    list(members.iter().map(Constant::to_string).collect())
+                )
+            }
+            Constant::Function(function) => {
+                let pairs = function
+                    .iter()
+                    .map(|(key, value)| format!("{key} :> {value}"));
+                write!(f, "({})", list(pairs.collect()))
+            }
+        }
+    }
+}
+
+impl Kinds {
+    /// For tests: all that is known.
+    pub fn show(&self, id: TypeId) -> String {
+        let Type {
+            bool,
+            int,
+            names,
+            set,
+            function,
+        } = &**self.get(id);
+        let mut all = Vec::new();
+        match bool {
+            Plain::No => {}
+            Plain::One(value) => all.push(Constant::Bool(*value).to_string()),
+            Plain::Any => all.push("bool".to_string()),
+        }
+        match int {
+            Plain::No => {}
+            Plain::One(value) => all.push(value.to_string()),
+            Plain::Any => all.push("int".to_string()),
+        }
+        all.extend(
+            names
+                .iter()
+                .map(|name| Constant::Name(name.clone()).to_string()),
+        );
+        let domain = |of: TypeId, exact: &Option<Constants>, is_from_one: bool| match exact {
+            Some(members) if members.len() <= 5 => Constant::Set(members.clone()).to_string(),
+            Some(members) => format!("{} members of {}", members.len(), self.show(of)),
+            None if is_from_one => "1..n".to_string(),
+            None => format!("some of ({})", self.show(of)),
+        };
+        if let Some(set) = set {
+            all.push(match &set.exact {
+                None if !set.is_from_one => format!("set of ({})", self.show(set.of)),
+                _ => format!("set {}", domain(set.of, &set.exact, set.is_from_one)),
+            });
+        }
+        if let Some(function) = function {
+            let parts = |parts: &[TypeId]| -> Vec<String> {
+                parts.iter().map(|part| self.show(*part)).collect()
+            };
+            let from = domain(function.key, &function.keys, function.is_list);
+            if let Some(tuple) = &function.tuple {
+                all.push(format!("<<{}>>", parts(tuple).join(", ")));
+            } else if let Some(shapes) = &function.shapes {
+                for (names, values) in &**shapes {
+                    let fields = names.iter().zip(parts(values));
+                    let fields: Vec<_> = fields
+                        .map(|(name, part)| format!("{name}: {part}"))
+                        .collect();
+                    all.push(format!("[{}]", fields.join(", ")));
+                }
+            } else if function.is_list && function.keys.is_none() {
+                all.push(format!("list of ({})", self.show(function.value)));
+            } else {
+                all.push(format!("map {from} to ({})", self.show(function.value)));
+            }
+        }
+        match all.is_empty() {
+            true => "nothing".to_string(),
+            false => all.join(" | "),
+        }
+    }
+}
+
+fn same(a: &Option<Constants>, b: &Option<Constants>) -> Option<Constants> {
+    a.clone().filter(|_| a == b)
+}
+
+fn is_from_one(members: &BTreeSet<Constant>) -> bool {
+    let places = (1..).map(Constant::Int);
+    members.iter().zip(places).all(|(own, place)| *own == place)
+}
+
+/// The members, if all are strings.
+fn strings(members: &BTreeSet<Constant>) -> Option<Rc<[Rc<str>]>> {
+    let string = |member: &Constant| match member {
+        Constant::Name(Name::String(name)) => Some(name.clone()),
+        _ => None,
+    };
+    members.iter().map(string).collect()
+}

@@ -901,7 +901,7 @@ fn of_op(op: &Op, level: Level) -> (Level, Level) {
 }
 
 /// As [`Term::row`], but goes on inside of [`TermKind::Free`].
-fn row(term: &Term) -> Vec<&Term> {
+pub fn row(term: &Term) -> Vec<&Term> {
     let mut row = Vec::new();
     let mut waiting = vec![term];
     while let Some(term) = waiting.pop() {
