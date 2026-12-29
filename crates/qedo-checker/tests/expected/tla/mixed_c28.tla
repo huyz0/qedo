@@ -54,6 +54,7 @@ A ==
 B ==
     /\ \E c \in {"red", "green"}:
          /\ best # none /\ best.c # c
+         /\ Assert(best # none, "best is none here")
          /\ Assert(1 \in DOMAIN rs, "rs has no such place")
          /\ LET new_best == IF cost([rs EXCEPT ![1] = [best EXCEPT !.c = c]][2]) > cost_2([best EXCEPT !.c = c]) THEN [rs EXCEPT ![1] = [best EXCEPT !.c = c]][2] ELSE none
             IN  /\ rs' = [rs EXCEPT ![1] = [best EXCEPT !.c = c]]

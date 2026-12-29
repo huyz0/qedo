@@ -975,7 +975,6 @@ impl<'m> Writer<'m> {
         let mut at: Vec<String> = copy.iter().map(|c| format!("[{c}]")).collect();
         let mut cur = self.read(var, copy.as_deref(), Src::Now, &path.cx.view.changes);
         let mut sure = true;
-        let mut there = true;
         // Whether a message is on the way: its fields only lead on to copies.
         let mut fixed = false;
         for (n, step) in steps.iter().enumerate() {
@@ -987,8 +986,13 @@ impl<'m> Writer<'m> {
                 self.force(path, sink, &cur);
                 return self.assign_at((path, sink), start, &steps[n + 1..], op, value, span);
             }
-            there &= !matches!(cur.ty, Ty::Optional(_));
-            sure &= there;
+            if matches!(cur.ty, Ty::Optional(_)) {
+                // TLC only notices if it needs the new value in the end.
+                let test = X::new(format!("{} # none", cur.at(OPERATOR)), COMPARE, Ty::Bool);
+                let msg = format!("{} is none here", self.vars[var].name);
+                self.insist(sink, &test, &msg);
+                sure = false;
+            }
             let (next, key) = match step {
                 PathStep::Index(e) => {
                     let mut i = self.expr(e, &mut path.cx, None)?;
@@ -1045,9 +1049,6 @@ impl<'m> Writer<'m> {
         // Reading back the place itself is shorter than reading through it.
         let val = self.change(path, var);
         let now = val.at(&at);
-        if !there {
-            self.force(path, sink, &cur);
-        }
         let ty = cur.ty;
         path.cx.checked = op == AssignOp::Set;
         let place = (op == AssignOp::Set).then_some(&ty);
@@ -1107,7 +1108,7 @@ impl<'m> Writer<'m> {
                 true => self.force(path, sink, &x),
                 false => self.compute((path, sink), e, &x)?,
             }
-            at.push(format!("[{}]", x.s));
+            at.push(format!("[{}]", element_text(&x.s)));
         }
         Ok((var, if single { vec![] } else { at }))
     }

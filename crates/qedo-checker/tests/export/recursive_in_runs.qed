@@ -1,0 +1,10 @@
+# TLC takes such a definition apart in a rule about runs, without an end.
+var x: 0..2 = 0
+def low(n: 0..2) = x < 1 if n <= 0 else low(n - 1)
+def twice = low(1) or x == 2
+action Up:
+    x = (x + 1) mod 3
+expect "again": always eventually low(2)
+expect "some day": eventually (not low(2))
+expect "never low": (eventually (not twice)) and (always (not low(1)))
+expect "then": twice leads to (not twice)

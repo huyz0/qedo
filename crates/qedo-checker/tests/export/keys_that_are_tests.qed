@@ -1,0 +1,13 @@
+# TLA+ would read `m[k \in s]` as the start of a map.
+var k: 0..2 = 0
+var m: map bool to 0..3 = {true: 0, false: 1}
+var n: map bool to 0..3 = {b: m[b in {true}] for b in {true, false}}
+action Set:
+    when m[k in {0, 1}] < 3
+    m[k in {0, 1}] += 1
+    n[(k, 1) in {(0, 1)}] = m[(k, 1) in {(2, 1)}]
+action Turn:
+    k = (k + 1) mod 3
+expect "small": always m[k in {0, 1}] <= 3
+expect "both": always n[k in {0}] <= m[k in {1, 2}] + 3
+expect "again": always eventually m[k in {0}] >= 0

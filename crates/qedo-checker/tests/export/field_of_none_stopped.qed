@@ -1,0 +1,9 @@
+# The change goes wrong where `o` is `none`, though the step stops later.
+type R = { a: 0..2 }
+var o: R or none = none
+var x: 0..1 = 0
+action Turn:
+    x = 1 - x
+action Change:
+    o.a = 1
+    pick i from {}

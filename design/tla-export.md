@@ -171,6 +171,10 @@ Some differences remain, because TLC works in another way:
 - Where the search ends at a bound such as `int in`, Qedo does not follow the
   runs that leave the explored part, and says that its answer is incomplete.
   For TLC such a run stops there, so a rule like `eventually n == 5` fails.
+- Past `explore only where`, a rule can already be broken whatever comes next,
+  as `always (x == 1 implies (eventually x == 5) and (always x < 2))` is at
+  `x == 2`. Qedo reports that. TLC leaves out runs that go past the constraint,
+  and only sees it where `always` joins the whole rule by `and`.
 - Qedo ends the search with an error where a definition calls itself several
   hundred times in a row. TLC goes on for longer.
 - TLC has no numbers above 2,147,483,647 and stops with an error at one.
@@ -187,7 +191,9 @@ line, so they are not in the files.
 [`export_check.py`](../crates/qedo-checker/tests/tlc/export_check.py) exports
 a model, runs TLC and Qedo, and compares the verdict on every rule, deadlocks,
 errors inside steps and the number of states. Continuous integration runs it on
-the example models, and every night on 10,000 new random ones. It can also write
+the example models, and every night on 10,000 new random ones. Where TLC goes
+wrong in `done when`, deadlocks are not compared, and where it does so in a
+`fair` line, nothing is. It can also write
 [random models](../crates/qedo-checker/tests/tlc/random_models.py) that mix
 most of the language:
 
