@@ -1,0 +1,34 @@
+# The solver has no answer for these rules without facts about `mod`.
+model "Ticket lock"
+
+const N = 3
+assume N >= 1
+var next_ticket: 0..N - 1 = 0
+var called: 0..N - 1 = 0
+
+actor Client count N:
+    var ticket: 0..N - 1 = 0
+    process:
+        loop:
+            then waiting
+            ticket = next_ticket
+            next_ticket = (next_ticket + 1) mod N
+            then queued
+            when called == ticket
+            then critical
+            called = (called + 1) mod N
+
+check:
+    N in 1..3
+    deadlock off
+
+def busy(c: Client) = c is at queued or c is at critical
+def dist(c: Client) = (c.ticket - called) mod N
+
+expect "one at a time": for each p, q in Client where p != q:
+    never (p is at critical and q is at critical)
+expect "holder is called": always (all c in Client: c is at critical implies c.ticket == called)
+expect "tickets differ": for each p, q in Client where p != q:
+    never (busy(p) and busy(q) and p.ticket == q.ticket)
+expect "queue is short": always (all c in Client: busy(c) implies dist(c) < (count d in Client: busy(d)))
+expect "next follows": always next_ticket == (called + (count d in Client: busy(d))) mod N

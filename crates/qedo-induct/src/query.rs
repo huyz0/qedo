@@ -1,6 +1,7 @@
 //! The questions a proof asks a solver, and what the answers mean.
 
 use crate::data::{Example, Named};
+use crate::division;
 use crate::example;
 use crate::expr::{sort, Cx, Duty, Env, State, Total, R};
 use crate::model::{Model, Name, Stop};
@@ -1141,6 +1142,10 @@ impl<'a> Search<'_, 'a> {
     /// Asks as [`Search::answers`] does. Where the solver has no answer, a list
     /// of the members of sets can help it. It can also take much longer with
     /// one, so the questions without lists come first.
+    ///
+    /// Proofs with facts about divisions take a moment or do not come at all, so
+    /// they are tried first for a short time, and again where nothing else has
+    /// an answer.
     fn settle(
         &mut self,
         proof: &mut Proof,
@@ -1149,7 +1154,16 @@ impl<'a> Search<'_, 'a> {
         asked: Vec<(usize, Question)>,
         find: bool,
     ) -> Vec<(usize, Question, Answer)> {
-        let mut out = self.answers(proof, asked, find);
+        let (mut out, mut open) = (vec![], asked);
+        if !find {
+            let quick: Vec<_> = open.iter().map(|(_, q)| q).collect();
+            let mut proved = self.divided(proof, &quick, true).into_iter();
+            let (done, rest): (Vec<_>, _) =
+                open.into_iter().partition(|_| proved.next() == Some(true));
+            out.extend(done.into_iter().map(|(i, q)| (i, q, Answer::Unsat)));
+            open = rest;
+        }
+        out.extend(self.answers(proof, open, find));
         let sat = out.iter().filter(|a| matches!(a.2, Answer::Sat(_)));
         let settled: BTreeSet<_> = sat.map(|a| a.0).collect();
         let unknown = out.iter().filter(|a| matches!(a.2, Answer::Unknown(_)));
@@ -1172,7 +1186,34 @@ impl<'a> Search<'_, 'a> {
                 *old = (i, q, answer);
             }
         }
+        if !find {
+            let sat = out.iter().filter(|a| matches!(a.2, Answer::Sat(_)));
+            let settled: BTreeSet<_> = sat.map(|a| a.0).collect();
+            let unknown = out.iter_mut().filter(|a| matches!(a.2, Answer::Unknown(_)));
+            let open: Vec<_> = unknown.filter(|a| !settled.contains(&a.0)).collect();
+            let asked: Vec<_> = open.iter().map(|a| &a.1).collect();
+            let proved = self.divided(proof, &asked, false);
+            for (old, _) in open.into_iter().zip(proved).filter(|(_, proved)| *proved) {
+                old.2 = Answer::Unsat;
+            }
+        }
         out
+    }
+
+    /// Which of some questions have a proof with [`division`]. With `quick`, the
+    /// solver gets little time for each.
+    fn divided(&mut self, proof: &Proof, asked: &[&Question], quick: bool) -> Vec<bool> {
+        let mut proved = vec![false; asked.len()];
+        for (asked, proved) in asked.chunks(BATCH).zip(proved.chunks_mut(BATCH)) {
+            let write = |q: &&Question| division::with_facts(&proof.script(q, false), quick);
+            let scripts = asked.iter().map(write).zip(proved);
+            let scripts = scripts.filter_map(|(script, proved)| Some((script?, proved)));
+            let (scripts, proved): (Vec<_>, Vec<_>) = scripts.unzip();
+            for (proved, answer) in proved.into_iter().zip(self.ask(&scripts)) {
+                *proved = answer == Answer::Unsat;
+            }
+        }
+        proved
     }
 
     /// Asks about each part until one of its questions is satisfiable.

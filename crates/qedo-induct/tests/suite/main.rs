@@ -3350,3 +3350,105 @@ fn starts_that_read_copies() {
     let id = "var a: bool = some k in Kid: k.id == me.id\n    var b: bool = a";
     assert_eq!(of(id, "all k in Kid: k.b"), "true true true");
 }
+
+/// The scripts that ask about a model.
+fn scripts(src: &str) -> Vec<String> {
+    let mut all = vec![];
+    let mut ask = |scripts: &[String]| {
+        all.extend(scripts.iter().cloned());
+        z3().ask(scripts)
+    };
+    let model = qedo_core::parse(src).model;
+    let limits = at_most(1);
+    let report = prove(src, &model, limits, &mut ask, &mut |_, _| true).unwrap();
+    assert!(report.is_ok());
+    all
+}
+
+/// The formulas say `mod!` and `div!` where a divisor is not known, and only
+/// facts give them a meaning. With the real ones in their place, each fact is
+/// true for every number and divisor.
+#[test]
+fn facts_about_divisions_are_true() {
+    let scripts = scripts(&model("divisions.qed"));
+    let script = scripts.iter().find(|s| s.contains("(mod! ")).unwrap();
+    let facts = script.lines().skip_while(|l| !l.contains("div! (Int"));
+    let facts: Vec<_> = facts
+        .skip(1)
+        .take_while(|l| l.contains(" (b Int))"))
+        .collect();
+    assert_eq!(facts.len(), 4);
+    let mut questions = vec![];
+    for fact in facts {
+        let fact = fact
+            .strip_prefix("(assert ")
+            .unwrap()
+            .strip_suffix(')')
+            .unwrap();
+        // The solver knows all about a division by a literal number.
+        for divisor in ["(- 2)", "(- 1)", "0", "1", "2", "3", "7"] {
+            let fact = fact.replace(" (b Int))", ")");
+            questions.push(format!(
+                "(define-fun b () Int {divisor})\n\
+                 (define-fun mod! ((x Int) (y Int)) Int (mod x y))\n\
+                 (define-fun div! ((x Int) (y Int)) Int (div x y))\n\
+                 (assert (not {fact}))\n(check-sat)\n"
+            ));
+        }
+    }
+    let answers = z3().ask(&questions).unwrap();
+    for (question, answer) in questions.iter().zip(answers) {
+        assert_eq!(answer, Answer::Unsat, "{question}");
+    }
+}
+
+/// How often a question with facts is asked, and with a short time, if the
+/// solver answers each question about a proof like this.
+fn asked_with_facts(answer: impl Fn(&str) -> Answer) -> (usize, usize, Verdict) {
+    let src = "const K = 3\nassume K >= 1\nvar x: int = 0\naction Go:\n    x += K\n\
+               expect \"e\": always x mod K == 0\ncheck:\n    K in 1..2\n    deadlock off\n";
+    let (mut all, mut quick) = (0, 0);
+    let mut ask = |scripts: &[String]| {
+        let answers = scripts.iter().map(|script| {
+            if script.contains("(mod! ") {
+                all += 1;
+                quick += usize::from(script.starts_with("(set-option :timeout 1000)\n"));
+            }
+            // A search for an example, or for an initial state.
+            match script.contains(":smt.ematching false") {
+                true => Answer::Sat(String::new()),
+                false => answer(script),
+            }
+        });
+        Ok(answers.collect())
+    };
+    let model = qedo_core::parse(src).model;
+    let limits = at_most(1);
+    let report = prove(src, &model, limits, &mut ask, &mut |_, _| true).unwrap();
+    let rule = report.unwrap().rules.remove(0);
+    (all, quick, rule.verdict)
+}
+
+#[test]
+fn facts_about_divisions_come_first_and_last() {
+    let unknown = || Answer::Unknown("no answer".into());
+    let facts = |script: &str| script.contains("(mod! ");
+    let quick = |script: &str| script.starts_with("(set-option :timeout");
+    // A proof within a short time ends it.
+    let proved = asked_with_facts(|s| if facts(s) { Answer::Unsat } else { unknown() });
+    assert_eq!(proved, (2, 2, Verdict::Proved));
+    // The question itself comes next, then the facts with all of the time.
+    let proved = asked_with_facts(|s| if facts(s) { unknown() } else { Answer::Unsat });
+    assert_eq!(proved, (2, 2, Verdict::Proved));
+    let late = |s: &str| facts(s) && !quick(s);
+    let proved = asked_with_facts(|s| if late(s) { Answer::Unsat } else { unknown() });
+    assert_eq!(proved, (4, 2, Verdict::Proved));
+    // What the facts allow says nothing, and an example needs no more questions.
+    let sat = || Answer::Sat(String::new());
+    let open = asked_with_facts(|s| if facts(s) { sat() } else { unknown() });
+    assert_ne!(open.2, Verdict::Proved);
+    let open = asked_with_facts(|s| if facts(s) { Answer::Unsat } else { sat() });
+    assert_eq!(open, (2, 2, Verdict::Proved));
+    let open = asked_with_facts(|s| if quick(s) { unknown() } else { sat() });
+    assert_eq!((open.0, open.1), (1, 1));
+}
