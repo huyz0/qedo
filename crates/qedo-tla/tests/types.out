@@ -287,3 +287,15 @@ x12 : 5
 x13 : unknown
 x14 : bool
 =====
+VARIABLE x
+RECURSIVE G(_)
+G(n) == G(n)
+Do(A) == A
+Init == x = 0
+Next == Do(G(1))
+\* cfg
+INIT Init
+NEXT Next
+-----
+x : 0
+=====

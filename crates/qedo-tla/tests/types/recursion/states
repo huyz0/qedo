@@ -19,9 +19,44 @@ State of x12:
 /\ x12 = 0
 /\ x12 = <<"s", {}, 3>>
 
+State of x13:
+/\ x13 = "if"
+/\ x13 = 0
+
+State of x14:
+/\ x14 = "case"
+/\ x14 = 0
+
+State of x15:
+/\ x15 = "let"
+/\ x15 = 0
+
+State of x16:
+/\ x16 = "list"
+/\ x16 = 0
+
+State of x17:
+/\ x17 = "some"
+/\ x17 = 0
+
+State of x18:
+/\ x18 = 0
+/\ x18 = 1
+
+State of x19:
+/\ x19 = "is"
+/\ x19 = 0
+
 State of x2:
 /\ x2 = 0
 /\ x2 = 3
+
+State of x20:
+/\ x20 = 0
+
+State of x21:
+/\ x21 = 0
+/\ x21 = <<{5}, {{5}}, {{{5}}}, {{5}}, {{{5}}}, {5}, {{{5}}}, {5}, {{5}}>>
 
 State of x3:
 /\ x3 = 0

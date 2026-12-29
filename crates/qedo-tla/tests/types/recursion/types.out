@@ -36,3 +36,28 @@ x11' \in {2, 3}
 x12 = 0
 x12' = [<<1, 2, 3>> EXCEPT ![1] = "s", ![2] = {}]
     0 | <<"s", set {}, 3>>
+x13 = 0
+Do(1, IF 1 = 1 THEN x13' = "if" ELSE TRUE)
+    0 | "if"
+x14 = 0
+Do(1, CASE 1 = 1 -> x14' = "case" [] OTHER -> TRUE)
+    0 | "case"
+x15 = 0
+Do(1, LET s == "let" IN x15' = s)
+    0 | "let"
+x16 = 0
+x16' = "list")
+    0 | "list"
+x17 = 0
+Do(1, \E s \in {"some"} : x17' = s)
+    0 | "some"
+x18 = 0
+Do(1, <<x18' = 1 - x18>>_x18)
+    int
+x19 = 0
+Do(1, Is(x19', "is"))
+    0 | "is"
+x20 = 0
+    int
+x21 = 0
+    0 | <<set of (5 | set of (5 | set {5})), set of (5 | set of (5 | set {5})), set of (5 | set of (5 | set {5})), set of (5 | set of (5 | set {5})), set of (5 | set of (5 | set {5})), set of (5 | set of (5 | set {5})), set of (5 | set of (5 | set {5})), set of (5 | set of (5 | set {5})), set of (5 | set of (5 | set {5}))>>

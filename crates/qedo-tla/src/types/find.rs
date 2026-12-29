@@ -497,10 +497,7 @@ impl<'a> Find<'a> {
                     self.kinds.exact(both.into())
                 }
                 // `STRING`
-                _ => {
-                    let any = self.kinds.unknown();
-                    self.kinds.set(any)
-                }
+                _ => self.kinds.unknown(),
             },
             TermKind::Symbol(id, args) => {
                 let args = self.types_of(args)?;

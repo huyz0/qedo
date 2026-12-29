@@ -560,10 +560,6 @@ impl Kinds {
             "RandomElement" => self.member(one),
             "JavaTime" => self.number(),
             "TLCGet" if self.is_count(one) => self.number(),
-            "Real" | "Any" => {
-                let of = self.unknown();
-                self.set(of)
-            }
             // `ToString`, `TLCGet` and others that Qedo has no values for.
             _ => self.unknown(),
         }

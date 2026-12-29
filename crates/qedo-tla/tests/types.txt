@@ -189,3 +189,13 @@ Next == x1' = ToString(1) /\ UNCHANGED <<x2, x3>>
 \* cfg
 INIT Init
 NEXT Next
+=====
+VARIABLE x
+RECURSIVE G(_)
+G(n) == G(n)
+Do(A) == A
+Init == x = 0
+Next == Do(G(1))
+\* cfg
+INIT Init
+NEXT Next

@@ -112,3 +112,48 @@ fn binds(kind: &TermKind, all: &mut Vec<LocalId>) {
         _ => {}
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::flat::{cycles, flatten};
+    use crate::{cfg, names::resolve, names::File};
+
+    /// Each way to bind a name. Only `p` and `q` come from outside.
+    #[test]
+    fn names_around() {
+        let module = r"---- MODULE M ----
+EXTENDS Integers
+Use(F(_)) == F(1)
+Out(p, q) ==
+    LET In(m) == q
+        A(n) == <<\E a \in {p} : a = n, {b : b \in {1}}, [c \in {1} |-> c], CHOOSE d \in {1} : d = 1,
+                  {e \in {1} : e = 1}, Use(LAMBDA f : f), [<<1>> EXCEPT ![1] = @], In(1),
+                  LET g[h \in {1}] == IF h = 1 THEN 1 ELSE g[h] IN g, \A <<i, j>> \in {<<1, 1>>} : i = j>>
+    IN A(1)
+ASSUME Out(1, 2) # 3
+====
+";
+        let find = |name: &str| (name == "M").then(|| module.to_string());
+        let (root, modules) = resolve("M", &find).unwrap_or_else(|e| panic!("{}", e.render()));
+        let config = cfg::parse("").unwrap_or_else(|_| panic!("it is empty"));
+        let file = File {
+            name: "M.cfg".to_string(),
+            text: "".into(),
+        };
+        let spec =
+            flatten(root, modules, &config, &file).unwrap_or_else(|e| panic!("{}", e.render()));
+        let scope = Scope::new(&spec, &cycles::rings_of(&spec.defs));
+        let mut all = Vec::new();
+        for (def, names) in &scope.around {
+            let names = names
+                .iter()
+                .map(|name| spec.locals[name.at()].name.to_string());
+            let mut names: Vec<_> = names.collect();
+            names.sort();
+            all.push(format!("{}: {}", spec.defs[def.at()].name, names.join(" ")));
+        }
+        all.sort();
+        assert_eq!(all, ["A: p q", "In: q", "g: "]);
+    }
+}
