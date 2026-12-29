@@ -740,6 +740,668 @@ INIT Init
 NEXT Next
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (~1)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (TRUE /\ 1)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (FALSE \/ 1)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (TRUE => 1)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (1 <=> TRUE)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (TRUE <=> 1)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (IF 1 THEN 2 ELSE 3)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (\A u \in {1, 2} : u)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (1 \in 2)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (1 \subseteq {1})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ({1} \subseteq 1)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+Op2(F(_, _), p, r) == F(p, r)
+VARIABLES x
+Init == x = (Op2(\in, 1, 2))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+Op2(F(_, _), p, r) == F(p, r)
+VARIABLES x
+Init == x = (Op2(\subseteq, 1, {1}))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+Op2(F(_, _), p, r) == F(p, r)
+VARIABLES x
+Init == x = (Op2(\subseteq, {1}, 1))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+Op2(F(_, _), p, r) == F(p, r)
+VARIABLES x
+Init == x = (Op2(\subseteq, {1}, Nat))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+Op2(F(_, _), p, r) == F(p, r)
+VARIABLES x
+Init == x = (Op2(\in, Nat, {1}))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ("a" \in Nat)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ({1} \in Nat)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (1 \in STRING)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ({1} \in STRING)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (<<1>> \in STRING)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ((IF x = 1 THEN 1 ELSE "a") \in STRING)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ((IF x = 1 THEN 1 ELSE "a") \in Nat)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ((IF x = 1 THEN 1 ELSE {}) \in SUBSET Nat)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (1 \in SUBSET Nat)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (1 \in Nat \X Nat)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ({} \in Nat \X Nat)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (1 \in [a : Nat])
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (1 \in Seq(Nat))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (1 \in [1..2 -> Nat])
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ((IF x = 1 THEN 1 ELSE <<1, 2>>) \in Nat \X Nat)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ((IF x = 1 THEN 1 ELSE <<1, 2>>) \in Seq(Nat))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ((IF x = 1 THEN 1 ELSE <<1, 2>>) \in [1..2 -> Nat])
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ((IF x = 1 THEN 1 ELSE [a |-> 1]) \in [a : Nat])
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ([a |-> 1] \in Seq(Nat))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ({[a |-> 1], [b |-> 1]} \subseteq [a : Nat])
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (Len([a |-> 1]))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (Len(1))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (Head(1))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (Tail(1))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (Append(1, 2))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (<<1>> \o 1)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (1 \o <<1>>)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (SubSeq(1, 1, 1))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (SubSeq(<<1>>, 1, {}))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (SelectSeq(1, LAMBDA u : TRUE))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (Cardinality(1))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (UNION 1)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (UNION {1})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (SUBSET 1)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (DOMAIN 1)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (1 @@ <<1>>)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (-{})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ({} + 1)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ({} \div 1)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ({} ^ 1)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (1 \cup {1})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (Assert(1, "a"))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (1[2])
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ([1 EXCEPT ![1] = 2])
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ({[a |-> <<1, 2>>], [b |-> 1]} \cup {[a |-> Append(<<1>>, 2)]})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ({r.a : r \in {[a |-> <<1, 2>>], [a |-> Append(<<1>>, 2), b |-> 1]}})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (ToString(1) = "a")
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ("a" = ToString(1))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ({1, ToString(1)})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (ToString(1) \in {"a", "1"})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (<<1, {1}>>[x])
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ({<<1, 2>>, {1}, {2}})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ({TRUE, 1})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ({1, <<1>>} = {})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (LET v == IF x = 1 THEN Append(<<1>>, 2) ELSE IF x = 2 THEN <<1, 2>> ELSE 1 IN v[1])
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (IF x = 2 THEN Append(<<1>>, 2) ELSE (IF x = 1 THEN <<1, 2>> ELSE 1))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ([a |-> 1, b |-> 2].c)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
 RECURSIVE R(_, _)
 R(S, n) == IF n = 0 THEN 1 \in S ELSE R(S, n - 1)
 VARIABLES x
@@ -795,6 +1457,162 @@ EXTENDS Integers, Sequences, FiniteSets, TLC
 VARIABLES x
 Init == x = (IF 0 = 1 THEN 0 ELSE IF 1 = 1 THEN 1 ELSE IF 2 = 1 THEN 2 ELSE IF 3 = 1 THEN 3 ELSE IF 4 = 1 THEN 4 ELSE IF 5 = 1 THEN 5 ELSE IF 6 = 1 THEN 6 ELSE IF 7 = 1 THEN 7 ELSE IF 8 = 1 THEN 8 ELSE IF 9 = 1 THEN 9 ELSE IF 10 = 1 THEN 10 ELSE IF 11 = 1 THEN 11 ELSE IF 12 = 1 THEN 12 ELSE IF 13 = 1 THEN 13 ELSE IF 14 = 1 THEN 14 ELSE IF 15 = 1 THEN 15 ELSE IF 16 = 1 THEN 16 ELSE IF 17 = 1 THEN 17 ELSE IF 18 = 1 THEN 18 ELSE IF 19 = 1 THEN 19 ELSE IF 20 = 1 THEN 20 ELSE IF 21 = 1 THEN 21 ELSE IF 22 = 1 THEN 22 ELSE IF 23 = 1 THEN 23 ELSE IF 24 = 1 THEN 24 ELSE IF 25 = 1 THEN 25 ELSE IF 26 = 1 THEN 26 ELSE IF 27 = 1 THEN 27 ELSE IF 28 = 1 THEN 28 ELSE IF 29 = 1 THEN 29 ELSE IF 30 = 1 THEN 30 ELSE IF 31 = 1 THEN 31 ELSE IF 32 = 1 THEN 32 ELSE IF 33 = 1 THEN 33 ELSE IF 34 = 1 THEN 34 ELSE IF 35 = 1 THEN 35 ELSE IF 36 = 1 THEN 36 ELSE IF 37 = 1 THEN 37 ELSE IF 38 = 1 THEN 38 ELSE IF 39 = 1 THEN 39 ELSE IF 40 = 1 THEN 40 ELSE IF 41 = 1 THEN 41 ELSE IF 42 = 1 THEN 42 ELSE IF 43 = 1 THEN 43 ELSE IF 44 = 1 THEN 44 ELSE 0)
 Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Same(S, y) == \A z \in S : z = y
+VARIABLES x
+Init == x = (1)
+Next == x' = x
+Good == Same({"p"}, "p") /\ Same({"r"}, "r")
+\* cfg
+INIT Init
+NEXT Next
+INVARIANT Good
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Keys == {1}
+Other == Cardinality(Keys)
+VARIABLES x
+Init == x = ([k \in {2, 5} |-> k])
+Next == x' = [k \in {2, 5} |-> k + Other]
+Good == Other + Cardinality(Keys) > 0
+\* cfg
+INIT Init
+INVARIANT Good
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+N == 1
+VARIABLES x
+Init == x = (N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+N == 1
+VARIABLES x
+Init == x = (N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+N == 1
+VARIABLES x
+Init == x = (N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+N == 1
+VARIABLES x
+Init == x = (N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+N == 1
+VARIABLES x
+Init == x = (N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+N == 1
+VARIABLES x
+Init == x = (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1)))))))))))))))))))))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+N == 1
+VARIABLES x
+Init == x = (((((((((((((((((((((N = 1 /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+N == 1
+VARIABLES x
+Init == x = (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1)))))))))))))))))))))))))))))))))))))))))))))))))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+N == 1
+VARIABLES x
+Init == x = (((((((((((((((((((((((((((((((((((((((((((((((((N = 1 /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+N == 1
+VARIABLES x
+Init == x = (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1))))))))))))))))))))))))))))))))))))))))))))))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+f == <<1>>
+VARIABLES x
+Init == x = (f[1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1])
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+VARIABLES x
+Init == x = (1 \in {1})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+VARIABLES x
+Init == x = (({1} \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+VARIABLES x
+Init == x = ((((((((((((((((((((((((((((((((((((((((((((((TRUE \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers
+VARIABLES x, y
+Start == x = 1
+Give(v) == y = v
+Init == Start /\ Give(TRUE)
+Next == x' = x /\ y' = y
 \* cfg
 INIT Init
 NEXT Next

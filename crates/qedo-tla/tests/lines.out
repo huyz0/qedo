@@ -1,0 +1,1593 @@
+=== a = b /\ b < c /\ c # a
+--- 1
+var x: bool = a == b and b < c and c != a
+--- 10
+var x: bool = (
+    aaaaaaaaaa == bbbbbbbbbb and bbbbbbbbbb < cccccccccc and cccccccccc != aaaaaaaaaa
+)
+--- 12
+var x: bool = (
+    aaaaaaaaaaaa == bbbbbbbbbbbb
+    and bbbbbbbbbbbb < cccccccccccc
+    and cccccccccccc != aaaaaaaaaaaa
+)
+--- 41
+var x: bool = (
+    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa == bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    and (
+        bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+        < ccccccccccccccccccccccccccccccccccccccccc
+    )
+    and (
+        ccccccccccccccccccccccccccccccccccccccccc
+        != aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    )
+)
+--- 43
+var x: bool = (
+    (
+        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        == bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    )
+    and (
+        bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+        < ccccccccccccccccccccccccccccccccccccccccccc
+    )
+    and (
+        ccccccccccccccccccccccccccccccccccccccccccc
+        != aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    )
+)
+=== a = b \/ (b < c /\ c # a) \/ ~(a = c)
+--- 1
+var x: bool = a == b or (b < c and c != a) or a != c
+--- 7
+var x: bool = (
+    aaaaaaa == bbbbbbb or (bbbbbbb < ccccccc and ccccccc != aaaaaaa) or aaaaaaa != ccccccc
+)
+--- 8
+var x: bool = (
+    aaaaaaaa == bbbbbbbb
+    or (bbbbbbbb < cccccccc and cccccccc != aaaaaaaa)
+    or aaaaaaaa != cccccccc
+)
+--- 18
+var x: bool = (
+    aaaaaaaaaaaaaaaaaa == bbbbbbbbbbbbbbbbbb
+    or (
+        bbbbbbbbbbbbbbbbbb < cccccccccccccccccc and cccccccccccccccccc != aaaaaaaaaaaaaaaaaa
+    )
+    or aaaaaaaaaaaaaaaaaa != cccccccccccccccccc
+)
+--- 19
+var x: bool = (
+    aaaaaaaaaaaaaaaaaaa == bbbbbbbbbbbbbbbbbbb
+    or (
+        bbbbbbbbbbbbbbbbbbb < ccccccccccccccccccc
+        and ccccccccccccccccccc != aaaaaaaaaaaaaaaaaaa
+    )
+    or aaaaaaaaaaaaaaaaaaa != ccccccccccccccccccc
+)
+--- 39
+var x: bool = (
+    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa == bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    or (
+        bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb < ccccccccccccccccccccccccccccccccccccccc
+        and (
+            ccccccccccccccccccccccccccccccccccccccc
+            != aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        )
+    )
+    or aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa != ccccccccccccccccccccccccccccccccccccccc
+)
+--- 41
+var x: bool = (
+    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa == bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    or (
+        (
+            bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+            < ccccccccccccccccccccccccccccccccccccccccc
+        )
+        and (
+            ccccccccccccccccccccccccccccccccccccccccc
+            != aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        )
+    )
+    or (
+        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        != ccccccccccccccccccccccccccccccccccccccccc
+    )
+)
+--- 43
+var x: bool = (
+    (
+        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        == bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    )
+    or (
+        (
+            bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+            < ccccccccccccccccccccccccccccccccccccccccccc
+        )
+        and (
+            ccccccccccccccccccccccccccccccccccccccccccc
+            != aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        )
+    )
+    or (
+        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        != ccccccccccccccccccccccccccccccccccccccccccc
+    )
+)
+=== a = b => b = c
+--- 1
+var x: bool = a == b implies b == c
+--- 16
+var x: bool = (
+    aaaaaaaaaaaaaaaa == bbbbbbbbbbbbbbbb implies bbbbbbbbbbbbbbbb == cccccccccccccccc
+)
+--- 18
+var x: bool = (
+    aaaaaaaaaaaaaaaaaa == bbbbbbbbbbbbbbbbbb
+    implies bbbbbbbbbbbbbbbbbb == cccccccccccccccccc
+)
+--- 39
+var x: bool = (
+    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa == bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    implies (
+        bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb == ccccccccccccccccccccccccccccccccccccccc
+    )
+)
+--- 41
+var x: bool = (
+    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa == bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    implies (
+        bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+        == ccccccccccccccccccccccccccccccccccccccccc
+    )
+)
+--- 43
+var x: bool = (
+    (
+        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        == bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    )
+    implies (
+        bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+        == ccccccccccccccccccccccccccccccccccccccccccc
+    )
+)
+=== a = b => (b = c => c = a)
+--- 1
+var x: bool = a == b implies (b == c implies c == a)
+--- 8
+var x: bool = (
+    aaaaaaaa == bbbbbbbb implies (bbbbbbbb == cccccccc implies cccccccc == aaaaaaaa)
+)
+--- 10
+var x: bool = (
+    aaaaaaaaaa == bbbbbbbbbb
+    implies (bbbbbbbbbb == cccccccccc implies cccccccccc == aaaaaaaaaa)
+)
+--- 16
+var x: bool = (
+    aaaaaaaaaaaaaaaa == bbbbbbbbbbbbbbbb
+    implies (
+        bbbbbbbbbbbbbbbb == cccccccccccccccc implies cccccccccccccccc == aaaaaaaaaaaaaaaa
+    )
+)
+--- 17
+var x: bool = (
+    aaaaaaaaaaaaaaaaa == bbbbbbbbbbbbbbbbb
+    implies (
+        bbbbbbbbbbbbbbbbb == ccccccccccccccccc
+        implies ccccccccccccccccc == aaaaaaaaaaaaaaaaa
+    )
+)
+--- 37
+var x: bool = (
+    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa == bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    implies (
+        bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb == ccccccccccccccccccccccccccccccccccccc
+        implies (
+            ccccccccccccccccccccccccccccccccccccc == aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        )
+    )
+)
+--- 39
+var x: bool = (
+    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa == bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    implies (
+        bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb == ccccccccccccccccccccccccccccccccccccccc
+        implies (
+            ccccccccccccccccccccccccccccccccccccccc
+            == aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        )
+    )
+)
+--- 41
+var x: bool = (
+    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa == bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    implies (
+        (
+            bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+            == ccccccccccccccccccccccccccccccccccccccccc
+        )
+        implies (
+            ccccccccccccccccccccccccccccccccccccccccc
+            == aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        )
+    )
+)
+--- 43
+var x: bool = (
+    (
+        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        == bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    )
+    implies (
+        (
+            bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+            == ccccccccccccccccccccccccccccccccccccccccccc
+        )
+        implies (
+            ccccccccccccccccccccccccccccccccccccccccccc
+            == aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        )
+    )
+)
+=== a + b * c - a < c + a + b
+--- 1
+var x: bool = a + (b * c - a) < c + a + b
+--- 9
+var x: bool = (
+    aaaaaaaaa + (bbbbbbbbb * ccccccccc - aaaaaaaaa) < ccccccccc + aaaaaaaaa + bbbbbbbbb
+)
+--- 10
+var x: bool = (
+    aaaaaaaaaa + (bbbbbbbbbb * cccccccccc - aaaaaaaaaa)
+    < cccccccccc + aaaaaaaaaa + bbbbbbbbbb
+)
+--- 20
+var x: bool = (
+    (
+        aaaaaaaaaaaaaaaaaaaa
+        + (bbbbbbbbbbbbbbbbbbbb * cccccccccccccccccccc - aaaaaaaaaaaaaaaaaaaa)
+    )
+    < cccccccccccccccccccc + aaaaaaaaaaaaaaaaaaaa + bbbbbbbbbbbbbbbbbbbb
+)
+--- 25
+var x: bool = (
+    (
+        aaaaaaaaaaaaaaaaaaaaaaaaa
+        + (
+            bbbbbbbbbbbbbbbbbbbbbbbbb * ccccccccccccccccccccccccc
+            - aaaaaaaaaaaaaaaaaaaaaaaaa
+        )
+    )
+    < ccccccccccccccccccccccccc + aaaaaaaaaaaaaaaaaaaaaaaaa + bbbbbbbbbbbbbbbbbbbbbbbbb
+)
+--- 27
+var x: bool = (
+    (
+        aaaaaaaaaaaaaaaaaaaaaaaaaaa
+        + (
+            bbbbbbbbbbbbbbbbbbbbbbbbbbb * ccccccccccccccccccccccccccc
+            - aaaaaaaaaaaaaaaaaaaaaaaaaaa
+        )
+    )
+    < (
+        ccccccccccccccccccccccccccc
+        + aaaaaaaaaaaaaaaaaaaaaaaaaaa
+        + bbbbbbbbbbbbbbbbbbbbbbbbbbb
+    )
+)
+--- 39
+var x: bool = (
+    (
+        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        + (
+            (
+                bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+                * ccccccccccccccccccccccccccccccccccccccc
+            )
+            - aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        )
+    )
+    < (
+        ccccccccccccccccccccccccccccccccccccccc
+        + aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        + bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    )
+)
+=== a - (b - c) - (a + b)
+--- 1
+var x: int = a - (b - c) - (a + b)
+--- 13
+var x: int = (
+    aaaaaaaaaaaaa - (bbbbbbbbbbbbb - ccccccccccccc) - (aaaaaaaaaaaaa + bbbbbbbbbbbbb)
+)
+--- 15
+var x: int = (
+    aaaaaaaaaaaaaaa - (bbbbbbbbbbbbbbb - ccccccccccccccc)
+    - (aaaaaaaaaaaaaaa + bbbbbbbbbbbbbbb)
+)
+--- 27
+var x: int = (
+    (
+        aaaaaaaaaaaaaaaaaaaaaaaaaaa
+        - (bbbbbbbbbbbbbbbbbbbbbbbbbbb - ccccccccccccccccccccccccccc)
+    )
+    - (aaaaaaaaaaaaaaaaaaaaaaaaaaa + bbbbbbbbbbbbbbbbbbbbbbbbbbb)
+)
+--- 39
+var x: int = (
+    (
+        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        - (
+            bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+            - ccccccccccccccccccccccccccccccccccccccc
+        )
+    )
+    - (aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb)
+)
+--- 41
+var x: int = (
+    (
+        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        - (
+            bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+            - ccccccccccccccccccccccccccccccccccccccccc
+        )
+    )
+    - (
+        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        + bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    )
+)
+=== a * (b + c) * a
+--- 1
+var x: int = a * (b + c) * a
+--- 18
+var x: int = (
+    aaaaaaaaaaaaaaaaaa * (bbbbbbbbbbbbbbbbbb + cccccccccccccccccc) * aaaaaaaaaaaaaaaaaa
+)
+--- 20
+var x: int = (
+    aaaaaaaaaaaaaaaaaaaa * (bbbbbbbbbbbbbbbbbbbb + cccccccccccccccccccc)
+    * aaaaaaaaaaaaaaaaaaaa
+)
+--- 27
+var x: int = (
+    (
+        aaaaaaaaaaaaaaaaaaaaaaaaaaa
+        * (bbbbbbbbbbbbbbbbbbbbbbbbbbb + ccccccccccccccccccccccccccc)
+    )
+    * aaaaaaaaaaaaaaaaaaaaaaaaaaa
+)
+--- 39
+var x: int = (
+    (
+        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        * (
+            bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+            + ccccccccccccccccccccccccccccccccccccccc
+        )
+    )
+    * aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+)
+=== (a..b) \subseteq (s \cup {a, b, c})
+--- 1
+var x: bool = a..b subset of s | {a, b, c}
+--- 10
+var x: bool = (
+    aaaaaaaaaa..bbbbbbbbbb subset of ssssssssss | {aaaaaaaaaa, bbbbbbbbbb, cccccccccc}
+)
+--- 12
+var x: bool = (
+    aaaaaaaaaaaa..bbbbbbbbbbbb
+    subset of ssssssssssss | {aaaaaaaaaaaa, bbbbbbbbbbbb, cccccccccccc}
+)
+--- 18
+var x: bool = (
+    aaaaaaaaaaaaaaaaaa..bbbbbbbbbbbbbbbbbb
+    subset of (
+        ssssssssssssssssss | {aaaaaaaaaaaaaaaaaa, bbbbbbbbbbbbbbbbbb, cccccccccccccccccc}
+    )
+)
+--- 19
+var x: bool = (
+    aaaaaaaaaaaaaaaaaaa..bbbbbbbbbbbbbbbbbbb
+    subset of (
+        sssssssssssssssssss
+        | {aaaaaaaaaaaaaaaaaaa, bbbbbbbbbbbbbbbbbbb, ccccccccccccccccccc}
+    )
+)
+--- 26
+var x: bool = (
+    aaaaaaaaaaaaaaaaaaaaaaaaaa..bbbbbbbbbbbbbbbbbbbbbbbbbb
+    subset of (
+        ssssssssssssssssssssssssss
+        | {
+            aaaaaaaaaaaaaaaaaaaaaaaaaa,
+            bbbbbbbbbbbbbbbbbbbbbbbbbb,
+            cccccccccccccccccccccccccc
+        }
+    )
+)
+=== {F(a, b, c)} = {a, b} \cup s
+--- 1
+var x: bool = {F(a, b, c)} == {a, b} | s
+--- 10
+var x: bool = (
+    {F(aaaaaaaaaa, bbbbbbbbbb, cccccccccc)} == {aaaaaaaaaa, bbbbbbbbbb} | ssssssssss
+)
+--- 12
+var x: bool = (
+    {F(aaaaaaaaaaaa, bbbbbbbbbbbb, cccccccccccc)}
+    == {aaaaaaaaaaaa, bbbbbbbbbbbb} | ssssssssssss
+)
+--- 27
+var x: bool = (
+    {
+        F(
+            aaaaaaaaaaaaaaaaaaaaaaaaaaa,
+            bbbbbbbbbbbbbbbbbbbbbbbbbbb,
+            ccccccccccccccccccccccccccc
+        )
+    }
+    == (
+        {aaaaaaaaaaaaaaaaaaaaaaaaaaa, bbbbbbbbbbbbbbbbbbbbbbbbbbb}
+        | sssssssssssssssssssssssssss
+    )
+)
+--- 41
+var x: bool = (
+    {
+        F(
+            aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+            bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,
+            ccccccccccccccccccccccccccccccccccccccccc
+        )
+    }
+    == (
+        {
+            aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+            bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+        }
+        | sssssssssssssssssssssssssssssssssssssssss
+    )
+)
+=== {i \in s : i > a /\ i < b} = {a, b, c}
+--- 1
+var x: bool = {i for i in s if i > a and i < b} == {a, b, c}
+--- 7
+var x: bool = (
+    {i for i in sssssss if i > aaaaaaa and i < bbbbbbb} == {aaaaaaa, bbbbbbb, ccccccc}
+)
+--- 9
+var x: bool = (
+    {i for i in sssssssss if i > aaaaaaaaa and i < bbbbbbbbb}
+    == {aaaaaaaaa, bbbbbbbbb, ccccccccc}
+)
+--- 20
+var x: bool = (
+    {
+        i
+        for i in ssssssssssssssssssss
+        if i > aaaaaaaaaaaaaaaaaaaa and i < bbbbbbbbbbbbbbbbbbbb
+    }
+    == {aaaaaaaaaaaaaaaaaaaa, bbbbbbbbbbbbbbbbbbbb, cccccccccccccccccccc}
+)
+--- 27
+var x: bool = (
+    {
+        i
+        for i in sssssssssssssssssssssssssss
+        if i > aaaaaaaaaaaaaaaaaaaaaaaaaaa and i < bbbbbbbbbbbbbbbbbbbbbbbbbbb
+    }
+    == {
+        aaaaaaaaaaaaaaaaaaaaaaaaaaa,
+        bbbbbbbbbbbbbbbbbbbbbbbbbbb,
+        ccccccccccccccccccccccccccc
+    }
+)
+--- 35
+var x: bool = (
+    {
+        i
+        for i in sssssssssssssssssssssssssssssssssss
+        if (
+            i > aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+            and i < bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+        )
+    }
+    == {
+        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+        bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,
+        ccccccccccccccccccccccccccccccccccc
+    }
+)
+=== ~(a = b /\ c = a)
+--- 1
+var x: bool = not (a == b and c == a)
+--- 15
+var x: bool = (
+    not (aaaaaaaaaaaaaaa == bbbbbbbbbbbbbbb and ccccccccccccccc == aaaaaaaaaaaaaaa)
+)
+--- 18
+var x: bool = (
+    not (
+        aaaaaaaaaaaaaaaaaa == bbbbbbbbbbbbbbbbbb
+        and cccccccccccccccccc == aaaaaaaaaaaaaaaaaa
+    )
+)
+--- 39
+var x: bool = (
+    not (
+        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa == bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+        and (
+            ccccccccccccccccccccccccccccccccccccccc
+            == aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        )
+    )
+)
+--- 41
+var x: bool = (
+    not (
+        (
+            aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+            == bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+        )
+        and (
+            ccccccccccccccccccccccccccccccccccccccccc
+            == aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        )
+    )
+)
+=== ~E(F(a, b, c))
+--- 1
+var x: bool = not E(F(a, b, c))
+--- 22
+var x: bool = (
+    not E(F(aaaaaaaaaaaaaaaaaaaaaa, bbbbbbbbbbbbbbbbbbbbbb, cccccccccccccccccccccc))
+)
+--- 25
+var x: bool = (
+    not E(
+        F(aaaaaaaaaaaaaaaaaaaaaaaaa, bbbbbbbbbbbbbbbbbbbbbbbbb, ccccccccccccccccccccccccc)
+    )
+)
+--- 26
+var x: bool = (
+    not E(
+        F(
+            aaaaaaaaaaaaaaaaaaaaaaaaaa,
+            bbbbbbbbbbbbbbbbbbbbbbbbbb,
+            cccccccccccccccccccccccccc
+        )
+    )
+)
+=== \A i \in s : \E j \in s : i + a < j + b
+--- 1
+var x: bool = all i in s: some j in s: i + a < j + b
+--- 12
+var x: bool = (
+    all i in ssssssssssss: some j in ssssssssssss: i + aaaaaaaaaaaa < j + bbbbbbbbbbbb
+)
+--- 14
+var x: bool = (
+    all i in ssssssssssssss: some j in ssssssssssssss: (
+        i + aaaaaaaaaaaaaa < j + bbbbbbbbbbbbbb
+    )
+)
+--- 33
+var x: bool = (
+    all i in sssssssssssssssssssssssssssssssss: (
+        some j in sssssssssssssssssssssssssssssssss: (
+            i + aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa < j + bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+        )
+    )
+)
+--- 35
+var x: bool = (
+    all i in sssssssssssssssssssssssssssssssssss: (
+        some j in sssssssssssssssssssssssssssssssssss: (
+            i + aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+            < j + bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+        )
+    )
+)
+=== \A i \in s : \A j \in s \ {a} : \A k \in {i, j} : i + a < j + b + k
+--- 1
+var x: bool = all i in s: all j in s - {a}: all k in {i, j}: i + a < j + b + k
+--- 4
+var x: bool = (
+    all i in ssss: all j in ssss - {aaaa}: all k in {i, j}: i + aaaa < j + bbbb + k
+)
+--- 6
+var x: bool = (
+    all i in ssssss: all j in ssssss - {aaaaaa}: all k in {i, j}: (
+        i + aaaaaa < j + bbbbbb + k
+    )
+)
+--- 15
+var x: bool = (
+    all i in sssssssssssssss: all j in sssssssssssssss - {aaaaaaaaaaaaaaa}: (
+        all k in {i, j}: i + aaaaaaaaaaaaaaa < j + bbbbbbbbbbbbbbb + k
+    )
+)
+--- 21
+var x: bool = (
+    all i in sssssssssssssssssssss: (
+        all j in sssssssssssssssssssss - {aaaaaaaaaaaaaaaaaaaaa}: all k in {i, j}: (
+            i + aaaaaaaaaaaaaaaaaaaaa < j + bbbbbbbbbbbbbbbbbbbbb + k
+        )
+    )
+)
+--- 26
+var x: bool = (
+    all i in ssssssssssssssssssssssssss: (
+        all j in ssssssssssssssssssssssssss - {aaaaaaaaaaaaaaaaaaaaaaaaaa}: (
+            all k in {i, j}: (
+                i + aaaaaaaaaaaaaaaaaaaaaaaaaa < j + bbbbbbbbbbbbbbbbbbbbbbbbbb + k
+            )
+        )
+    )
+)
+--- 31
+var x: bool = (
+    all i in sssssssssssssssssssssssssssssss: (
+        all j in sssssssssssssssssssssssssssssss - {aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}: (
+            all k in {i, j}: (
+                i + aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+                < j + bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb + k
+            )
+        )
+    )
+)
+=== \E i, j \in s, k \in {a, b} : i + j = k
+--- 1
+var x: bool = some i, j in s: some k in {a, b}: i + j == k
+--- 13
+var x: bool = (
+    some i, j in sssssssssssss: some k in {aaaaaaaaaaaaa, bbbbbbbbbbbbb}: i + j == k
+)
+--- 16
+var x: bool = (
+    some i, j in ssssssssssssssss: some k in {aaaaaaaaaaaaaaaa, bbbbbbbbbbbbbbbb}: (
+        i + j == k
+    )
+)
+=== IF a = b THEN b < c ELSE IF c = a THEN a < b ELSE c < b
+--- 1
+var x: bool = b < c if a == b else a < b if c == a else c < b
+--- 5
+var x: bool = (
+    bbbbb < ccccc if aaaaa == bbbbb else aaaaa < bbbbb if ccccc == aaaaa else ccccc < bbbbb
+)
+--- 6
+var x: bool = (
+    bbbbbb < cccccc if aaaaaa == bbbbbb
+    else aaaaaa < bbbbbb if cccccc == aaaaaa else cccccc < bbbbbb
+)
+--- 12
+var x: bool = (
+    bbbbbbbbbbbb < cccccccccccc if aaaaaaaaaaaa == bbbbbbbbbbbb
+    else aaaaaaaaaaaa < bbbbbbbbbbbb if cccccccccccc == aaaaaaaaaaaa
+    else cccccccccccc < bbbbbbbbbbbb
+)
+--- 19
+var x: bool = (
+    bbbbbbbbbbbbbbbbbbb < ccccccccccccccccccc
+    if aaaaaaaaaaaaaaaaaaa == bbbbbbbbbbbbbbbbbbb
+    else aaaaaaaaaaaaaaaaaaa < bbbbbbbbbbbbbbbbbbb
+    if ccccccccccccccccccc == aaaaaaaaaaaaaaaaaaa
+    else ccccccccccccccccccc < bbbbbbbbbbbbbbbbbbb
+)
+--- 41
+var x: bool = (
+    bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb < ccccccccccccccccccccccccccccccccccccccccc
+    if (
+        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        == bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    )
+    else aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa < bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    if (
+        ccccccccccccccccccccccccccccccccccccccccc
+        == aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    )
+    else (
+        ccccccccccccccccccccccccccccccccccccccccc
+        < bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    )
+)
+--- 43
+var x: bool = (
+    (
+        bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+        < ccccccccccccccccccccccccccccccccccccccccccc
+    )
+    if (
+        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        == bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    )
+    else (
+        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        < bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    )
+    if (
+        ccccccccccccccccccccccccccccccccccccccccccc
+        == aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    )
+    else (
+        ccccccccccccccccccccccccccccccccccccccccccc
+        < bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    )
+)
+=== IF a = b /\ b = c THEN F(a, b, c) ELSE a
+--- 1
+var x: int = F(a, b, c) if a == b and b == c else a
+--- 7
+var x: int = (
+    F(aaaaaaa, bbbbbbb, ccccccc) if aaaaaaa == bbbbbbb and bbbbbbb == ccccccc else aaaaaaa
+)
+--- 8
+var x: int = (
+    F(aaaaaaaa, bbbbbbbb, cccccccc) if aaaaaaaa == bbbbbbbb and bbbbbbbb == cccccccc
+    else aaaaaaaa
+)
+--- 9
+var x: int = (
+    F(aaaaaaaaa, bbbbbbbbb, ccccccccc)
+    if aaaaaaaaa == bbbbbbbbb and bbbbbbbbb == ccccccccc
+    else aaaaaaaaa
+)
+--- 19
+var x: int = (
+    F(aaaaaaaaaaaaaaaaaaa, bbbbbbbbbbbbbbbbbbb, ccccccccccccccccccc)
+    if (
+        aaaaaaaaaaaaaaaaaaa == bbbbbbbbbbbbbbbbbbb
+        and bbbbbbbbbbbbbbbbbbb == ccccccccccccccccccc
+    )
+    else aaaaaaaaaaaaaaaaaaa
+)
+--- 28
+var x: int = (
+    F(
+        aaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+        bbbbbbbbbbbbbbbbbbbbbbbbbbbb,
+        cccccccccccccccccccccccccccc
+    )
+    if (
+        aaaaaaaaaaaaaaaaaaaaaaaaaaaa == bbbbbbbbbbbbbbbbbbbbbbbbbbbb
+        and bbbbbbbbbbbbbbbbbbbbbbbbbbbb == cccccccccccccccccccccccccccc
+    )
+    else aaaaaaaaaaaaaaaaaaaaaaaaaaaa
+)
+--- 39
+var x: int = (
+    F(
+        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+        bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,
+        ccccccccccccccccccccccccccccccccccccccc
+    )
+    if (
+        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa == bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+        and (
+            bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+            == ccccccccccccccccccccccccccccccccccccccc
+        )
+    )
+    else aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+)
+--- 41
+var x: int = (
+    F(
+        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+        bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,
+        ccccccccccccccccccccccccccccccccccccccccc
+    )
+    if (
+        (
+            aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+            == bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+        )
+        and (
+            bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+            == ccccccccccccccccccccccccccccccccccccccccc
+        )
+    )
+    else aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+)
+=== CASE a = b -> a [] b = c -> b [] c = a -> c [] OTHER -> F(a, b, c)
+--- 1
+var x: int = a if a == b else b if b == c else c if c == a else F(a, b, c)
+--- 3
+var x: int = (
+    aaa if aaa == bbb else bbb if bbb == ccc else ccc if ccc == aaa else F(aaa, bbb, ccc)
+)
+--- 4
+var x: int = (
+    aaaa if aaaa == bbbb
+    else bbbb if bbbb == cccc else cccc if cccc == aaaa else F(aaaa, bbbb, cccc)
+)
+--- 6
+var x: int = (
+    aaaaaa if aaaaaa == bbbbbb
+    else bbbbbb if bbbbbb == cccccc
+    else cccccc if cccccc == aaaaaa else F(aaaaaa, bbbbbb, cccccc)
+)
+--- 12
+var x: int = (
+    aaaaaaaaaaaa if aaaaaaaaaaaa == bbbbbbbbbbbb
+    else bbbbbbbbbbbb if bbbbbbbbbbbb == cccccccccccc
+    else cccccccccccc if cccccccccccc == aaaaaaaaaaaa
+    else F(aaaaaaaaaaaa, bbbbbbbbbbbb, cccccccccccc)
+)
+--- 26
+var x: int = (
+    aaaaaaaaaaaaaaaaaaaaaaaaaa
+    if aaaaaaaaaaaaaaaaaaaaaaaaaa == bbbbbbbbbbbbbbbbbbbbbbbbbb
+    else bbbbbbbbbbbbbbbbbbbbbbbbbb
+    if bbbbbbbbbbbbbbbbbbbbbbbbbb == cccccccccccccccccccccccccc
+    else cccccccccccccccccccccccccc
+    if cccccccccccccccccccccccccc == aaaaaaaaaaaaaaaaaaaaaaaaaa
+    else F(
+        aaaaaaaaaaaaaaaaaaaaaaaaaa,
+        bbbbbbbbbbbbbbbbbbbbbbbbbb,
+        cccccccccccccccccccccccccc
+    )
+)
+--- 41
+var x: int = (
+    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    if (
+        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        == bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    )
+    else bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    if (
+        bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+        == ccccccccccccccccccccccccccccccccccccccccc
+    )
+    else ccccccccccccccccccccccccccccccccccccccccc
+    if (
+        ccccccccccccccccccccccccccccccccccccccccc
+        == aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    )
+    else F(
+        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+        bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,
+        ccccccccccccccccccccccccccccccccccccccccc
+    )
+)
+=== <<a, b, {c}>>
+--- 1
+var x: (int, int, set of int) = (a, b, {c})
+--- 18
+var x: (int, int, set of int) = (
+    aaaaaaaaaaaaaaaaaa,
+    bbbbbbbbbbbbbbbbbb,
+    {cccccccccccccccccc}
+)
+=== <<a, <<b, c>>, {a, b}>>
+--- 1
+var x: (int, (int, int), set of int) = (a, (b, c), {a, b})
+--- 8
+var x: (int, (int, int), set of int) = (
+    aaaaaaaa,
+    (bbbbbbbb, cccccccc),
+    {aaaaaaaa, bbbbbbbb}
+)
+--- 42
+var x: (int, (int, int), set of int) = (
+    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+    (
+        bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,
+        cccccccccccccccccccccccccccccccccccccccccc
+    ),
+    {
+        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+        bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    }
+)
+=== <<a, b>> \o <<c>>
+--- 1
+var x: list of int = [a, b] + [c]
+--- 21
+var x: list of int = (
+    [aaaaaaaaaaaaaaaaaaaaa, bbbbbbbbbbbbbbbbbbbbb] + [ccccccccccccccccccccc]
+)
+--- 27
+var x: list of int = (
+    [aaaaaaaaaaaaaaaaaaaaaaaaaaa, bbbbbbbbbbbbbbbbbbbbbbbbbbb]
+    + [ccccccccccccccccccccccccccc]
+)
+--- 43
+var x: list of int = (
+    [
+        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+        bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    ]
+    + [ccccccccccccccccccccccccccccccccccccccccccc]
+)
+=== Append(<<a, b>>, c + F(a, b, c))
+--- 1
+var x: list of int = [a, b, c + F(a, b, c)]
+--- 10
+var x: list of int = [
+    aaaaaaaaaa,
+    bbbbbbbbbb,
+    cccccccccc + F(aaaaaaaaaa, bbbbbbbbbb, cccccccccc)
+]
+--- 20
+var x: list of int = [
+    aaaaaaaaaaaaaaaaaaaa,
+    bbbbbbbbbbbbbbbbbbbb,
+    (
+        cccccccccccccccccccc
+        + F(aaaaaaaaaaaaaaaaaaaa, bbbbbbbbbbbbbbbbbbbb, cccccccccccccccccccc)
+    )
+]
+--- 26
+var x: list of int = [
+    aaaaaaaaaaaaaaaaaaaaaaaaaa,
+    bbbbbbbbbbbbbbbbbbbbbbbbbb,
+    (
+        cccccccccccccccccccccccccc
+        + F(
+            aaaaaaaaaaaaaaaaaaaaaaaaaa,
+            bbbbbbbbbbbbbbbbbbbbbbbbbb,
+            cccccccccccccccccccccccccc
+        )
+    )
+]
+=== [f |-> a, g |-> b]
+--- 1
+var x: F_g = F_g { f: a, g: b }
+--- 32
+var x: F_g = F_g {
+    f: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+    g: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+}
+=== [f |-> {a, b, c}, g |-> F(a, b, c)]
+--- 1
+var x: F_g = F_g { f: {a, b, c}, g: F(a, b, c) }
+--- 9
+var x: F_g = F_g {
+    f: {aaaaaaaaa, bbbbbbbbb, ccccccccc},
+    g: F(aaaaaaaaa, bbbbbbbbb, ccccccccc)
+}
+--- 27
+var x: F_g = F_g {
+    f: {
+        aaaaaaaaaaaaaaaaaaaaaaaaaaa,
+        bbbbbbbbbbbbbbbbbbbbbbbbbbb,
+        ccccccccccccccccccccccccccc
+    },
+    g: F(
+        aaaaaaaaaaaaaaaaaaaaaaaaaaa,
+        bbbbbbbbbbbbbbbbbbbbbbbbbbb,
+        ccccccccccccccccccccccccccc
+    )
+}
+=== [f |-> F(a, b, c), g |-> {a, b, c}]
+--- 1
+var x: F_g = F_g { f: F(a, b, c), g: {a, b, c} }
+--- 9
+var x: F_g = F_g {
+    f: F(aaaaaaaaa, bbbbbbbbb, ccccccccc),
+    g: {aaaaaaaaa, bbbbbbbbb, ccccccccc}
+}
+--- 27
+var x: F_g = F_g {
+    f: F(
+        aaaaaaaaaaaaaaaaaaaaaaaaaaa,
+        bbbbbbbbbbbbbbbbbbbbbbbbbbb,
+        ccccccccccccccccccccccccccc
+    ),
+    g: {
+        aaaaaaaaaaaaaaaaaaaaaaaaaaa,
+        bbbbbbbbbbbbbbbbbbbbbbbbbbb,
+        ccccccccccccccccccccccccccc
+    }
+}
+=== [i \in s |-> i + a + b]
+--- 1
+var x: map s to int = {i: i + a + b for i in s}
+--- 13
+var x: map sssssssssssss to int = {
+    i: i + aaaaaaaaaaaaa + bbbbbbbbbbbbb
+    for i in sssssssssssss
+}
+--- 40
+var x: map ssssssssssssssssssssssssssssssssssssssss to int = {
+    i: (
+        i
+        + aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        + bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    )
+    for i in ssssssssssssssssssssssssssssssssssssssss
+}
+=== [i \in s |-> [j \in s |-> i + j + a]]
+--- 1
+var x: map s to map s to int = {i: {j: i + j + a for j in s} for i in s}
+--- 6
+var x: map ssssss to map ssssss to int = {
+    i: {j: i + j + aaaaaa for j in ssssss}
+    for i in ssssss
+}
+--- 32
+var x: map ssssssssssssssssssssssssssssssss to map ssssssssssssssssssssssssssssssss to int = {
+    i: {
+        j: i + j + aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        for j in ssssssssssssssssssssssssssssssss
+    }
+    for i in ssssssssssssssssssssssssssssssss
+}
+=== [i \in s |-> {a, b, c}]
+--- 1
+var x: map s to set of int = {i: {a, b, c} for i in s}
+--- 9
+var x: map sssssssss to set of int = {
+    i: {aaaaaaaaa, bbbbbbbbb, ccccccccc}
+    for i in sssssssss
+}
+--- 27
+var x: map sssssssssssssssssssssssssss to set of int = {
+    i: {
+        aaaaaaaaaaaaaaaaaaaaaaaaaaa,
+        bbbbbbbbbbbbbbbbbbbbbbbbbbb,
+        ccccccccccccccccccccccccccc
+    }
+    for i in sssssssssssssssssssssssssss
+}
+=== [i \in s |-> <<a, b, c>>]
+--- 1
+var x: map s to (int, int, int) = {i: (a, b, c) for i in s}
+--- 8
+var x: map ssssssss to (int, int, int) = {
+    i: (aaaaaaaa, bbbbbbbb, cccccccc)
+    for i in ssssssss
+}
+--- 27
+var x: map sssssssssssssssssssssssssss to (int, int, int) = {
+    i: (
+        aaaaaaaaaaaaaaaaaaaaaaaaaaa,
+        bbbbbbbbbbbbbbbbbbbbbbbbbbb,
+        ccccccccccccccccccccccccccc
+    )
+    for i in sssssssssssssssssssssssssss
+}
+=== {i + a : i \in s \cup {a, b}}
+--- 1
+var x: set of int = {i + a for i in s | {a, b}}
+--- 13
+var x: set of int = {
+    i + aaaaaaaaaaaaa
+    for i in sssssssssssss | {aaaaaaaaaaaaa, bbbbbbbbbbbbb}
+}
+--- 25
+var x: set of int = {
+    i + aaaaaaaaaaaaaaaaaaaaaaaaa
+    for i in (
+        sssssssssssssssssssssssss | {aaaaaaaaaaaaaaaaaaaaaaaaa, bbbbbbbbbbbbbbbbbbbbbbbbb}
+    )
+}
+--- 26
+var x: set of int = {
+    i + aaaaaaaaaaaaaaaaaaaaaaaaaa
+    for i in (
+        ssssssssssssssssssssssssss
+        | {aaaaaaaaaaaaaaaaaaaaaaaaaa, bbbbbbbbbbbbbbbbbbbbbbbbbb}
+    )
+}
+--- 40
+var x: set of int = {
+    i + aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    for i in (
+        ssssssssssssssssssssssssssssssssssssssss
+        | {
+            aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+            bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+        }
+    )
+}
+=== {i \in s \cup {a, b} : i > a + b}
+--- 1
+var x: set of int = {i for i in s | {a, b} if i > a + b}
+--- 9
+var x: set of int = {
+    i
+    for i in sssssssss | {aaaaaaaaa, bbbbbbbbb}
+    if i > aaaaaaaaa + bbbbbbbbb
+}
+--- 25
+var x: set of int = {
+    i
+    for i in (
+        sssssssssssssssssssssssss | {aaaaaaaaaaaaaaaaaaaaaaaaa, bbbbbbbbbbbbbbbbbbbbbbbbb}
+    )
+    if i > aaaaaaaaaaaaaaaaaaaaaaaaa + bbbbbbbbbbbbbbbbbbbbbbbbb
+}
+--- 26
+var x: set of int = {
+    i
+    for i in (
+        ssssssssssssssssssssssssss
+        | {aaaaaaaaaaaaaaaaaaaaaaaaaa, bbbbbbbbbbbbbbbbbbbbbbbbbb}
+    )
+    if i > aaaaaaaaaaaaaaaaaaaaaaaaaa + bbbbbbbbbbbbbbbbbbbbbbbbbb
+}
+--- 40
+var x: set of int = {
+    i
+    for i in (
+        ssssssssssssssssssssssssssssssssssssssss
+        | {
+            aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+            bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+        }
+    )
+    if (
+        i
+        > (
+            aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+            + bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+        )
+    )
+}
+=== {<<i, j>> : i \in s, j \in s \cup {a}}
+--- 1
+var x: set of (int, int) = {(i, j) for i in s for j in s | {a}}
+--- 11
+var x: set of (int, int) = {
+    (i, j)
+    for i in sssssssssss
+    for j in sssssssssss | {aaaaaaaaaaa}
+}
+--- 38
+var x: set of (int, int) = {
+    (i, j)
+    for i in ssssssssssssssssssssssssssssssssssssss
+    for j in (
+        ssssssssssssssssssssssssssssssssssssss | {aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}
+    )
+}
+--- 40
+var x: set of (int, int) = {
+    (i, j)
+    for i in ssssssssssssssssssssssssssssssssssssssss
+    for j in (
+        ssssssssssssssssssssssssssssssssssssssss
+        | {aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}
+    )
+}
+=== F(a, b, c) + 1
+--- 1
+var x: int = F(a, b, c) + 1
+--- 23
+var x: int = (
+    F(aaaaaaaaaaaaaaaaaaaaaaa, bbbbbbbbbbbbbbbbbbbbbbb, ccccccccccccccccccccccc) + 1
+)
+--- 26
+var x: int = (
+    F(aaaaaaaaaaaaaaaaaaaaaaaaaa, bbbbbbbbbbbbbbbbbbbbbbbbbb, cccccccccccccccccccccccccc)
+    + 1
+)
+--- 28
+var x: int = (
+    F(
+        aaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+        bbbbbbbbbbbbbbbbbbbbbbbbbbbb,
+        cccccccccccccccccccccccccccc
+    )
+    + 1
+)
+=== F(F(a, b, c), b, a + b)
+--- 1
+var x: int = F(F(a, b, c), b, a + b)
+--- 11
+var x: int = (
+    F(F(aaaaaaaaaaa, bbbbbbbbbbb, ccccccccccc), bbbbbbbbbbb, aaaaaaaaaaa + bbbbbbbbbbb)
+)
+--- 12
+var x: int = F(
+    F(aaaaaaaaaaaa, bbbbbbbbbbbb, cccccccccccc),
+    bbbbbbbbbbbb,
+    aaaaaaaaaaaa + bbbbbbbbbbbb
+)
+--- 27
+var x: int = F(
+    F(
+        aaaaaaaaaaaaaaaaaaaaaaaaaaa,
+        bbbbbbbbbbbbbbbbbbbbbbbbbbb,
+        ccccccccccccccccccccccccccc
+    ),
+    bbbbbbbbbbbbbbbbbbbbbbbbbbb,
+    aaaaaaaaaaaaaaaaaaaaaaaaaaa + bbbbbbbbbbbbbbbbbbbbbbbbbbb
+)
+--- 43
+var x: int = F(
+    F(
+        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+        bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,
+        ccccccccccccccccccccccccccccccccccccccccccc
+    ),
+    bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,
+    (
+        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        + bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    )
+)
+=== <<F(a, b, c), a>>
+--- 1
+var x: (int, int) = (F(a, b, c), a)
+--- 16
+var x: (int, int) = (
+    F(aaaaaaaaaaaaaaaa, bbbbbbbbbbbbbbbb, cccccccccccccccc),
+    aaaaaaaaaaaaaaaa
+)
+--- 27
+var x: (int, int) = (
+    F(
+        aaaaaaaaaaaaaaaaaaaaaaaaaaa,
+        bbbbbbbbbbbbbbbbbbbbbbbbbbb,
+        ccccccccccccccccccccccccccc
+    ),
+    aaaaaaaaaaaaaaaaaaaaaaaaaaa
+)
+=== <<{a, b, c}, a>>
+--- 1
+var x: (set of int, int) = ({a, b, c}, a)
+--- 14
+var x: (set of int, int) = (
+    {aaaaaaaaaaaaaa, bbbbbbbbbbbbbb, cccccccccccccc},
+    aaaaaaaaaaaaaa
+)
+--- 28
+var x: (set of int, int) = (
+    {
+        aaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+        bbbbbbbbbbbbbbbbbbbbbbbbbbbb,
+        cccccccccccccccccccccccccccc
+    },
+    aaaaaaaaaaaaaaaaaaaaaaaaaaaa
+)
+=== D(a, b)[c]
+--- 1
+var x: int = D(a, b)[c]
+--- 25
+var x: int = (
+    D(aaaaaaaaaaaaaaaaaaaaaaaaa, bbbbbbbbbbbbbbbbbbbbbbbbb)[ccccccccccccccccccccccccc]
+)
+--- 28
+var x: int = D(
+    aaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+    bbbbbbbbbbbbbbbbbbbbbbbbbbbb
+)[cccccccccccccccccccccccccccc]
+=== D(a, b)[c] + 1
+--- 1
+var x: int = D(a, b)[c] + 1
+--- 23
+var x: int = (
+    D(aaaaaaaaaaaaaaaaaaaaaaa, bbbbbbbbbbbbbbbbbbbbbbb)[ccccccccccccccccccccccc] + 1
+)
+--- 26
+var x: int = (
+    D(aaaaaaaaaaaaaaaaaaaaaaaaaa, bbbbbbbbbbbbbbbbbbbbbbbbbb)[cccccccccccccccccccccccccc]
+    + 1
+)
+--- 28
+var x: int = (
+    D(
+        aaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+        bbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    )[cccccccccccccccccccccccccccc]
+    + 1
+)
+=== D(F(a, b, c), b)[c]
+--- 1
+var x: int = D(F(a, b, c), b)[c]
+--- 14
+var x: int = (
+    D(F(aaaaaaaaaaaaaa, bbbbbbbbbbbbbb, cccccccccccccc), bbbbbbbbbbbbbb)[cccccccccccccc]
+)
+--- 15
+var x: int = D(
+    F(aaaaaaaaaaaaaaa, bbbbbbbbbbbbbbb, ccccccccccccccc),
+    bbbbbbbbbbbbbbb
+)[ccccccccccccccc]
+--- 27
+var x: int = D(
+    F(
+        aaaaaaaaaaaaaaaaaaaaaaaaaaa,
+        bbbbbbbbbbbbbbbbbbbbbbbbbbb,
+        ccccccccccccccccccccccccccc
+    ),
+    bbbbbbbbbbbbbbbbbbbbbbbbbbb
+)[ccccccccccccccccccccccccccc]
+=== R(a, b).f
+--- 1
+var x: int = R(a, b).f
+--- 37
+var x: int = (
+    R(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb).f
+)
+--- 41
+var x: int = R(
+    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+    bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+).f
+=== R(F(a, b, c), b).f
+--- 1
+var x: int = R(F(a, b, c), b).f
+--- 17
+var x: int = (
+    R(F(aaaaaaaaaaaaaaaaa, bbbbbbbbbbbbbbbbb, ccccccccccccccccc), bbbbbbbbbbbbbbbbb).f
+)
+--- 19
+var x: int = R(
+    F(aaaaaaaaaaaaaaaaaaa, bbbbbbbbbbbbbbbbbbb, ccccccccccccccccccc),
+    bbbbbbbbbbbbbbbbbbb
+).f
+--- 27
+var x: int = R(
+    F(
+        aaaaaaaaaaaaaaaaaaaaaaaaaaa,
+        bbbbbbbbbbbbbbbbbbbbbbbbbbb,
+        ccccccccccccccccccccccccccc
+    ),
+    bbbbbbbbbbbbbbbbbbbbbbbbbbb
+).f
+=== CHOOSE i \in s : i = a \/ i = b
+--- 1
+var x: int = choose i in s: i == a or i == b
+--- 18
+var x: int = (
+    choose i in ssssssssssssssssss: i == aaaaaaaaaaaaaaaaaa or i == bbbbbbbbbbbbbbbbbb
+)
+--- 21
+var x: int = (
+    choose i in sssssssssssssssssssss: (
+        i == aaaaaaaaaaaaaaaaaaaaa or i == bbbbbbbbbbbbbbbbbbbbb
+    )
+)
+--- 36
+var x: int = (
+    choose i in ssssssssssssssssssssssssssssssssssss: (
+        i == aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        or i == bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    )
+)
+=== Cardinality({a, b, c})
+--- 1
+var x: int = len({a, b, c})
+--- 23
+var x: int = (
+    len({aaaaaaaaaaaaaaaaaaaaaaa, bbbbbbbbbbbbbbbbbbbbbbb, ccccccccccccccccccccccc})
+)
+--- 26
+var x: int = len(
+    {aaaaaaaaaaaaaaaaaaaaaaaaaa, bbbbbbbbbbbbbbbbbbbbbbbbbb, cccccccccccccccccccccccccc}
+)
+--- 28
+var x: int = len(
+    {
+        aaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+        bbbbbbbbbbbbbbbbbbbbbbbbbbbb,
+        cccccccccccccccccccccccccccc
+    }
+)
+=== a \in {b, c, a + b}
+--- 1
+var x: bool = a in {b, c, a + b}
+--- 14
+var x: bool = (
+    aaaaaaaaaaaaaa in {bbbbbbbbbbbbbb, cccccccccccccc, aaaaaaaaaaaaaa + bbbbbbbbbbbbbb}
+)
+--- 16
+var x: bool = (
+    aaaaaaaaaaaaaaaa in {
+        bbbbbbbbbbbbbbbb,
+        cccccccccccccccc,
+        aaaaaaaaaaaaaaaa + bbbbbbbbbbbbbbbb
+    }
+)
+--- 38
+var x: bool = (
+    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    in {
+        bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,
+        cccccccccccccccccccccccccccccccccccccc,
+        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    }
+)
+--- 41
+var x: bool = (
+    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    in {
+        bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,
+        ccccccccccccccccccccccccccccccccccccccccc,
+        (
+            aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+            + bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+        )
+    }
+)
+=== a + b \in s \cup {c}
+--- 1
+var x: bool = a + b in s | {c}
+--- 17
+var x: bool = (
+    aaaaaaaaaaaaaaaaa + bbbbbbbbbbbbbbbbb in sssssssssssssssss | {ccccccccccccccccc}
+)
+--- 20
+var x: bool = (
+    aaaaaaaaaaaaaaaaaaaa + bbbbbbbbbbbbbbbbbbbb
+    in ssssssssssssssssssss | {cccccccccccccccccccc}
+)
+--- 41
+var x: bool = (
+    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    in (
+        sssssssssssssssssssssssssssssssssssssssss
+        | {ccccccccccccccccccccccccccccccccccccccccc}
+    )
+)
+--- 43
+var x: bool = (
+    (
+        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        + bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    )
+    in (
+        sssssssssssssssssssssssssssssssssssssssssss
+        | {ccccccccccccccccccccccccccccccccccccccccccc}
+    )
+)
+=== {a, b, c, 11, 12, 13, 14, 15, 16, 17}
+--- 1
+var x: set of int = {a, b, c, 11, 12, 13, 14, 15, 16, 17}
+--- 13
+var x: set of int = {
+    aaaaaaaaaaaaa,
+    bbbbbbbbbbbbb,
+    ccccccccccccc,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17
+}
+=== {a, b, c, 11, 12, 13, 14, 15, 16, 17, 18}
+--- 1
+var x: set of int = {a, b, c, 11, 12, 13, 14, 15, 16, 17, 18}
+--- 12
+var x: set of int = {
+    aaaaaaaaaaaa, bbbbbbbbbbbb, cccccccccccc, 11, 12, 13, 14, 15, 16, 17, 18
+}
+--- 18
+var x: set of int = {
+    aaaaaaaaaaaaaaaaaa, bbbbbbbbbbbbbbbbbb, cccccccccccccccccc, 11, 12, 13, 14, 15, 16, 17,
+    18
+}
+--- 19
+var x: set of int = {
+    aaaaaaaaaaaaaaaaaaa, bbbbbbbbbbbbbbbbbbb, ccccccccccccccccccc, 11, 12, 13, 14, 15, 16,
+    17, 18
+}
+--- 20
+var x: set of int = {
+    aaaaaaaaaaaaaaaaaaaa, bbbbbbbbbbbbbbbbbbbb, cccccccccccccccccccc, 11, 12, 13, 14, 15,
+    16, 17, 18
+}
+--- 21
+var x: set of int = {
+    aaaaaaaaaaaaaaaaaaaaa,
+    bbbbbbbbbbbbbbbbbbbbb,
+    ccccccccccccccccccccc,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18
+}
+=== <<a, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200, 1300, 1400, 1500, 1600, 1700>>
+--- 1
+var x: (int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int) = (
+    a, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200, 1300, 1400, 1500,
+    1600, 1700
+)
+--- 7
+var x: (int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int) = (
+    aaaaaaa, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200, 1300, 1400,
+    1500, 1600, 1700
+)
+--- 13
+var x: (int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int) = (
+    aaaaaaaaaaaaa, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200, 1300,
+    1400, 1500, 1600, 1700
+)
+--- 19
+var x: (int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int) = (
+    aaaaaaaaaaaaaaaaaaa, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200,
+    1300, 1400, 1500, 1600, 1700
+)
+--- 21
+var x: (int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int) = (
+    aaaaaaaaaaaaaaaaaaaaa,
+    100,
+    200,
+    300,
+    400,
+    500,
+    600,
+    700,
+    800,
+    900,
+    1000,
+    1100,
+    1200,
+    1300,
+    1400,
+    1500,
+    1600,
+    1700
+)
+=== {-a, a - 5, a + (-5), -(-a), -(a + b), a * (-3)}
+--- 1
+var x: set of int = {-a, a - 5, a + -5, -(-a), -(a + b), a * -3}
+--- 6
+var x: set of int = {
+    -aaaaaa,
+    aaaaaa - 5,
+    aaaaaa + -5,
+    -(-aaaaaa),
+    -(aaaaaa + bbbbbb),
+    aaaaaa * -3
+}
+=== {a - b, -1, -2, -3, -4, -5, -6, -7, -8, -9, -10, -11, -12}
+--- 1
+var x: set of int = {a - b, -1, -2, -3, -4, -5, -6, -7, -8, -9, -10, -11, -12}
+--- 9
+var x: set of int = {
+    aaaaaaaaa - bbbbbbbbb,
+    -1,
+    -2,
+    -3,
+    -4,
+    -5,
+    -6,
+    -7,
+    -8,
+    -9,
+    -10,
+    -11,
+    -12
+}
+--- 43
+var x: set of int = {
+    (
+        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        - bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    ),
+    -1,
+    -2,
+    -3,
+    -4,
+    -5,
+    -6,
+    -7,
+    -8,
+    -9,
+    -10,
+    -11,
+    -12
+}

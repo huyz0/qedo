@@ -1399,6 +1399,1244 @@ check:
     int in -2147483648..2147483647
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (~1)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: bool = not no_value
+
+# ends the run with a mistake
+def no_value = first([])
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (TRUE /\ 1)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: bool = no_value
+
+# ends the run with a mistake
+def no_value = first([])
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (FALSE \/ 1)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: bool = no_value
+
+# ends the run with a mistake
+def no_value = first([])
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (TRUE => 1)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: bool = true implies no_value
+
+# ends the run with a mistake
+def no_value = first([])
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (1 <=> TRUE)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: bool = no_value == true
+
+# ends the run with a mistake
+def no_value = first([])
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (TRUE <=> 1)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: bool = true == no_value
+
+# ends the run with a mistake
+def no_value = first([])
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (IF 1 THEN 2 ELSE 3)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: int = 2 if no_value else 3
+
+# ends the run with a mistake
+def no_value = first([])
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (\A u \in {1, 2} : u)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: bool = all u in {1, 2}: no_value
+
+# ends the run with a mistake
+def no_value = first([])
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (1 \in 2)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: bool = no_value
+
+# ends the run with a mistake
+def no_value = first([])
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (1 \subseteq {1})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: bool = no_value
+
+# ends the run with a mistake
+def no_value = first([])
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ({1} \subseteq 1)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: bool = no_value
+
+# ends the run with a mistake
+def no_value = first([])
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+Op2(F(_, _), p, r) == F(p, r)
+VARIABLES x
+Init == x = (Op2(\in, 1, 2))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: bool = Op2(1, 2)
+
+# ends the run with a mistake
+def no_value = first([])
+
+def Op2(p: int, r: int) = no_value
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+Op2(F(_, _), p, r) == F(p, r)
+VARIABLES x
+Init == x = (Op2(\subseteq, 1, {1}))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: bool = Op2(1, {1})
+
+# ends the run with a mistake
+def no_value = first([])
+
+def Op2(p: int, r: set of int) = no_value
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+Op2(F(_, _), p, r) == F(p, r)
+VARIABLES x
+Init == x = (Op2(\subseteq, {1}, 1))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: bool = Op2({1}, 1)
+
+# ends the run with a mistake
+def no_value = first([])
+
+def Op2(p: set of int, r: int) = no_value
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+Op2(F(_, _), p, r) == F(p, r)
+VARIABLES x
+Init == x = (Op2(\subseteq, {1}, Nat))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: bool = all x_2 in {1}: x_2 >= 0
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+Op2(F(_, _), p, r) == F(p, r)
+VARIABLES x
+Init == x = (Op2(\in, Nat, {1}))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this set has no end
+ --> 4:25
+  |
+4 | Op2(F(_, _), p, r) == F(p, r)
+  |                         ^
+  = help: Qedo can only ask what is in it, with `\in` or `\subseteq`. The `.cfg` file can put a smaller set in its place, as in `Nat <- MCNat`
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ("a" \in Nat)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: the value that may be in this set can be of several kinds
+ --> 5:22
+  |
+5 | Init == x = ("a" \in Nat)
+  |                      ^^^
+  = help: Qedo can only look into it if all its values are of one kind
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ({1} \in Nat)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: the value that may be in this set can be of several kinds
+ --> 5:22
+  |
+5 | Init == x = ({1} \in Nat)
+  |                      ^^^
+  = help: Qedo can only look into it if all its values are of one kind
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (1 \in STRING)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: the value that may be in this set can be of several kinds
+ --> 5:20
+  |
+5 | Init == x = (1 \in STRING)
+  |                    ^^^^^^
+  = help: Qedo can only look into it if all its values are of one kind
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ({1} \in STRING)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: the value that may be in this set can be of several kinds
+ --> 5:22
+  |
+5 | Init == x = ({1} \in STRING)
+  |                      ^^^^^^
+  = help: Qedo can only look into it if all its values are of one kind
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (<<1>> \in STRING)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: the value that may be in this set can be of several kinds
+ --> 5:24
+  |
+5 | Init == x = (<<1>> \in STRING)
+  |                        ^^^^^^
+  = help: Qedo can only look into it if all its values are of one kind
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ((IF x = 1 THEN 1 ELSE "a") \in STRING)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: the value that may be in this set can be of several kinds
+ --> 5:45
+  |
+5 | Init == x = ((IF x = 1 THEN 1 ELSE "a") \in STRING)
+  |                                             ^^^^^^
+  = help: Qedo can only look into it if all its values are of one kind
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ((IF x = 1 THEN 1 ELSE "a") \in Nat)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: the value that may be in this set can be of several kinds
+ --> 5:45
+  |
+5 | Init == x = ((IF x = 1 THEN 1 ELSE "a") \in Nat)
+  |                                             ^^^
+  = help: Qedo can only look into it if all its values are of one kind
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ((IF x = 1 THEN 1 ELSE {}) \in SUBSET Nat)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: the value that may be in this set can be of several kinds
+ --> 5:44
+  |
+5 | Init == x = ((IF x = 1 THEN 1 ELSE {}) \in SUBSET Nat)
+  |                                            ^^^^^^^^^^
+  = help: Qedo can only look into it if all its values are of one kind
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (1 \in SUBSET Nat)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: the value that may be in this set can be of several kinds
+ --> 5:20
+  |
+5 | Init == x = (1 \in SUBSET Nat)
+  |                    ^^^^^^^^^^
+  = help: Qedo can only look into it if all its values are of one kind
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (1 \in Nat \X Nat)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: the value that may be in this set can be of several kinds
+ --> 5:20
+  |
+5 | Init == x = (1 \in Nat \X Nat)
+  |                    ^^^^^^^^^^
+  = help: Qedo can only look into it if all its values are of one kind
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ({} \in Nat \X Nat)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: the value that may be in this set can be of several kinds
+ --> 5:21
+  |
+5 | Init == x = ({} \in Nat \X Nat)
+  |                     ^^^^^^^^^^
+  = help: Qedo can only look into it if all its values are of one kind
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (1 \in [a : Nat])
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: the value that may be in this set can be of several kinds
+ --> 5:20
+  |
+5 | Init == x = (1 \in [a : Nat])
+  |                    ^^^^^^^^^
+  = help: Qedo can only look into it if all its values are of one kind
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (1 \in Seq(Nat))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: bool = no_value
+
+# ends the run with a mistake
+def no_value = first([])
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (1 \in [1..2 -> Nat])
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: the value that may be in this set can be of several kinds
+ --> 5:20
+  |
+5 | Init == x = (1 \in [1..2 -> Nat])
+  |                    ^^^^^^^^^^^^^
+  = help: Qedo can only look into it if all its values are of one kind
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ((IF x = 1 THEN 1 ELSE <<1, 2>>) \in Nat \X Nat)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: the value that may be in this set can be of several kinds
+ --> 5:50
+  |
+5 | Init == x = ((IF x = 1 THEN 1 ELSE <<1, 2>>) \in Nat \X Nat)
+  |                                                  ^^^^^^^^^^
+  = help: Qedo can only look into it if all its values are of one kind
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ((IF x = 1 THEN 1 ELSE <<1, 2>>) \in Seq(Nat))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: the value that may be in this set can be of several kinds
+ --> 5:14
+  |
+5 | Init == x = ((IF x = 1 THEN 1 ELSE <<1, 2>>) \in Seq(Nat))
+  |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  = help: Qedo can only look into it if all its values are of one kind
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ((IF x = 1 THEN 1 ELSE <<1, 2>>) \in [1..2 -> Nat])
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: the value that may be in this set can be of several kinds
+ --> 5:50
+  |
+5 | Init == x = ((IF x = 1 THEN 1 ELSE <<1, 2>>) \in [1..2 -> Nat])
+  |                                                  ^^^^^^^^^^^^^
+  = help: Qedo can only look into it if all its values are of one kind
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ((IF x = 1 THEN 1 ELSE [a |-> 1]) \in [a : Nat])
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: the value that may be in this set can be of several kinds
+ --> 5:51
+  |
+5 | Init == x = ((IF x = 1 THEN 1 ELSE [a |-> 1]) \in [a : Nat])
+  |                                                   ^^^^^^^^^
+  = help: Qedo can only look into it if all its values are of one kind
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ([a |-> 1] \in Seq(Nat))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+type A = { a: int }
+
+var x: bool = all v in {A { a: 1 }}: false
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ({[a |-> 1], [b |-> 1]} \subseteq [a : Nat])
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: the value that may be in this set can be of several kinds
+ --> 5:47
+  |
+5 | Init == x = ({[a |-> 1], [b |-> 1]} \subseteq [a : Nat])
+  |                                               ^^^^^^^^^
+  = help: Qedo can only look into it if all its values are of one kind
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (Len([a |-> 1]))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: int = no_value
+
+# ends the run with a mistake
+def no_value = first([])
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (Len(1))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this never has a value
+ --> 5:14
+  |
+5 | Init == x = (Len(1))
+  |              ^^^^^^
+  = help: it cannot be computed from what the modules say, so TLC most likely stops here
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (Head(1))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this never has a value
+ --> 5:14
+  |
+5 | Init == x = (Head(1))
+  |              ^^^^^^^
+  = help: it cannot be computed from what the modules say, so TLC most likely stops here
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (Tail(1))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this never has a value
+ --> 5:14
+  |
+5 | Init == x = (Tail(1))
+  |              ^^^^^^^
+  = help: it cannot be computed from what the modules say, so TLC most likely stops here
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (Append(1, 2))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this never has a value
+ --> 5:14
+  |
+5 | Init == x = (Append(1, 2))
+  |              ^^^^^^^^^^^^
+  = help: it cannot be computed from what the modules say, so TLC most likely stops here
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (<<1>> \o 1)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this never has a value
+ --> 5:14
+  |
+5 | Init == x = (<<1>> \o 1)
+  |              ^^^^^^^^^^
+  = help: it cannot be computed from what the modules say, so TLC most likely stops here
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (1 \o <<1>>)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this never has a value
+ --> 5:14
+  |
+5 | Init == x = (1 \o <<1>>)
+  |              ^^^^^^^^^^
+  = help: it cannot be computed from what the modules say, so TLC most likely stops here
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (SubSeq(1, 1, 1))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this never has a value
+ --> 5:14
+  |
+5 | Init == x = (SubSeq(1, 1, 1))
+  |              ^^^^^^^^^^^^^^^
+  = help: it cannot be computed from what the modules say, so TLC most likely stops here
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (SubSeq(<<1>>, 1, {}))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: list of int = no_value
+
+# ends the run with a mistake
+def no_value = first([])
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (SelectSeq(1, LAMBDA u : TRUE))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this never has a value
+ --> 5:14
+  |
+5 | Init == x = (SelectSeq(1, LAMBDA u : TRUE))
+  |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  = help: it cannot be computed from what the modules say, so TLC most likely stops here
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (Cardinality(1))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this never has a value
+ --> 5:14
+  |
+5 | Init == x = (Cardinality(1))
+  |              ^^^^^^^^^^^^^^
+  = help: it cannot be computed from what the modules say, so TLC most likely stops here
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (UNION 1)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this never has a value
+ --> 5:14
+  |
+5 | Init == x = (UNION 1)
+  |              ^^^^^^^
+  = help: it cannot be computed from what the modules say, so TLC most likely stops here
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (UNION {1})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: set of int = no_value
+
+# ends the run with a mistake
+def no_value = first([])
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (SUBSET 1)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this never has a value
+ --> 5:14
+  |
+5 | Init == x = (SUBSET 1)
+  |              ^^^^^^^^
+  = help: it cannot be computed from what the modules say, so TLC most likely stops here
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (DOMAIN 1)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this never has a value
+ --> 5:14
+  |
+5 | Init == x = (DOMAIN 1)
+  |              ^^^^^^^^
+  = help: it cannot be computed from what the modules say, so TLC most likely stops here
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (1 @@ <<1>>)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this never has a value
+ --> 5:14
+  |
+5 | Init == x = (1 @@ <<1>>)
+  |              ^^^^^^^^^^
+  = help: it cannot be computed from what the modules say, so TLC most likely stops here
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (-{})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this never has a value
+ --> 5:14
+  |
+5 | Init == x = (-{})
+  |              ^^^
+  = help: it cannot be computed from what the modules say, so TLC most likely stops here
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ({} + 1)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this never has a value
+ --> 5:14
+  |
+5 | Init == x = ({} + 1)
+  |              ^^^^^^
+  = help: it cannot be computed from what the modules say, so TLC most likely stops here
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ({} \div 1)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this never has a value
+ --> 5:14
+  |
+5 | Init == x = ({} \div 1)
+  |              ^^^^^^^^^
+  = help: it cannot be computed from what the modules say, so TLC most likely stops here
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ({} ^ 1)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this never has a value
+ --> 5:14
+  |
+5 | Init == x = ({} ^ 1)
+  |              ^^^^^^
+  = help: it cannot be computed from what the modules say, so TLC most likely stops here
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (1 \cup {1})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this never has a value
+ --> 5:14
+  |
+5 | Init == x = (1 \cup {1})
+  |              ^^^^^^^^^^
+  = help: it cannot be computed from what the modules say, so TLC most likely stops here
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (Assert(1, "a"))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: bool = true if no_value else no_value
+
+# ends the run with a mistake
+def no_value = first([])
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (1[2])
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this never has a value
+ --> 5:14
+  |
+5 | Init == x = (1[2])
+  |              ^^^^
+  = help: it cannot be computed from what the modules say, so TLC most likely stops here
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ([1 EXCEPT ![1] = 2])
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this never has a value
+ --> 5:14
+  |
+5 | Init == x = ([1 EXCEPT ![1] = 2])
+  |              ^^^^^^^^^^^^^^^^^^^
+  = help: it cannot be computed from what the modules say, so TLC most likely stops here
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ({[a |-> <<1, 2>>], [b |-> 1]} \cup {[a |-> Append(<<1>>, 2)]})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: Qedo cannot change these values into the form that they need here
+ --> 5:14
+  |
+5 | Init == x = ({[a |-> <<1, 2>>], [b |-> 1]} \cup {[a |-> Append(<<1>>, 2)]})
+  |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  = help: values of several kinds come together in this place, such as lists and records
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ({r.a : r \in {[a |-> <<1, 2>>], [a |-> Append(<<1>>, 2), b |-> 1]}})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: Qedo cannot change these values into the form that they need here
+ --> 5:15
+  |
+5 | Init == x = ({r.a : r \in {[a |-> <<1, 2>>], [a |-> Append(<<1>>, 2), b |-> 1]}})
+  |               ^^^
+  = help: values of several kinds come together in this place, such as lists and records
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (ToString(1) = "a")
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: Qedo cannot import `ToString` yet
+ --> 5:14
+  |
+5 | Init == x = (ToString(1) = "a")
+  |              ^^^^^^^^^^^
+  = help: write what it means in another way
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ("a" = ToString(1))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: Qedo cannot import `ToString` yet
+ --> 5:20
+  |
+5 | Init == x = ("a" = ToString(1))
+  |                    ^^^^^^^^^^^
+  = help: write what it means in another way
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ({1, ToString(1)})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: Qedo has no values for what this may be
+ --> 5:15
+  |
+5 | Init == x = ({1, ToString(1)})
+  |               ^
+  = help: text that is put together, `ToString`, `TLCGet` and the like cannot be imported
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (ToString(1) \in {"a", "1"})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: Qedo cannot import `ToString` yet
+ --> 5:14
+  |
+5 | Init == x = (ToString(1) \in {"a", "1"})
+  |              ^^^^^^^^^^^
+  = help: write what it means in another way
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (<<1, {1}>>[x])
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: Qedo has no type for values of several kinds yet
+ --> 4:11
+  |
+4 | VARIABLES x
+  |           ^
+  = help: a variable can only hold one kind of value for now, such as numbers or names
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ({<<1, 2>>, {1}, {2}})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this may be a set or a function
+ --> 5:15
+  |
+5 | Init == x = ({<<1, 2>>, {1}, {2}})
+  |               ^^^^^^^^
+  = help: Qedo takes the empty set and the empty map as the same value, and TLA+ does not
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ({TRUE, 1})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: Qedo has no type for values of several kinds yet
+ --> 4:11
+  |
+4 | VARIABLES x
+  |           ^
+  = help: a variable can only hold one kind of value for now, such as numbers or names
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ({1, <<1>>} = {})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: bool = {1, [1]} == {}
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (LET v == IF x = 1 THEN Append(<<1>>, 2) ELSE IF x = 2 THEN <<1, 2>> ELSE 1 IN v[1])
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: Qedo cannot change these values into the form that they need here
+ --> 5:59
+  |
+5 | Init == x = (LET v == IF x = 1 THEN Append(<<1>>, 2) ELSE IF x = 2 THEN <<1, 2>> ELSE 1 IN v[1])
+  |                                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  = help: values of several kinds come together in this place, such as lists and records
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (IF x = 2 THEN Append(<<1>>, 2) ELSE (IF x = 1 THEN <<1, 2>> ELSE 1))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: Qedo cannot change these values into the form that they need here
+ --> 5:51
+  |
+5 | Init == x = (IF x = 2 THEN Append(<<1>>, 2) ELSE (IF x = 1 THEN <<1, 2>> ELSE 1))
+  |                                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  = help: values of several kinds come together in this place, such as lists and records
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ([a |-> 1, b |-> 2].c)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this never has a value
+ --> 5:14
+  |
+5 | Init == x = ([a |-> 1, b |-> 2].c)
+  |              ^^^^^^^^^^^^^^^^^^^^
+  = help: it cannot be computed from what the modules say, so TLC most likely stops here
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
 RECURSIVE R(_, _)
 R(S, n) == IF n = 0 THEN 1 \in S ELSE R(S, n - 1)
 VARIABLES x
@@ -1639,6 +2877,1568 @@ var x: int = (
     else 40 if 40 == 1
     else 41 if 41 == 1 else 42 if 42 == 1 else 43 if 43 == 1 else 44 if 44 == 1 else 0
 )
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Same(S, y) == \A z \in S : z = y
+VARIABLES x
+Init == x = (1)
+Next == x' = x
+Good == Same({"p"}, "p") /\ Same({"r"}, "r")
+\* cfg
+INIT Init
+NEXT Next
+INVARIANT Good
+-----
+model "M"
+
+type Names = p | r
+
+var x: int = 1
+
+def Same(S: set of Names, y: Names) = all z in S: z == y
+
+expect "Good": always Same({p}, p) and Same({r}, r)
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Keys == {1}
+Other == Cardinality(Keys)
+VARIABLES x
+Init == x = ([k \in {2, 5} |-> k])
+Next == x' = [k \in {2, 5} |-> k + Other]
+Good == Other + Cardinality(Keys) > 0
+\* cfg
+INIT Init
+INVARIANT Good
+NEXT Next
+-----
+model "M"
+
+const Keys_2 = {2, 5}
+
+var x: map Keys_2 to int = {k: k for k in {2, 5}}
+
+def Other = len(Keys)
+
+def Keys = {1}
+
+expect "Good": always Other + len(Keys) > 0
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+N == 1
+VARIABLES x
+Init == x = (N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: int = (
+    N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+)
+
+def N = 1
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+N == 1
+VARIABLES x
+Init == x = (N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: int = (
+    N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+)
+
+def N = 1
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+N == 1
+VARIABLES x
+Init == x = (N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: int = (
+    N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+)
+
+def N = 1
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+N == 1
+VARIABLES x
+Init == x = (N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N + N)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: int = (
+    N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+    + N
+)
+
+def N = 1
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+N == 1
+VARIABLES x
+Init == x = (N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1 /\ N = 1)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: bool = (
+    N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+)
+
+def N = 1
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+N == 1
+VARIABLES x
+Init == x = (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1)))))))))))))))))))))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: bool = (
+    N == 1
+    and (
+        N == 2
+        or (
+            N == 1
+            and (
+                N == 2
+                or (
+                    N == 1
+                    and (
+                        N == 2
+                        or (
+                            N == 1
+                            and (
+                                N == 2
+                                or (
+                                    N == 1
+                                    and (
+                                        N == 2
+                                        or (
+                                            N == 1
+                                            and (
+                                                N == 2
+                                                or (
+                                                    N == 1
+                                                    and (
+                                                        N == 2
+                                                        or (
+                                                            N == 1
+                                                            and (
+                                                                N == 2
+                                                                or (
+                                                                    N == 1
+                                                                    and (
+                                                                        N == 2
+                                                                        or (
+                                                                            N == 1
+                                                                            and (
+                                                                                N == 2
+                                                                                or N == 1
+                                                                            )
+                                                                        )
+                                                                    )
+                                                                )
+                                                            )
+                                                        )
+                                                    )
+                                                )
+                                            )
+                                        )
+                                    )
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+        )
+    )
+)
+
+def N = 1
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+N == 1
+VARIABLES x
+Init == x = (((((((((((((((((((((N = 1 /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: bool = (
+    (
+        (
+            (
+                (
+                    (
+                        (
+                            (
+                                (
+                                    (
+                                        (
+                                            (
+                                                (
+                                                    (
+                                                        (
+                                                            (
+                                                                (
+                                                                    (
+                                                                        (
+                                                                            (
+                                                                                N == 1
+                                                                                and N == 1
+                                                                            )
+                                                                            or N == 2
+                                                                        )
+                                                                        and N == 1
+                                                                    )
+                                                                    or N == 2
+                                                                )
+                                                                and N == 1
+                                                            )
+                                                            or N == 2
+                                                        )
+                                                        and N == 1
+                                                    )
+                                                    or N == 2
+                                                )
+                                                and N == 1
+                                            )
+                                            or N == 2
+                                        )
+                                        and N == 1
+                                    )
+                                    or N == 2
+                                )
+                                and N == 1
+                            )
+                            or N == 2
+                        )
+                        and N == 1
+                    )
+                    or N == 2
+                )
+                and N == 1
+            )
+            or N == 2
+        )
+        and N == 1
+    )
+    or N == 2
+)
+
+def N = 1
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+N == 1
+VARIABLES x
+Init == x = (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1 /\ (N = 2 \/ (N = 1)))))))))))))))))))))))))))))))))))))))))))))))))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: bool = (
+    N == 1
+    and (
+        N == 2
+        or (
+            N == 1
+            and (
+                N == 2
+                or (
+                    N == 1
+                    and (
+                        N == 2
+                        or (
+                            N == 1
+                            and (
+                                N == 2
+                                or (
+                                    N == 1
+                                    and (
+                                        N == 2
+                                        or (
+                                            N == 1
+                                            and (
+                                                N == 2
+                                                or (
+                                                    N == 1
+                                                    and (
+                                                        N == 2
+                                                        or (
+                                                            N == 1
+                                                            and (
+                                                                N == 2
+                                                                or (
+                                                                    N == 1
+                                                                    and (
+                                                                        N == 2
+                                                                        or (
+                                                                            N == 1
+                                                                            and (
+                                                                                N == 2
+                                                                                or (
+                                                                                    N == 1
+                                                                                    and (
+                                                                                        (
+                                                                                            (
+                                                                                                N
+                                                                                            )
+                                                                                            == 2
+                                                                                        )
+                                                                                        or (
+                                                                                            (
+                                                                                                (
+                                                                                                    N
+                                                                                                )
+                                                                                                == 1
+                                                                                            )
+                                                                                            and (
+                                                                                                (
+                                                                                                    (
+                                                                                                        N
+                                                                                                    )
+                                                                                                    == 2
+                                                                                                )
+                                                                                                or (
+                                                                                                    (
+                                                                                                        (
+                                                                                                            N
+                                                                                                        )
+                                                                                                        == 1
+                                                                                                    )
+                                                                                                    and (
+                                                                                                        (
+                                                                                                            (
+                                                                                                                N
+                                                                                                            )
+                                                                                                            == 2
+                                                                                                        )
+                                                                                                        or (
+                                                                                                            (
+                                                                                                                (
+                                                                                                                    N
+                                                                                                                )
+                                                                                                                == 1
+                                                                                                            )
+                                                                                                            and (
+                                                                                                                (
+                                                                                                                    (
+                                                                                                                        N
+                                                                                                                    )
+                                                                                                                    == 2
+                                                                                                                )
+                                                                                                                or (
+                                                                                                                    (
+                                                                                                                        (
+                                                                                                                            N
+                                                                                                                        )
+                                                                                                                        == 1
+                                                                                                                    )
+                                                                                                                    and (
+                                                                                                                        (
+                                                                                                                            (
+                                                                                                                                N
+                                                                                                                            )
+                                                                                                                            == 2
+                                                                                                                        )
+                                                                                                                        or (
+                                                                                                                            (
+                                                                                                                                (
+                                                                                                                                    N
+                                                                                                                                )
+                                                                                                                                == 1
+                                                                                                                            )
+                                                                                                                            and (
+                                                                                                                                (
+                                                                                                                                    (
+                                                                                                                                        N
+                                                                                                                                    )
+                                                                                                                                    == 2
+                                                                                                                                )
+                                                                                                                                or (
+                                                                                                                                    (
+                                                                                                                                        (
+                                                                                                                                            N
+                                                                                                                                        )
+                                                                                                                                        == 1
+                                                                                                                                    )
+                                                                                                                                    and (
+                                                                                                                                        (
+                                                                                                                                            (
+                                                                                                                                                N
+                                                                                                                                            )
+                                                                                                                                            == 2
+                                                                                                                                        )
+                                                                                                                                        or (
+                                                                                                                                            (
+                                                                                                                                                (
+                                                                                                                                                    N
+                                                                                                                                                )
+                                                                                                                                                == 1
+                                                                                                                                            )
+                                                                                                                                            and (
+                                                                                                                                                (
+                                                                                                                                                    (
+                                                                                                                                                        N
+                                                                                                                                                    )
+                                                                                                                                                    == 2
+                                                                                                                                                )
+                                                                                                                                                or (
+                                                                                                                                                    (
+                                                                                                                                                        (
+                                                                                                                                                            N
+                                                                                                                                                        )
+                                                                                                                                                        == 1
+                                                                                                                                                    )
+                                                                                                                                                    and (
+                                                                                                                                                        (
+                                                                                                                                                            (
+                                                                                                                                                                N
+                                                                                                                                                            )
+                                                                                                                                                            == 2
+                                                                                                                                                        )
+                                                                                                                                                        or (
+                                                                                                                                                            (
+                                                                                                                                                                (
+                                                                                                                                                                    N
+                                                                                                                                                                )
+                                                                                                                                                                == 1
+                                                                                                                                                            )
+                                                                                                                                                            and (
+                                                                                                                                                                (
+                                                                                                                                                                    (
+                                                                                                                                                                        N
+                                                                                                                                                                    )
+                                                                                                                                                                    == 2
+                                                                                                                                                                )
+                                                                                                                                                                or (
+                                                                                                                                                                    (
+                                                                                                                                                                        (
+                                                                                                                                                                            N
+                                                                                                                                                                        )
+                                                                                                                                                                        == 1
+                                                                                                                                                                    )
+                                                                                                                                                                    and (
+                                                                                                                                                                        (
+                                                                                                                                                                            (
+                                                                                                                                                                                N
+                                                                                                                                                                            )
+                                                                                                                                                                            == 2
+                                                                                                                                                                        )
+                                                                                                                                                                        or (
+                                                                                                                                                                            (
+                                                                                                                                                                                (
+                                                                                                                                                                                    N
+                                                                                                                                                                                )
+                                                                                                                                                                                == 1
+                                                                                                                                                                            )
+                                                                                                                                                                            and (
+                                                                                                                                                                                (
+                                                                                                                                                                                    (
+                                                                                                                                                                                        N
+                                                                                                                                                                                    )
+                                                                                                                                                                                    == 2
+                                                                                                                                                                                )
+                                                                                                                                                                                or (
+                                                                                                                                                                                    (
+                                                                                                                                                                                        (
+                                                                                                                                                                                            N
+                                                                                                                                                                                        )
+                                                                                                                                                                                        == 1
+                                                                                                                                                                                    )
+                                                                                                                                                                                    and (
+                                                                                                                                                                                        (
+                                                                                                                                                                                            (
+                                                                                                                                                                                                N
+                                                                                                                                                                                            )
+                                                                                                                                                                                            == 2
+                                                                                                                                                                                        )
+                                                                                                                                                                                        or (
+                                                                                                                                                                                            (
+                                                                                                                                                                                                (
+                                                                                                                                                                                                    N
+                                                                                                                                                                                                )
+                                                                                                                                                                                                == 1
+                                                                                                                                                                                            )
+                                                                                                                                                                                            and (
+                                                                                                                                                                                                (
+                                                                                                                                                                                                    (
+                                                                                                                                                                                                        N
+                                                                                                                                                                                                    )
+                                                                                                                                                                                                    == 2
+                                                                                                                                                                                                )
+                                                                                                                                                                                                or (
+                                                                                                                                                                                                    (
+                                                                                                                                                                                                        N
+                                                                                                                                                                                                    )
+                                                                                                                                                                                                    == 1
+                                                                                                                                                                                                )
+                                                                                                                                                                                            )
+                                                                                                                                                                                        )
+                                                                                                                                                                                    )
+                                                                                                                                                                                )
+                                                                                                                                                                            )
+                                                                                                                                                                        )
+                                                                                                                                                                    )
+                                                                                                                                                                )
+                                                                                                                                                            )
+                                                                                                                                                        )
+                                                                                                                                                    )
+                                                                                                                                                )
+                                                                                                                                            )
+                                                                                                                                        )
+                                                                                                                                    )
+                                                                                                                                )
+                                                                                                                            )
+                                                                                                                        )
+                                                                                                                    )
+                                                                                                                )
+                                                                                                            )
+                                                                                                        )
+                                                                                                    )
+                                                                                                )
+                                                                                            )
+                                                                                        )
+                                                                                    )
+                                                                                )
+                                                                            )
+                                                                        )
+                                                                    )
+                                                                )
+                                                            )
+                                                        )
+                                                    )
+                                                )
+                                            )
+                                        )
+                                    )
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+        )
+    )
+)
+
+def N = 1
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+N == 1
+VARIABLES x
+Init == x = (((((((((((((((((((((((((((((((((((((((((((((((((N = 1 /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2) /\ N = 1) \/ N = 2))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: bool = (
+    (
+        (
+            (
+                (
+                    (
+                        (
+                            (
+                                (
+                                    (
+                                        (
+                                            (
+                                                (
+                                                    (
+                                                        (
+                                                            (
+                                                                (
+                                                                    (
+                                                                        (
+                                                                            (
+                                                                                (
+                                                                                    (
+                                                                                        (
+                                                                                            (
+                                                                                                (
+                                                                                                    (
+                                                                                                        (
+                                                                                                            (
+                                                                                                                (
+                                                                                                                    (
+                                                                                                                        (
+                                                                                                                            (
+                                                                                                                                (
+                                                                                                                                    (
+                                                                                                                                        (
+                                                                                                                                            (
+                                                                                                                                                (
+                                                                                                                                                    (
+                                                                                                                                                        (
+                                                                                                                                                            (
+                                                                                                                                                                (
+                                                                                                                                                                    (
+                                                                                                                                                                        (
+                                                                                                                                                                            (
+                                                                                                                                                                                (
+                                                                                                                                                                                    (
+                                                                                                                                                                                        (
+                                                                                                                                                                                            (
+                                                                                                                                                                                                (
+                                                                                                                                                                                                    (
+                                                                                                                                                                                                        N
+                                                                                                                                                                                                    )
+                                                                                                                                                                                                    == 1
+                                                                                                                                                                                                )
+                                                                                                                                                                                                and (
+                                                                                                                                                                                                    (
+                                                                                                                                                                                                        N
+                                                                                                                                                                                                    )
+                                                                                                                                                                                                    == 1
+                                                                                                                                                                                                )
+                                                                                                                                                                                            )
+                                                                                                                                                                                            or (
+                                                                                                                                                                                                (
+                                                                                                                                                                                                    N
+                                                                                                                                                                                                )
+                                                                                                                                                                                                == 2
+                                                                                                                                                                                            )
+                                                                                                                                                                                        )
+                                                                                                                                                                                        and (
+                                                                                                                                                                                            (
+                                                                                                                                                                                                N
+                                                                                                                                                                                            )
+                                                                                                                                                                                            == 1
+                                                                                                                                                                                        )
+                                                                                                                                                                                    )
+                                                                                                                                                                                    or (
+                                                                                                                                                                                        (
+                                                                                                                                                                                            N
+                                                                                                                                                                                        )
+                                                                                                                                                                                        == 2
+                                                                                                                                                                                    )
+                                                                                                                                                                                )
+                                                                                                                                                                                and (
+                                                                                                                                                                                    (
+                                                                                                                                                                                        N
+                                                                                                                                                                                    )
+                                                                                                                                                                                    == 1
+                                                                                                                                                                                )
+                                                                                                                                                                            )
+                                                                                                                                                                            or (
+                                                                                                                                                                                (
+                                                                                                                                                                                    N
+                                                                                                                                                                                )
+                                                                                                                                                                                == 2
+                                                                                                                                                                            )
+                                                                                                                                                                        )
+                                                                                                                                                                        and (
+                                                                                                                                                                            (
+                                                                                                                                                                                N
+                                                                                                                                                                            )
+                                                                                                                                                                            == 1
+                                                                                                                                                                        )
+                                                                                                                                                                    )
+                                                                                                                                                                    or (
+                                                                                                                                                                        (
+                                                                                                                                                                            N
+                                                                                                                                                                        )
+                                                                                                                                                                        == 2
+                                                                                                                                                                    )
+                                                                                                                                                                )
+                                                                                                                                                                and (
+                                                                                                                                                                    (
+                                                                                                                                                                        N
+                                                                                                                                                                    )
+                                                                                                                                                                    == 1
+                                                                                                                                                                )
+                                                                                                                                                            )
+                                                                                                                                                            or (
+                                                                                                                                                                (
+                                                                                                                                                                    N
+                                                                                                                                                                )
+                                                                                                                                                                == 2
+                                                                                                                                                            )
+                                                                                                                                                        )
+                                                                                                                                                        and (
+                                                                                                                                                            (
+                                                                                                                                                                N
+                                                                                                                                                            )
+                                                                                                                                                            == 1
+                                                                                                                                                        )
+                                                                                                                                                    )
+                                                                                                                                                    or (
+                                                                                                                                                        (
+                                                                                                                                                            N
+                                                                                                                                                        )
+                                                                                                                                                        == 2
+                                                                                                                                                    )
+                                                                                                                                                )
+                                                                                                                                                and (
+                                                                                                                                                    (
+                                                                                                                                                        N
+                                                                                                                                                    )
+                                                                                                                                                    == 1
+                                                                                                                                                )
+                                                                                                                                            )
+                                                                                                                                            or (
+                                                                                                                                                (
+                                                                                                                                                    N
+                                                                                                                                                )
+                                                                                                                                                == 2
+                                                                                                                                            )
+                                                                                                                                        )
+                                                                                                                                        and (
+                                                                                                                                            (
+                                                                                                                                                N
+                                                                                                                                            )
+                                                                                                                                            == 1
+                                                                                                                                        )
+                                                                                                                                    )
+                                                                                                                                    or (
+                                                                                                                                        (
+                                                                                                                                            N
+                                                                                                                                        )
+                                                                                                                                        == 2
+                                                                                                                                    )
+                                                                                                                                )
+                                                                                                                                and (
+                                                                                                                                    (
+                                                                                                                                        N
+                                                                                                                                    )
+                                                                                                                                    == 1
+                                                                                                                                )
+                                                                                                                            )
+                                                                                                                            or (
+                                                                                                                                (
+                                                                                                                                    N
+                                                                                                                                )
+                                                                                                                                == 2
+                                                                                                                            )
+                                                                                                                        )
+                                                                                                                        and (
+                                                                                                                            (
+                                                                                                                                N
+                                                                                                                            )
+                                                                                                                            == 1
+                                                                                                                        )
+                                                                                                                    )
+                                                                                                                    or (
+                                                                                                                        (
+                                                                                                                            N
+                                                                                                                        )
+                                                                                                                        == 2
+                                                                                                                    )
+                                                                                                                )
+                                                                                                                and (
+                                                                                                                    (
+                                                                                                                        N
+                                                                                                                    )
+                                                                                                                    == 1
+                                                                                                                )
+                                                                                                            )
+                                                                                                            or (
+                                                                                                                (
+                                                                                                                    N
+                                                                                                                )
+                                                                                                                == 2
+                                                                                                            )
+                                                                                                        )
+                                                                                                        and (
+                                                                                                            (
+                                                                                                                N
+                                                                                                            )
+                                                                                                            == 1
+                                                                                                        )
+                                                                                                    )
+                                                                                                    or (
+                                                                                                        (
+                                                                                                            N
+                                                                                                        )
+                                                                                                        == 2
+                                                                                                    )
+                                                                                                )
+                                                                                                and (
+                                                                                                    (
+                                                                                                        N
+                                                                                                    )
+                                                                                                    == 1
+                                                                                                )
+                                                                                            )
+                                                                                            or (
+                                                                                                (
+                                                                                                    N
+                                                                                                )
+                                                                                                == 2
+                                                                                            )
+                                                                                        )
+                                                                                        and (
+                                                                                            (
+                                                                                                N
+                                                                                            )
+                                                                                            == 1
+                                                                                        )
+                                                                                    )
+                                                                                    or (
+                                                                                        N
+                                                                                        == 2
+                                                                                    )
+                                                                                )
+                                                                                and N == 1
+                                                                            )
+                                                                            or N == 2
+                                                                        )
+                                                                        and N == 1
+                                                                    )
+                                                                    or N == 2
+                                                                )
+                                                                and N == 1
+                                                            )
+                                                            or N == 2
+                                                        )
+                                                        and N == 1
+                                                    )
+                                                    or N == 2
+                                                )
+                                                and N == 1
+                                            )
+                                            or N == 2
+                                        )
+                                        and N == 1
+                                    )
+                                    or N == 2
+                                )
+                                and N == 1
+                            )
+                            or N == 2
+                        )
+                        and N == 1
+                    )
+                    or N == 2
+                )
+                and N == 1
+            )
+            or N == 2
+        )
+        and N == 1
+    )
+    or N == 2
+)
+
+def N = 1
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+N == 1
+VARIABLES x
+Init == x = (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1 /\ (N = 1))))))))))))))))))))))))))))))))))))))))))))))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: bool = (
+    N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+    and N == 1
+)
+
+def N = 1
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+f == <<1>>
+VARIABLES x
+Init == x = (f[1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1])
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this expression is too deep for Qedo
+ --> 5:14
+  |
+5 | Init == x = (f[1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1])
+  |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  = help: Qedo has a limit for brackets inside of brackets; give a part of it a name
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+VARIABLES x
+Init == x = (1 \in {1})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: bool = 1 == 1
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+VARIABLES x
+Init == x = (({1} \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this expression is too deep for Qedo
+ --> 4:15
+  |
+4 | Init == x = (({1} \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat \cap Nat))
+  |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  = help: Qedo has a limit for brackets inside of brackets; give a part of it a name
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+VARIABLES x
+Init == x = ((((((((((((((((((((((((((((((((((((((((((((((TRUE \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}) \in {TRUE, FALSE}))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: bool = (
+    (
+        (
+            (
+                (
+                    (
+                        (
+                            (
+                                (
+                                    (
+                                        (
+                                            (
+                                                (
+                                                    (
+                                                        (
+                                                            (
+                                                                (
+                                                                    (
+                                                                        (
+                                                                            (
+                                                                                (
+                                                                                    (
+                                                                                        (
+                                                                                            (
+                                                                                                (
+                                                                                                    (
+                                                                                                        (
+                                                                                                            (
+                                                                                                                (
+                                                                                                                    (
+                                                                                                                        (
+                                                                                                                            (
+                                                                                                                                (
+                                                                                                                                    (
+                                                                                                                                        (
+                                                                                                                                            (
+                                                                                                                                                (
+                                                                                                                                                    (
+                                                                                                                                                        (
+                                                                                                                                                            (
+                                                                                                                                                                (
+                                                                                                                                                                    (
+                                                                                                                                                                        (
+                                                                                                                                                                            (
+                                                                                                                                                                                (
+                                                                                                                                                                                    true
+                                                                                                                                                                                    in {
+                                                                                                                                                                                        true,
+                                                                                                                                                                                        false
+                                                                                                                                                                                    }
+                                                                                                                                                                                )
+                                                                                                                                                                                in {
+                                                                                                                                                                                    true,
+                                                                                                                                                                                    false
+                                                                                                                                                                                }
+                                                                                                                                                                            )
+                                                                                                                                                                            in {
+                                                                                                                                                                                true,
+                                                                                                                                                                                false
+                                                                                                                                                                            }
+                                                                                                                                                                        )
+                                                                                                                                                                        in {
+                                                                                                                                                                            true,
+                                                                                                                                                                            false
+                                                                                                                                                                        }
+                                                                                                                                                                    )
+                                                                                                                                                                    in {
+                                                                                                                                                                        true,
+                                                                                                                                                                        false
+                                                                                                                                                                    }
+                                                                                                                                                                )
+                                                                                                                                                                in {
+                                                                                                                                                                    true,
+                                                                                                                                                                    false
+                                                                                                                                                                }
+                                                                                                                                                            )
+                                                                                                                                                            in {
+                                                                                                                                                                true,
+                                                                                                                                                                false
+                                                                                                                                                            }
+                                                                                                                                                        )
+                                                                                                                                                        in {
+                                                                                                                                                            true,
+                                                                                                                                                            false
+                                                                                                                                                        }
+                                                                                                                                                    )
+                                                                                                                                                    in {
+                                                                                                                                                        true,
+                                                                                                                                                        false
+                                                                                                                                                    }
+                                                                                                                                                )
+                                                                                                                                                in {
+                                                                                                                                                    true,
+                                                                                                                                                    false
+                                                                                                                                                }
+                                                                                                                                            )
+                                                                                                                                            in {
+                                                                                                                                                true,
+                                                                                                                                                false
+                                                                                                                                            }
+                                                                                                                                        )
+                                                                                                                                        in {
+                                                                                                                                            true,
+                                                                                                                                            false
+                                                                                                                                        }
+                                                                                                                                    )
+                                                                                                                                    in {
+                                                                                                                                        true,
+                                                                                                                                        false
+                                                                                                                                    }
+                                                                                                                                )
+                                                                                                                                in {
+                                                                                                                                    true,
+                                                                                                                                    false
+                                                                                                                                }
+                                                                                                                            )
+                                                                                                                            in {
+                                                                                                                                true,
+                                                                                                                                false
+                                                                                                                            }
+                                                                                                                        )
+                                                                                                                        in {
+                                                                                                                            true,
+                                                                                                                            false
+                                                                                                                        }
+                                                                                                                    )
+                                                                                                                    in {
+                                                                                                                        true,
+                                                                                                                        false
+                                                                                                                    }
+                                                                                                                )
+                                                                                                                in {
+                                                                                                                    true,
+                                                                                                                    false
+                                                                                                                }
+                                                                                                            )
+                                                                                                            in {
+                                                                                                                true,
+                                                                                                                false
+                                                                                                            }
+                                                                                                        )
+                                                                                                        in {
+                                                                                                            true,
+                                                                                                            false
+                                                                                                        }
+                                                                                                    )
+                                                                                                    in {
+                                                                                                        true,
+                                                                                                        false
+                                                                                                    }
+                                                                                                )
+                                                                                                in {
+                                                                                                    true,
+                                                                                                    false
+                                                                                                }
+                                                                                            )
+                                                                                            in {
+                                                                                                true,
+                                                                                                false
+                                                                                            }
+                                                                                        )
+                                                                                        in {
+                                                                                            true,
+                                                                                            false
+                                                                                        }
+                                                                                    )
+                                                                                    in {
+                                                                                        true,
+                                                                                        false
+                                                                                    }
+                                                                                )
+                                                                                in {
+                                                                                    true,
+                                                                                    false
+                                                                                }
+                                                                            )
+                                                                            in {true, false}
+                                                                        )
+                                                                        in {true, false}
+                                                                    )
+                                                                    in {true, false}
+                                                                )
+                                                                in {true, false}
+                                                            )
+                                                            in {true, false}
+                                                        )
+                                                        in {true, false}
+                                                    )
+                                                    in {true, false}
+                                                )
+                                                in {true, false}
+                                            )
+                                            in {true, false}
+                                        )
+                                        in {true, false}
+                                    )
+                                    in {true, false}
+                                )
+                                in {true, false}
+                            )
+                            in {true, false}
+                        )
+                        in {true, false}
+                    )
+                    in {true, false}
+                )
+                in {true, false}
+            )
+            in {true, false}
+        )
+        in {true, false}
+    )
+    in {true, false}
+)
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers
+VARIABLES x, y
+Start == x = 1
+Give(v) == y = v
+Init == Start /\ Give(TRUE)
+Next == x' = x /\ y' = y
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: int = 1
+var y: bool = any
 
 check:
     int in -2147483648..2147483647

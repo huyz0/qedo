@@ -227,10 +227,10 @@ impl<'a> Writer<'a> {
     /// Of a type that is one kind of record.
     fn shape(&mut self, of: TypeId, at: &Term, env: &Env) -> Out<Rc<Shape>> {
         let form = self.form(of, at, env)?;
-        match form.function.as_deref() {
-            Some(Function::Records(shapes)) if shapes.len() == 1 => Ok(shapes[0].clone()),
-            _ => unreachable!("this is a record"),
-        }
+        let Some(Function::Records(shapes)) = form.function.as_deref() else {
+            unreachable!("this is a record");
+        };
+        Ok(shapes[0].clone())
     }
 
     /// Remembers the names and the records in a type.
@@ -485,13 +485,16 @@ impl<'a> Writer<'a> {
                     return Err(self.not_a_value(term, env));
                 }
                 TermKind::Op(op, args) => {
-                    let args = done.split_off(done.len() - args.len());
+                    let parts = done.split_off(done.len() - args.len());
                     // `a /\ b /\ c` is one row in Qedo too.
-                    let depth = match (op.name, &args[..]) {
-                        ("/\\" | "\\/", [(_, a), (_, b)]) => *a.max(&(b + 1)),
-                        _ => args.iter().map(|(_, depth)| depth + 1).max().unwrap_or(0),
+                    let is_row = |arg: &Term| {
+                        ["/\\", "\\/"].contains(&op.name)
+                            && matches!(&*arg.kind, TermKind::Op(inner, _) if inner.name == op.name)
                     };
-                    let args = args.into_iter().map(|(value, _)| value).collect();
+                    let depths = (args.iter().zip(&parts))
+                        .map(|(arg, (_, depth))| depth + usize::from(!is_row(arg)));
+                    let depth = depths.max().unwrap_or(0);
+                    let args = parts.into_iter().map(|(value, _)| value).collect();
                     (self.operator(op.name, args, term, env)?, depth)
                 }
                 TermKind::Index(base, keys) if self.is_function(base, env) => {
@@ -675,7 +678,7 @@ impl<'a> Writer<'a> {
             TermKind::Word(word) => match *word {
                 "TRUE" | "FALSE" => Written {
                     code: truth(*word == "TRUE"),
-                    of: self.find.kinds.bool(Plain::One(*word == "TRUE")),
+                    of: self.type_of(term, env)?,
                 },
                 "BOOLEAN" => Written {
                     code: Rc::new(Node::Set(vec![truth(false), truth(true)])),
@@ -684,7 +687,7 @@ impl<'a> Writer<'a> {
                 _ => return Err(self.endless(term, env)),
             },
             TermKind::Symbol(id, args) => {
-                if !args.is_empty() || self.spec.symbols[id.at()].args > 0 {
+                if !args.is_empty() {
                     return self.given_symbol(*id, args, term, env);
                 }
                 let of = self.type_of(term, env)?;
@@ -1230,9 +1233,8 @@ fn without_one(code: &Code, place: &Code) -> Code {
         return code.clone();
     };
     let test = match &**test {
-        Node::Row(Op::Equal, sides) if sides[0] == add(place, 1) => {
-            row(Op::Equal, place.clone(), add(&sides[1], -1))
-        }
+        // The key is always at the left.
+        Node::Row(Op::Equal, sides) => row(Op::Equal, place.clone(), add(&sides[1], -1)),
         _ => test.clone(),
     };
     choice(test, yes.clone(), without_one(no, place))

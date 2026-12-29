@@ -164,6 +164,12 @@ fn written() {
     compare("types/written", 230);
 }
 
+/// Values of different kinds that come together.
+#[test]
+fn forms() {
+    compare("types/forms", 100);
+}
+
 /// Values that TLC computes once, or not at all.
 #[test]
 fn shared() {
@@ -208,6 +214,58 @@ fn start_with(defs: &str, value: &str) -> String {
     let spec = split(&text).unwrap();
     let (starts, steps) = parts::parts(&spec);
     write(&spec, "M", &starts, &steps).unwrap_or_else(|problem| problem.render())
+}
+
+/// How long lines are broken: each kind of expression with longer and longer names. `tests/lines.out`
+/// has each length of the names that changes where the lines end.
+#[test]
+fn lines() {
+    let terms = fs::read_to_string(folder("lines.txt")).unwrap();
+    let mut out = String::new();
+    for term in terms.lines().filter(|line| !line.is_empty()) {
+        out += &format!("=== {term}\n");
+        let mut last = String::new();
+        for length in 1..=45 {
+            let long = |name: &str| match name {
+                "a" | "b" | "c" | "s" => name.repeat(length),
+                _ => name.to_string(),
+            };
+            let mut words = Vec::new();
+            for part in term.split_inclusive(|c: char| !c.is_alphanumeric()) {
+                let end = part.len() - usize::from(!part.ends_with(char::is_alphanumeric));
+                words.push(long(&part[..end]) + &part[end..]);
+            }
+            let [a, b, c, s] = ["a", "b", "c", "s"].map(long);
+            let text = format!(
+                "EXTENDS Integers, Sequences, FiniteSets\nCONSTANTS {a}, {b}, {c}, {s}\nVARIABLE x\n\
+                 F(p, q, r) == p + q + r\nD(p, q) == [i \\in 1..9 |-> p + q + i]\n\
+                 R(p, q) == [f |-> p, g |-> q]\nE(p) == p = 1\n\
+                 Init == x = ({})\nNext == x' = x\n\\* cfg\n\
+                 CONSTANTS\n{a} = 1\n{b} = 2\n{c} = 3\n{s} = {{1, 2, 3}}\nINIT Init\nNEXT Next\n",
+                words.concat()
+            );
+            let spec = split(&text).unwrap_or_else(|message| panic!("{text}\n{message}"));
+            let (starts, steps) = parts::parts(&spec);
+            let text = write(&spec, "M", &starts, &steps).unwrap_or_else(|one| one.render());
+            let result = qedo_core::parser::parse(&text);
+            assert!(!result.has_errors(), "{text}\n{:?}", result.diagnostics);
+            let start = text.find("var x").unwrap_or_else(|| panic!("{text}"));
+            let text = &text[start..text.find("\ncheck:").unwrap()];
+            let text = text.split("\ndef ").next().unwrap();
+            // The same lines, whatever the length of the names.
+            let mut lines = text.to_string();
+            for name in [&a, &b, &c, &s] {
+                lines = lines.replace(name.as_str(), &name[..1]);
+            }
+            let lines: Vec<_> = lines.lines().map(|line| line.trim_end()).collect();
+            let lines = lines.join("\n");
+            if last != lines {
+                out += &format!("--- {length}\n{}\n", text.trim_end());
+            }
+            last = lines;
+        }
+    }
+    golden(&folder("lines.out"), &out);
 }
 
 /// Everything that could take the square of the time, use up the stack, or never end.

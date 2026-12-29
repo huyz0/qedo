@@ -342,6 +342,11 @@ impl<'a> Writer<'a> {
     ) -> Out<Written> {
         let flat = &self.spec.defs[def.at()];
         let body = match &flat.body {
+            FlatBody::Standard(takes)
+                if &*flat.name != "SelectSeq" && takes.iter().any(|count| *count > 0) =>
+            {
+                return Err(self.not_yet(&flat.name, term, env));
+            }
             FlatBody::Standard(_) => return self.library(&flat.name, args, term, env),
             FlatBody::Given(given) => {
                 let args = self.values(args, env)?;

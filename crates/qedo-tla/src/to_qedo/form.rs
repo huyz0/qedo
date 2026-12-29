@@ -135,9 +135,8 @@ pub fn is_same(from: &Form, to: &Form) -> bool {
     let function = match (&from.function, &to.function) {
         (Some(from), Some(to)) => match (&**from, &**to) {
             (Function::List(from), Function::List(to)) => is_same(from, to),
-            (Function::Tuple(from), Function::Tuple(to)) => {
-                from.len() == to.len() && are_same(from, to)
-            }
+            // Tuples of several lengths have the form of a list together.
+            (Function::Tuple(from), Function::Tuple(to)) => are_same(from, to),
             (Function::Map(key, value), Function::Map(to_key, to_value)) => {
                 is_same(key, to_key) && is_same(value, to_value)
             }
@@ -319,20 +318,11 @@ fn items(names: &Locals, code: Code, from: &Form, to: &Form) -> Result<Code> {
     }
 }
 
-/// The part of a list, tuple or map with the keys `1..n` that stands at a known place, from 0.
+/// The part of a tuple or a map with the keys `1..n` that stands at a known place, from 0.
 fn part(code: &Code, from: &Function, at: usize) -> Result<(Code, Form)> {
-    let place = int(at as i64);
     let found = match (&**code, from) {
-        (Node::Tuple(items), Function::Tuple(from)) if at < items.len() && at < from.len() => {
-            (items[at].clone(), from[at].clone())
-        }
-        (Node::List(items), Function::List(from)) if at < items.len() => {
-            (items[at].clone(), from.clone())
-        }
-        (_, Function::Tuple(from)) if at < from.len() => {
-            (index(code.clone(), place), from[at].clone())
-        }
-        (_, Function::List(from)) => (index(code.clone(), place), from.clone()),
+        (Node::Tuple(items), Function::Tuple(from)) => (items[at].clone(), from[at].clone()),
+        (_, Function::Tuple(from)) => (index(code.clone(), int(at as i64)), from[at].clone()),
         (_, Function::Map(_, from)) => (index(code.clone(), int(at as i64 + 1)), from.clone()),
         _ => return Err(MIXED),
     };
@@ -533,7 +523,6 @@ pub fn never_equal(kinds: &Kinds, a: TypeId, b: TypeId) -> bool {
 pub fn is_never(kinds: &Kinds, code: &Code, of: TypeId) -> bool {
     let kind = kinds.get(of);
     match &**code {
-        _ if kind.is_unknown => false,
         Node::Name(name) => !kind.names.contains(name),
         Node::Tuple(items) => {
             let parts = kind.function.as_ref().and_then(|of| of.tuple.as_ref());

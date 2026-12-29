@@ -188,7 +188,7 @@ pub fn row(op: Op, a: Code, b: Code) -> Code {
     Rc::new(Node::Row(op, items))
 }
 
-/// `and` or `or`, or what they are without parts.
+/// A row such as `a and b`, where `and` and `or` can also have one part or none.
 pub fn join(op: Op, items: Vec<Code>) -> Code {
     let own = |item: Code| match &*item {
         Node::Row(inner, items) if *inner == op => items.clone(),
@@ -236,11 +236,7 @@ pub fn add(code: &Code, by: i64) -> Code {
                 return plus(code, by);
             };
             let sum = if *op == Op::Plus { *last } else { -last } + by;
-            let rest = match rest {
-                [one] => one.clone(),
-                _ => Rc::new(Node::Row(*op, rest.to_vec())),
-            };
-            plus(&rest, sum)
+            plus(&join(*op, rest.to_vec()), sum)
         }
         _ => plus(code, by),
     }

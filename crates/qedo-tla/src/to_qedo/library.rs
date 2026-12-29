@@ -165,7 +165,6 @@ impl<'a> Writer<'a> {
                 }
                 return self.domain(next(), at, env);
             }
-            "\\X" => return self.product(args.collect(), at, env),
             "Len" => {
                 let list = next();
                 let kind = self.find.kinds.get(list.of).clone();
@@ -271,17 +270,14 @@ impl<'a> Writer<'a> {
                 }
                 return self.merge(next(), next(), found, at, env);
             }
-            "~>" | "-+->" | "[]" | "<>" | "\\cdot" => {
-                let help = "it says something about a whole run. Only a rule of its own can";
-                return Err(self.problem(at, env, "this is no value", help));
-            }
-            _ => {
-                let message = format!("Qedo cannot import `{name}` yet");
-                let help = "write what it means in another way";
-                return Err(self.problem(at, env, &message, help));
-            }
+            _ => return Err(self.not_yet(name, at, env)),
         };
         Ok(Written { code, of: found })
+    }
+
+    pub fn not_yet(&self, name: &str, at: &Term, env: &Env) -> Box<Problem> {
+        let message = format!("Qedo cannot import `{name}` yet");
+        self.problem(at, env, &message, "write what it means in another way")
     }
 
     fn text(&self, at: &Term, env: &Env) -> Box<Problem> {
@@ -505,34 +501,7 @@ impl<'a> Writer<'a> {
             }
             _ => {}
         }
-        if args.iter().any(|arg| self.is_operator(arg)) {
-            let message = format!("Qedo cannot import `{name}` yet");
-            let help = "write what it means in another way";
-            return Err(self.problem(term, env, &message, help));
-        }
         let args = self.values(args, env)?;
         self.operator(name, args, term, env)
-    }
-
-    /// Whether an argument is an operator and no value.
-    fn is_operator(&self, arg: &Arg) -> bool {
-        let Arg::Term(term) = arg else {
-            return false;
-        };
-        match &*term.kind {
-            TermKind::Lambda(..) => true,
-            TermKind::Local(id, args) => args.is_empty() && self.spec.locals[id.at()].args > 0,
-            TermKind::Use { def, args, .. } => {
-                let flat = &self.spec.defs[def.at()];
-                let takes = match &flat.body {
-                    crate::flat::FlatBody::Standard(takes) => takes.len(),
-                    _ => flat.params.len(),
-                };
-                args.len() < takes
-            }
-            TermKind::Symbol(id, args) => args.is_empty() && self.spec.symbols[id.at()].args > 0,
-            TermKind::Op(_, args) => args.is_empty(),
-            _ => false,
-        }
     }
 }
