@@ -29,6 +29,15 @@ const two = (first: (tracer: Tracer) => Call, second = first): Make => (tracer) 
   state,
 });
 const good = two((t) => steps(t, 1));
+/**
+ * Lets code go on at a certain moment of an order. A short timer would not do:
+ * on a slow machine it can fire while an earlier call still runs.
+ */
+const gate = () => {
+  let open = () => {};
+  const opened = new Promise<void>((resolve) => (open = resolve));
+  return { open, opened };
+};
 
 async function why(make: Make, options: ExploreOptions = {}, verifier: Parameters<typeof check>[2] = fine) {
   const problem = await check(make, options, verifier).then(
@@ -302,24 +311,35 @@ it("sees calls that do not wait", async () => {
   await refuses(after, "in the order 1,1, call 1 went on while it was not its turn");
 
   // It goes on while the final state is read.
-  const slowState: Make = (t) => ({
-    ...(two((t) => async () => { await t.checkpoint(1); t.step("a").emit(); void tick().then(() => t.checkpoint(1)); }, (t) => steps(t, 1))(t) as System),
-    state: async () => (await tick(), await tick(), await tick(), { x: 1 }),
-  });
+  const slowState: Make = (t) => {
+    const { open, opened } = gate();
+    let reads = 0;
+    return {
+      ...(two((t) => async () => { await t.checkpoint(1); t.step("a").emit(); void opened.then(() => t.checkpoint(1)); }, (t) => steps(t, 1))(t) as System),
+      state: async () => (++reads === 2 && open(), await tick(), { x: 1 }),
+    };
+  };
   await refuses(slowState, "in the order 1,1,2,2, call 1 went on while it was not its turn", { only: "1,1,2,2" });
 
   // The state waits for what a call left behind.
   const flush: Make = (t) => {
+    const { open, opened } = gate();
     const pending: Promise<void>[] = [];
-    const call = () => { t.step("a").emit(); pending.push(tick().then(() => t.checkpoint(1))); };
-    return { calls: { a: call, b: steps(t, 1) }, state: async () => (await Promise.all(pending), { x: 1 }) };
+    const call = () => { t.step("a").emit(); pending.push(opened.then(() => t.checkpoint(1))); };
+    const state = async () => {
+      if (pending.length > 0) open();
+      await Promise.all(pending);
+      return { x: 1 };
+    };
+    return { calls: { a: call, b: steps(t, 1) }, state };
   };
   await refuses(flush, "in the order 1,2,2, call 1 went on while it was not its turn");
 
   // It goes on when its order is over, or even all are.
   for (const leaves of [(t: Tracer) => t.checkpoint(1), (t: Tracer) => t.step("late").emit()]) {
-    const left = two((t) => async () => { t.step("a").emit(); await t.checkpoint(1); void tick().then(() => leaves(t)); });
-    const slow = async () => { await tick(); await tick(); return fine(); };
+    const { open, opened } = gate();
+    const left = two((t) => async () => { t.step("a").emit(); await t.checkpoint(1); void opened.then(() => leaves(t)); });
+    const slow = async () => { open(); await tick(); return fine(); };
     const problem = await why(left, { only: "1,1,2,2" }, slow);
     expect(problem.message).toMatch(/^after the order 1,1,2,2, call 1 went on while it was not its turn/);
   }
@@ -388,19 +408,15 @@ it("refuses code that no call started", async () => {
   await refuses(lazy, "in the order 1, code that no call started reached a checkpoint, such as");
   // A worker of the system goes on while the state is read.
   const worker: Make = (t) => {
-    const call: Call = async () => {
-      await t.checkpoint(1);
-      t.step("a").emit();
-      go();
-    };
-    let go = () => {};
-    void new Promise<void>((resolve) => (go = resolve)).then(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 5));
-      await t.checkpoint(1);
-    });
+    const { open, opened } = gate();
+    void opened.then(() => t.checkpoint(1));
     let reads = 0;
-    const state = async () => (++reads === 2 && (await new Promise((resolve) => setTimeout(resolve, 50))), { x: 1 });
-    return { calls: { a: call, b: call }, state };
+    const state = async () => {
+      if (++reads === 2) open();
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      return { x: 1 };
+    };
+    return { ...(two((t) => async () => { await t.checkpoint(1); t.step("a").emit(); })(t) as System), state };
   };
   await refuses(worker, "in the order 1,1,2,2, code that no call started reached a checkpoint, such as");
   // One that the first read of the state started goes on in the last one.
@@ -419,16 +435,12 @@ it("refuses code that no call started", async () => {
   };
   await refuses(lateWorker, "in the order 1,1,2,2, code that no call started reached a checkpoint, such as");
   // One logs when the order is over.
+  const { open, opened } = gate();
   const logger: Make = (t) => {
-    let reads = 0;
-    let go = () => {};
-    void new Promise<void>((resolve) => (go = resolve)).then(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 2));
-      t.step("late").emit();
-    });
-    return { ...(good(t) as System), state: () => (++reads === 2 && go(), { x: 1 }) };
+    void opened.then(() => t.step("late").emit());
+    return good(t);
   };
-  const slow = async () => { await new Promise((resolve) => setTimeout(resolve, 20)); return fine(); };
+  const slow = async () => { open(); await new Promise((resolve) => setTimeout(resolve, 5)); return fine(); };
   expect((await why(logger, { only: "1,1,2,2" }, slow)).message).toBe(
     "after the order 1,1,2,2, code that no call started logged a step while no call was running. A call must wait for its steps",
   );
