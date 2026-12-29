@@ -95,6 +95,12 @@ fn written<'a>(
             parts.once.push((name, code, place));
         }
     }
+    if let Some(rule) = &spec.view {
+        let flat = &spec.defs[rule.def.at()];
+        if let (FlatBody::Term(body), Some(place)) = (&flat.body, flat.place) {
+            parts.view = Some((writer.write(body, &env(place.file))?.code, place));
+        }
+    }
     parts.actions = writer.actions(steps)?;
     writer.write_defs()?;
     // Mistakes that have no place of their own are said to be here.
