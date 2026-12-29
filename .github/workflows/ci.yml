@@ -326,7 +326,9 @@ jobs:
       - name: Compare the levels of TLA+ terms with TLC
         run: python3 crates/qedo-tla/tests/sany/levels.py tla2tools.jar crates/qedo-tla/tests
       - name: Compare flat TLA+ models with their modules in TLC
-        run: python3 crates/qedo-tla/tests/sany/flat.py tla2tools.jar crates/qedo-tla/tests/flat
+        run: |
+          python3 crates/qedo-tla/tests/sany/flat.py tla2tools.jar crates/qedo-tla/tests/flat
+          python3 crates/qedo-tla/tests/sany/flat.py tla2tools.jar crates/qedo-tla/tests/time
 
   # Mutation testing on the lines a pull request changes: every mutant that
   # still compiles must make some test fail. Run a whole crate locally with
