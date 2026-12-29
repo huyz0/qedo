@@ -294,11 +294,35 @@ y147 = (<<[a |-> 1], [a |-> {}]>>)
     <<[a: 1], [a: set {}]>>
 y148 = (<<[a |-> <<>>], [a |-> <<1>>], [a |-> lst]>>)
     <<[a: <<>>], [a: <<1>>], [a: list of (int)]>>
-y149 = (UNION {})
+y149 = (<<[a |-> [k \in {5} |-> 1]].a[5], [a |-> [k \in {TRUE} |-> 1]].a[TRUE]>>)
+    <<1, 1>>
+y150 = (<<[a |-> [k \in {5} |-> 1]].a[5], [a |-> [k \in {5} |-> TRUE]].a[5]>>)
+    <<1, TRUE>>
+y151 = (<<[a |-> [b |-> 1]].a.b, [a |-> [c |-> 1]].a.c>>)
+    <<1, 1>>
+y152 = (<<[a |-> [b |-> 1]].a.b, [a |-> [b |-> TRUE]].a.b>>)
+    <<1, TRUE>>
+y153 = ({SelectSeq(<<>>, LAMBDA k : TRUE), <<1>>})
+    set of (list of (1))
+y154 = ({SelectSeq(<<>>, LAMBDA k : TRUE), <<{1}>>})
+    set of (list of (set {1}))
+y155 = (<<[a |-> SelectSeq(<<>>, LAMBDA k : TRUE)], [a |-> <<{<<1, 2>>}>>]>>)
+    <<[a: list of (nothing)], [a: <<set {(1 :> 1, 2 :> 2)}>>]>>
+y156 = (IF N = 3 THEN SelectSeq(<<>>, LAMBDA k : TRUE) ELSE [k \in 1..2 |-> 1])
+    list of (1)
+y157 = (SelectSeq(<<>>, LAMBDA k : TRUE) = [k \in 1..2 |-> 1])
+    bool
+y158 = (SelectSeq(<<>>, LAMBDA k : TRUE) = <<1, TRUE>>)
+    bool
+y159 = (SelectSeq(<<>>, LAMBDA k : TRUE) = [k \in {5} |-> 1])
+    bool
+y160 = (SelectSeq(<<>>, LAMBDA k : TRUE) = [k \in (IF N = 3 THEN {} ELSE {5}) |-> 1])
+    bool
+y161 = (UNION {})
     set {}
-y150 = (UNION {{}})
+y162 = (UNION {{}})
     set {}
-y151 = (SUBSET {})
+y163 = (SUBSET {})
     set {{}}
-y152 = (SUBSET {{}})
+y164 = (SUBSET {{}})
     set {{}, {{}}}

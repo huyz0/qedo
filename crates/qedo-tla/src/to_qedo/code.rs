@@ -425,13 +425,17 @@ fn filled(parts: &[String], space: usize) -> String {
     let mut text = String::new();
     let mut length = space;
     for (at, part) in parts.iter().enumerate() {
-        // With the comma behind it and the space before it.
-        if at > 0 && length + part.len() + 2 > WIDTH {
-            text.push_str(&format!("\n{}", " ".repeat(space)));
-            length = space;
-        } else if at > 0 {
-            text.push(' ');
-            length += 1;
+        match at {
+            0 => {}
+            // With the comma behind it and the space before it.
+            _ if length + part.len() + 2 > WIDTH => {
+                text.push_str(&format!("\n{}", " ".repeat(space)));
+                length = space;
+            }
+            _ => {
+                text.push(' ');
+                length += 1;
+            }
         }
         text.push_str(part);
         length += part.len();
@@ -596,9 +600,7 @@ impl Text<'_> {
         let all = |items: &[Code]| items.iter().map(own).collect::<Vec<_>>();
         let (open, parts, close) = match &**code {
             Node::Def(def, args) if !args.is_empty() => (self.def(*def) + "(", all(args), ")"),
-            Node::Call(function, args) if !args.is_empty() => {
-                (format!("{function}("), all(args), ")")
-            }
+            Node::Call(function, args) => (format!("{function}("), all(args), ")"),
             Node::Tuple(items) => ("(".to_string(), all(items), ")"),
             Node::List(items) => ("[".to_string(), all(items), "]"),
             Node::Set(items) => ("{".to_string(), all(items), "}"),
@@ -679,7 +681,7 @@ impl Text<'_> {
                     }
                 }
             }
-            Node::Row(op, items) if *op != Op::To => {
+            Node::Row(op, items) => {
                 let (word, level) = op.text();
                 let mut lines = String::new();
                 for (at, item) in items.iter().enumerate() {
@@ -709,8 +711,8 @@ impl Text<'_> {
                     Node::If(_) => self.lines(no, space),
                     _ => self.block(no, IF, space, 5),
                 };
-                let is_short = !yes.contains('\n') && !test.contains('\n');
-                let between = match is_short && space + yes.len() + test.len() + 9 <= WIDTH {
+                // This is never so if one of them takes several lines.
+                let between = match space + yes.len() + test.len() + 9 <= WIDTH {
                     true => " ",
                     false => &new,
                 };

@@ -189,22 +189,58 @@ State of y148:
 /\ y148 = <<[a |-> <<>>], [a |-> <<1>>], [a |-> <<4, 5>>]>>
 
 State of y149:
-/\ y149 = {}
+/\ y149 = <<1, 1>>
 
 State of y15:
 /\ y15 = <<[a |-> 1], <<1>>>>
 
 State of y150:
-/\ y150 = {}
+/\ y150 = <<1, TRUE>>
 
 State of y151:
-/\ y151 = {{}}
+/\ y151 = <<1, 1>>
 
 State of y152:
-/\ y152 = {{}, {{}}}
+/\ y152 = <<1, TRUE>>
+
+State of y153:
+/\ y153 = {<<>>, <<1>>}
+
+State of y154:
+/\ y154 = {<<>>, <<{1}>>}
+
+State of y155:
+/\ y155 = <<[a |-> <<>>], [a |-> <<{<<1, 2>>}>>]>>
+
+State of y156:
+/\ y156 = <<>>
+
+State of y157:
+/\ y157 = FALSE
+
+State of y158:
+/\ y158 = FALSE
+
+State of y159:
+/\ y159 = FALSE
 
 State of y16:
 /\ y16 = <<{1}, <<1>>>>
+
+State of y160:
+/\ y160 = TRUE
+
+State of y161:
+/\ y161 = {}
+
+State of y162:
+/\ y162 = {}
+
+State of y163:
+/\ y163 = {{}}
+
+State of y164:
+/\ y164 = {{}, {{}}}
 
 State of y17:
 /\ y17 = <<{1}, (5 :> 1)>>

@@ -82,4 +82,7 @@ exclude_re = [
     "replace < with (<=|>) in Distinct::is_new",
     # Speed only: actions without parameters have one empty set of arguments.
     "replace Calls<'a>::has_parameters -> bool with true",
+    # How deep definitions are written out is only a guard against running out
+    # of memory. Definitions that use themselves are refused before.
+    "delete field level from struct Env expression in with_all",
 ]

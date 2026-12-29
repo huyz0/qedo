@@ -1499,47 +1499,64 @@ var x: set of int = {
     17,
     18
 }
-=== <<a, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200, 1300, 1400, 1500, 1600, 1700>>
+=== <<a, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129>>
 --- 1
-var x: (int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int) = (
-    a, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200, 1300, 1400, 1500,
-    1600, 1700
+var x: (int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int) = (
+    a, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117,
+    118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129
 )
---- 7
-var x: (int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int) = (
-    aaaaaaa, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200, 1300, 1400,
-    1500, 1600, 1700
+--- 3
+var x: (int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int) = (
+    aaa, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116,
+    117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129
+)
+--- 8
+var x: (int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int) = (
+    aaaaaaaa, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115,
+    116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129
 )
 --- 13
-var x: (int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int) = (
-    aaaaaaaaaaaaa, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200, 1300,
-    1400, 1500, 1600, 1700
+var x: (int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int) = (
+    aaaaaaaaaaaaa, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114,
+    115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129
 )
---- 19
-var x: (int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int) = (
-    aaaaaaaaaaaaaaaaaaa, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200,
-    1300, 1400, 1500, 1600, 1700
+--- 18
+var x: (int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int) = (
+    aaaaaaaaaaaaaaaaaa, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113,
+    114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129
 )
 --- 21
-var x: (int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int) = (
+var x: (int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int) = (
     aaaaaaaaaaaaaaaaaaaaa,
-    100,
-    200,
-    300,
-    400,
-    500,
-    600,
-    700,
-    800,
-    900,
-    1000,
-    1100,
-    1200,
-    1300,
-    1400,
-    1500,
-    1600,
-    1700
+    101,
+    102,
+    103,
+    104,
+    105,
+    106,
+    107,
+    108,
+    109,
+    110,
+    111,
+    112,
+    113,
+    114,
+    115,
+    116,
+    117,
+    118,
+    119,
+    120,
+    121,
+    122,
+    123,
+    124,
+    125,
+    126,
+    127,
+    128,
+    129
 )
 === {-a, a - 5, a + (-5), -(-a), -(a + b), a * (-3)}
 --- 1
@@ -2202,6 +2219,248 @@ var x: (int, int, int) = (
         else 2
     ),
     aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+)
+=== IF a = b THEN IF b = c THEN 1 ELSE a ELSE 3
+--- 1
+var x: int = (1 if b == c else a) if a == b else 3
+--- 10
+var x: int = (
+    (1 if bbbbbbbbbb == cccccccccc else aaaaaaaaaa) if aaaaaaaaaa == bbbbbbbbbb else 3
+)
+--- 12
+var x: int = (
+    (1 if bbbbbbbbbbbb == cccccccccccc else aaaaaaaaaaaa)
+    if aaaaaaaaaaaa == bbbbbbbbbbbb
+    else 3
+)
+--- 24
+var x: int = (
+    (
+        1 if bbbbbbbbbbbbbbbbbbbbbbbb == cccccccccccccccccccccccc
+        else aaaaaaaaaaaaaaaaaaaaaaaa
+    )
+    if aaaaaaaaaaaaaaaaaaaaaaaa == bbbbbbbbbbbbbbbbbbbbbbbb
+    else 3
+)
+--- 36
+var x: int = (
+    (
+        1
+        if bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb == cccccccccccccccccccccccccccccccccccc
+        else aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    )
+    if aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa == bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    else 3
+)
+--- 39
+var x: int = (
+    (
+        1
+        if (
+            bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+            == ccccccccccccccccccccccccccccccccccccccc
+        )
+        else aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    )
+    if aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa == bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    else 3
+)
+--- 41
+var x: int = (
+    (
+        1
+        if (
+            bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+            == ccccccccccccccccccccccccccccccccccccccccc
+        )
+        else aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    )
+    if (
+        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        == bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    )
+    else 3
+)
+=== IF IF a = b THEN E(b) ELSE E(c) THEN 1 ELSE a
+--- 1
+var x: int = 1 if (E(b) if a == b else E(c)) else a
+--- 10
+var x: int = (
+    1 if (E(bbbbbbbbbb) if aaaaaaaaaa == bbbbbbbbbb else E(cccccccccc)) else aaaaaaaaaa
+)
+--- 12
+var x: int = (
+    1 if (E(bbbbbbbbbbbb) if aaaaaaaaaaaa == bbbbbbbbbbbb else E(cccccccccccc))
+    else aaaaaaaaaaaa
+)
+--- 15
+var x: int = (
+    1
+    if (E(bbbbbbbbbbbbbbb) if aaaaaaaaaaaaaaa == bbbbbbbbbbbbbbb else E(ccccccccccccccc))
+    else aaaaaaaaaaaaaaa
+)
+--- 16
+var x: int = (
+    1
+    if (
+        E(bbbbbbbbbbbbbbbb) if aaaaaaaaaaaaaaaa == bbbbbbbbbbbbbbbb else E(cccccccccccccccc)
+    )
+    else aaaaaaaaaaaaaaaa
+)
+--- 17
+var x: int = (
+    1
+    if (
+        E(bbbbbbbbbbbbbbbbb) if aaaaaaaaaaaaaaaaa == bbbbbbbbbbbbbbbbb
+        else E(ccccccccccccccccc)
+    )
+    else aaaaaaaaaaaaaaaaa
+)
+--- 23
+var x: int = (
+    1
+    if (
+        E(bbbbbbbbbbbbbbbbbbbbbbb)
+        if aaaaaaaaaaaaaaaaaaaaaaa == bbbbbbbbbbbbbbbbbbbbbbb
+        else E(ccccccccccccccccccccccc)
+    )
+    else aaaaaaaaaaaaaaaaaaaaaaa
+)
+--- 39
+var x: int = (
+    1
+    if (
+        E(bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb)
+        if (
+            aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+            == bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+        )
+        else E(ccccccccccccccccccccccccccccccccccccccc)
+    )
+    else aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+)
+=== {i + a : i \in (IF E(a) THEN s ELSE {c})}
+--- 1
+var x: set of int = {i + a for i in (s if E(a) else {c})}
+--- 10
+var x: set of int = {
+    i + aaaaaaaaaa
+    for i in (ssssssssss if E(aaaaaaaaaa) else {cccccccccc})
+}
+--- 21
+var x: set of int = {
+    i + aaaaaaaaaaaaaaaaaaaaa
+    for i in (
+        sssssssssssssssssssss if E(aaaaaaaaaaaaaaaaaaaaa) else {ccccccccccccccccccccc}
+    )
+}
+--- 24
+var x: set of int = {
+    i + aaaaaaaaaaaaaaaaaaaaaaaa
+    for i in (
+        ssssssssssssssssssssssss if E(aaaaaaaaaaaaaaaaaaaaaaaa)
+        else {cccccccccccccccccccccccc}
+    )
+}
+--- 37
+var x: set of int = {
+    i + aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    for i in (
+        sssssssssssssssssssssssssssssssssssss
+        if E(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)
+        else {ccccccccccccccccccccccccccccccccccccc}
+    )
+}
+=== {i \in s : IF i = a THEN E(b) ELSE E(c)}
+--- 1
+var x: set of int = {i for i in s if (E(b) if i == a else E(c))}
+--- 9
+var x: set of int = {
+    i
+    for i in sssssssss
+    if (E(bbbbbbbbb) if i == aaaaaaaaa else E(ccccccccc))
+}
+--- 21
+var x: set of int = {
+    i
+    for i in sssssssssssssssssssss
+    if (
+        E(bbbbbbbbbbbbbbbbbbbbb) if i == aaaaaaaaaaaaaaaaaaaaa else E(ccccccccccccccccccccc)
+    )
+}
+--- 22
+var x: set of int = {
+    i
+    for i in ssssssssssssssssssssss
+    if (
+        E(bbbbbbbbbbbbbbbbbbbbbb) if i == aaaaaaaaaaaaaaaaaaaaaa
+        else E(cccccccccccccccccccccc)
+    )
+}
+--- 34
+var x: set of int = {
+    i
+    for i in ssssssssssssssssssssssssssssssssss
+    if (
+        E(bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb)
+        if i == aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        else E(cccccccccccccccccccccccccccccccccc)
+    )
+}
+=== {i \in s : i > a /\ \E j \in (IF E(b) THEN s ELSE {c}) : j = i}
+--- 1
+var x: set of int = {i for i in s if i > a and (some j in (s if E(b) else {c}): j == i)}
+--- 2
+var x: set of int = {
+    i
+    for i in ss
+    if i > aa and (some j in (ss if E(bb) else {cc}): j == i)
+}
+--- 10
+var x: set of int = {
+    i
+    for i in ssssssssss
+    if (
+        i > aaaaaaaaaa
+        and (some j in (ssssssssss if E(bbbbbbbbbb) else {cccccccccc}): j == i)
+    )
+}
+--- 15
+var x: set of int = {
+    i
+    for i in sssssssssssssss
+    if (
+        i > aaaaaaaaaaaaaaa
+        and (
+            some j in (sssssssssssssss if E(bbbbbbbbbbbbbbb) else {ccccccccccccccc}): j == i
+        )
+    )
+}
+--- 16
+var x: set of int = {
+    i
+    for i in ssssssssssssssss
+    if (
+        i > aaaaaaaaaaaaaaaa
+        and (
+            some j in (ssssssssssssssss if E(bbbbbbbbbbbbbbbb) else {cccccccccccccccc}): (
+                j == i
+            )
+        )
+    )
+}
+=== \A i \in (IF E(a) THEN s ELSE {b}), j \in (IF E(b) THEN s ELSE {c}) : i > j
+--- 1
+var x: bool = all i in (s if E(a) else {b}): all j in (s if E(b) else {c}): i > j
+--- 3
+var x: bool = (
+    all i in (sss if E(aaa) else {bbb}): all j in (sss if E(bbb) else {ccc}): i > j
+)
+--- 5
+var x: bool = (
+    all i in (sssss if E(aaaaa) else {bbbbb}): all j in (sssss if E(bbbbb) else {ccccc}): (
+        i > j
+    )
 )
 === w
 --- 1

@@ -45,7 +45,7 @@ a \in {b, c, a + b}
 a + b \in s \cup {c}
 {a, b, c, 11, 12, 13, 14, 15, 16, 17}
 {a, b, c, 11, 12, 13, 14, 15, 16, 17, 18}
-<<a, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200, 1300, 1400, 1500, 1600, 1700>>
+<<a, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129>>
 {-a, a - 5, a + (-5), -(-a), -(a + b), a * (-3)}
 {a - b, -1, -2, -3, -4, -5, -6, -7, -8, -9, -10, -11, -12}
 (3 :> a + b @@ 4 :> F(a, b, c))
@@ -61,6 +61,12 @@ a..F(a, b, c)
 <<IF a = b THEN F(a, b, c) ELSE c, a>>
 {IF a = b /\ b = c THEN a ELSE IF a = c THEN b + a ELSE c}
 <<IF E(a) THEN 1 ELSE 2, IF \A i \in s : i > a THEN 1 ELSE 2, a>>
+IF a = b THEN IF b = c THEN 1 ELSE a ELSE 3
+IF IF a = b THEN E(b) ELSE E(c) THEN 1 ELSE a
+{i + a : i \in (IF E(a) THEN s ELSE {c})}
+{i \in s : IF i = a THEN E(b) ELSE E(c)}
+{i \in s : i > a /\ \E j \in (IF E(b) THEN s ELSE {c}) : j = i}
+\A i \in (IF E(a) THEN s ELSE {b}), j \in (IF E(b) THEN s ELSE {c}) : i > j
 w
 <<w, a>>
 <<w>>

@@ -460,7 +460,6 @@ impl<'a> Writer<'a> {
                 TermKind::Op(..) if self.with_endless(term, env).is_some() => {
                     waiting.extend(self.with_endless(term, env).map(|(set, _)| set));
                 }
-                TermKind::Op(op, _) if ["UNCHANGED", "ENABLED", "'"].contains(&op.name) => {}
                 TermKind::Op(_, args) => waiting.extend(args),
                 TermKind::Index(base, _) if !self.is_function(base, env) => {
                     waiting.push(base);
@@ -502,15 +501,16 @@ impl<'a> Writer<'a> {
                 TermKind::Index(base, keys) if self.is_function(base, env) => {
                     (self.value_at(base, keys, term, env)?, 0)
                 }
+                // `r.a.b.c` is no deeper than the type of `r`, which has a limit of its own.
                 TermKind::Index(_, keys) => {
                     let (base, depth) = done.pop().expect("the base comes first");
                     let key = self.key(keys, env)?;
-                    (self.index(base, key, term, env)?, depth + 1)
+                    (self.index(base, key, term, env)?, depth)
                 }
                 TermKind::Field(_, name) => {
                     let (base, depth) = done.pop().expect("the base comes first");
                     let key = self.name(Name::String(name.clone()));
-                    (self.index(base, key, term, env)?, depth + 1)
+                    (self.index(base, key, term, env)?, depth)
                 }
                 _ => (self.other(term, env)?, 0),
             };

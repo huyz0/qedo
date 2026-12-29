@@ -486,7 +486,7 @@ pub fn kinds_of(kind: &Type) -> [bool; 5] {
 /// when it compares a number with a set, but a model value is just another value.
 pub fn are_apart(kinds: &Kinds, a: TypeId, b: TypeId) -> Option<bool> {
     let (one, other) = (kinds.get(a), kinds.get(b));
-    if a == NOTHING || b == NOTHING {
+    if [a, b].contains(&NOTHING) {
         return Some(false);
     }
     let mut both = kinds_of(one).into_iter().zip(kinds_of(other));
@@ -505,7 +505,7 @@ pub fn are_apart(kinds: &Kinds, a: TypeId, b: TypeId) -> Option<bool> {
 /// Qedo does not accept such a comparison.
 pub fn never_equal(kinds: &Kinds, a: TypeId, b: TypeId) -> bool {
     let (one, other) = (kinds.get(a), kinds.get(b));
-    if one.is_unknown || other.is_unknown {
+    if [one, other].iter().any(|kind| kind.is_unknown) {
         return false;
     }
     let [mut one_has, mut other_has] = [kinds_of(one), kinds_of(other)];

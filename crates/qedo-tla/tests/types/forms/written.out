@@ -803,19 +803,89 @@ type A = { a: list of int }
 var y148: (A, A, A) = (A { a: [] }, A { a: [1] }, A { a: lst })
 def lst = [4, 5] if N > 2 else []
 
+(<<[a |-> [k \in {5} |-> 1]].a[5], [a |-> [k \in {TRUE} |-> 1]].a[TRUE]>>)
+const N = 3
+const Keys = {5}
+const Keys_2 = {true}
+type A = { a: map Keys to int }
+type A_2 = { a: map Keys_2 to int }
+var y149: (int, int) = (
+    A { a: {k: 1 for k in {5}} }.a[5],
+    A_2 { a: {k: 1 for k in {true}} }.a[true]
+)
+
+(<<[a |-> [k \in {5} |-> 1]].a[5], [a |-> [k \in {5} |-> TRUE]].a[5]>>)
+const N = 3
+const Keys = {5}
+type A = { a: map Keys to int }
+type A_2 = { a: map Keys to bool }
+var y150: (int, bool) = (
+    A { a: {k: 1 for k in {5}} }.a[5],
+    A_2 { a: {k: true for k in {5}} }.a[5]
+)
+
+(<<[a |-> [b |-> 1]].a.b, [a |-> [c |-> 1]].a.c>>)
+const N = 3
+type A = { a: B }
+type A_2 = { a: C }
+type B = { b: int }
+type C = { c: int }
+var y151: (int, int) = (A { a: B { b: 1 } }.a.b, A_2 { a: C { c: 1 } }.a.c)
+
+(<<[a |-> [b |-> 1]].a.b, [a |-> [b |-> TRUE]].a.b>>)
+const N = 3
+type A = { a: B }
+type A_2 = { a: B_2 }
+type B = { b: int }
+type B_2 = { b: bool }
+var y152: (int, bool) = (A { a: B { b: 1 } }.a.b, A_2 { a: B_2 { b: true } }.a.b)
+
+({SelectSeq(<<>>, LAMBDA k : TRUE), <<1>>})
+const N = 3
+var y153: set of list of int = {[x for x in [] if true], [1]}
+
+({SelectSeq(<<>>, LAMBDA k : TRUE), <<{1}>>})
+const N = 3
+var y154: set of list of set of int = {[x for x in [] if true], [{1}]}
+
+(<<[a |-> SelectSeq(<<>>, LAMBDA k : TRUE)], [a |-> <<{<<1, 2>>}>>]>>)
+const N = 3
+type A = { a: list of set of (int, int) }
+var y155: (A, A) = (A { a: [x for x in [] if true] }, A { a: [{(1, 2)}] })
+
+(IF N = 3 THEN SelectSeq(<<>>, LAMBDA k : TRUE) ELSE [k \in 1..2 |-> 1])
+const N = 3
+var y156: list of int = [x for x in [] if true] if N == 3 else [1 for k in 1..2]
+
+(SelectSeq(<<>>, LAMBDA k : TRUE) = [k \in 1..2 |-> 1])
+const N = 3
+var y157: bool = [x for x in [] if true] == [1 for k in 1..2]
+
+(SelectSeq(<<>>, LAMBDA k : TRUE) = <<1, TRUE>>)
+const N = 3
+var y158: bool = [x for x in [] if true] == [1, true]
+
+(SelectSeq(<<>>, LAMBDA k : TRUE) = [k \in {5} |-> 1])
+const N = 3
+var y159: bool = {} == {k: 1 for k in {5}}
+
+(SelectSeq(<<>>, LAMBDA k : TRUE) = [k \in (IF N = 3 THEN {} ELSE {5}) |-> 1])
+const N = 3
+var y160: bool = {} == {k: 1 for k in ({} if N == 3 else {5})}
+
 (UNION {})
 const N = 3
-var y149: set of int = {}
+var y161: set of int = {}
 
 (UNION {{}})
 const N = 3
-var y150: set of int = {x for s in {{}} for x in s}
+var y162: set of int = {x for s in {{}} for x in s}
 
 (SUBSET {})
 const N = 3
-var y151: set of set of int = powerset({})
+var y163: set of set of int = powerset({})
 
 (SUBSET {{}})
 const N = 3
-var y152: set of set of set of int = powerset({{}})
+var y164: set of set of set of int = powerset({{}})
 
