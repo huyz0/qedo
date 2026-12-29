@@ -2,7 +2,11 @@
 
 ## Build and test
 
-You need stable Rust. Some tests of `qedo prove` also need `z3` on the `PATH`.
+You need stable Rust. The tests of proofs also need `z3` on the `PATH`, in the version that [`z3.txt`](crates/qedo-checker/z3.txt) names, because another one can find other proofs and examples. This puts it in a folder of your choice:
+
+```sh
+python3 tools/z3/z3.py install ~/.local/bin
+```
 
 ```sh
 cargo test --workspace
@@ -24,6 +28,8 @@ rustc-wrapper = "sccache"
 ```
 
 `sccache --show-stats` tells what it reused. It refuses to run where `CARGO_INCREMENTAL=1` is set, so leave that variable out. It is not in the repository's own settings, because then nobody could build Qedo without it. CI uses it through [`.github/actions/rust`](.github/actions/rust/action.yml).
+
+Qedo follows the latest Z3. A nightly job fails when there is a new one, after it has run the proofs with it. Then run `python3 tools/z3/z3.py update`, run the tests, and commit the new list. If a proof is lost, make it work again instead of changing the test.
 
 The other parts have their own instructions: [`web/`](web/README.md), [`web/studio/`](web/studio/README.md), [`libs/go/`](libs/go/README.md) and [`libs/jvm/`](libs/jvm/README.md).
 
