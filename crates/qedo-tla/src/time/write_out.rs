@@ -9,6 +9,8 @@ use std::collections::{HashMap, HashSet};
 const MAX_MADE: usize = 1_000_000;
 /// How many formulas may be inside each other.
 const MAX_DEPTH: usize = 100;
+/// How many names in a row may stand for a step in `<<A>>_v`.
+const MAX_NAMES: usize = 1000;
 
 /// The formulas that the `.cfg` file names. [`FormulaKind::Steps`] and [`FormulaKind::Once`] may be
 /// anywhere in them.
@@ -320,14 +322,18 @@ impl Writer<'_> {
     fn is_act(&self, term: &Term, changes: bool) -> bool {
         let mut term = term;
         // The parameters of the definitions around `term`, with their arguments.
-        let mut given: Vec<(&[LocalId], &[Term])> = Vec::new();
-        // What `term` is used with, if it is the argument for an operator.
-        let mut applied: &[Term] = &[];
-        // More names than this in a row are not looked at.
-        for _ in 0..MAX_DEPTH {
-            term = match &*term.kind {
+        let mut given: Vec<Given> = Vec::new();
+        // The last one in `given` whose names `term` can use.
+        let mut around = None;
+        // What `term` is used with, if it is the argument for an operator, and the `around` of that.
+        let mut applied: (&[Term], Option<usize>) = (&[], None);
+        for _ in 0..MAX_NAMES {
+            let (params, (args, names), body) = match &*term.kind {
                 TermKind::Action { changes: this, .. } => return *this == changes,
-                TermKind::Let { body, .. } => body,
+                TermKind::Let { body, .. } => {
+                    term = body;
+                    continue;
+                }
                 TermKind::Use { def, args, .. } => {
                     let flat = &self.spec.defs[def.at()];
                     let FlatBody::Term(body) = &flat.body else {
@@ -335,35 +341,47 @@ impl Writer<'_> {
                     };
                     // An operator without arguments here gets those that it is used with.
                     let args = match args.is_empty() && !flat.params.is_empty() {
-                        true => std::mem::take(&mut applied),
-                        false => args,
+                        true => applied,
+                        false => (&args[..], around),
                     };
-                    given.push((&flat.params, args));
-                    body
+                    (&flat.params, args, body)
                 }
-                TermKind::Lambda(params, body) => {
-                    given.push((params, std::mem::take(&mut applied)));
-                    body
-                }
+                TermKind::Lambda(params, body) => (params, applied, body),
                 TermKind::Local(id, args) => {
-                    let find = |(params, _): &(&[LocalId], _)| params.contains(id);
-                    let Some(at) = given.iter().rposition(find) else {
-                        return false;
-                    };
-                    let (params, values) = given[at];
-                    given.truncate(at);
                     // An operator may be handed on by its name alone.
                     if !args.is_empty() {
-                        applied = args;
+                        applied = (args, around);
                     }
-                    let place = params.iter().position(|param| param == id);
-                    match values.get(place.expect("it was found")) {
-                        Some(value) => value,
-                        None => return false,
+                    let mut found = None;
+                    while let (Some(at), None) = (around, found) {
+                        let one = &given[at];
+                        around = one.around;
+                        found = one.params.iter().position(|param| param == id);
+                        if let Some(place) = found {
+                            let Some(value) = one.args.get(place) else {
+                                return false;
+                            };
+                            term = value;
+                            around = one.names;
+                        }
                     }
+                    if found.is_none() {
+                        return false;
+                    }
+                    continue;
                 }
                 _ => return false,
             };
+            term = body;
+            if !params.is_empty() {
+                given.push(Given {
+                    params,
+                    args,
+                    names,
+                    around,
+                });
+                around = Some(given.len() - 1);
+            }
         }
         false
     }
@@ -507,6 +525,16 @@ impl Writer<'_> {
         self.spec.defs.push(def);
         id
     }
+}
+
+/// A definition with arguments, for `is_act`. The numbers are places in the list of these.
+struct Given<'t> {
+    params: &'t [LocalId],
+    args: &'t [Term],
+    /// The one whose names `args` can use, with those around it.
+    names: Option<usize>,
+    /// The next one whose names the body can use.
+    around: Option<usize>,
 }
 
 /// What a name means in a copy.

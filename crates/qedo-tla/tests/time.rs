@@ -266,6 +266,14 @@ fn shapes() {
             "LET map(p(_), v) == p(v) two(p(_)) == map(p, 1) IN []<>two(LAMBDA a : <<Next>>_x)",
             "often",
         ),
+        (
+            "LET map(p(_), v) == p(v) two(p(_)) == map(p, <<Next>>_x) IN []<>two(LAMBDA a : a)",
+            "often",
+        ),
+        (
+            "LET map(p(_), v) == p(v) t(i) == i IN []<>map(t, <<Next>>_x)",
+            "often",
+        ),
         // `LET`s in `LET`s of a copy, where only the argument speaks of time.
         (
             "LET s(P) == LET a == P b == a d == b e == d IN e IN s(<>(x = 1))",
@@ -660,6 +668,9 @@ SPECIFICATION Spec\nPROPERTY Prop"
     let lets: String = (0..1000).map(|i| format!("l{i} == x + {i} ")).collect();
     let uses: String = (0..1000).map(|i| format!("\n  /\\ <>(l{i} = 0)")).collect();
     let many = format!("LET {lets} IN {uses}");
+    check((String::new(), many), large);
+    let wide = format!("LET w(i) == {}\n", row("i = 0", "\\/", 5000));
+    let many = format!("{wide} IN {}", row("<>w(x)", "/\\", 1000));
     check((String::new(), many), large);
     let defs = format!("F(P) == <>({}\n)\n", row("P", "\\/", 50_000));
     check((defs, row("F(x = 0)", "/\\", 1000)), large);
