@@ -3609,7 +3609,10 @@ fn facts_about_many_divisions() {
 /// answers like this: a small letter for a step, a large one for whether the
 /// proved rules imply the rule. Without a proof, the rule with the number `example`
 /// has an example.
-fn asked_with_example(example: &str, answer: impl Fn(&str, char) -> bool) -> (String, String) {
+fn verdicts_with_example(
+    example: &str,
+    answer: impl Fn(&str, char) -> bool,
+) -> (String, Vec<qedo_induct::Outcome>) {
     let src = "var x: int = 0\naction Go:\n    x += 1\n\
                expect \"a\": always x != 71\nexpect \"b\": always x != 72\n\
                expect \"c\": always x != 73\ncheck:\n    deadlock off\n";
@@ -3638,14 +3641,20 @@ fn asked_with_example(example: &str, answer: impl Fn(&str, char) -> bool) -> (St
             asked.push(rule);
             match proves {
                 true => Answer::Unsat,
-                false => Answer::Unknown("no answer".into()),
+                false => Answer::Unknown(format!("no answer to {asked}")),
             }
         });
         Ok(answers.collect())
     };
     let model = qedo_core::parse(src).model;
     let report = prove(src, &model, at_most(1), &mut ask, &mut |_, _| true).unwrap();
-    let proved = report.unwrap().rules.into_iter();
+    (asked, report.unwrap().rules)
+}
+
+/// The same questions, and the rules that are proved.
+fn asked_with_example(example: &str, answer: impl Fn(&str, char) -> bool) -> (String, String) {
+    let (asked, rules) = verdicts_with_example(example, answer);
+    let proved = rules.into_iter();
     let proved = proved.filter(|r| r.verdict == Verdict::Proved && r.name.len() == 1);
     (asked, proved.map(|r| r.name).collect())
 }
@@ -3687,6 +3696,19 @@ fn proved_rules_can_imply_others() {
     let all = |asked| pair(asked, "abc");
     assert_eq!(asked_with_example("73", chain), all("abcbccABbc"));
     assert_eq!(asked_about_rules(chain), all("abcbccABCbc"));
+}
+
+/// Another try without an answer keeps the reason of the first one.
+#[test]
+fn the_first_reason_stays() {
+    let answer = |asked: &str, rule| match rule {
+        'c' => !asked.contains('c'),
+        _ => "aB".contains(rule),
+    };
+    let (asked, rules) = verdicts_with_example("no rule", answer);
+    assert_eq!(asked, "abcacaBCcC");
+    let reason = Verdict::Unknown("no answer to abcac".into());
+    assert_eq!(rules[2].verdict, reason);
 }
 
 /// Two rules without a proof that imply each other do not prove each other.
