@@ -265,6 +265,24 @@ State of x72:
 State of x73:
 /\ x73 = <<<<1, 1>>, <<8, 3>>, <<3, 3>>>>
 
+State of x74:
+/\ x74 = <<FALSE, TRUE>>
+
+State of x75:
+/\ x75 = <<TRUE, TRUE, TRUE>>
+
+State of x76:
+/\ x76 = 577
+
+State of x77:
+/\ x77 = 72
+
+State of x78:
+/\ x78 = <<25, 12>>
+
+State of x79:
+/\ x79 = <<25, 12>>
+
 State of x8:
 /\ x8 = TRUE
 

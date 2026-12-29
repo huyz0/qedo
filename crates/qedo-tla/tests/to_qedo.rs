@@ -179,7 +179,7 @@ fn loops() {
 /// Values that TLC computes once, or not at all.
 #[test]
 fn shared() {
-    compare("types/shared", 73);
+    compare("types/shared", 79);
 }
 
 /// Strings and names that the import would like to give loops and helpers.

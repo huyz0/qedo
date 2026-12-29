@@ -384,7 +384,11 @@ impl Share<'_, '_> {
         if code == call {
             return Some(truth(true));
         }
-        if self.is_too_much() || known.iter().any(|(own, _)| own == code) {
+        if self.is_too_much() {
+            return Some(truth(false));
+        }
+        // It has a name, so nothing is computed here.
+        if known.iter().any(|(own, _)| own == code) {
             return Some(truth(false));
         }
         if !self.needs(code, call) {
@@ -457,17 +461,16 @@ impl Share<'_, '_> {
             }
             inner = inner.and_then(|inner| {
                 let is_any = !own.names.iter().any(|name| inner.uses(name));
-                match (&*inner, is_any) {
-                    (Node::Bool(false), _) => Some(inner),
-                    (_, true) => Some(both(&has_members(&own.set), &inner)),
-                    // It may stop before the member that needs the value.
-                    _ if may_stop => None,
-                    _ => {
-                        let mut own = own.clone();
-                        own.test = None;
-                        Some(find("some", vec![own], inner))
-                    }
+                if is_any {
+                    return Some(both(&has_members(&own.set), &inner));
                 }
+                // It may stop before the member that needs the value.
+                if may_stop {
+                    return None;
+                }
+                let mut own = own.clone();
+                own.test = None;
+                Some(find("some", vec![own], inner))
             });
             inner = any(self.need(&own.set, call, known, calls), inner);
         }
@@ -528,9 +531,9 @@ impl Share<'_, '_> {
         let found = with_loops(code, names, &mut |name| self.name(name), &|code, names| {
             self.put(code, names)
         });
-        if !self.is_call(&found) || found.inside().into_iter().all(is_short) {
+        let Node::Def(..) = &*found else {
             return found;
-        }
+        };
         // Calls that only differ in the names of loops are the same.
         let mut same = self.same.borrow_mut();
         same.entry(with_plain_names(&found, 0, &HashMap::new()))
@@ -757,7 +760,6 @@ fn has_members(set: &Code) -> Code {
 fn both(a: &Code, b: &Code) -> Code {
     match &**a {
         Node::Bool(false) => a.clone(),
-        Node::Bool(true) => b.clone(),
         _ => match &*known_as(b, a, true) {
             Node::Bool(false) => truth(false),
             b => join(Op::And, vec![a.clone(), Rc::new(b.clone())]),
@@ -769,7 +771,6 @@ fn both(a: &Code, b: &Code) -> Code {
 fn either(a: &Code, b: &Code) -> Code {
     match &**a {
         Node::Bool(true) => a.clone(),
-        Node::Bool(false) => b.clone(),
         _ => match &*known_as(b, a, false) {
             Node::Bool(true) => truth(true),
             b => join(Op::Or, vec![a.clone(), Rc::new(b.clone())]),
@@ -781,7 +782,6 @@ fn either(a: &Code, b: &Code) -> Code {
 fn if_else(yes: &Code, test: &Code, no: &Code) -> Code {
     let (yes, no) = (known_as(yes, test, true), known_as(no, test, false));
     match (&*yes, &*no) {
-        _ if yes == no => yes,
         (Node::Bool(true), _) => either(test, &no),
         (Node::Bool(false), _) => both(&not(test), &no),
         (_, Node::Bool(true)) => either(&not(test), &yes),
@@ -800,7 +800,6 @@ fn known_as(code: &Code, test: &Code, is_true: bool) -> Code {
     }
     let found = Rc::new(code.with(&mut |inner| known_as(inner, test, is_true)));
     match &*found {
-        _ if found == *code => found,
         Node::Row(op @ (Op::And | Op::Or), items) => {
             // What stands behind a part that decides is not looked at.
             let is_last = |item: &Code| **item == Node::Bool(*op == Op::Or);
@@ -808,10 +807,7 @@ fn known_as(code: &Code, test: &Code, is_true: bool) -> Code {
                 Some(last) => items[..=last].to_vec(),
                 None => items.clone(),
             };
-            match &items[..] {
-                [first, ..] if is_last(first) => first.clone(),
-                _ => join(*op, items),
-            }
+            join(*op, items)
         }
         Node::Row(Op::Implies, items) => match (&*items[0], &*items[1]) {
             (Node::Bool(true), _) => items[1].clone(),
@@ -825,5 +821,195 @@ fn known_as(code: &Code, test: &Code, is_true: bool) -> Code {
             _ => choice(test.clone(), yes.clone(), no.clone()),
         },
         _ => found,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn name(name: &str) -> Code {
+        local(&name.into())
+    }
+
+    fn both_ways(op: Op, a: &Code, b: &Code) -> Code {
+        Rc::new(Node::Row(op, vec![a.clone(), b.clone()]))
+    }
+
+    fn if_then(yes: &Code, test: &Code, no: &Code) -> Code {
+        Rc::new(Node::If([yes.clone(), test.clone(), no.clone()]))
+    }
+
+    /// What a condition says if `p`, `q` and `r` are these.
+    fn value(code: &Code, names: [bool; 3]) -> bool {
+        let of = |code: &Code| value(code, names);
+        match &**code {
+            Node::Bool(is_true) => *is_true,
+            Node::Local(name) => {
+                names[["p", "q", "r"]
+                    .iter()
+                    .position(|own| own == &&**name)
+                    .unwrap()]
+            }
+            Node::Not(inner) => !of(inner),
+            Node::Row(Op::And, items) => items.iter().all(of),
+            Node::Row(Op::Or, items) => items.iter().any(of),
+            Node::Row(Op::Implies, items) => !of(&items[0]) || of(&items[1]),
+            Node::If([yes, test, no]) => of(if of(test) { yes } else { no }),
+            _ => unreachable!("this is not made here"),
+        }
+    }
+
+    const ALL: [[bool; 3]; 8] = {
+        let mut all = [[false; 3]; 8];
+        let mut at = 0;
+        while at < 8 {
+            all[at] = [at & 1 > 0, at & 2 > 0, at & 4 > 0];
+            at += 1;
+        }
+        all
+    };
+
+    /// Conditions with up to this many operators in each other. The numbers decide which.
+    fn random(seed: &mut u64, depth: usize) -> Code {
+        *seed = seed
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        let pick = (*seed >> 33) as usize;
+        if depth == 0 {
+            return match pick % 10 {
+                0 => truth(true),
+                1 => truth(false),
+                other => name(["p", "q", "r"][other % 3]),
+            };
+        }
+        let mut next = || random(seed, depth - 1);
+        let (a, b) = (next(), next());
+        match pick % 6 {
+            0 => both_ways(Op::And, &a, &b),
+            1 => both_ways(Op::Or, &a, &b),
+            2 => both_ways(Op::Implies, &a, &b),
+            3 => Rc::new(Node::Not(a)),
+            4 => if_then(&a, &b, &next()),
+            _ => Rc::new(Node::Row(Op::Or, vec![a, b, next()])),
+        }
+    }
+
+    #[test]
+    fn conditions_keep_their_meaning() {
+        let mut seed = 1;
+        for _ in 0..5_000 {
+            let [a, b, c] = [0; 3].map(|_| random(&mut seed, 2));
+            for names in ALL {
+                let [x, y, z] = [&a, &b, &c].map(|code| value(code, names));
+                let shown = || format!("{a:?}\n{b:?}\n{c:?}\n{names:?}");
+                assert_eq!(value(&both(&a, &b), names), x && y, "{}", shown());
+                assert_eq!(value(&either(&a, &b), names), x || y, "{}", shown());
+                let found = value(&if_else(&a, &b, &c), names);
+                assert_eq!(found, if y { x } else { z }, "{}", shown());
+                assert_eq!(value(&known_as(&a, &b, y), names), x, "{}", shown());
+                let of = |code: &Code| Some(code.clone());
+                assert_eq!(value(&any(of(&a), of(&b)).unwrap(), names), x || y);
+                assert_eq!(value(&behind(&a, of(&b)).unwrap(), names), x && y);
+            }
+        }
+    }
+
+    #[test]
+    fn conditions_are_short() {
+        let [p, q, r] = ["p", "q", "r"].map(name);
+        let [yes, no] = [true, false].map(truth);
+        let three = Rc::new(Node::Row(Op::And, vec![q.clone(), p.clone(), r.clone()]));
+        let not_p = not(&p);
+        let and = |a: &Code, b: &Code| both_ways(Op::And, a, b);
+        let or = |a: &Code, b: &Code| both_ways(Op::Or, a, b);
+        let implies = |a: &Code, b: &Code| both_ways(Op::Implies, a, b);
+        for (found, expected) in [
+            (both(&no, &p), &no),
+            (both(&yes, &p), &p),
+            (both(&p, &yes), &p),
+            (both(&p, &not_p), &no),
+            (both(&p, &p), &p),
+            (both(&p, &or(&p, &q)), &p),
+            (either(&yes, &p), &yes),
+            (either(&no, &p), &p),
+            (either(&p, &no), &p),
+            (either(&p, &not_p), &yes),
+            (either(&p, &and(&p, &q)), &p),
+            (if_else(&yes, &p, &q), &or(&p, &q)),
+            (if_else(&no, &p, &q), &and(&not_p, &q)),
+            (if_else(&q, &p, &yes), &or(&not_p, &q)),
+            (if_else(&q, &p, &no), &and(&p, &q)),
+            (if_else(&q, &p, &q), &q),
+            (if_else(&q, &p, &r), &if_then(&q, &p, &r)),
+            // All of it is known.
+            (known_as(&p, &p, true), &yes),
+            (known_as(&not_p, &p, true), &no),
+            (known_as(&not_p, &p, false), &yes),
+            // A part of it is.
+            (known_as(&and(&q, &p), &p, true), &q),
+            (known_as(&and(&p, &q), &p, false), &no),
+            (known_as(&and(&q, &p), &p, false), &and(&q, &no)),
+            (known_as(&three, &p, false), &and(&q, &no)),
+            (known_as(&or(&q, &p), &p, false), &q),
+            (known_as(&or(&p, &q), &p, true), &yes),
+            (known_as(&or(&q, &p), &p, true), &or(&q, &yes)),
+            (known_as(&implies(&p, &q), &p, true), &q),
+            (known_as(&implies(&p, &q), &p, false), &yes),
+            (known_as(&implies(&q, &p), &p, true), &yes),
+            (known_as(&implies(&q, &p), &p, false), &implies(&q, &no)),
+            (known_as(&not(&and(&p, &q)), &p, true), &not(&q)),
+            (known_as(&not(&and(&p, &q)), &p, false), &yes),
+            (known_as(&if_then(&q, &p, &r), &p, true), &q),
+            (known_as(&if_then(&q, &p, &r), &p, false), &r),
+            (
+                known_as(&if_then(&p, &q, &r), &p, true),
+                &if_then(&yes, &q, &r),
+            ),
+            (known_as(&if_then(&p, &q, &yes), &p, true), &yes),
+            (behind(&p, Some(yes.clone())).unwrap(), &p),
+        ] {
+            assert_eq!(found, *expected);
+        }
+        // It is clear from one part alone, also if the other cannot be written.
+        assert_eq!(any(None, Some(yes.clone())), Some(yes.clone()));
+        assert_eq!(any(Some(yes.clone()), None), Some(yes));
+        assert_eq!(any(None, Some(p.clone())), None);
+        assert_eq!(behind(&no, None), Some(no));
+        assert_eq!(behind(&p, None), None);
+    }
+
+    #[test]
+    fn texts_are_measured_and_compared() {
+        let [p, q] = ["p", "q"].map(name);
+        assert_eq!(size(&p), 1);
+        assert_eq!(size(&if_then(&p, &q, &both_ways(Op::And, &p, &q))), 6);
+        let and = both_ways(Op::And, &p, &q);
+        assert_eq!(replace(&and, &p, &q), both_ways(Op::And, &q, &q));
+
+        // Only the depth of a loop counts, not its names.
+        let some = |names: &[&str], body: Code| {
+            let loops = names.iter().map(|name| over(&(*name).into(), int(1)));
+            find("some", loops.collect(), body)
+        };
+        let plain = |code: &Code| with_plain_names(code, 0, &HashMap::new());
+        let two = |a: &str, b: &str| {
+            let inner = some(&[b], both_ways(Op::And, &name(a), &name(b)));
+            plain(&both_ways(
+                Op::And,
+                &some(&[a], inner),
+                &some(&[b], name(b)),
+            ))
+        };
+        assert_eq!(two("x", "y"), two("y", "z"));
+        let row = |a: &str, b: &str, first: &str| {
+            let inner = both_ways(Op::And, &name(first), &name("z"));
+            plain(&some(&[a, b], some(&["z"], inner)))
+        };
+        assert_eq!(row("x", "y", "x"), row("y", "x", "y"));
+        assert_ne!(row("x", "y", "x"), row("x", "y", "y"));
+        let deep = |last: &str| plain(&some(&["x"], some(&["y"], some(&["z"], name(last)))));
+        assert_ne!(deep("y"), deep("z"));
+        assert_ne!(deep("x"), deep("y"));
     }
 }

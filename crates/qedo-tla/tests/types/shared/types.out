@@ -144,3 +144,15 @@ x72 = (LET k == Pow(1) IN [[i \in 1..3 |-> i] EXCEPT ![k] = 7, ![k + 1] = @ + 1,
     map {1, 2, 3} to (int)
 x73 = (LET k == Pow(1) IN [[i \in 1..3 |-> <<i, i>>] EXCEPT ![k][1] = 7, ![2][k] = @ + 1, ![k][1] = @ + 1])
     map {1, 2, 3} to (<<int, int>>)
+x74 = (OrT(25))
+    <<bool, bool>>
+x75 = (<<Stop(0), Stop(1), Stop(2)>>)
+    <<bool, bool, bool>>
+x76 = (Size(12, 1..15))
+    int
+x77 = (Fg(2))
+    int
+x78 = (LET f[i \in 1..3, j \in 1..2] == IF i = 1 THEN 10 * j ELSE f[i - 1, j] + i IN <<f[<<3, 2>>], f[2, 1]>>)
+    <<int, int>>
+x79 = (LET f[p \in (1..3) \X (1..2)] == IF p[1] = 1 THEN 10 * p[2] ELSE f[<<p[1] - 1, p[2]>>] + p[1] IN <<f[<<3, 2>>], f[<<2, 1>>]>>)
+    <<int, int>>

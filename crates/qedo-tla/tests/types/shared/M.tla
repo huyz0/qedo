@@ -2,7 +2,7 @@
 \* Values of `LET` in a recursion, sets with many members, and sets without end as arguments.
 EXTENDS Integers, Sequences, FiniteSets, TLC
 CONSTANTS N
-RECURSIVE Pow(_), MaxS(_), Two(_), Loopy(_), AndR(_), Cs(_), Sw(_, _), Hi(_), Lo(_), Mp(_), Ex(_), Du(_), Or2(_), Im(_), Ch(_)
+RECURSIVE OrT(_), Stop(_), Size(_, _), Pow(_), MaxS(_), Two(_), Loopy(_), AndR(_), Cs(_), Sw(_, _), Hi(_), Lo(_), Mp(_), Ex(_), Du(_), Or2(_), Im(_), Ch(_)
 Pow(n) == IF n = 0 THEN 1 ELSE LET h == Pow(n-1) IN IF h > 0 THEN h+1 ELSE h
 MaxS(s) == IF Len(s) = 1 THEN Head(s) ELSE LET m == MaxS(Tail(s)) IN IF m > Head(s) THEN m ELSE Head(s)
 Two(s) == IF s = <<>> THEN <<>> ELSE LET rest == Two(Tail(s)) m == Len(rest) IN IF m > 3 THEN <<m>> \o rest ELSE rest \o <<Head(s)>>
@@ -26,13 +26,20 @@ Ch(n) == IF n = 0 THEN 0 ELSE LET h == Ch(n - 1) IN CHOOSE z \in 0..50 : z = h +
 Lazy(n) == LET h == Pow(n) IN IF n < 0 THEN 0 ELSE h + h
 Nat3 == {n \in Nat : n < 3}
 Out(T(_), v) == T(v) \/ T(v + 1)
+OrT(n) == LET h == OrT(n - 1)[1] IN <<n = 0 \/ ~h, n = 0 \/ h>>
+Stop(n) == LET h == Stop(n - 1) IN \E z \in 0..1 : z >= n \/ (h /\ (z = 1 \/ h) /\ z = 1)
+Size(n, T) == IF n = 0 THEN Cardinality(T) ELSE
+    LET p == Size(n - 1, T)
+        Of(S) == LET h == Size(n - 1, S)  k == h + p IN (h * k + k) % 97
+    IN Of({w \in T : w # n}) + p
+Fg(n) == LET g[i \in 0..3] == IF i = 0 THEN n ELSE g[i - 1] + n  h == g[3] IN h + h * h
 
 VARIABLES x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14,
     x15, x16, x17, x18, x19, x20, x21, x22, x23, x24, x25, x26, x27, x28,
     x29, x30, x31, x32, x33, x34, x35, x36, x37, x38, x39, x40, x41, x42,
     x43, x44, x45, x46, x47, x48, x49, x50, x51, x52, x53, x54, x55, x56,
     x57, x58, x59, x60, x61, x62, x63, x64, x65, x66, x67, x68, x69, x70,
-    x71, x72, x73
+    x71, x72, x73, x74, x75, x76, x77, x78, x79
 
 Init ==
     /\ x1 = ([[a |-> <<1>>, b |-> {1}] EXCEPT !.a = <<2>>, !.b = {2}])
@@ -108,10 +115,16 @@ Init ==
     /\ x71 = ([[a |-> 1, b |-> [c |-> 2, d |-> 3]] EXCEPT !.b.c = 5, !.a = @ + 1, !.b.d = @ + 2])
     /\ x72 = (LET k == Pow(1) IN [[i \in 1..3 |-> i] EXCEPT ![k] = 7, ![k + 1] = @ + 1, ![2] = @ * 5])
     /\ x73 = (LET k == Pow(1) IN [[i \in 1..3 |-> <<i, i>>] EXCEPT ![k][1] = 7, ![2][k] = @ + 1, ![k][1] = @ + 1])
+    /\ x74 = (OrT(25))
+    /\ x75 = (<<Stop(0), Stop(1), Stop(2)>>)
+    /\ x76 = (Size(12, 1..15))
+    /\ x77 = (Fg(2))
+    /\ x78 = (LET f[i \in 1..3, j \in 1..2] == IF i = 1 THEN 10 * j ELSE f[i - 1, j] + i IN <<f[<<3, 2>>], f[2, 1]>>)
+    /\ x79 = (LET f[p \in (1..3) \X (1..2)] == IF p[1] = 1 THEN 10 * p[2] ELSE f[<<p[1] - 1, p[2]>>] + p[1] IN <<f[<<3, 2>>], f[<<2, 1>>]>>)
 Next == UNCHANGED <<x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14,
     x15, x16, x17, x18, x19, x20, x21, x22, x23, x24, x25, x26, x27, x28,
     x29, x30, x31, x32, x33, x34, x35, x36, x37, x38, x39, x40, x41, x42,
     x43, x44, x45, x46, x47, x48, x49, x50, x51, x52, x53, x54, x55, x56,
     x57, x58, x59, x60, x61, x62, x63, x64, x65, x66, x67, x68, x69, x70,
-    x71, x72, x73>>
+    x71, x72, x73, x74, x75, x76, x77, x78, x79>>
 ====
