@@ -2,7 +2,7 @@
 \* Definitions that use themselves, also as steps, and values from TLC itself.
 EXTENDS Integers, Sequences, FiniteSets, TLC
 CONSTANT a
-VARIABLES q, x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15, x16, x17, x18, x19, x20, x21
+VARIABLES q, x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15, x16, x17, x18, x19, x20, x21, x22, x23
 
 Map(F(_), S) == {F(e) : e \in S}
 Tree == [id |-> "root", kids |-> {[id |-> "mid", kids |-> {[id |-> "leaf", kids |-> {}]}]}]
@@ -22,6 +22,8 @@ Same(n) ==
     \/ \E i \in {0} : n > 0 /\ Same(i)
     \/ \E j \in {0} : n > 0 /\ Same(j)
 Is(v, e) == v = e
+Id(A) == A
+Via(A(_)) == Do(1, A(23))
 RECURSIVE Put(_, _, _)
 Put(v, n, e) == IF n = 0 THEN v = e ELSE Put(v, n - 1, <<n>>)
 Least(S) == CHOOSE e \in S : \A f \in S : e <= f
@@ -51,6 +53,8 @@ Init ==
     /\ x19 = 0
     /\ x20 = 0
     /\ x21 = 0
+    /\ x22 = 0
+    /\ x23 = 0
 Next ==
     /\ q' = <<>>
     /\ x1' = LET RECURSIVE Ids(_)
@@ -75,6 +79,8 @@ Next ==
     /\ Do(1, \E s \in {"some"} : x17' = s)
     /\ Do(1, <<x18' = 1 - x18>>_x18)
     /\ Do(1, Is(x19', "is"))
+    /\ Do(1, Id(x22' = 22))
+    /\ Via(LAMBDA k : x23' = k)
     /\ Same(1)
     /\ \E p, r, s \in {5} :
         LET RECURSIVE A(_), B(_), C(_)
