@@ -15,7 +15,7 @@ Init ==
     /\ o = [a |-> 0]
 
 Clear ==
-    /\ Assert(o # none, "o is none here")
+    /\ Assert(o # none, "o has no such place")
     /\ o' = none
 
 Next ==

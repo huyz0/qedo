@@ -1,0 +1,7 @@
+# A name next to numbers only in the type of a value in a rule.
+type Col = red | blue
+type R = { a: Col or 0..1 }
+var x: 0..1 = 0
+action A:
+    x = 1 - x
+expect "r": always R { a: x }.a != red

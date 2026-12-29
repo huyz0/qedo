@@ -1,0 +1,33 @@
+# Each type is looked at once, not once for each set of the others.
+type Colour = red | blue
+type W0 = { f0: 0..1 }
+type W1 = { f1: 0..1 }
+type W2 = { f2: 0..1 }
+type W3 = { f3: 0..1 }
+type W4 = { f4: 0..1 }
+type W5 = { f5: 0..1 }
+type W6 = { f6: 0..1 }
+type W7 = { f7: 0..1 }
+type W8 = { f8: 0..1 }
+type W9 = { f9: 0..1 }
+type W10 = { f10: 0..1 }
+type W11 = { f11: 0..1 }
+type W12 = { f12: 0..1 }
+type W13 = { f13: 0..1 }
+type W14 = { f14: 0..1 }
+type W15 = { f15: 0..1 }
+type W16 = { f16: 0..1 }
+type W17 = { f17: 0..1 }
+type W18 = { f18: 0..1 }
+type W19 = { f19: 0..1 }
+type W20 = { f20: 0..1 }
+type W21 = { f21: 0..1 }
+type W22 = { f22: 0..1 }
+type W23 = { f23: 0..1 }
+type Any = Colour or W0 or W1 or W2 or W3 or W4 or W5 or W6 or W7 or W8 or W9 or W10 or W11 or W12 or W13 or W14 or W15 or W16 or W17 or W18 or W19 or W20 or W21 or W22 or W23
+var x: Any = W1 { f1: 0 }
+action A(c: 0..1):
+    x = W0 { f0: c }
+action B:
+    x = red
+expect "zero": always x != W0 { f0: 1 }

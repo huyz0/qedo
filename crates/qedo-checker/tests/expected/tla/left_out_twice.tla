@@ -43,9 +43,9 @@ Spec == Init /\ [][Next]_vars
 \* other
 other == n < 3
 
-\* Left out: "pattern": this depends on the order of values that are not numbers or names.
+\* Left out: "pattern": this depends on the order of values that are not all numbers or all names.
 
-\* Left out: "rule": this depends on the order of values that are not numbers or names.
+\* Left out: "rule": this depends on the order of values that are not all numbers or all names.
 ==============================================================
 
 ---- left_out_twice.cfg
@@ -54,6 +54,6 @@ CONSTANT none = none
 INVARIANT TypeOK
 INVARIANT other
 
----- left out: pattern: this depends on the order of values that are not numbers or names
+---- left out: pattern: this depends on the order of values that are not all numbers or all names
 
----- left out: rule: this depends on the order of values that are not numbers or names
+---- left out: rule: this depends on the order of values that are not all numbers or all names

@@ -9,7 +9,7 @@
 use crate::ir::Model;
 use crate::sorted::SortedSet as BTreeSet;
 use crate::ty::{Reach, Ty, ANY_LENGTH};
-use crate::value::Value;
+use crate::value::{Sym, Value};
 use std::sync::Arc;
 
 pub(super) fn one_of(values: impl IntoIterator<Item = Value>) -> Ty {
@@ -71,6 +71,10 @@ pub(super) fn plain(m: &Model, t: &Ty) -> Option<Ty> {
     let s = match t {
         Ty::OneOf(s) => s,
         Ty::Optional(t) => return Some(Ty::Optional(Box::new(plain(m, t)?))),
+        Ty::Either(e) => {
+            let mut all = e.types.iter();
+            return all.try_fold(nothing(), |t, part| kept(m, &t, &plain(m, part)?));
+        }
         t => return Some(t.clone()),
     };
     let simple = |v: &Value| match v {
@@ -90,7 +94,7 @@ pub(super) fn plain(m: &Model, t: &Ty) -> Option<Ty> {
 /// The type of a value that is one of `a` or one of `b`, if those are not
 /// written the same.
 fn kept(m: &Model, a: &Ty, b: &Ty) -> Option<Ty> {
-    (!confuses(m, a, b, false)).then(|| join(m, a, b))?
+    (!confuses(m, a, b, false)).then(|| joined(m, a, b))?
 }
 
 /// Whether `t` has a place for values of kinds that TLC cannot compare, or
@@ -98,11 +102,33 @@ fn kept(m: &Model, a: &Ty, b: &Ty) -> Option<Ty> {
 pub(super) fn mixes(m: &Model, t: &Ty) -> bool {
     match t {
         Ty::OneOf(_) => plain(m, t).is_none(),
+        Ty::Either(e) => plain(m, t).is_none() || e.types.iter().any(|t| mixes(m, t)),
         Ty::Optional(t) | Ty::Set(t) | Ty::List(t, _) => mixes(m, t),
         Ty::Map(k, t) => mixes(m, k) || mixes(m, t),
         Ty::Tuple(ts) => ts.iter().any(|t| mixes(m, t)),
         Ty::Record(fs) => fs.iter().any(|f| mixes(m, &f.1)),
         Ty::Union(vs) => vs.iter().flat_map(|v| &v.1).any(|f| mixes(m, &f.1)),
+        _ => false,
+    }
+}
+
+/// Whether `t` has a place for names next to other values.
+pub(super) fn has_names_apart(m: &Model, t: &Ty) -> bool {
+    let whole = plain(m, t).unwrap_or_else(|| t.clone());
+    let here = match present(&whole) {
+        Ty::Either(e) => e.types.iter().any(|t| is_names(m, t)),
+        _ => false,
+    };
+    here || match present(&whole) {
+        Ty::Set(t) | Ty::List(t, _) => has_names_apart(m, t),
+        Ty::Map(k, t) => has_names_apart(m, k) || has_names_apart(m, t),
+        Ty::Tuple(ts) => ts.iter().any(|t| has_names_apart(m, t)),
+        Ty::Either(e) => e.types.iter().any(|t| has_names_apart(m, t)),
+        Ty::Record(fs) => fs.iter().any(|f| has_names_apart(m, &f.1)),
+        Ty::Union(vs) => vs
+            .iter()
+            .flat_map(|v| &v.1)
+            .any(|f| has_names_apart(m, &f.1)),
         _ => false,
     }
 }
@@ -114,6 +140,7 @@ pub(super) fn parts(t: &Ty) -> usize {
         Ty::Optional(t) | Ty::Set(t) | Ty::List(t, _) => parts(t),
         Ty::Map(k, t) => parts(k) + parts(t),
         Ty::Tuple(ts) => all(&mut ts.iter()),
+        Ty::Either(e) => all(&mut e.types.iter()),
         Ty::Record(fs) => all(&mut fs.iter().map(|f| &f.1)),
         Ty::Union(vs) => all(&mut vs.iter().flat_map(|v| &v.1).map(|f| &f.1)),
         _ => 0,
@@ -152,6 +179,14 @@ pub(super) fn placed(m: &Model, from: &Ty, to: &Ty) -> Ty {
         (_, Ty::Actor { .. }) => from.clone(),
         (Ty::Optional(t), to) => Ty::Optional(bx(t, present(to))),
         (from, Ty::Optional(to)) => placed(m, from, to),
+        (Ty::Either(e), to) => Ty::either(e.types.iter().map(|t| placed(m, t, to))),
+        // The first part that takes it, unless it may stay as it is.
+        (from, Ty::Either(e)) => {
+            let stays = |t: &&Ty| matches!((from, t), (Ty::Actor { actor: a, .. }, Ty::Actor { actor: b, .. }) if a == b);
+            let part = e.types.iter().find(stays);
+            let part = part.or_else(|| e.types.iter().find(|t| goes(m, from, t)));
+            part.map_or_else(|| from.clone(), |t| placed(m, from, t))
+        }
         (Ty::Actor { actor, .. }, _) => keys(m, *actor).unwrap_or_else(|| from.clone()),
         (Ty::Set(a), Ty::Set(b)) => Ty::Set(bx(a, b)),
         (Ty::List(a, n), Ty::List(b, _)) => Ty::List(bx(a, b), *n),
@@ -163,18 +198,218 @@ pub(super) fn placed(m: &Model, from: &Ty, to: &Ty) -> Ty {
     }
 }
 
+/// The parts of `t`, which is one of several types or just one.
+fn each(t: &Ty) -> &[Ty] {
+    match t {
+        Ty::Either(e) => &e.types,
+        t => std::slice::from_ref(t),
+    }
+}
+
+/// Whether the values of `t` are written as names.
+fn is_names(m: &Model, t: &Ty) -> bool {
+    match t {
+        Ty::OneOf(s) => matches!(s.first(), Some(Value::Sym(s)) if !m.constants.contains(s)),
+        Ty::Actor { actor, .. } => keys(m, *actor).is_some_and(|k| is_names(m, &k)),
+        _ => false,
+    }
+}
+
+/// `t` without `none` and without its names, if it also has other values:
+/// what is left can be asked for a field, a sum and so on. With `true` if
+/// something was left out.
+pub(super) fn main(m: &Model, t: &Ty) -> Option<(Ty, bool)> {
+    let whole = plain(m, t)?;
+    let t = present(&whole);
+    let none = *t != whole;
+    let Ty::Either(e) = t else {
+        return Some((t.clone(), none));
+    };
+    let names = |t: &&Ty| matches!(t, Ty::OneOf(_)) && is_names(m, t);
+    let some = e.types.iter().any(|t| names(&t));
+    let rest = e.types.iter().filter(|t| !names(t)).cloned();
+    Some((Ty::either(rest), none || some))
+}
+
+/// The declared part of `t`, if all its other values are `none` and names.
+pub(super) fn one_part(m: &Model, t: &Ty) -> Option<Ty> {
+    let mut rest = each(present(t)).iter().filter(|t| !is_names(m, t));
+    let one = rest.next().cloned();
+    one.filter(|_| rest.next().is_none())
+}
+
+/// Whether `t` has copies of another actor than `a`, whose numbers or keys
+/// could pass for one of `a`.
+pub(super) fn is_other(m: &Model, t: &Ty, a: u32) -> bool {
+    let whole = plain(m, t).unwrap_or_else(|| t.clone());
+    let other = |t: &Ty| matches!(t, Ty::Actor { actor, .. } if *actor != a);
+    each(present(&whole)).iter().any(other)
+}
+
+/// The types of the fields `fs` in the records of `all` with the same names.
+pub(super) fn same_fields<'a>(all: &'a Ty, fs: &'a [(Sym, Ty)]) -> Vec<&'a Ty> {
+    let names = |fs: &'a [(Sym, Ty)]| fs.iter().map(|f| f.0);
+    let found = each(all).iter().find_map(|t| match t {
+        Ty::Record(of) if names(of).eq(names(fs)) => Some(&of[..]),
+        _ => None,
+    });
+    found.unwrap_or(fs).iter().map(|f| &f.1).collect()
+}
+
+/// The types of the fields `fs` of variant `v` in the messages of `all`.
+pub(super) fn same_variant<'a>(all: &'a Ty, v: Sym, fs: &'a [(Sym, Ty)]) -> Vec<&'a Ty> {
+    let found = each(all).iter().find_map(|t| match t {
+        Ty::Union(vs) => vs.iter().find(|(n, of)| *n == v && of.len() == fs.len()),
+        _ => None,
+    });
+    let found = found.map_or(fs, |(_, of)| &of[..]);
+    found.iter().map(|f| &f.1).collect()
+}
+
+/// `t` with the names of `S` for the copies of an `actor A in S`.
+pub(super) fn with_names(m: &Model, t: &Ty) -> Ty {
+    let of = |t: &Ty| match t {
+        Ty::Actor { actor, .. } if is_names(m, t) => keys(m, *actor).unwrap_or_else(|| t.clone()),
+        t => t.clone(),
+    };
+    let parts = Ty::either(each(present(t)).iter().map(of));
+    let parts = plain(m, &parts).unwrap_or(parts);
+    match t {
+        Ty::Optional(_) => Ty::Optional(Box::new(parts)),
+        _ => parts,
+    }
+}
+
+/// The type of a value of type `all` where a test for type `t` looks at its
+/// parts, and whether that test rules out the others first: `none` and names
+/// that are no values of `t`.
+pub(super) fn looked_at(m: &Model, t: &Ty, all: &Ty) -> (Ty, bool) {
+    let all = with_names(m, all);
+    let some = present(&all);
+    let rest = main(m, some).map_or_else(|| some.clone(), |(t, _)| t);
+    match t {
+        Ty::Optional(_) => (some.clone(), false),
+        // This asks for its own names first.
+        Ty::Either(_) => {
+            let own = names_in(m, &with_names(m, t));
+            let known = |n: Ty| own.as_ref().is_some_and(|own| fits(m, &n, own));
+            match *some == all && names_in(m, some).is_none_or(known) {
+                true => (rest, false),
+                false => (all, false),
+            }
+        }
+        _ => {
+            let others = rest != all;
+            (rest, others)
+        }
+    }
+}
+
+/// Whether TLC stops when it is asked if a value of type `all` is in the set of
+/// those of type `t`. It can compare a name or `none` with anything, but not
+/// look for its members or fields.
+pub(super) fn asks_too_much(m: &Model, t: &Ty, all: &Ty) -> bool {
+    let (rest, others) = &looked_at(m, t, all);
+    let pairs = |ts: &[(Sym, Ty)], of: Vec<&Ty>| {
+        let mut pairs = ts.iter().zip(of);
+        pairs.any(|((_, t), of)| asks_too_much(m, t, of))
+    };
+    match t {
+        Ty::Bool | Ty::Int | Ty::Range(..) | Ty::OneOf(_) | Ty::Actor { .. } => false,
+        Ty::Optional(t) => asks_too_much(m, t, rest),
+        Ty::Either(e) => e.types.iter().any(|t| asks_too_much(m, t, rest)),
+        _ if *others => true,
+        Ty::Set(t) => matches!(rest, Ty::Set(of) if asks_too_much(m, t, of)),
+        Ty::List(t, _) => matches!(rest, Ty::List(of, _) if asks_too_much(m, t, of)),
+        Ty::Map(_, t) => matches!(rest, Ty::Map(_, of) if asks_too_much(m, t, of)),
+        Ty::Tuple(ts) => match rest {
+            Ty::Tuple(of) => ts.iter().zip(of).any(|(t, of)| asks_too_much(m, t, of)),
+            _ => false,
+        },
+        Ty::Record(fs) => pairs(fs, same_fields(rest, fs)),
+        Ty::Union(vs) => vs
+            .iter()
+            .any(|(v, fs)| pairs(fs, same_variant(rest, *v, fs))),
+    }
+}
+
+/// The names among the values of `t`, which also has others.
+pub(super) fn names_in(m: &Model, t: &Ty) -> Option<Ty> {
+    match present(&plain(m, t)?) {
+        Ty::Either(e) => {
+            let names = |t: &&Ty| matches!(t, Ty::OneOf(_)) && is_names(m, t);
+            e.types.iter().find(names).cloned()
+        }
+        _ => None,
+    }
+}
+
+/// The parts of `t`, first those whose values are names.
+pub(super) fn names_first(m: &Model, t: &Ty) -> Vec<Ty> {
+    let (names, others): (Vec<_>, _) = each(t).iter().cloned().partition(|t| is_names(m, t));
+    names.into_iter().chain::<Vec<_>>(others).collect()
+}
+
+/// Whether TLC can compare values of the types `a` and `b`, which have no
+/// type for both. It finds two records to be different by the names of their
+/// fields, but may look at a field first that both have.
+fn comparable(m: &Model, a: &Ty, b: &Ty) -> bool {
+    if is_names(m, a) || is_names(m, b) {
+        return m.names_apart && is_names(m, a) != is_names(m, b);
+    }
+    let fields = |a: &[(u32, Ty)], b: &[(u32, Ty)]| {
+        let mut both = a
+            .iter()
+            .filter_map(|x| Some((x, b.iter().find(|y| x.0 == y.0)?)));
+        both.all(|(x, y)| join(m, &x.1, &y.1).is_some())
+    };
+    let is_type = |f: &(u32, Ty)| m.syms.name(f.0) == "type";
+    match (a, b) {
+        (Ty::Record(a), Ty::Record(b)) => {
+            !a.iter().map(|f| f.0).eq(b.iter().map(|f| f.0)) && fields(a, b)
+        }
+        (Ty::Record(r), Ty::Union(u)) | (Ty::Union(u), Ty::Record(r)) => {
+            !r.iter().any(is_type) && u.iter().all(|(_, fs)| fields(r, fs))
+        }
+        _ => false,
+    }
+}
+
 /// A type that holds the values of both, or `None` when TLA+ could not even
 /// compare them.
 pub(super) fn join(m: &Model, a: &Ty, b: &Ty) -> Option<Ty> {
-    let (a, b) = (&plain(m, a)?, &plain(m, b)?);
+    joined(m, &plain(m, a)?, &plain(m, b)?)
+}
+
+/// The same for two types that are [`plain`]. Asking for that again for each
+/// part of `A or B or C` would double the time with every part.
+fn joined(m: &Model, a: &Ty, b: &Ty) -> Option<Ty> {
+    let mut all = each(present(a)).to_vec();
+    for t in each(present(b)) {
+        let one = (all.iter().enumerate()).find_map(|(i, x)| Some((i, one_kind(m, x, t)?)));
+        match one {
+            Some((i, both)) => all[i] = both,
+            None if all.iter().all(|x| comparable(m, x, t)) => all.push(t.clone()),
+            None => return None,
+        }
+    }
+    let ty = Ty::either(all);
+    let none = [a, b].iter().any(|t| matches!(t, Ty::Optional(_)));
+    Some(match (none, ty) {
+        (true, ty @ Ty::Optional(_)) | (false, ty) => ty,
+        (true, ty) => Ty::Optional(Box::new(ty)),
+    })
+}
+
+/// A type of one kind of values that holds those of `a` and `b`, which are
+/// [`plain`] and never `none`.
+fn one_kind(m: &Model, a: &Ty, b: &Ty) -> Option<Ty> {
     let bx = |a, b| join(m, a, b).map(Box::new);
     if a == b || is_nothing(b) {
         return Some(a.clone());
     }
     Some(match (a, b) {
         (a, b) if is_nothing(a) => b.clone(),
-        (Ty::Optional(a), Ty::Optional(b)) => Ty::Optional(bx(a, b)?),
-        (Ty::Optional(t), other) | (other, Ty::Optional(t)) => Ty::Optional(bx(t, other)?),
         (Ty::Bool, Ty::OneOf(s)) | (Ty::OneOf(s), Ty::Bool)
             if matches!(s.first(), Some(Value::Bool(_))) =>
         {
@@ -213,7 +448,10 @@ pub(super) fn join(m: &Model, a: &Ty, b: &Ty) -> Option<Ty> {
         (Ty::Map(k, v), Ty::Map(l, w)) => Ty::Map(bx(k, l)?, bx(v, w)?),
         // A copy of `actor A in S` is written as its element of `S`.
         (Ty::Actor { actor, .. }, other) | (other, Ty::Actor { actor, .. }) => {
-            join(m, &keys(m, *actor)?, other)?
+            match join(m, &keys(m, *actor)?, other)? {
+                Ty::Either(_) => return None,
+                t => t,
+            }
         }
         _ => range(match (numbers(a)?, numbers(b)?) {
             (Some((a, b)), Some((c, d))) => Some((a.min(c), b.max(d))),
@@ -233,6 +471,15 @@ pub(super) fn goes(m: &Model, from: &Ty, to: &Ty) -> bool {
     match (from, to) {
         (Ty::Optional(_), _) | (_, Ty::Optional(_)) => goes(m, present(from), present(to)),
         (a, _) if is_nothing(a) => true,
+        // A copy that is no value of the place must not pass for a number.
+        (Ty::Either(_), _) | (_, Ty::Either(_)) => {
+            let mut pairs = each(from)
+                .iter()
+                .flat_map(|a| each(to).iter().map(move |b| (a, b)));
+            let taken = |a: &Ty| each(to).iter().any(|b| goes(m, a, b));
+            pairs.all(|(a, b)| taken(a) || !confuses(m, a, b, false))
+                && each(from).iter().any(taken)
+        }
         (Ty::Actor { actor: x, .. }, Ty::Actor { actor: y, .. }) => x == y,
         (_, Ty::Actor { .. }) => false,
         (Ty::Set(a), Ty::Set(b)) | (Ty::List(a, _), Ty::List(b, _)) => goes(m, a, b),
@@ -248,7 +495,7 @@ pub(super) fn goes(m: &Model, from: &Ty, to: &Ty) -> bool {
             same.is_none_or(|(_, g)| fields(f, g))
         }),
         // A copy of `actor A in S` turns into its element of `S`.
-        _ => join(m, from, to).is_some(),
+        _ => one_kind(m, from, to).is_some(),
     }
 }
 
@@ -266,15 +513,25 @@ pub(super) fn confuses(m: &Model, a: &Ty, b: &Ty, top: bool) -> bool {
     let fields = |a: &[(u32, Ty)], b: &[(u32, Ty)]| a.iter().zip(b).any(|(x, y)| inner(&x.1, &y.1));
     match (a, b) {
         (Ty::Optional(a), b) | (b, Ty::Optional(a)) => confuses(m, a, b, top),
+        (Ty::Either(e), b) | (b, Ty::Either(e)) => e.types.iter().any(|a| confuses(m, a, b, top)),
         (Ty::Actor { actor: x, .. }, Ty::Actor { actor: y, .. }) => x != y,
         (Ty::Actor { actor, .. }, other) | (other, Ty::Actor { actor, .. }) => {
             match (plain(m, other), &m.actors[*actor as usize].keys) {
+                (Some(Ty::Either(e)), _) => {
+                    let copy = if matches!(a, Ty::Actor { .. }) { a } else { b };
+                    e.types.iter().any(|t| confuses(m, copy, t, top))
+                }
                 // The id of a copy can be a copy too.
                 (Some(Ty::Actor { actor: id, .. }), _) => {
                     id != *actor && !(top && of(*actor) == Some(id))
                 }
                 (_, None) => numbers(other).is_some(),
-                (_, Some(_)) => !is_nothing(other) && (!top || of(*actor).is_some()),
+                (None, Some(_)) => !top || of(*actor).is_some(),
+                (Some(t), Some(_)) => {
+                    let same =
+                        keys(m, *actor).is_none_or(|k| one_kind(m, &k, present(&t)).is_some());
+                    same && !is_nothing(&t) && (!top || of(*actor).is_some())
+                }
             }
         }
         (Ty::Set(a), Ty::Set(b)) | (Ty::List(a, _), Ty::List(b, _)) => inner(a, b),
@@ -291,11 +548,24 @@ pub(super) fn confuses(m: &Model, a: &Ty, b: &Ty, top: bool) -> bool {
 
 /// Whether every value of `from` is certainly one of `to`.
 pub(super) fn fits(m: &Model, from: &Ty, to: &Ty) -> bool {
+    // `plain` puts the numbers of two parts into one range.
+    let many = matches!(present(to), Ty::Either(_));
+    if many || matches!(present(from), Ty::Either(_)) {
+        let none = |t: &Ty| matches!(t, Ty::Optional(_));
+        let taken = |a: &Ty| each(present(to)).iter().any(|b| fits(m, a, b));
+        return (none(to) || !none(from)) && each(present(from)).iter().all(taken);
+    }
     let (Some(from), Some(to)) = (&plain(m, from), &plain(m, to)) else {
         return false;
     };
     if from == to || is_nothing(from) {
         return true;
+    }
+    if [from, to]
+        .iter()
+        .any(|t| matches!(present(t), Ty::Either(_)))
+    {
+        return fits(m, from, to);
     }
     match (from, to) {
         (Ty::Optional(a), Ty::Optional(b)) => fits(m, a, b),
@@ -356,6 +626,7 @@ pub(super) fn bounded(t: &Ty, reach: Reach) -> Ty {
         Ty::List(x, n) => Ty::List(b(x), *n),
         Ty::Map(k, v) => Ty::Map(b(k), b(v)),
         Ty::Tuple(ts) => Ty::Tuple(ts.iter().map(|t| bounded(t, reach)).collect()),
+        Ty::Either(e) => Ty::either(e.types.iter().map(|t| bounded(t, reach))),
         Ty::Record(fs) => Ty::Record(Arc::new(fields(fs))),
         Ty::Union(vs) => Ty::Union(Arc::new(
             vs.iter().map(|(n, fs)| (*n, fields(fs))).collect(),
@@ -462,6 +733,18 @@ var high_pair: (5..6, bool) = (5, true)
 var bad_pair: (0..1, 0..1) = (0, 0)
 var p_pair: (P, bool) = (P[1], true)
 var three: (0..1, bool, bool) = (0, true, true)
+type Swapped = { b: bool, a: bool }
+type Tagged = { type: 0..1 }
+type NRec = { n: bool }
+var maybe_one: One or none = none
+var b_and_a: Swapped = Swapped { b: true, a: true }
+var tagged: Tagged = Tagged { type: 0 }
+var n_rec: NRec = NRec { n: true }
+var seat: 0..1 or N or 5..6 = 0
+var small_seat: N or 0..1 = 0
+var bad_seat: 0..1 or bool = 0
+var k_or_low: K or 0..1 = 0
+var p_or_name: P or N = ana
 action Stay:
     int = 0
 ";
@@ -485,6 +768,12 @@ action Stay:
                 "w" => self.full("high", "rest"),
                 "from_name" => self.full("name", "v"),
                 "from_k" => self.full("k", "v"),
+                "mixed_names" => {
+                    let Ty::OneOf(names) = self.get("name") else {
+                        panic!("not names");
+                    };
+                    one_of(names.iter().cloned().chain([Value::Int(1)]))
+                }
                 "mixed" => one_of([Value::Int(1), Value::Bool(true)]),
                 "here" => self.full("p", "v"),
                 _ => {
@@ -548,8 +837,6 @@ action Stay:
             ("v", "w", "Full(n: 0..6) | Bare | Other(n: 0..1)"),
             ("v", "here", "-"),
             ("r", "s", "{ a: 0..6, b: bool }"),
-            ("r", "t", "-"),
-            ("r", "one", "-"),
             ("r", "swap", "-"),
             ("lows", "high_set", "set of 0..6"),
             ("lows", "{}", "set of 0..1"),
@@ -585,6 +872,169 @@ action Stay:
             }
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// Values of several types side by side, with names as constants or not.
+    #[test]
+    fn puts_types_side_by_side() {
+        let mut types = Types::new();
+        let cases = [
+            // Records are told apart by their fields.
+            ("r", "t", "{ a: 0..1, b: bool } or { a: 0..1, c: bool }", ""),
+            ("r", "one", "{ a: 0..1, b: bool } or { a: 0..1 }", ""),
+            (
+                "r",
+                "v",
+                "{ a: 0..1, b: bool } or (Full(n: 0..1) | Bare)",
+                "",
+            ),
+            (
+                "maybe_one",
+                "r",
+                "{ a: 0..1 } or { a: 0..1, b: bool } or none",
+                "",
+            ),
+            ("one", "b_and_a", "-", ""),
+            ("tagged", "v", "-", ""),
+            ("n_rec", "v", "-", ""),
+            // Names are strings, or else unlike anything.
+            ("name", "low", "-", "{ana, ben} or 0..1"),
+            ("name", "maybe", "-", "{ana, ben} or 0..1 or none"),
+            ("name", "lows", "-", "{ana, ben} or set of 0..1"),
+            ("names", "lows", "-", "set of {ana, ben} or 0..1"),
+            ("name", "p", "-", "{ana, ben} or P"),
+            ("name", "r", "-", "{ana, ben} or { a: 0..1, b: bool }"),
+            ("k", "low", "-", "K or 0..1"),
+            ("k", "k", "K", "K"),
+            ("name_map", "table", "-", "map 0..1 to {ana, ben} or 0..1"),
+            ("table", "name_keys", "-", "map 0..1 or {ana, ben} to 0..1"),
+            ("name_pair", "pair", "-", "({ana, ben} or 0..1, bool)"),
+            ("from_name", "v", "-", "Full(n: {ana, ben} or 0..1) | Bare"),
+        ];
+        let mut wrong = vec![];
+        for apart in [false, true] {
+            types.0.names_apart = apart;
+            for (a, b, strings, constants) in cases {
+                let want = if apart && !constants.is_empty() {
+                    constants
+                } else {
+                    strings
+                };
+                let t = join(&types.0, &types.get(a), &types.get(b));
+                let got = t.as_ref().map_or("-".to_string(), |t| t.show(&types.0));
+                let got = got.replace("(set of 0..1)", "set of 0..1");
+                if got != want {
+                    wrong.push(format!("{a} and {b}: {got}, not {want}"));
+                }
+                // The other way round, and again with one of the two.
+                let other = join(&types.0, &types.get(b), &types.get(a));
+                if t.is_some() != other.is_some() {
+                    wrong.push(format!("{b} and {a}: not like {a} and {b}"));
+                }
+                if let Some(t) = t {
+                    if join(&types.0, &t, &types.get(a)).as_ref() != Some(&t) {
+                        wrong.push(format!("{a} is not in {got}"));
+                    }
+                    if has_names_apart(&types.0, &t) != (constants.contains(" or ")) {
+                        wrong.push(format!("has {got} names?"));
+                    }
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    #[test]
+    fn takes_types_apart() {
+        let mut types = Types::new();
+        types.0.names_apart = true;
+        let show = |t: Option<Ty>| t.map_or("-".to_string(), |t| t.show(&types.0));
+        for (name, rest, left_out, names, one) in [
+            ("low", "0..1", false, "-", "0..1"),
+            ("maybe", "0..1", true, "-", "0..1"),
+            ("name", "{ana, ben}", false, "-", "-"),
+            ("seat", "0..6", true, "{ana, ben}", "-"),
+            ("small_seat", "0..1", true, "{ana, ben}", "0..1"),
+            ("maybe_one", "{ a: 0..1 }", true, "-", "{ a: 0..1 }"),
+            // Copies have fields, also where their keys are names.
+            ("k_or_low", "K or 0..1", false, "-", "0..1"),
+        ] {
+            let ty = types.get(name);
+            let (t, some) = main(&types.0, &ty).unwrap();
+            assert_eq!((show(Some(t)).as_str(), some), (rest, left_out), "{name}");
+            assert_eq!(show(names_in(&types.0, &ty)), names, "{name}");
+            assert_eq!(show(one_part(&types.0, &ty)), one, "{name}");
+        }
+        let first = names_first(&types.0, &types.get("seat"));
+        assert_eq!(show(first.first().cloned()), "{ana, ben}");
+        assert_eq!(first.len(), 3);
+    }
+
+    #[test]
+    fn knows_what_one_of_several_types_takes() {
+        let mut types = Types::new();
+        types.0.names_apart = true;
+        types.check(
+            &[
+                ("low", "seat", true),
+                ("high", "seat", true),
+                ("low", "small_seat", true),
+                ("high", "small_seat", false),
+                // One range of both would have 2.
+                ("mid", "seat", false),
+                ("small_seat", "seat", true),
+                ("seat", "small_seat", false),
+                ("name", "seat", true),
+                ("none", "seat", false),
+                ("k", "seat", true),
+                ("seat", "low", false),
+                ("maybe", "seat", false),
+            ],
+            fits,
+        );
+        types.check(
+            &[
+                ("mid", "seat", true),
+                ("flag", "seat", false),
+                ("p", "seat", false),
+                ("k", "seat", true),
+                ("seat", "low", true),
+                ("seat", "flag", false),
+                ("seat", "name", true),
+                ("p", "p_or_name", true),
+                ("low", "p_or_name", false),
+                ("p_or_name", "low", false),
+                ("p_or_name", "name", true),
+            ],
+            goes,
+        );
+        types.check(
+            &[
+                ("p", "seat", true),
+                ("seat", "p", true),
+                ("k", "seat", false),
+                ("p", "p_or_name", false),
+                ("q", "p_or_name", true),
+                ("low", "p_or_name", true),
+                ("p", "mixed_names", true),
+                ("k", "mixed", false),
+            ],
+            |m, a, b| confuses(m, a, b, true),
+        );
+        let get = |t: &str| types.get(t);
+        for (from, to, want) in [
+            ("k", "seat", "{ana, ben}"),
+            ("k", "k_or_low", "K"),
+            ("p", "p_or_name", "P"),
+            ("k_or_low", "seat", "{ana, ben} or 0..1"),
+        ] {
+            let got = placed(&types.0, &get(from), &get(to));
+            assert_eq!(got.show(&types.0), want, "{from} in the place of {to}");
+        }
+        assert_eq!(parts(&get("seat")), 4);
+        assert!(mixes(&types.0, &get("bad_seat")) && !mixes(&types.0, &get("seat")));
+        types.0.names_apart = false;
+        assert!(mixes(&types.0, &types.get("seat")));
     }
 
     #[test]
@@ -765,6 +1215,7 @@ action Stay:
             &[
                 ("k", "name", true),
                 ("k", "nothing", false),
+                ("k", "mixed", true),
                 ("p", "some_p", false),
                 ("h", "some_p", true),
             ],
@@ -846,5 +1297,156 @@ action Stay:
             ("one", "r", false),
         ];
         Types::new().check(&pairs, fits);
+    }
+
+    /// The types of the variables of a small model, by their names.
+    fn types_in(vars: &str) -> (Model, impl Fn(&str) -> Ty) {
+        let src = format!(
+            "const N = {{ana, ben}}\ntype Col = red | blue\ntype Rec = {{ a: set of 0..1 }}\n\
+             type Same = {{ a: Col or none }}\ntype Other = {{ b: 0..1 }}\n\
+             type Msg = Go(n: 0..1, s: (set of 0..1) or Col) | Stop\n\
+             actor P count 2:\n    var h: 0..1 = 0\nactor Q count 3:\n    var h: 0..1 = 0\n\
+             actor K in N:\n    var h: 0..1 = 0\nvar mix: Col or 0..1 = 0\n{vars}"
+        );
+        let parsed = qedo_core::parse(&src);
+        assert!(!parsed.has_errors(), "{:?}", parsed.diagnostics);
+        let mut models = crate::compile::compile(&src, &parsed.model).expect("a valid model");
+        let mut m = models.remove(0);
+        // As the export finds out.
+        m.names_apart = true;
+        let slots: Vec<_> = m
+            .slots
+            .iter()
+            .map(|s| (s.name.clone(), s.ty.clone()))
+            .collect();
+        let get = move |name: &str| {
+            let found = slots.iter().find(|(n, _)| **n == *name);
+            found.unwrap_or_else(|| panic!("no `{name}`")).1.clone()
+        };
+        (m, get)
+    }
+
+    #[test]
+    fn knows_the_copies_of_others() {
+        let (m, ty) = types_in(
+            "var p: P = P[1]\nvar q: Q = Q[1]\nvar p_or_name: P or Col = red\n\
+             var q_or_name: Q or Col = red\nvar both: P or Q or Col = red\n\
+             var q_or_none: Q or none = none\nvar k: K or 0..1 = 0\nvar number: 1..2 = 1\n",
+        );
+        let actor = |name: &str| match ty(name) {
+            Ty::Actor { actor, .. } => actor,
+            t => panic!("{t:?}"),
+        };
+        for (name, of_p, of_q) in [
+            ("p", false, true),
+            ("q", true, false),
+            ("p_or_name", false, true),
+            ("q_or_name", true, false),
+            ("both", true, true),
+            ("q_or_none", true, false),
+            ("k", true, true),
+            ("number", false, false),
+            ("mix", false, false),
+        ] {
+            assert_eq!(is_other(&m, &ty(name), actor("p")), of_p, "{name} for P");
+            assert_eq!(is_other(&m, &ty(name), actor("q")), of_q, "{name} for Q");
+        }
+    }
+
+    /// TLC stops when it is asked if a name or `none` is a set, a record, a
+    /// list or a function of some kind.
+    #[test]
+    fn knows_what_tlc_can_ask() {
+        let (m, ty) = types_in(
+            "var low: 0..1 = 0\nvar low_or_none: 0..1 or none = 0\nvar a_set: set of 0..1 = {}\n\
+             var set_or_name: (set of 0..1) or Col = {}\nvar set_or_none: (set of 0..1) or none = {}\n\
+             var sets: set of (set of 0..1) = {}\n\
+             var sets_or_names: set of ((set of 0..1) or Col) = {}\n\
+             var a_list: list of (set of 0..1) max 1 = []\n\
+             var list_of_both: list of ((set of 0..1) or Col) max 1 = []\n\
+             var a_map: map 0..1 to (set of 0..1) = {0: {}, 1: {}}\n\
+             var map_to_both: map 0..1 to ((set of 0..1) or Col) = {0: {}, 1: {}}\n\
+             var pair: (0..1, set of 0..1) = (0, {})\n\
+             var pair_of_both: (0..1, (set of 0..1) or Col) = (0, {})\n\
+             var rec: Rec = Rec { a: {} }\nvar recs: Rec or Same = Rec { a: {} }\n\
+             var other: Rec or Other = Rec { a: {} }\nvar msg: Msg = Stop\n\
+             var either: Msg or Col = red\nvar k: K or 0..1 = 0\n",
+        );
+        // Messages with a set only, as a value may be that is just made.
+        let ty = |name: &str| match name {
+            "mail" => {
+                let Ty::Union(vs) = ty("msg") else {
+                    panic!("not a union");
+                };
+                let mut vs = vs.to_vec();
+                vs.iter_mut()
+                    .flat_map(|v| v.1.last_mut())
+                    .for_each(|f| f.1 = ty("a_set"));
+                Ty::Union(Arc::new(vs))
+            }
+            _ => ty(name),
+        };
+        for (t, all, stops) in [
+            ("low", "low", false),
+            ("low", "low_or_none", false),
+            ("mix", "mix", false),
+            ("a_set", "a_set", false),
+            ("a_set", "set_or_none", true),
+            ("a_set", "set_or_name", true),
+            ("set_or_none", "set_or_none", false),
+            // Its own names come first.
+            ("set_or_name", "set_or_name", false),
+            ("sets", "sets", false),
+            ("sets", "sets_or_names", true),
+            ("a_list", "a_list", false),
+            ("a_list", "list_of_both", true),
+            ("a_map", "a_map", false),
+            ("a_map", "map_to_both", true),
+            ("pair", "pair", false),
+            ("pair", "pair_of_both", true),
+            ("rec", "rec", false),
+            ("rec", "recs", true),
+            ("rec", "other", false),
+            ("msg", "msg", false),
+            ("mail", "mail", false),
+            ("mail", "msg", true),
+            ("msg", "either", true),
+            ("either", "either", false),
+            ("k", "k", false),
+        ] {
+            assert_eq!(asks_too_much(&m, &ty(t), &ty(all)), stops, "{t} of {all}");
+        }
+    }
+
+    /// The copies of an `actor K in N` are written as the names in `N`, other
+    /// copies as numbers, which are no names.
+    #[test]
+    fn knows_the_names_of_copies() {
+        let types = Types::new();
+        let ty = |name: &str| types.get(name);
+        let names = |name: &str| with_names(&types.0, &ty(name));
+        assert_eq!(names("k"), ty("name"));
+        assert_eq!(names("maybe_k"), ty("maybe_name"));
+        for name in ["p", "j", "h", "maybe_p", "low", "name"] {
+            assert_eq!(names(name), ty(name), "{name}");
+        }
+    }
+
+    /// A test for a type with names of its own asks for those first, but `none`
+    /// is never among them, and nor are the names of others.
+    #[test]
+    fn knows_what_is_ruled_out_first() {
+        let (m, ty) = types_in(
+            "var both: (set of 0..1) or Col = red\n\
+             var or_none: (set of 0..1) or Col or none = red\n\
+             var other: (set of 0..1) or N = ana\nvar sets: set of 0..1 = {}\n",
+        );
+        let looked = |t: &str, all: &str| looked_at(&m, &ty(t), &ty(all));
+        assert_eq!(looked("both", "both"), (ty("sets"), false));
+        assert_eq!(looked("both", "or_none"), (ty("or_none"), false));
+        assert_eq!(looked("both", "other"), (ty("other"), false));
+        assert_eq!(looked("sets", "both"), (ty("sets"), true));
+        assert_eq!(looked("sets", "sets"), (ty("sets"), false));
+        assert_eq!(looked("or_none", "or_none"), (ty("both"), false));
     }
 }

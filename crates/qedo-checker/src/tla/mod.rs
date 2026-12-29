@@ -18,7 +18,7 @@ mod types;
 
 use crate::ir::*;
 use crate::ty::Ty;
-use crate::value::Value;
+use crate::value::{Sym, Value};
 use expr::{quoted, Cx, AND, COMPARE, IMPLIES, NOT, OPEN, OPERATOR, OR, X};
 use qedo_core::ast::{BinaryOp, QuantKind};
 use qedo_core::Span;
@@ -365,8 +365,13 @@ fn identifier(s: &str) -> String {
 /// What fields with these names are called in `module`. No two are the same,
 /// and none is a word that comes before `FieldOrder`: TLC would compare that
 /// field before `type`, which tells what the others hold.
-fn field_names(names: &[String], module: &str) -> Vec<String> {
+fn field_names<'a>(
+    names: &[String],
+    module: &'a str,
+    constants: impl Iterator<Item = &'a String>,
+) -> Vec<String> {
     let mut early = vec![module, "none"];
+    early.extend(constants.map(|s| s.as_str()));
     early.extend(module::EXTENDS);
     let changes = |n: &String| identifier(n) != *n || early.contains(&n.as_str());
     let mut taken: HashSet<String> = names.iter().filter(|n| !changes(n)).cloned().collect();
@@ -577,6 +582,8 @@ struct Writer<'m> {
     doubts: usize,
     /// What a field is called, by its symbol.
     fields: Vec<String>,
+    /// What a name of an enum is called, if it is a constant of the module.
+    names: BTreeMap<Sym, String>,
     /// What a field of a message that is called `type` is called.
     type_field: String,
     /// The variables that remember what others were before the last step.
@@ -631,7 +638,8 @@ impl<'m> Writer<'m> {
             events: false,
             fuel: step::FUEL,
             doubts: 0,
-            fields: field_names(m.syms.names(), name),
+            fields: vec![],
+            names: BTreeMap::new(),
             type_field: String::new(),
             was: BTreeMap::new(),
             still: true,
@@ -647,6 +655,35 @@ impl<'m> Writer<'m> {
         for h in Helper::ALL {
             w.taken.insert(h.name().into());
         }
+        if m.names_apart {
+            // These constants come before the helpers, which could not call
+            // anything of their own the same.
+            let words = Helper::ALL.iter().flat_map(|h| {
+                let other = |c: char| !c.is_alphanumeric() && c != '_';
+                h.text().split(other).filter(|word| !word.is_empty())
+            });
+            let words: HashSet<_> = words.map(String::from).collect();
+            let before = std::mem::take(&mut w.taken);
+            w.taken = before.union(&words).cloned().collect();
+            for s in module::names(m) {
+                // For TLC, `a_x` is a value of a kind of its own, and so is
+                // `a_2`, which `a` would be called next to another `a`.
+                let own = m.syms.name(s);
+                let text = identifier(own);
+                let kind = text.chars().nth(1) == Some('_')
+                    || text.chars().count() == 1 && w.taken.contains(&text);
+                let own = if kind {
+                    format!("name_{own}")
+                } else {
+                    own.to_string()
+                };
+                let own = w.global(&own, None);
+                w.names.insert(s, own);
+            }
+            let own: HashSet<_> = w.names.values().cloned().collect();
+            w.taken = before.union(&own).cloned().collect();
+        }
+        w.fields = field_names(m.syms.names(), name, w.names.values());
         w.lay_out();
         w
     }
@@ -1182,19 +1219,25 @@ impl<'m> Writer<'m> {
         Ok(out)
     }
 
+    /// Stops at a variable with values that TLC cannot compare.
+    fn unmixed(&self) -> R<()> {
+        let Some(s) = self.m.slots.iter().find(|s| types::mixes(self.m, &s.ty)) else {
+            return Ok(());
+        };
+        let span = match &s.init {
+            SlotInit::Var(Init::Value(e) | Init::AnyOf(e), _) => e.span,
+            _ => Span::default(),
+        };
+        let msg = format!(
+            "the type of `{}` mixes different kinds of values, which TLA+ tools may not compare",
+            s.name
+        );
+        Err(Why::new(span, msg))
+    }
+
     /// Whether every variable is of its type.
     fn typed(&mut self) -> R<Vec<Item>> {
-        if let Some(s) = self.m.slots.iter().find(|s| types::mixes(self.m, &s.ty)) {
-            let span = match &s.init {
-                SlotInit::Var(Init::Value(e) | Init::AnyOf(e), _) => e.span,
-                _ => Span::default(),
-            };
-            let msg = format!(
-                "the type of `{}` mixes different kinds of values, which TLA+ tools may not compare",
-                s.name
-            );
-            return Err(Why::new(span, msg));
-        }
+        self.unmixed()?;
         let mut out = vec![];
         for v in self.vars.clone().iter().filter(|v| v.typed) {
             let (ty, name) = (v.ty.clone(), v.name.clone());
@@ -1206,7 +1249,7 @@ impl<'m> Writer<'m> {
                 _ => (ty, None),
             };
             let text = match (&copies, most) {
-                (Some(c), None) => match self.set_of(&each) {
+                (Some(c), None) => match self.whole_type(&each) {
                     Some(set) => format!("{name} \\in [{c} -> {}]", set.s),
                     None => {
                         let i = self.binder(&mut cx, "c");
@@ -1575,13 +1618,18 @@ fn is_progress(c: &Check) -> bool {
 
 /// Writes model `m` as the TLA+ module `name`.
 pub fn export(m: &Model, name: &str) -> R<Export> {
-    if let Some(span) = m.either {
-        return Err(Why::new(
-            span,
-            "a type like `A or B` has no translation yet",
-        ));
+    let mut own;
+    let mut m = m;
+    if module::mixes_names(m) {
+        own = m.clone();
+        own.names_apart = true;
+        m = &own;
     }
     let mut w = Writer::new(m, name);
+    if m.either.is_some() {
+        // Says more than a step with such a value.
+        w.unmixed()?;
+    }
     let mut memory = Memory::default();
     let mut livelock = false;
     let mut patterns = vec![];

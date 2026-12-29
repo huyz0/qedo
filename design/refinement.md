@@ -164,8 +164,8 @@ except `int` and lists without `max`. It can use every statement except `then`
 inside a `for`, a change to a part of a value from a constant set, and a change
 to a part of a tuple whose number is not written out, such as `t[i] = 1`. Steps
 and rules can ask what is `enabled`, but not a step about itself, and not about
-an actor that may crash. A `case` for
-a variant with fields needs types for its fields that a parameter could have.
+an actor that may crash. A `case` for a variant with fields needs types for its
+fields that a parameter could have.
 
 Some of this has a price:
 
@@ -184,8 +184,11 @@ here, so a mistake in them shows only in that check.
 Its `explore only where`, `max depth` and the other lines that end a search
 early do not count: a step is one of its steps wherever it could happen.
 
-It cannot have types like `0..3 or bool`, channels, timers, pools, `use` or its
-own `refines`, and an actor that may crash cannot have variables or a process.
+A type like `0..3 or bool` works if each of its parts is a range, `bool`, a type
+with a name or an actor, but not with a set, list, map, tuple or `int`. A record
+or message there cannot hold an `int` or a list without `max`. The model cannot
+have channels, timers, pools, `use` or its own `refines`, and an actor that may
+crash cannot have variables or a process.
 If a loop ends in a `match` where each case ends the step, one case must take
 everything, or the value must be a variable whose type is not a constant. Only
 then is it clear if a pass needs a step of its own at the end. The command names

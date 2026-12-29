@@ -8,7 +8,7 @@ FieldOrder == [type |-> 0]
 
 CONSTANT none
 
-NameOrder == <<"zoe", "yan", "xia", "uma", "wim", "vic", "tom", "sam", "rob", "pam", "olga", "nia", "mia", "lea", "kim", "joe", "ian", "hal", "gus", "fay", "eve", "dan", "cat", "bob", "amy">>
+NameOrder == <<"zoe", "yan", "xia", "uma", "wim", "vic", "tom", "sam", "rob", "quinn", "pam", "olga", "nia", "mia", "lea", "kim", "joe", "ian", "hal", "gus", "fay", "eve", "dan", "cat", "bob", "amy">>
 Before(a, b) ==
     \E i, j \in DOMAIN NameOrder:
         i < j /\ NameOrder[i] = a /\ NameOrder[j] = b

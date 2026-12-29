@@ -1,0 +1,20 @@
+# What is no set or list stops TLC too, also where it would not look at it.
+type Name = ana | ben
+var some_of: (set of 0..1) or none = {}
+var held: (set of 0..1) or Name = {}
+var row: (list of 0..1 max 2) or Name = []
+action Lose:
+    some_of = none
+action Change:
+    held = ana
+    row = ben
+expect "elements of none": always {k for k in some_of} != {1}
+expect "elements of a name": always {k for k in held} != {1}
+expect "list of a name": always [k for k in row] != [1]
+expect "in both": always 1 in ({1} | held)
+expect "also without none": always 1 in (some_of | {1})
+expect "one more": always 1 in with(held, 1)
+expect "one less": always 1 not in without(some_of, 1)
+expect "some": always {k for k in held if k > 1} == {}
+check:
+    deadlock off

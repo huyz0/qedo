@@ -247,14 +247,16 @@ fn names_a_variable_whose_type_mixes_values() {
     }
 }
 
+/// Said before anything else: a step with such a value could only be told that
+/// it does not fit.
 #[test]
-fn a_type_like_a_or_b_has_no_translation_yet() {
+fn names_a_variable_of_several_types_that_tlc_cannot_compare() {
     let src = "var x: 0..1 = 0\ntype T = 0..1 or bool\nvar y: T = 0\naction A:\n    y = true\n";
     let (code, _, err, files) = export("either", src, &["--tla", "3 cups.qed", "--out", "out"]);
-    let why = "a type like `A or B` has no translation yet";
+    let why = "the type of `y` mixes different kinds of values, which TLA+ tools may not compare";
     assert_eq!(
         (code, err),
-        (2, format!("UNSUPPORTED 3 cups.qed:2: {why}\n"))
+        (2, format!("UNSUPPORTED 3 cups.qed:3: {why}\n"))
     );
     assert!(files.is_empty());
 }

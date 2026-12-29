@@ -8,7 +8,7 @@
 
 use super::expr::{element_text, sure, Cx, AND, COMPARE, OPEN, OPERATOR, TIGHT, X};
 use super::step::{print, Asks};
-use super::types::present;
+use super::types;
 use super::{Changes, Reads, Src, View, Why, Writer, R};
 use crate::ir::*;
 use crate::ty::Ty;
@@ -245,11 +245,11 @@ impl Writer<'_> {
                 let written = before.len();
                 let x = self.computed(e, cx, &mut before)?;
                 let x = self.with_copies(x);
-                let Ty::Actor { actor: a, .. } = *present(&x.ty) else {
+                let Some((Ty::Actor { actor: a, .. }, _)) = types::main(self.m, &x.ty) else {
                     return refuse("it is not clear which actor this is");
                 };
                 actor = Some(Some(a));
-                known = before.len() == written && !matches!(x.ty, Ty::Optional(_));
+                known = before.len() == written && self.there(&x).is_none();
                 who = Some(x);
             }
         }

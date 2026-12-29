@@ -1,0 +1,39 @@
+# Records with other fields, and messages, are told apart by their fields.
+type Name = ana | ben
+type Read = { at: 0..1 }
+type Write = { at: 0..1, value: 1..2 }
+type Log = { at: 0..1, items: list of 0..1 max 1 }
+type Msg = Ack(at: 0..1) | Note(items: list of Name max 1) | Bye
+type Request = Read or Write or Log
+var now: Request = Read { at: 0 }
+var held: Msg or Log or Name or none = none
+var seen: set of (Read or Write) = {}
+channel ch: Request or Msg max 1
+actor Server:
+    on r from ch:
+        match r:
+            case Ack(at: a):
+                now = Read { at: a }
+            case Note(items: l):
+                held = r
+            case Bye:
+                held = none
+            case other:
+                now = Write { at: other.at, value: 2 }
+action Put(r: Read or Write):
+    when r != now and len(seen) < 1
+    now = r
+    seen = with(seen, r)
+action Fill:
+    now = Log { at: now.at, items: [now.at] }
+action Hold:
+    held = Log { at: 1, items: [] } if held == none else ana
+action Send:
+    pick m from {Ack(at: 1), Note(items: [ben]), Bye}
+    send m on ch
+action Pass:
+    send now on ch
+expect "reads": always now in Read or now in Write or now.items != [now.at] or now.at < 2
+expect "seen": always all r in seen: r.at in 0..1
+expect "wrong": always now != Write { at: 1, value: 2 }
+expect "kinds": possible held in Msg or held == ana

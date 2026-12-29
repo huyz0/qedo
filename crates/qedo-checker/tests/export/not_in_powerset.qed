@@ -1,0 +1,13 @@
+# A name and `none` are not in a set of sets either.
+type Name = ana | ben
+var held: (set of 0..1) or Name or none = none
+var full: set of 0..1 = {0}
+action Give:
+    held = full
+action Call:
+    held = ana
+action Lose:
+    held = none
+expect "in": possible held in powerset({0})
+expect "name": always held not in powerset({0}) or held == {0}
+expect "each": possible held not in powerset({0}) and held != none

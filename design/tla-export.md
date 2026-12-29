@@ -58,7 +58,7 @@ Worker_critical(self) ==
 | variable of an actor | a function from its copies to values |
 | copies of `actor A count N` | the numbers `1..N` |
 | copies of `actor A in S` | the values of `S` |
-| names of an enum | strings |
+| names of an enum | strings, or [constants](#values-of-several-types) next to other values |
 | message `Data(n: 1)` | the record `[type \|-> "Data", n \|-> 1]` |
 | `none` | the model value `none` |
 | list | a sequence, so the first place is 1 |
@@ -99,6 +99,18 @@ follows in it would not count. So each step that a rule asks about is written a
 second time, as a condition on one state. `Was_Can_…` is the same for the state
 before the last step, and `Next_Can_…` for the one after the step being taken.
 
+### Values of several types
+
+In a type like `Flavour or 0..3`, TLC has to compare values of different kinds,
+which it does for two of them:
+
+- Names, with anything. If a model has names next to other values, each name is
+  a constant of the module instead of a string: `CONSTANT none, lemon, mint`,
+  with `CONSTANT lemon = lemon` in the `.cfg`.
+- Records and messages, if their fields have other names, as in
+  `{ at: 0..1 } or { at: 0..1, value: 0..3 }`. A field that two of them have must
+  hold the same kind of values in both.
+
 ## What is left out
 
 TLA+ has no way to say `always possible`, `next` or `until`. The command names
@@ -107,8 +119,10 @@ from `last step is` outside of it, as in
 `last step is A receives Hi(n: k) implies x == k`. A model with a step that has
 no translation is refused, with the line (and the file, for a part of the model
 that comes from another one) or the name of the variable. That happens for a
-type like `0..3 or bool`, for a variable whose type is a constant set that mixes
-different kinds of values, as in `{0, true}`, and for a monitor that changes a variable of a copy, which is an
+variable that mixes kinds of values that TLC cannot compare, by its type, as in
+`0..3 or bool`, or by a constant set, as in `{0, true}` ([these](#values-of-several-types) work),
+for a change to a part of a value of several types, as in `x[0] = 1` for an `x`
+of `(list of 0..1) or (list of 3..4)`, and for a monitor that changes a variable of a copy, which is an
 error in Qedo. It also happens when a loop inside one step goes through a
 collection that changes and may hold more than 32 values (which counts for
 ranges up to a `sum`, and for most collections that a definition builds by using
@@ -160,9 +174,10 @@ Some differences remain, because TLC works in another way:
   not need the value, and it stands in a definition, in one branch of a value or
   behind `for`, `all` or `some`, TLC does not notice and takes the step for
   possible.
-- TLC stops with an error where it looks for `none` in a set of all subsets, as
-  in `{y} subset of powerset(S)` or `{1: y} in maps({1}, powerset(S))` with a `y`
-  that is `none`. `y in powerset(S)` itself is written so that it has an answer.
+- TLC stops with an error where it looks for `none`, or for a name next to other
+  values, in a set of all subsets, as in `{y} subset of powerset(S)`,
+  `{y} & powerset(S)`, `{y} - powerset(S)` or `{1: y} in maps({1}, powerset(S))`
+  with such a `y`. `y in powerset(S)` itself is written so that it has an answer.
 - With `ignore x`, a rule that needs `x` before the last step, as `was x` or
   `was enabled` do, makes TLC keep states apart that Qedo takes for one.
 - TLC looks at the patterns of all rules in every step. If one goes wrong, as in

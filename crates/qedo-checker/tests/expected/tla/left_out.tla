@@ -69,7 +69,7 @@ sum == down(2) >= 2
 
 \* Left out: "back": TLA+ cannot say that something stays possible.
 
-\* Left out: "order of messages": this depends on the order of values that are not numbers or names.
+\* Left out: "order of messages": this depends on the order of values that are not all numbers or all names.
 
 \* Left out: "pairs of a list": going through pairs of a list has no counterpart in TLA+.
 ========================================================
@@ -89,6 +89,6 @@ INVARIANT sum
 
 ---- left out: back: TLA+ cannot say that something stays possible
 
----- left out: order of messages: this depends on the order of values that are not numbers or names
+---- left out: order of messages: this depends on the order of values that are not all numbers or all names
 
 ---- left out: pairs of a list: going through pairs of a list has no counterpart in TLA+

@@ -614,9 +614,9 @@ impl<'m> Writer<'m> {
                 continue;
             }
             let x = self.expr(part, &mut path.cx.clone(), None)?;
-            let ty = super::types::plain(self.m, &x.ty);
+            let ty = super::types::main(self.m, &x.ty);
             let many = |t: &Ty| matches!(t, Ty::Set(_) | Ty::Map(..) | Ty::List(..));
-            match all || ty.is_some_and(|t| many(super::types::present(&t))) {
+            match all || ty.is_some_and(|(t, _)| many(&t)) {
                 true => self.compute((path, sink), part, &x)?,
                 false => self.compute_parts((path, sink), part)?,
             }
@@ -643,9 +643,10 @@ impl<'m> Writer<'m> {
     /// `none` is a value for TLC, but not one that a step can go through or
     /// decide by.
     fn needs(&self, sink: &mut Sink, x: &X) {
-        if self.asks.is_some() && matches!(x.ty, Ty::Optional(_)) {
-            let there = X::new(format!("{} # none", x.at(OPERATOR)), COMPARE, Ty::Bool);
-            self.insist(sink, &there, "");
+        if self.asks.is_some() {
+            if let Some(there) = self.there(x) {
+                self.insist(sink, &there, "");
+            }
         }
     }
 
@@ -881,8 +882,8 @@ impl<'m> Writer<'m> {
                 let x = self.expr(e, &mut path.cx, None)?;
                 self.compute((path, sink), e, &x)?;
                 let x = self.with_copies(x);
-                match *super::types::present(&x.ty) {
-                    Ty::Actor { actor, .. } => {
+                match super::types::main(self.m, &x.ty) {
+                    Some((Ty::Actor { actor, .. }, _)) => {
                         let var = self.m.actors[actor as usize].var_index.get(f);
                         let var = *var.ok_or_else(|| Why::new(span, NO_VARIABLE))?;
                         self.present(sink, &x);
@@ -920,8 +921,7 @@ impl<'m> Writer<'m> {
 
     /// A copy whose variable changes has to be there: `EXCEPT` skips `none`.
     fn present(&self, sink: &mut Sink, x: &X) {
-        if matches!(x.ty, Ty::Optional(_)) {
-            let there = X::new(format!("{} # none", x.at(OPERATOR)), COMPARE, Ty::Bool);
+        if let Some(there) = self.there(x) {
             self.insist(sink, &there, "there is no copy here");
         }
     }
@@ -930,7 +930,8 @@ impl<'m> Writer<'m> {
     /// copies.
     pub(super) fn with_copies(&self, mut x: X) -> X {
         let ty = super::types::plain(self.m, &x.ty);
-        if let Some(ty) = ty.filter(|t| matches!(super::types::present(t), Ty::Actor { .. })) {
+        let copy = |t: &Ty| matches!(super::types::main(self.m, t), Some((Ty::Actor { .. }, _)));
+        if let Some(ty) = ty.filter(copy) {
             x.ty = ty;
         }
         x
@@ -945,8 +946,8 @@ impl<'m> Writer<'m> {
         sink: &mut Sink,
         span: Span,
     ) -> R<Option<Start>> {
-        let holds = super::types::present(&x.ty);
-        let (PathStep::Field(f), &Ty::Actor { actor, .. }) = (step, holds) else {
+        let holds = super::types::main(self.m, &x.ty).map(|t| t.0);
+        let (PathStep::Field(f), Some(Ty::Actor { actor, .. })) = (step, holds) else {
             return Ok(None);
         };
         let actor_vars = &self.m.actors[actor as usize];
@@ -989,12 +990,25 @@ impl<'m> Writer<'m> {
                 self.force(path, sink, &cur);
                 return self.assign_at((path, sink), start, &steps[n + 1..], op, value, span);
             }
-            if matches!(cur.ty, Ty::Optional(_)) {
+            if let Some(there) = self.there(&cur) {
                 // TLC only notices if it needs the new value in the end.
-                let test = X::new(format!("{} # none", cur.at(OPERATOR)), COMPARE, Ty::Bool);
-                let msg = format!("{} is none here", self.vars[var].name);
-                self.insist(sink, &test, &msg);
+                let msg = format!("{} has no such place", self.vars[var].name);
+                self.insist(sink, &there, &msg);
                 sure = false;
+            }
+            // One of several types, apart from names and `none`, can stop
+            // being any of them when a part changes.
+            let mut only = super::types::one_part(self.m, &cur.ty);
+            only = only.filter(|t| !matches!((step, t), (PathStep::Field(_), Ty::Union(_))));
+            if let Ty::Either(_) = super::types::present(&cur.ty) {
+                let ty = only.ok_or_else(|| {
+                    Why::new(
+                        span,
+                        "this changes a part of a value that can be of several types, give it a whole new value",
+                    )
+                })?;
+                sure = false;
+                cur.ty = ty;
             }
             let (next, key) = match step {
                 PathStep::Index(e) => {
@@ -1059,7 +1073,11 @@ impl<'m> Writer<'m> {
         self.compute((path, sink), value, &x)?;
         if op != AssignOp::Set {
             self.number(&x, value.span)?;
-            let whole = [&ty, &x.ty].iter().all(|t| !matches!(t, Ty::Optional(_)));
+            let old = X {
+                ty: ty.clone(),
+                ..now.clone()
+            };
+            let whole = [&old, &x].iter().all(|x| self.there(x).is_none());
             let sign = if op == AssignOp::Add { "+" } else { "-" };
             let fixed = matches!(value.k, K::Lit(Value::Int(n)) if n != 0);
             let first = !path.cx.view.changes.contains_key(&var);
@@ -1097,14 +1115,12 @@ impl<'m> Writer<'m> {
         if let Some(e) = &c.index {
             let x = self.expr(e, &mut path.cx, None)?;
             let mut x = self.with_copies(x);
-            match *super::types::present(&x.ty) {
-                Ty::Actor { actor, .. } if Some(actor) != ch.per => {
-                    return Err(Why::new(e.span, "this is a copy of another actor"));
-                }
-                Ty::Actor { .. } => {}
+            let per = ch.per.expect("an index");
+            match super::types::main(self.m, &x.ty) {
+                Some((Ty::Actor { actor, .. }, _)) if actor == per => {}
                 // A number or key. TLC would not miss a queue that is not
                 // there: `EXCEPT` skips it.
-                _ => x = self.copy_at(ch.per.expect("an index"), x, e.span)?,
+                _ => x = self.copy_at(per, x, e.span)?,
             }
             self.present(sink, &x);
             match x.s.contains("Assert(") {
@@ -1246,8 +1262,8 @@ impl<'m> Writer<'m> {
         }
         self.compute((path, sink), e, &x)?;
         self.needs(sink, &x);
-        let ty = super::types::plain(self.m, &x.ty);
-        if let Some(Ty::List(t, n)) = ty.as_ref().map(super::types::present) {
+        let ty = super::types::main(self.m, &x.ty);
+        if let Some((Ty::List(t, n), _)) = &ty {
             if *n > LOOP {
                 return Err(too_many());
             }
@@ -1415,9 +1431,7 @@ impl<'m> Writer<'m> {
             I::StartTimer { target, duration } => {
                 let x = self.expr(duration, &mut path.cx.clone(), None)?;
                 self.number(&x, duration.span)?;
-                if matches!(x.ty, Ty::Optional(_)) {
-                    let there = format!("{} # none", x.at(OPERATOR));
-                    let there = X::new(there, COMPARE, Ty::Bool);
+                if let Some(there) = self.there(&x) {
                     self.insist(sink, &there, "a number is needed here");
                 }
                 self.assign(path, sink, target, AssignOp::Set, duration)?

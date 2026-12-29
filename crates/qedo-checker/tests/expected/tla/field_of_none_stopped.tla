@@ -21,7 +21,7 @@ Turn ==
     /\ UNCHANGED o
 
 Change ==
-    /\ Assert(o # none, "o is none here")
+    /\ Assert(o # none, "o has no such place")
     /\ \E i \in {}:
          /\ o' = [o EXCEPT !.a = 1]
          /\ UNCHANGED x

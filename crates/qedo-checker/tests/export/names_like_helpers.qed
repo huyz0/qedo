@@ -1,0 +1,16 @@
+# The operators that the module brings along have names such as `a`, `x` and
+# `s` for their own values, and no constant can be called like that.
+type Name = a | x
+type Other = s | S
+var one: Name or 0..1 = 0
+var others: set of (Other or 0..1) = {}
+var sum_of: 0..3 = 0
+action First:
+    one = first({x, a})
+action Add(o: Other):
+    others = with(others, o)
+action Fold:
+    sum_of = max({len(others), fold t from 0 for i in {1, 2}: t + i})
+expect "not a": always one != a
+expect "not both": always others != {s, S}
+expect "small": always sum_of != 3
