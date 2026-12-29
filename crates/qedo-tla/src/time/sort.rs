@@ -1,6 +1,6 @@
 //! Sorts the parts of the written out formulas, and checks that each may stand where it is.
 
-use super::write_out::Written;
+use super::formulas::Written;
 use super::*;
 use crate::flat::{Behavior, FlatBody, Level, Levels};
 use crate::ops::OPS;
@@ -389,7 +389,7 @@ fn is_true(spec: &Spec, term: &Term) -> bool {
 
 /// The definition that the `.cfg` file names.
 fn whole(spec: &Spec, def: DefId) -> Part {
-    let place = write_out::place_of(spec, def);
+    let place = place_of(spec, def);
     let kind = TermKind::Use {
         path: Vec::new(),
         def,

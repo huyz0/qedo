@@ -3,7 +3,7 @@
     python3 flat.py tla2tools.jar FOLDER
 
 Each folder in FOLDER has a module `M` with `M.cfg`, and `Flat.tla` with `Flat.cfg`, which the test
-`flat` or `time` compares with what Qedo makes. TLC has to print the same values and find the same number of
+`flat`, `time` or `branches` compares with what Qedo makes. TLC has to print the same values and find the same number of
 states with both, and no mistake.
 """
 

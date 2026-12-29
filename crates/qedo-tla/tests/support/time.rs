@@ -26,6 +26,13 @@ pub fn rebuild(mut spec: Spec, time: &Time) -> Spec {
         let rule = rule.clone();
         spec.behavior = Behavior::Specification(add(&mut spec, &rule, list(true, items)));
     }
+    if let (Behavior::InitNext(init, next), Some(steps)) = (&spec.behavior, &time.next) {
+        let (init, next) = (init.clone(), next.clone());
+        let start = time.init.iter().map(|part| part.term.clone()).collect();
+        let init = add(&mut spec, &init, list(true, start));
+        let next = add(&mut spec, &next, steps.action.term.clone());
+        spec.behavior = Behavior::InitNext(init, next);
+    }
     let rules = std::mem::take(&mut spec.properties);
     for (at, property) in time.properties.iter().enumerate() {
         let body = match &property.kind {
@@ -53,10 +60,11 @@ fn check_names(spec: &Spec) {
         lets: HashMap::new(),
     };
     let behavior = match &spec.behavior {
-        Behavior::Specification(rule) => Some(rule),
-        _ => None,
+        Behavior::Specification(rule) => vec![rule],
+        Behavior::InitNext(init, next) => vec![init, next],
+        Behavior::None => Vec::new(),
     };
-    let mut waiting: Vec<_> = spec.properties.iter().chain(behavior).collect::<Vec<_>>();
+    let mut waiting: Vec<_> = spec.properties.iter().chain(behavior).collect();
     while let Some(rule) = waiting.pop() {
         names.def(rule.def);
     }
@@ -137,6 +145,7 @@ fn add(spec: &mut Spec, rule: &Rule, body: Term) -> Rule {
         recursive: false,
         level: Level::Behavior,
         place,
+        source: Source::Model,
     });
     Rule {
         def,

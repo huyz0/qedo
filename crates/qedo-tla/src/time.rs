@@ -4,14 +4,15 @@
 //! [`read`] writes out the definitions with `[]`, `<>`, `~>`, `WF` or `SF` where they are used. What
 //! is left are terms about one state or one step, so only [`Formula`] speaks of time.
 
+mod formulas;
 mod sort;
-mod write_out;
 
 use crate::flat::Spec;
 use crate::names::*;
-use qedo_core::diagnostic::{Diagnostic, Severity};
+use crate::write_out::{place_of, problem, problem_at, Result};
+pub use crate::write_out::{Bounds, Part};
+use qedo_core::diagnostic::Severity;
 use qedo_core::span::Span;
-use std::rc::Rc;
 
 /// The behaviours of a model and its properties.
 #[derive(Debug, Default)]
@@ -26,24 +27,6 @@ pub struct Time {
     pub properties: Vec<Property>,
     /// Things to know that are no mistakes.
     pub notes: Vec<Problem>,
-}
-
-/// A term about one state or one step. It has the `LET`s that it needs around it. So one definition
-/// may be in the `LET`s of several parts.
-#[derive(Clone, Debug)]
-pub struct Part {
-    /// The file with the spans in `term`.
-    pub file: FileId,
-    pub term: Term,
-}
-
-impl Part {
-    pub fn place(&self) -> Place {
-        Place {
-            file: self.file,
-            span: self.term.span,
-        }
-    }
 }
 
 #[derive(Debug)]
@@ -68,14 +51,6 @@ pub enum Scope {
     Each(Bounds),
     /// Only if this constant condition is true.
     When(Part),
-}
-
-/// `x \in S, <<y, z>> \in T`
-#[derive(Clone, Debug)]
-pub struct Bounds {
-    pub file: FileId,
-    pub span: Span,
-    pub bounds: Rc<[Bound]>,
 }
 
 /// `[A]_v` or `<<A>>_v`
@@ -158,41 +133,15 @@ pub enum FormulaKind {
     Once(Act),
 }
 
-/// The mistake is in a box, so that the functions that call themselves need little stack.
-type Result<T> = std::result::Result<T, Box<Problem>>;
-
 /// Takes the behaviour and the properties of `spec` apart. This adds definitions and names to
 /// `spec`: for arguments of definitions that are written out, and copies of the `LET`s in them. So
 /// [`crate::flat::Levels`] that were made before do not know all of it.
 pub fn read(spec: &mut Spec) -> std::result::Result<Time, Problem> {
     let new = spec.defs.len();
-    let written = write_out::rules(spec).map_err(|problem| *problem)?;
+    let written = formulas::rules(spec).map_err(|problem| *problem)?;
     let (time, levels) = sort::sort(spec, &written, new).map_err(|problem| *problem)?;
     for (def, level) in spec.defs[new..].iter_mut().zip(levels) {
         def.level = level;
     }
     Ok(time)
-}
-
-fn problem<T>(
-    spec: &Spec,
-    place: Place,
-    message: impl Into<String>,
-    help: impl Into<String>,
-) -> Result<T> {
-    Err(Box::new(problem_at(spec, place, message, help)))
-}
-
-fn problem_at(
-    spec: &Spec,
-    place: Place,
-    message: impl Into<String>,
-    help: impl Into<String>,
-) -> Problem {
-    let file = &spec.files[place.file.at()];
-    Problem {
-        file: format!("{}.tla", file.name),
-        text: file.text.clone(),
-        diagnostic: Diagnostic::error(place.span, message).with_help(help),
-    }
 }
