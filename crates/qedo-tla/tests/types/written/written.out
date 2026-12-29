@@ -606,20 +606,40 @@ def big = N > 2
 def q = [4, 5, 6] if big else []
 
 (IF big THEN Zero ELSE q)
-Terms.tla: error: Qedo has no type for functions with different keys yet
-   = help: a variable can only hold lists for now, or functions that all have the same keys, which have to be clear from the constants
+const N = 3
+var x124: partial map int to int = (
+    Zero_2 if big else [{i: l[i - 1] for i in 1..len(l)} for l in [q]][0]
+)
+def Zero_2 = {i: i + 5 for i in {0, 1}}
+def big = N > 2
+def q = [4, 5, 6] if big else []
 
 (IF big THEN Zero ELSE pair)
-Terms.tla: error: Qedo has no type for functions with different keys yet
-   = help: a variable can only hold lists for now, or functions that all have the same keys, which have to be clear from the constants
+const N = 3
+var x125: partial map int to int = (
+    Zero_2 if big else [{1: t[0], 2: t[1]} for t in [pair]][0]
+)
+def Zero_2 = {i: i + 5 for i in {0, 1}}
+def big = N > 2
+def pair = (7, 8)
 
 (IF big THEN pair ELSE Zero)
-Terms.tla: error: Qedo has no type for functions with different keys yet
-   = help: a variable can only hold lists for now, or functions that all have the same keys, which have to be clear from the constants
+const N = 3
+var x126: partial map int to int = (
+    [{1: t[0], 2: t[1]} for t in [pair]][0] if big else Zero_2
+)
+def pair = (7, 8)
+def big = N > 2
+def Zero_2 = {i: i + 5 for i in {0, 1}}
 
 (IF big THEN q ELSE Zero)
-Terms.tla: error: Qedo has no type for functions with different keys yet
-   = help: a variable can only hold lists for now, or functions that all have the same keys, which have to be clear from the constants
+const N = 3
+var x127: partial map int to int = (
+    [{i: l[i - 1] for i in 1..len(l)} for l in [q]][0] if big else Zero_2
+)
+def q = [4, 5, 6] if big else []
+def big = N > 2
+def Zero_2 = {i: i + 5 for i in {0, 1}}
 
 {pair, q}
 const N = 3
@@ -629,8 +649,10 @@ def q = [4, 5, 6] if big else []
 def big = N > 2
 
 {pair, Zero}
-Terms.tla: error: Qedo has no type for functions with different keys yet
-   = help: a variable can only hold lists for now, or functions that all have the same keys, which have to be clear from the constants
+const N = 3
+var x129: set of partial map int to int = {[{1: t[0], 2: t[1]} for t in [pair]][0], Zero_2}
+def pair = (7, 8)
+def Zero_2 = {i: i + 5 for i in {0, 1}}
 
 ({q} \cup {pair})
 const N = 3
@@ -896,7 +918,7 @@ var x168: (int, int) = [
     (t[1], t[2])
     for t in [
         [
-            {k: f[k] if k in f else {2: 3}[k] for k in keys(f) | keys({2: 3})}
+            {k: f[k] if k in f else 3 for k in keys(f) | {2}}
             for f in [
                 [
                     {i: l[i - 1] for i in 1..len(l)}
@@ -938,23 +960,24 @@ var x170: list of int = [
 
 (N :> 2 @@ 4 :> 3)
 const N = 3
-var x171: map 3..4 to int = {
-    k: {N: 2}[k] if k in {N: 2} else {4: 3}[k]
-    for k in keys({N: 2}) | keys({4: 3})
-}
+var x171: map 3..4 to int = {k: 2 if k == N else 3 for k in {N} | {4}}
 
 (Zero @@ (7 :> 1))
 const N = 3
 const Keys = {0, 1, 7}
-var x172: map Keys to int = [
-    {k: f[k] if k in f else {7: 1}[k] for k in keys(f) | keys({7: 1})}
-    for f in [Zero_2]
-][0]
+var x172: map Keys to int = (
+    [{k: f[k] if k in f else 1 for k in keys(f) | {7}} for f in [Zero_2]][0]
+)
 def Zero_2 = {i: i + 5 for i in {0, 1}}
 
 (q @@ (4 :> 7))
-Terms.tla: error: Qedo has no type for functions with different keys yet
-   = help: a variable can only hold lists for now, or functions that all have the same keys, which have to be clear from the constants
+const N = 3
+var x173: partial map int to int = [
+    {k: f[k] if k in f else 7 for k in keys(f) | {4}}
+    for f in [[{i: l[i - 1] for i in 1..len(l)} for l in [q]][0]]
+][0]
+def q = [4, 5, 6] if big else []
+def big = N > 2
 
 (q @@ q)
 const N = 3
