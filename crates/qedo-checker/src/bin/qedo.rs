@@ -96,6 +96,9 @@ mod studio;
 #[cfg(not(target_family = "wasm"))]
 #[path = "qedo/summary.rs"]
 mod summary;
+#[cfg(not(target_family = "wasm"))]
+#[path = "qedo/tried.rs"]
+mod tried;
 
 /// Writes `text`. Text that could not be written, for example because the disk is
 /// full, ends the command with exit code 2, unless nobody reads it.

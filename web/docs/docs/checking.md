@@ -26,6 +26,7 @@ For most models this one command is enough. Here are the others that work with a
 | `qedo check a.qed b.qed`        | checks several models, one after the other                                                                                                     |
 | `qedo induct a.qed`             | [proves rules for every size](#proofs-for-every-size), not only for a few                                                                      |
 | `qedo induct --suggest a.qed`   | the same, and looks for [helper rules](generated/induction.md#helper-rules) that a proof needs                                                 |
+| `qedo induct --try '…' a.qed`   | the same, together with [a rule of your own](generated/induction.md#rules-of-your-own) that isn’t in the file yet                              |
 | `qedo induct --steps 8 a.qed`   | looks for a short story that breaks a rule, also with [large numbers](generated/induction.md#runs-that-break-a-rule)                           |
 | `qedo patterns`, `qedo library` | lists the [ready-made models](generated/patterns.md) and [definitions](generated/library.md). With a name, it prints one: `qedo patterns lock` |
 | `qedo export --tla a.qed`       | writes the model [for another checker](#a-second-opinion-from-tlc)                                                                             |
@@ -752,7 +753,7 @@ Three mistakes show up only when Qedo starts the model. They begin with `Model e
 
 Name the size below `check:`, such as [`Size in 1..3`](#sweep). The proof is then for every `Size`, not only for these three. Without that line, it is a proof for one size only.
 
-It works for rules with `always`, `never` and `conserved`. The answer `NOT PROVED` doesn’t mean that the rule is wrong: often Qedo needs another rule to help. The lesson [Check and prove](learn/prove.mdx) shows how it goes, and [Proofs for every size](generated/induction.md) has the details. `qedo induct --suggest` looks for such [helper rules](generated/induction.md#helper-rules) by itself, for up to 10 minutes. If it finds none, that says nothing against your rule.
+It works for rules with `always`, `never` and `conserved`. The answer `NOT PROVED` doesn’t mean that the rule is wrong: often Qedo needs another rule to help. The lesson [Check and prove](learn/prove.mdx) shows how it goes, and [Proofs for every size](generated/induction.md) has the details. `qedo induct --suggest` looks for such [helper rules](generated/induction.md#helper-rules) by itself, for up to 10 minutes. If it finds none, that says nothing against your rule. `qedo induct --try 'expect "name": …'` tests [a rule of your own](generated/induction.md#rules-of-your-own) without a change to the file.
 
 ## A second opinion from TLC {#a-second-opinion-from-tlc}
 

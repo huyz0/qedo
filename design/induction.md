@@ -146,7 +146,7 @@ with one queue for each copy needs the copy, as in `back[c]`.
 | Line | Meaning |
 |---|---|
 | `PROVED` | True in every state that any run can reach, for every size. |
-| `BROKEN` | False in the initial state that is shown, or has an error there. With `--suggest` it can also be false in a state that a run gets to, and the line says so. The checker confirms each of these, also where a value is `(not shown)`. That takes long if the checker needs long for one state, for example for an `assume` about many copies. It looks at that state only, so `qedo check` can still stop before it, at an error in `assume` for another state or at too many initial states. |
+| `BROKEN` | False in the initial state that is shown, or has an error there. With `--suggest` or `--try` it can also be false in a state that a run gets to, and the line says so. The checker confirms each of these, also where a value is `(not shown)`. That takes long if the checker needs long for one state, for example for an `assume` about many copies. It looks at that state only, so `qedo check` can still stop before it, at an error in `assume` for another state or at too many initial states. |
 | `NOT PROVED` | A step from the state that is shown breaks the rule. That state follows the proved rules but may never occur. Use `qedo check` to look for a run that breaks the rule, or add a rule that excludes the state. [`--suggest`](#helper-rules) looks for one. |
 | `UNKNOWN` | No answer in time, or a possible failure without an example at a small size. The line says which. When Z3 finds no answer in a search for an example, it gets up to one more second with other settings. Try `--timeout-ms` or `--max-size`. The line can also say that the checker does not confirm the example. Either the checker refuses that size or stops at an error in an initial value there, such as a number outside of `int`, or values that are not shown leave too many states to try or are too large to list. Then run `qedo check`, at a smaller size if needed. |
 | `not covered` | The proof leaves the rule out, with the reason. |
@@ -238,6 +238,38 @@ names the command. `--timeout-ms` is the time for one question, 20 seconds
 unless you change it. The exit codes are those of a proof, and 1 also when the
 search finds a rule to be broken. `--suggest` does not go together with
 `--steps` or `--max-size`.
+
+### Rules of your own
+
+A person or an AI assistant often has a better idea than the search. `--try`
+tests such a rule without a change to the file:
+
+```sh
+qedo induct --try 'expect "owner": always (all a in Worker: a is at critical implies holder == a)' lock.qed
+```
+
+`--try` can be there several times, each time with one rule. All of them are
+tried together, so they may need each other. Nothing about a rule is taken for
+granted:
+
+1. It has to be one `expect` with a name that is not taken. Anything else, such
+   as an `assume`, could change what is proved about the model, so it is an
+   error.
+2. The checker looks for a run that breaks it, for up to 15 seconds. If there is
+   one, the output shows it and the rule is left out.
+3. The solver has to prove the others like any rule of the model. A rule that is
+   not proved helps no other rule.
+
+The summary counts how many of the tried rules are proved. Add those to the
+model. If a rule of the model is still `NOT PROVED`, look at the state that is
+shown now and try a rule that excludes it.
+
+The check may also find that a run breaks a rule of the model itself. That rule
+is `BROKEN`, and no helper rule can change that.
+
+The exit code is about the rules of the model and the built-in ones. A tried
+rule that is left out or not proved does not change it. `--try` goes together
+with `--max-size`, but not with `--suggest` or `--steps`.
 
 ## Runs that break a rule
 

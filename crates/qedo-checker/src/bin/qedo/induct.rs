@@ -1,7 +1,7 @@
 //! `qedo induct`: proves the rules of a model for every size.
 
 use super::summary::{self, count_steps, Helped};
-use super::{loader, parse_args, read, usage};
+use super::{loader, parse_args, read, tried, usage};
 use qedo_checker::cli::parse_duration;
 use qedo_checker::suggest::{self, Question, Task};
 use qedo_checker::value::Value;
@@ -73,6 +73,7 @@ pub(super) fn run(rest: &[String]) -> ExitCode {
         "--smt-out",
         "--steps",
         "--time-limit",
+        "--try",
     ];
     let Some(args) = parse_args(rest, &["--suggest"], &options) else {
         return usage();
@@ -98,32 +99,44 @@ pub(super) fn run(rest: &[String]) -> ExitCode {
     if args.value(other).is_some() || steps.is_some() && suggest {
         return usage();
     }
+    let tries = args.all("--try");
+    if !tries.is_empty() && (steps.is_some() || suggest) {
+        return usage();
+    }
     let ms = args.value("--timeout-ms").map(str::parse::<u32>);
     let ms = ms.unwrap_or(Ok(timeout));
     let size = args.value("--max-size").unwrap_or("3").parse::<i64>();
     let ([path], Ok(ms @ 1..), Ok(size @ 1..=8)) = (args.files.as_slice(), ms, size) else {
         return usage();
     };
-    let src = match read(path) {
+    let mut src = match read(path) {
         Ok(src) => src,
         Err(code) => return code,
     };
     let err = ExitCode::from(2);
     // The checker finds mistakes in the model with better messages.
-    let parsed = qedo_core::refine::parse(&src, Some(&loader(path)));
-    let models = match parsed.has_errors() {
-        true => Err(parsed.diagnostics.clone()),
-        false => qedo_checker::compile::compile(&src, &parsed.model),
+    let (mut parsed, mut models) = match compiled(path, &src) {
+        Ok(compiled) => compiled,
+        Err(code) => return code,
     };
-    let models = match models {
-        Ok(models) => models,
-        Err(errors) => {
-            for d in &errors {
-                eprintln!("{}", d.render(&src));
+    let tried = match tries.is_empty() {
+        true => None,
+        false => match tried::add(path, &src, &models, &tries) {
+            Ok(tried) => Some(tried),
+            Err(why) => {
+                eprintln!("{why}");
+                return err;
             }
-            return err;
-        }
+        },
     };
+    if let Some(tried) = &tried {
+        print!("{}", tried.found);
+        src.clone_from(&tried.text);
+        (parsed, models) = match compiled(path, &src) {
+            Ok(compiled) => compiled,
+            Err(code) => return code,
+        };
+    }
     let named: Vec<_> = models.iter().map(|m| sizes(&m.sweep)).collect();
     let asked = summary::Asked {
         path,
@@ -133,6 +146,7 @@ pub(super) fn run(rest: &[String]) -> ExitCode {
         max_size: args.value("--max-size").map(|_| size),
         suggest: suggest.then_some(time.as_secs()),
         helped: suggest::helped(&models),
+        tried: tried.as_ref(),
     };
     let program = super::solver::find("z3");
     // A download does not count.
@@ -290,15 +304,17 @@ pub(super) fn run(rest: &[String]) -> ExitCode {
         [] => println!("{path}, for this size"),
         swept => println!("{path}, for every {}", swept.join(" and ")),
     }
-    let failing = summary::failing(&report.rules[..own], &helped);
+    let failing = summary::failing(&asked, &report.rules[..own], &helped);
     let mut broken = !failing.is_empty();
+    // The exit code is about the rules of the model.
+    let is_tried = |name: &str| tried.as_ref().is_some_and(|t| t.names.contains(name));
     for (i, rule) in report.rules.iter().enumerate() {
         let name = &rule.name;
         let more = |example: &Example| example.to_string().replace('\n', "\n    ");
         match &rule.verdict {
             Verdict::Proved => println!("PROVED {name}"),
             Verdict::Broken(state) => {
-                broken = true;
+                broken |= !is_tried(name);
                 println!("BROKEN {name}: not true at the start\n    {}", more(state));
             }
             _ if failing.contains(&i) => {
@@ -325,12 +341,35 @@ pub(super) fn run(rest: &[String]) -> ExitCode {
         "{}",
         summary::proof(&asked, rules, swept, constant, &helped)
     );
+    report.rules.retain(|rule| !is_tried(&rule.name));
     if report.proved() {
         ExitCode::SUCCESS
     } else if broken {
         ExitCode::FAILURE
     } else {
         err
+    }
+}
+
+/// The model of a text, and what the checker makes of it at each size. Mistakes
+/// are printed.
+fn compiled(
+    path: &str,
+    src: &str,
+) -> Result<(qedo_core::ParseResult, Vec<qedo_checker::ir::Model>), ExitCode> {
+    let parsed = qedo_core::refine::parse(src, Some(&loader(path)));
+    let models = match parsed.has_errors() {
+        true => Err(parsed.diagnostics.clone()),
+        false => qedo_checker::compile::compile(src, &parsed.model),
+    };
+    match models {
+        Ok(models) => Ok((parsed, models)),
+        Err(errors) => {
+            for d in &errors {
+                eprintln!("{}", d.render(src));
+            }
+            Err(ExitCode::from(2))
+        }
     }
 }
 
