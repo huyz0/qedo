@@ -1,0 +1,27 @@
+# The first rule comes from the counter alone. With steps, the solver finds no
+# proof for it: it would need facts about the count after a step.
+model "Car park"
+
+const Places = 3
+const Cars = 3
+
+var inside: 0..Places = 0
+
+actor Car count Cars:
+    process:
+        loop:
+            when inside < Places
+            inside += 1
+            then parked
+            inside -= 1
+            then outside
+
+expect "a parked car is inside": always (all c in Car: c is at parked implies inside > 0)
+expect "every car is inside": always (all c in Car: inside > 0)
+expect "one is not enough": always (all c in Car: c is at parked implies inside > 1)
+expect "the counter": always inside == (count c in Car: c is at parked)
+
+check:
+    Cars in 1..3
+    Places in 1..3
+    deadlock off

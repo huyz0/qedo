@@ -152,6 +152,9 @@ const TOO_LONG: &str = "the question is too long";
 const LARGEST: u64 = 12;
 /// How many of these sizes are compared with `assume`.
 const MOST_NAMED: usize = 100;
+/// The time for the question whether the proved rules imply another one. It has
+/// no step in it, so most answers take much less.
+const FOLLOWS: Duration = Duration::from_secs(2);
 /// The result about runtime errors.
 pub const NO_FAILURE: &str = "no step fails";
 /// The result about deadlocks.
@@ -262,6 +265,8 @@ pub struct Question {
     pub error: Option<String>,
     /// Whether the assumptions about constants are left out.
     sizes_only: bool,
+    /// The most time for it, if it is less than for others.
+    limit: Option<Duration>,
     /// Its number, and how many there are for the same part of the proof. The
     /// same place is the same question, with or without lists.
     place: (usize, usize),
@@ -278,7 +283,16 @@ impl Question {
             path: None,
             error: None,
             sizes_only: false,
+            limit: None,
             place: (0, 1),
+        }
+    }
+
+    /// A script for it, with its limit.
+    fn within(&self, script: String) -> String {
+        match self.limit {
+            Some(time) => smt::within(time, &script),
+            None => script,
         }
     }
 }
@@ -757,6 +771,8 @@ struct Search<'s, 'a> {
 enum Part<'r> {
     Start(&'r Rule<'r>),
     Step(&'r Rule<'r>),
+    /// Whether the rules that are known imply this one, without a step.
+    Follows(&'r Rule<'r>),
     Failure,
     Deadlock,
 }
@@ -886,8 +902,10 @@ impl<'a> Search<'_, 'a> {
                 settled.insert(rule.at);
             }
         }
-        kept.sort_by_key(|r| r.at);
+        // The rules without an answer, which may get one once others are proved.
+        let mut unknown: Vec<&Rule> = vec![];
         loop {
+            kept.sort_by_key(|r| r.at);
             let states = kept.iter().filter(|r| r.kind == Kind::State);
             let states: Vec<&Rule> = states.copied().collect();
             let asked = states.iter().filter(|r| !settled.contains(&r.at));
@@ -899,12 +917,26 @@ impl<'a> Search<'_, 'a> {
                 if !helps(&verdict) {
                     failed = true;
                     kept.retain(|r| r.at != rule.at);
+                    if matches!(verdict, Verdict::Unknown(_)) {
+                        unknown.push(rule);
+                    }
                 }
                 verdicts[rule.at].1 = Some(verdict);
             }
-            if !failed {
+            if failed {
+                continue;
+            }
+            // Those that are left are proved, also without any that come later.
+            settled.extend(states.iter().map(|r| r.at));
+            let follow = self.follow(&mut proof, &unknown, &states);
+            if follow.is_empty() {
                 break;
             }
+            for at in &follow {
+                verdicts[*at].1 = Some(Verdict::Proved);
+            }
+            settled.extend(follow);
+            kept.append(&mut unknown);
         }
         let steps = kept.iter().filter(|r| r.kind == Kind::Step);
         let steps = steps.filter(|r| !settled.contains(&r.at));
@@ -941,6 +973,24 @@ impl<'a> Search<'_, 'a> {
                 .collect(),
             swept: self.m.swept.iter().map(|s| (*s).to_owned()).collect(),
         })
+    }
+
+    /// Which of the rules without an answer the proved ones imply, by position.
+    /// What is true in every state that occurs implies only what is true there
+    /// too. The solver may see that although it finds no proof with a step: a
+    /// step has a state before and after it, and it looks at facts about counts
+    /// only in the one that the rule is about.
+    fn follow(&mut self, proof: &mut Proof, rules: &[&Rule], known: &[&Rule]) -> Vec<usize> {
+        let parts: Vec<_> = rules.iter().map(|r| Part::Follows(r)).collect();
+        let mut asked = vec![];
+        for (i, part) in parts.iter().enumerate() {
+            // One that cannot be asked stays without an answer.
+            let questions = questions(proof, *part, known, false).unwrap_or_default();
+            asked.extend(questions.into_iter().map(|q| (i, q)));
+        }
+        let answers = self.settle(proof, &parts, known, asked, false);
+        let proved = answers.iter().filter(|a| a.2 == Answer::Unsat);
+        proved.map(|a| rules[a.0].at).collect()
     }
 
     /// The question whether there is an initial state at one size.
@@ -1237,7 +1287,10 @@ impl<'a> Search<'_, 'a> {
     fn divided(&mut self, proof: &Proof, asked: &[&Question]) -> Vec<Option<bool>> {
         let mut proved = vec![];
         for asked in asked.chunks(BATCH) {
-            let write = |q: &&Question| division::with_facts(&proof.script(q, false));
+            let write = |q: &&Question| {
+                let script = division::with_facts(&proof.script(q, false));
+                script.map(|script| q.within(script))
+            };
             let scripts: Vec<_> = asked.iter().map(write).collect();
             let has_facts: Vec<_> = scripts.iter().map(Option::is_some).collect();
             let scripts: Vec<_> = scripts.into_iter().flatten().collect();
@@ -1262,11 +1315,11 @@ impl<'a> Search<'_, 'a> {
             let rest = questions.split_off(questions.len().min(BATCH));
             let write = |(_, q): &(usize, Question)| {
                 let script = proof.script(q, find);
-                match way {
+                q.within(match way {
                     Way::Plain => script,
                     Way::Quick => division::quickly(script),
                     Way::Other => OTHER_SEARCH.to_owned() + &script,
-                }
+                })
             };
             let write = || questions.iter().map(write).collect::<Vec<_>>();
             let scripts = match find {
@@ -1372,6 +1425,14 @@ fn translate(proof: &mut Proof, part: Part, known: &[&Rule], find: bool) -> R<Ve
         before.push(proof.rule(&rule.formula, &now, None)?);
     }
     proof.cx.duties.clear();
+    if let Part::Follows(rule) = part {
+        let holds = proof.rule(&rule.formula, &now, None)?;
+        before.push(smt::not(&holds));
+        return Ok(vec![Question {
+            limit: Some(FOLLOWS),
+            ..Question::about(before)
+        }]);
+    }
     proof.cx.strict = matches!(part, Part::Deadlock);
     let (paths, checks) = proof.sys.steps(&mut proof.cx, &now)?;
     let question = |path: Path, last: String| {
@@ -1385,7 +1446,7 @@ fn translate(proof: &mut Proof, part: Part, known: &[&Rule], find: bool) -> R<Ve
     };
     let mut out = vec![];
     match part {
-        Part::Start(_) => {}
+        Part::Start(_) | Part::Follows(_) => {}
         Part::Step(rule) => {
             let holds = proof.rule(&rule.formula, &now, Some(&now))?;
             // A count or sum is only a name in the rule.

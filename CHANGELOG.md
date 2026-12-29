@@ -136,6 +136,7 @@ If you used the repository before this release, these names, results and rules c
 - `qedo export --tla` writes a model for the tools of TLA+, such as TLC, also one with `choose`, `fold`, `enabled` and rules that look into a channel.
 - `qedo induct` proves rules for any number of actors, with messages between them, timers, crashes and restarts. `qedo induct --steps 8` looks for a run of at most 8 steps that breaks a rule, also where numbers are too large for the checker. `qedo induct --suggest` looks for the helper rules that a proof needs, for up to 10 minutes. Each of them ends with a summary that says what was checked, which rules are not sure, and what to try next.
 - `qedo induct` proves more rules that count around in a circle, with `x mod N` or `x / N` for any `N`, such as those of a ticket lock or a buffer that starts again at 0. The solver often gave up on them.
+- `qedo induct` proves rules that follow from other proved rules. A rule such as "a parked car means that the counter is above 0" had no answer, although a proved rule said that the counter is the number of parked cars.
 - Rules can look into a channel: `always len(net) <= 2`, `never Release in inbox[s]`.
 - `use "lock.qed" as Lock with N = 3` puts the declarations of another file into a model, and `actor Client is Lock.Owner` takes the place of an actor in it.
 - `use "library/quorums" as Q` gives a model ready definitions. `qedo library` lists the parts: quorums, clocks and graphs.

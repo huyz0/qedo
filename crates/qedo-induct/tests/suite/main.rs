@@ -2755,6 +2755,10 @@ fn only_a_question_without_an_answer_is_asked_with_lists() {
         let mut first = true;
         let mut ask = |scripts: &[String]| {
             let answer = |script: &String| {
+                // Whether the proved rules imply the rule.
+                if script.starts_with("(set-option :timeout 2000)") {
+                    return Answer::Unknown("the solver found no answer".into());
+                }
                 let listed = script.contains("(store ((as const");
                 let add = script.contains("pick!");
                 asked.push((add, listed));
@@ -3599,4 +3603,82 @@ fn facts_about_many_divisions() {
         assert_eq!(rule.verdict == Verdict::Proved, i % 3 == 0, "e{i}");
         assert_ne!(other.verdict, Verdict::Proved, "n{i}");
     }
+}
+
+/// What the solver is asked about the rules a, b and c after the start, if it
+/// answers like this: a small letter for a step, a large one for whether the
+/// proved rules imply the rule.
+fn asked_about_rules(answer: impl Fn(&str, char) -> bool) -> (String, String) {
+    let src = "var x: int = 0\naction Go:\n    x += 1\n\
+               expect \"a\": always x != 71\nexpect \"b\": always x != 72\n\
+               expect \"c\": always x != 73\ncheck:\n    deadlock off\n";
+    let mut asked = String::new();
+    let mut starts = 3;
+    let mut ask = |scripts: &[String]| {
+        let answers = scripts.iter().map(|script| {
+            if script.contains(":smt.ematching false") {
+                return Answer::Unknown("no example".into());
+            }
+            let goal = script.lines().rfind(|l| l.starts_with("(assert"));
+            let goal = goal.unwrap_or_default();
+            if starts > 0 || !goal.contains('7') {
+                starts -= i32::from(starts > 0);
+                return Answer::Unsat;
+            }
+            let rule = [("71", 'a'), ("72", 'b'), ("73", 'c')];
+            let mut rule = rule.iter().find(|r| goal.contains(r.0)).unwrap().1;
+            if script.starts_with("(set-option :timeout 2000)\n") {
+                rule.make_ascii_uppercase();
+            }
+            let proves = answer(&asked, rule);
+            asked.push(rule);
+            match proves {
+                true => Answer::Unsat,
+                false => Answer::Unknown("no answer".into()),
+            }
+        });
+        Ok(answers.collect())
+    };
+    let model = qedo_core::parse(src).model;
+    let report = prove(src, &model, at_most(1), &mut ask, &mut |_, _| true).unwrap();
+    let proved = report.unwrap().rules.into_iter();
+    let proved = proved.filter(|r| r.verdict == Verdict::Proved && r.name.len() == 1);
+    (asked, proved.map(|r| r.name).collect())
+}
+
+#[test]
+fn proved_rules_can_imply_others() {
+    let get = |proves: &'static str| asked_about_rules(move |_, rule| proves.contains(rule));
+    let pair = |asked: &str, proved: &str| (asked.to_owned(), proved.to_owned());
+    // Only rules without a proof are asked about.
+    assert_eq!(get("abc"), pair("abc", "abc"));
+    assert_eq!(get("ab"), pair("abcabC", "ab"));
+    // Nothing follows from no proof, but it can hold in every state.
+    assert_eq!(get("ABC"), pair("abcABC", "abc"));
+    // The others get another try, with what was found.
+    assert_eq!(get("aB"), pair("abcaBCcC", "ab"));
+    let late = asked_about_rules(|asked, rule| match rule {
+        'c' => asked.contains('B'),
+        _ => "aB".contains(rule),
+    });
+    assert_eq!(late, pair("abcaBCc", "abc"));
+    let late = asked_about_rules(|asked, rule| match rule {
+        'C' => asked.contains('C'),
+        _ => "aB".contains(rule),
+    });
+    assert_eq!(late, pair("abcaBCcC", "abc"));
+}
+
+/// A rule that is an error where the proved ones hold does not follow from them.
+#[test]
+fn an_error_does_not_follow() {
+    let src = "const N = 2\nvar n: 0..9 = 0\nactor A count N:\n    var busy: bool = false\n    \
+               action On:\n        when not busy\n        busy = true\n        n += 1\n    \
+               action Off:\n        when busy\n        busy = false\n        n -= 1\n\
+               expect \"n\": always n == (count a in A: a.busy)\n\
+               expect \"busy\": always (all a in A: a.busy implies n > 0)\n\
+               expect \"error\": always (all a in A: a.busy implies 9 / (n - 1) > 0 or true)\n\
+               check:\n    N in 1..3\n    deadlock off\n";
+    let proved = names(src, |v| *v == Verdict::Proved);
+    assert_eq!(proved, ["n", "busy"]);
 }
