@@ -937,6 +937,8 @@ mod tests {
         assert_eq!(next(&text), [check, time]);
         let command = "`qedo induct --max-size 5 --try … --timeout-ms";
         assert!(text.contains(command), "{text}");
+        let text = told(&[], false, [yes(), yes(), unknown(), yes()]);
+        assert_eq!(next(&text), [add, check, time]);
         // Something of the model is open.
         let text = told(&[], false, [step(), yes(), skipped(), yes()]);
         let help = "`qedo induct --suggest 'my";

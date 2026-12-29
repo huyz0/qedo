@@ -263,6 +263,10 @@ granted:
    something of the model has no proof, the model is proved once more without the
    tried rules. If that helps, the summary says so.
 
+A tried rule that goes through very many values, such as pairs from
+`1..90000`, can take longer than that for a single state. Then the proof goes on
+without the rest of the check. Smaller ranges are better.
+
 The summary counts how many of the tried rules are proved. Add those to the
 model. If a rule of the model is still `NOT PROVED`, look at the state that is
 shown now and try a rule that excludes it.

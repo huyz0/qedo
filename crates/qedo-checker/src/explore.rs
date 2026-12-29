@@ -949,7 +949,7 @@ pub struct Progress {
 
 /// The stack of a worker thread. By default it is smaller than that of the main
 /// one, and definitions and questions about `enabled` can go deep.
-pub(crate) const STACK: usize = 8 << 20;
+pub const STACK: usize = 8 << 20;
 
 /// Runs `f` on `0..n` on up to `workers` threads, `chunk` items at a time,
 /// and returns the results in order.

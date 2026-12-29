@@ -706,8 +706,8 @@ fn a_model_that_goes_wrong_with_rules_to_try() {
     let (code, out, _) = try_text("big", big, &rules);
     assert_eq!(code, Some(0), "{out}");
     let line =
-        "    3. A: a = 3\nNo run that was seen breaks the other rules, but the check ended before \
-                it saw every state.\n";
+        "    3. A: a = 3\nNo run that was seen breaks the other rules to try, but the check ended \
+                before it saw every state.\n";
     assert!(out.contains(line), "{out}");
 }
 
@@ -743,6 +743,26 @@ fn rules_of_the_model_that_a_run_breaks() {
 }
 
 #[test]
+fn unusual_models_with_rules_to_try() {
+    // Rules of the model that are called like results of the checker.
+    let src = COUNTER.replace("\"small\": always x < 9", "\"no deadlock\": always x < 4");
+    let rule = ["expect \"h\": always x >= 0"];
+    let (code, out, _) = try_text("name", &src.replace(" off", " on"), &rule);
+    assert_eq!(code, Some(1), "{out}");
+    let run = "    0. initial state: x = 0\n    1. Up: x = 2\n    2. Up: x = 4\n";
+    for name in ["no deadlock", "a step is always possible"] {
+        let line = format!("BROKEN {name}: a run of the model breaks it\n{run}");
+        assert!(out.contains(&line), "{name}: {out}");
+    }
+    let src = src
+        .replace("when x < 4\n    x += 2", "x = (x + 2) mod 6")
+        .replace(" off", " on");
+    let (_, out, _) = try_text("name2", &src, &rule);
+    assert!(out.contains("BROKEN no deadlock: "), "{out}");
+    assert!(!out.contains("BROKEN a step"), "{out}");
+}
+
+#[test]
 fn a_rule_to_try_that_is_too_hard() {
     // With this rule in every question, the solver gives up on those of the model.
     let hard =
@@ -770,7 +790,7 @@ fn a_rule_to_try_that_takes_long() {
     let rule = format!("expect \"slow\": always ({all}: a + b + c > x - 9)");
     let (code, out, _) = try_text("slow", COUNTER, &[&rule]);
     assert_eq!(code, Some(0), "{out}");
-    let line = "No run that was seen breaks the other rules, but the check ended before";
+    let line = "No run that was seen breaks the other rules to try, but the check ended before";
     assert!(out.starts_with(line), "{out}");
     assert!(out.contains("PROVED small\n"), "{out}");
 }
@@ -790,6 +810,7 @@ fn rules_that_cannot_be_tried() {
         (&[""], one),
         (&["# Nothing."], one),
         (&["expect \"\": always true"], "the name of a rule to try"),
+        (&["expect \"small\u{200b}\": always true"], "the name of a rule to try"),
         (&["expect \"h \": always true"], "the name of a rule to try"),
         (&["expect \"h\\nPROVED small\": always true"], "the name of a rule to try"),
         (&[ok, ok], "there is already a rule \"h\": give"),

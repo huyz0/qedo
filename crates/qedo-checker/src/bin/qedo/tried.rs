@@ -6,7 +6,7 @@
 
 use super::loader;
 use qedo_checker::debug::expressions::constants;
-use qedo_checker::explore::Options;
+use qedo_checker::explore::{Options, PropResult, STACK};
 use qedo_checker::ir::{self, Check};
 use qedo_checker::report::{render_trace, run_with, EFFORT};
 use qedo_checker::{Report, Verdict};
@@ -78,47 +78,49 @@ pub(super) fn add(
     };
     let models = models.map_err(|errors| mistakes(&text, &rules, &errors))?;
     let (reports, ended) = reports(path, models);
-    let broken = |rule: &Rule| first_break(&reports, &rule.name);
+    let mut broken = BTreeMap::new();
+    for report in &reports {
+        // The checker's own results come after those of the rules.
+        let rules = report.model.properties.len();
+        for (i, result) in report.results.iter().enumerate() {
+            let name = match result.name.as_str() {
+                NO_ERRORS if i >= rules => NO_FAILURE,
+                NO_STOP if i >= rules => NO_DEADLOCK,
+                name => name,
+            };
+            if let Some(run) = shown(report, result) {
+                broken.entry(name.to_owned()).or_insert(run);
+            }
+        }
+    }
     let runs = rules.iter().filter_map(|rule| {
-        let (at, run) = broken(rule)?;
+        let (at, run) = broken.get(&rule.name)?;
         Some(format!("  \"{}\"{at}:\n{run}", rule.name))
     });
     let mut found = runs.collect::<String>();
     if !found.is_empty() {
         found = format!("Left out after a check of the model:\n{found}");
     }
-    let tried: BTreeSet<_> = rules.iter().map(|rule| &rule.name).collect();
-    let results = reports.iter().flat_map(|report| &report.results);
-    let own = results.filter_map(|result| {
-        let name = match result.name.as_str() {
-            _ if tried.contains(&result.name) => return None,
-            NO_ERRORS => NO_FAILURE,
-            NO_STOP => NO_DEADLOCK,
-            name => name,
-        };
-        Some((name.to_owned(), first_break(&reports, &result.name)?))
-    });
-    let own = own.collect();
     if let Some(error) = reports.iter().find_map(|r| r.error.as_ref()) {
         found += &format!("The model has an error at some size: {error}\n");
     }
     if ended || reports.iter().any(|r| r.limits.any()) {
-        found += "No run that was seen breaks the other rules, but the check ended before it saw \
-                  every state.\n";
+        found += "No run that was seen breaks the other rules to try, but the check ended before \
+                  it saw every state.\n";
     }
     let before = rules.len();
-    rules.retain(|rule| broken(rule).is_none());
+    rules.retain(|rule| broken.remove(&rule.name).is_none());
     Ok(Tried {
         text: joined(src, &rules)?,
         left_out: before - rules.len(),
-        broken: own,
+        broken,
         names: rules.into_iter().map(|rule| rule.name).collect(),
         found,
     })
 }
 
-/// What the checker says about the rules at each size, and whether it had no
-/// time to end.
+/// What the checker says about the rules at each size, and whether some sizes are
+/// missing.
 fn reports(path: &str, models: Vec<ir::Model>) -> (Vec<Report>, bool) {
     let begun = Instant::now();
     let options = Options {
@@ -127,7 +129,8 @@ fn reports(path: &str, models: Vec<ir::Model>) -> (Vec<Report>, bool) {
         ..Options::all_cores()
     };
     let (send, reports) = mpsc::channel();
-    std::thread::spawn(move || {
+    let sizes = models.len();
+    let check = move || {
         let mut left = EFFORT;
         for mut m in models {
             // The solver covers no others, such as those about whole runs, which
@@ -145,14 +148,16 @@ fn reports(path: &str, models: Vec<ir::Model>) -> (Vec<Report>, bool) {
                 return;
             }
         }
-    });
+    };
+    // Definitions can go deep. If it cannot start, no report comes.
+    let _ = std::thread::Builder::new().stack_size(STACK).spawn(check);
+    let left = || (TIME + TO_END).saturating_sub(begun.elapsed());
     let mut all = vec![];
-    loop {
-        match reports.recv_timeout((TIME + TO_END).saturating_sub(begun.elapsed())) {
-            Ok(report) => all.push(report),
-            Err(why) => return (all, why == mpsc::RecvTimeoutError::Timeout),
-        }
+    while let Ok(report) = reports.recv_timeout(left()) {
+        all.push(report);
     }
+    let ended = all.len() < sizes;
+    (all, ended)
 }
 
 /// Reads one rule by itself.
@@ -172,7 +177,7 @@ fn alone(text: &str) -> Result<Rule<'_>, String> {
             ItemKind::Expect { name, .. }
                 if name.value.is_empty()
                     || name.value.trim() != name.value
-                    || name.value.contains(char::is_control) =>
+                    || name.value.contains(unseen) =>
             {
                 Err(format!(
                     "the name of a rule to try is some text in one line, without spaces around \
@@ -187,6 +192,16 @@ fn alone(text: &str) -> Result<Rule<'_>, String> {
         },
         _ => Err(only_rules(text)),
     }
+}
+
+/// Characters that change how the text around them looks, or cannot be seen.
+fn unseen(c: char) -> bool {
+    let unseen = [
+        '\u{200b}'..='\u{200f}',
+        '\u{2028}'..='\u{202e}',
+        '\u{2060}'..='\u{206f}',
+    ];
+    c.is_control() || c == '\u{feff}' || unseen.iter().any(|range| range.contains(&c))
 }
 
 fn only_rules(text: &str) -> String {
@@ -249,25 +264,22 @@ fn mistakes(text: &str, rules: &[Rule], errors: &[Diagnostic]) -> String {
     out.join("\n")
 }
 
-/// Where a rule fails, at the first size where it does, and the run.
-fn first_break(reports: &[Report], name: &str) -> Option<(String, String)> {
-    reports.iter().find_map(|report| {
-        let result = report.results.iter().find(|result| result.name == name)?;
-        let Verdict::Fails(run) = &result.verdict else {
-            return None;
-        };
-        let mut at = String::new();
-        if !result.binding.is_empty() {
-            at += &format!(" for {}", result.binding);
-        }
-        let values = constants(&report.model);
-        if !values.is_empty() {
-            at += &format!(" with {values}");
-        }
-        let mut text = String::new();
-        render_trace(&report.model, run, &mut text);
-        Some((at, text))
-    })
+/// Where a rule fails, and the run.
+fn shown(report: &Report, result: &PropResult) -> Option<(String, String)> {
+    let Verdict::Fails(run) = &result.verdict else {
+        return None;
+    };
+    let mut at = String::new();
+    if !result.binding.is_empty() {
+        at += &format!(" for {}", result.binding);
+    }
+    let values = constants(&report.model);
+    if !values.is_empty() {
+        at += &format!(" with {values}");
+    }
+    let mut text = String::new();
+    render_trace(&report.model, run, &mut text);
+    Some((at, text))
 }
 
 #[cfg(test)]
@@ -290,5 +302,31 @@ mod tests {
         }
         // As many items as expected, but not the same.
         assert!(joined("action Go:\n    skip", &[rule("    skip\ndef y = 1")]).is_err());
+    }
+
+    #[test]
+    fn a_definition_that_goes_deep() {
+        let sum = format!("{}down(n - 1){}", "(0 + ".repeat(20), ")".repeat(20));
+        let src = format!(
+            "def down(n: int) = 0 if n <= 0 else {sum}\nvar x: 0..9 = 0\naction Up:\n    \
+             when x < 4\n    x += 2\nexpect \"small\": always down(180 + x) == 0\ncheck:\n    \
+             deadlock off\n"
+        );
+        let add = move || {
+            let parsed = qedo_core::parse(&src);
+            let own = qedo_checker::compile::compile(&src, &parsed.model).unwrap();
+            let tried = add("a.qed", &src, &own, &["expect \"h\": always x < 2"]).unwrap();
+            (tried.left_out, tried.broken.len())
+        };
+        // As much as the command has.
+        let thread = std::thread::Builder::new().stack_size(STACK).spawn(add);
+        assert_eq!(thread.unwrap().join().unwrap(), (1, 0));
+    }
+
+    #[test]
+    fn characters_that_cannot_be_seen() {
+        let bad = "\n\u{1b}\u{200b}\u{200f}\u{2028}\u{202e}\u{2060}\u{feff}";
+        assert!(bad.chars().all(unseen));
+        assert!(!"a é中🍪-\u{2010}\u{2030}".chars().any(unseen));
     }
 }

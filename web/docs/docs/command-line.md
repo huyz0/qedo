@@ -153,7 +153,7 @@ A script can tell from the exit code how it went:
 | Code | `qedo check`                                                                                    | `qedo induct`                                                           |
 | ---- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
 | 0    | Every rule holds.                                                                               | Every rule that it covers is proved.                                    |
-| 1    | A rule fails, or the model cannot start, for example because a first value is outside its type. | A rule is false from the start, or `--suggest` or `--try` finds it false in a run. |
+| 1    | A rule fails, or the model cannot start, for example because a first value is outside its type. | A rule of the model is false from the start, or in a run that was seen. |
 | 2    | There is a mistake in the model or the command.                                                 | Something is not proved, or there is a mistake.                         |
 | 3    | Nothing failed, but the check did not finish. Not a proof.                                      |                                                                         |
 

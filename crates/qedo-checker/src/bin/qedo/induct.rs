@@ -310,26 +310,13 @@ pub(super) fn run(rest: &[String]) -> ExitCode {
         }
     }
     let failing = summary::failing(&asked, &report.rules, &helped);
-    let is_tried = |name: &str| !asked.is_own(name);
-    let open = report.rules.iter().enumerate().any(|(i, rule)| {
-        let open = matches!(rule.verdict, Verdict::NotInductive(_) | Verdict::Unknown(_));
-        open && !is_tried(&rule.name) && !failing.contains(&i)
-    });
     let mut disturbed = false;
-    if let Some((src, model)) = without.filter(|_| open) {
+    if let Some((src, model)) = without.filter(|_| open_own(&asked, &report.rules, &failing)) {
         // A tried rule is part of every question, and can make it too hard.
         let mut ask = |scripts: &[String]| ask_for(scripts, ms, Duration::MAX);
-        let alone = match unpacked(prove(&src, &model, limits, &mut ask, &mut confirm)) {
-            Ok(alone) => alone,
+        match unpacked(prove(&src, &model, limits, &mut ask, &mut confirm)) {
+            Ok(alone) => disturbed = take_own(&asked, &mut report.rules, &alone.rules),
             Err(stop) => return stopped(stop),
-        };
-        let own = report.rules.iter_mut();
-        let own: Vec<_> = own.filter(|rule| !is_tried(&rule.name)).collect();
-        let mut better: Vec<_> = own.iter().map(|rule| (**rule).clone()).collect();
-        improve(&mut better, &alone.rules, true);
-        for (rule, better) in own.into_iter().zip(better) {
-            disturbed |= better.verdict == Verdict::Proved && rule.verdict != Verdict::Proved;
-            *rule = better;
         }
     }
     let asked = summary::Asked { disturbed, ..asked };
@@ -479,6 +466,30 @@ fn improve(rules: &mut [Outcome], later: &[Outcome], confirmed: bool) {
     }
 }
 
+/// Whether a rule of the model has no answer yet, so that a proof without the
+/// rules of `--try` may help.
+fn open_own(asked: &summary::Asked, rules: &[Outcome], failing: &[usize]) -> bool {
+    rules.iter().enumerate().any(|(i, rule)| {
+        let open = matches!(rule.verdict, Verdict::NotInductive(_) | Verdict::Unknown(_));
+        open && asked.is_own(&rule.name) && !failing.contains(&i)
+    })
+}
+
+/// Takes what a proof without the rules of `--try` says about the rules of the
+/// model, where that is more. Returns whether it proves one that had no proof.
+fn take_own(asked: &summary::Asked, rules: &mut [Outcome], alone: &[Outcome]) -> bool {
+    let own = rules.iter_mut();
+    let own: Vec<_> = own.filter(|rule| asked.is_own(&rule.name)).collect();
+    let mut better: Vec<_> = own.iter().map(|rule| (**rule).clone()).collect();
+    improve(&mut better, alone, true);
+    let mut more = false;
+    for (rule, better) in own.into_iter().zip(better) {
+        more |= better.verdict == Verdict::Proved && rule.verdict != Verdict::Proved;
+        *rule = better;
+    }
+    more
+}
+
 /// Looks for short runs that break a rule.
 fn search(
     asked: &summary::Asked,
@@ -591,6 +602,54 @@ mod tests {
             improve(&mut rules, &rule(2), confirmed);
             assert_eq!(rules[0].verdict, rule(want)[0].verdict);
         }
+    }
+
+    #[test]
+    fn a_proof_without_the_rules_to_try() {
+        let tried = tried::Tried {
+            text: String::new(),
+            names: ["t".to_owned()].into(),
+            left_out: 0,
+            broken: Default::default(),
+            found: String::new(),
+        };
+        let asked = summary::Asked {
+            path: "a.qed",
+            sizes: vec![],
+            timeout: 1,
+            within: false,
+            max_size: None,
+            suggest: None,
+            helped: BTreeSet::new(),
+            tried: Some(&tried),
+            disturbed: false,
+        };
+        let rule = |name: &str, verdict| Outcome {
+            name: name.into(),
+            verdict,
+        };
+        let unknown = || Verdict::Unknown("no answer".into());
+        let mut rules = [
+            rule("a", Verdict::Proved),
+            rule("b", unknown()),
+            rule("t", unknown()),
+        ];
+        assert!(open_own(&asked, &rules, &[]));
+        assert!(!open_own(&asked, &rules, &[1]));
+        assert!(!open_own(
+            &asked,
+            &[rules[0].clone(), rules[2].clone()],
+            &[]
+        ));
+        // The answers of the model's own rules, without `t`.
+        let alone = [rule("a", unknown()), rule("b", unknown())];
+        assert!(!take_own(&asked, &mut rules, &alone));
+        assert_eq!(rules[0].verdict, Verdict::Proved);
+        let alone = [rule("a", unknown()), rule("b", Verdict::Proved)];
+        assert!(take_own(&asked, &mut rules, &alone));
+        let proved = rules.each_ref().map(|r| r.verdict == Verdict::Proved);
+        assert_eq!(proved, [true, true, false]);
+        assert!(!take_own(&asked, &mut rules, &alone));
     }
 
     #[test]
