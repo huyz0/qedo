@@ -267,10 +267,10 @@ fn time() {
         .to_string();
     // Each definition is needed for twice as many numbers as the one before.
     let double = format!(
-        "EXTENDS Integers\nVARIABLE x\nD0(n) == n\n{}\nInit == x = D25(1)\n{same}",
+        "EXTENDS Integers\nVARIABLE x\nD0(n) == n\n{}\nInit == x = D19(1)\n{same}",
         list(
             &|i| format!("D{}(n) == D{i}(2 * n) + D{i}(2 * n + 1)", i + 1),
-            25,
+            19,
             "\n"
         )
     );

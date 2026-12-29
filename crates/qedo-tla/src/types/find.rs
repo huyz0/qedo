@@ -316,7 +316,6 @@ impl<'a> Find<'a> {
     }
 
     fn result(&mut self, id: usize) -> TypeId {
-        self.left = self.left.saturating_sub(1);
         if self.cases[id].is_waiting && id != self.case {
             self.needs.push(id);
         }
