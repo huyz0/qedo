@@ -144,6 +144,12 @@ done when len(notes) == 2
 | `without({1, 2}, 2)` | `{1}`       | 2 is out                         |
 | `without({1, 2}, 3)` | `{1, 2}`    | it wasn’t there, and that’s fine |
 
+`without` also takes a map. Then it gives the map without that key, which is how you take a key out of [a partial map](types.md#partial-map):
+
+| Write                      | You get  | In words                        |
+| -------------------------- | -------- | ------------------------------- |
+| `without({1: 5, 2: 6}, 2)` | `{1: 5}` | the key 2 is out, and its value |
+
 ```qedo
 const Names = {ana, ben}
 var waiting: set of Names = {}

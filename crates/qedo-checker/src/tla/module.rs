@@ -457,7 +457,7 @@ pub(super) fn names(m: &Model) -> Vec<Sym> {
             match t {
                 Ty::OneOf(vs) => vs.iter().for_each(&mut in_types),
                 Ty::Set(t) | Ty::List(t, _) | Ty::Optional(t) => todo.push(t),
-                Ty::Map(k, v) => todo.extend([&**k, &**v]),
+                Ty::Map(k, v, _) => todo.extend([&**k, &**v]),
                 Ty::Tuple(ts) => todo.extend(ts),
                 Ty::Either(e) => todo.extend(&e.types),
                 Ty::Record(fs) => todo.extend(fs.iter().map(|f| &f.1)),

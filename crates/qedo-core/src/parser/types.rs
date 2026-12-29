@@ -36,8 +36,17 @@ impl<'a> Parser<'a> {
         Ok(ty)
     }
 
+    /// `partial` is a word only in front of `map`.
+    fn at_partial_map(&self) -> bool {
+        self.at_word("partial") && self.nth(1) == T::Map
+    }
+
     fn type_atom(&mut self) -> PResult<TypeExpr> {
         let start = self.start();
+        if self.at_word("partial") && matches!(self.nth(1), T::Set | T::List) {
+            let help = "a set or list can always be smaller: leave out `partial`";
+            return Err(self.error_help(self.span(), "only a `map` can be `partial`", help));
+        }
         let kind = match self.kind() {
             T::Set => {
                 self.bump();
@@ -58,7 +67,8 @@ impl<'a> Parser<'a> {
                     max,
                 }
             }
-            T::Map => {
+            T::Map | T::Ident if self.at(T::Map) || self.at_partial_map() => {
+                let partial = self.eat_word("partial");
                 self.bump();
                 let key = self.type_expr()?;
                 self.expect_word(
@@ -69,6 +79,7 @@ impl<'a> Parser<'a> {
                 TypeKind::Map {
                     key: Box::new(key),
                     value: Box::new(value),
+                    partial,
                 }
             }
             T::LParen => {

@@ -5,7 +5,7 @@ use super::types::{self, fits, join, nothing, numbers, one_of, present, range};
 use super::{Changes, Helper, Src, View, Writer, R};
 use crate::eval::{is_maps, named};
 use crate::ir::*;
-use crate::ty::{Ty, ANY_LENGTH};
+use crate::ty::{Keys, Ty, ANY_LENGTH};
 use crate::value::{Sym, Value};
 use qedo_core::ast::{BinaryOp, QuantKind};
 use qedo_core::Span;
@@ -192,7 +192,7 @@ fn whole(i: i64) -> String {
 /// ways to choose `names` of them.
 fn count(t: Option<&Ty>, names: usize) -> Ty {
     let most = match t {
-        Some(Ty::Set(t) | Ty::Map(t, _)) => t.cardinality(),
+        Some(Ty::Set(t) | Ty::Map(t, _, _)) => t.cardinality(),
         Some(Ty::List(_, n)) => Some(*n as u128),
         _ => None,
     };
@@ -690,7 +690,7 @@ impl Writer<'_> {
             }
             K::MapLit(kvs) => {
                 let want = match want.map(present) {
-                    Some(Ty::Map(_, t)) => Some(&**t),
+                    Some(Ty::Map(_, t, _)) => Some(&**t),
                     _ => None,
                 };
                 let mut out = vec![];
@@ -705,7 +705,7 @@ impl Writer<'_> {
                     vt = self.kept(&vt, &v.ty, span)?;
                     out.push((k, v));
                 }
-                let ty = Ty::Map(Box::new(kt), Box::new(vt));
+                let ty = Ty::Map(Box::new(kt), Box::new(vt), Keys::All);
                 X::new(self.pairs(&out), OPERATOR, ty)
             }
             K::Comprehension {
@@ -1042,7 +1042,7 @@ impl Writer<'_> {
     /// `x[i]`, counting lists and tuples from 0 as Qedo does.
     pub fn element(&self, x: X, i: &X, span: Span) -> R<X> {
         let (at, ty) = match &self.main(&x.ty) {
-            Some(Ty::Map(k, t)) => {
+            Some(Ty::Map(k, t, _)) => {
                 self.takes(&i.ty, k, span)?;
                 (format!("[{}]", i.s), (**t).clone())
             }
@@ -1205,7 +1205,7 @@ impl Writer<'_> {
                 }
             }
             In | NotIn => {
-                if let Some(Ty::Set(t) | Ty::Map(t, _) | Ty::List(t, _)) = kind {
+                if let Some(Ty::Set(t) | Ty::Map(t, _, _) | Ty::List(t, _)) = kind {
                     // Keys, in a set or of a map, have the copies too, but not
                     // the reverse.
                     let copy = matches!(present(&x.ty), Ty::Actor { .. });
@@ -1470,7 +1470,7 @@ impl Writer<'_> {
     pub fn as_set(&mut self, d: &X, span: Span) -> R<(X, Ty)> {
         match &self.main(&d.ty) {
             Some(Ty::Set(t)) => Ok((d.clone(), (**t).clone())),
-            Some(Ty::Map(k, _)) => {
+            Some(Ty::Map(k, _, _)) => {
                 let ty = Ty::Set(k.clone());
                 Ok((
                     X::new(format!("DOMAIN {}", d.atom()), OPERATOR, ty),
@@ -1615,7 +1615,7 @@ impl Writer<'_> {
                     set = format!("{{{name} \\in {set}: TRUE}}");
                 }
                 let v = self.expr(body, cx, None)?;
-                let ty = Ty::Map(Box::new(kt), Box::new(v.ty));
+                let ty = Ty::Map(Box::new(kt), Box::new(v.ty), Keys::All);
                 Ok(X::tight(format!("[{name} \\in {set} |-> {}]", v.s), ty))
             }
             QuantKind::Choose => {
@@ -1696,13 +1696,13 @@ impl Writer<'_> {
                 lets += &format!("{name} == {key}[{}] ", at + 1);
             }
             let v = self.expr(value, cx, None)?;
-            let ty = Ty::Map(Box::new(x.ty.clone()), Box::new(v.ty));
+            let ty = Ty::Map(Box::new(x.ty.clone()), Box::new(v.ty), Keys::All);
             let keys = format!("{{{}: {name} \\in {set}}}", element_text(&x.s));
             let text = format!("[{key} \\in {keys} |-> LET {lets}IN {}]", v.s);
             return Ok(X::tight(text, ty));
         }
         let v = self.expr(value, cx, None)?;
-        let ty = Ty::Map(Box::new(x.ty.clone()), Box::new(v.ty));
+        let ty = Ty::Map(Box::new(x.ty.clone()), Box::new(v.ty), Keys::All);
         if same {
             let set = match filter.is_none() && !there {
                 true => format!("{{{name} \\in {set}: TRUE}}"),
@@ -2080,6 +2080,10 @@ impl Writer<'_> {
                     Ty::List(Box::new(ty), n.saturating_add(1)),
                 )
             }
+            Without if matches!(kind, Some(Ty::Map(..))) => {
+                let why = "`without` for a map has no translation yet";
+                return Err(super::Why::new(span, why));
+            }
             With | Without => {
                 let one = X::tight("", Ty::Set(Box::new(xs[1].ty.clone())));
                 let one = self.placed(one, want.filter(|_| b == With)).ty;
@@ -2093,7 +2097,7 @@ impl Writer<'_> {
                 X::new(format!("{} {sign} {{{one}}}", set.atom()), OPERATOR, ty)
             }
             Keys => match kind {
-                Some(Ty::Map(k, _)) => {
+                Some(Ty::Map(k, _, _)) => {
                     X::new(format!("DOMAIN {}", x.atom()), OPERATOR, Ty::Set(k.clone()))
                 }
                 // `{}` is also the empty map.
@@ -2102,7 +2106,7 @@ impl Writer<'_> {
             },
             Values => {
                 let (k, v) = match kind {
-                    Some(Ty::Map(k, v)) => (k, v),
+                    Some(Ty::Map(k, v, _)) => (k, v),
                     // `{}` is also the empty map.
                     Some(Ty::Set(t)) if types::is_nothing(t) => {
                         return Ok(X::tight("<<>>", Ty::List(t.clone(), 0)));
@@ -2159,7 +2163,7 @@ impl Writer<'_> {
                 let (values, v) = self.whole_set(&xs[1]).ok_or_else(unclear)?;
                 X::tight(
                     format!("[{} -> {}]", keys.s, values.s),
-                    Ty::Set(Box::new(Ty::Map(k, v))),
+                    Ty::Set(Box::new(Ty::Map(k, v, crate::ty::Keys::All))),
                 )
             }
             JoinSets => match kind {
@@ -2481,7 +2485,7 @@ impl Writer<'_> {
                 set(out.join(" \\cup "), level)
             }
             Ty::Set(t) => set(format!("SUBSET {}", self.set_of(t)?.atom()), OPERATOR),
-            Ty::Map(k, v) => {
+            Ty::Map(k, v, _) => {
                 let (k, v) = (self.set_of(k)?, self.set_of(v)?);
                 set(format!("[{} -> {}]", k.s, v.s), TIGHT)
             }
@@ -2580,9 +2584,9 @@ impl Writer<'_> {
                 let e = self.is_among(&i, (e, of), cx, span)?;
                 bool_x(format!("\\A {i} \\in {x}: {}", e.s), OPEN)
             }
-            Ty::Map(k, v) => {
+            Ty::Map(k, v, _) => {
                 let of = match all {
-                    Ty::Map(_, of) => of,
+                    Ty::Map(_, of, _) => of,
                     _ => v,
                 };
                 let set = self.set_of(k).ok_or_else(|| {

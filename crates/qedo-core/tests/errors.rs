@@ -288,3 +288,19 @@ action Go(x: C or 0..1):
     let nothing = "expected a type such as `bool`, `0..10` or `set of T`, found '='";
     has_error("var a: bool or = 0\n", nothing);
 }
+
+#[test]
+fn only_a_map_can_be_partial() {
+    for ty in ["set of 0..1", "list of 0..1"] {
+        has_error(
+            &format!("var x: partial {ty} = {{}}\n"),
+            "only a `map` can be `partial`",
+        );
+    }
+    let nested = "var x: set of partial map 0..1 to partial map bool to 0..1 = {}\n";
+    assert!(messages(nested).is_empty());
+    assert!(messages(
+        "type partial = a | b\nvar x: partial = a\nvar y: map partial to 0..1 = {a: 0, b: 1}\n"
+    )
+    .is_empty());
+}

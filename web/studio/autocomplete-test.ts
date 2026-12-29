@@ -170,4 +170,18 @@ expect "a name": always order in Flavour`);
   const error =
     "`order` would become 4; its type is {chocolate, lemon} or 1..3";
   await page.getByText(error).first().waitFor();
+  await set(`${flavours}var sold: `);
+  await keys.press("Alt+/");
+  assert.ok((await labels()).includes("partial map"));
+  await keys.type("part");
+  assert.deepEqual(await labels(), ["partial map"]);
+  await accept("Enter");
+  assert.match(await cm.innerText(), /sold: partial map$/);
+  await set(`model "Shop"
+${flavours}var sold: partial map Flavour to 0..2 = {}
+action Sell(f: Flavour):
+    sold[f] = 1
+expect "not both": always len(sold) < 2`);
+  await failed.filter({ hasText: "not both" }).getByText("Replay").click();
+  await page.getByText("Trace 0 / 2").waitFor();
 }

@@ -33,7 +33,14 @@ pub fn type_str(t: &TypeExpr) -> String {
             let max = max.as_ref().map(|max| format!(" max {}", sexpr(max)));
             format!("list of ({}){}", type_str(elem), max.unwrap_or_default())
         }
-        TypeKind::Map { key, value } => format!("map ({}) to ({})", type_str(key), type_str(value)),
+        TypeKind::Map {
+            key,
+            value,
+            partial,
+        } => {
+            let map = if *partial { "partial map" } else { "map" };
+            format!("{map} ({}) to ({})", type_str(key), type_str(value))
+        }
         TypeKind::Optional(e) => match &e.kind {
             TypeKind::Either(_) => format!("({}) or none", type_str(e)),
             _ => format!("{} or none", type_str(e)),

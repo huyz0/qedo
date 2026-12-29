@@ -119,7 +119,8 @@ from `last step is` outside of it, as in
 `last step is A receives Hi(n: k) implies x == k`. A model with a step that has
 no translation is refused, with the line (and the file, for a part of the model
 that comes from another one) or the name of the variable. That happens for a
-variable that mixes kinds of values that TLC cannot compare, by its type, as in
+type like `partial map K to V`, for `without` of a map, and for a variable that
+mixes kinds of values that TLC cannot compare, by its type, as in
 `0..3 or bool`, or by a constant set, as in `{0, true}` ([these](#values-of-several-types) work),
 for a change to a part of a value of several types, as in `x[0] = 1` for an `x`
 of `(list of 0..1) or (list of 3..4)`, and for a monitor that changes a variable of a copy, which is an

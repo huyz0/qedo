@@ -8,7 +8,7 @@
 
 use crate::ir::Model;
 use crate::sorted::SortedSet as BTreeSet;
-use crate::ty::{Reach, Ty, ANY_LENGTH};
+use crate::ty::{Keys, Reach, Ty, ANY_LENGTH};
 use crate::value::{Sym, Value};
 use std::sync::Arc;
 
@@ -61,6 +61,7 @@ pub(super) fn of_value(m: &Model, v: &Value) -> Option<Ty> {
         Value::Map(kvs) => Ty::Map(
             Box::new(all(kvs.keys().collect())?),
             Box::new(all(kvs.values().collect())?),
+            Keys::All,
         ),
     })
 }
@@ -104,7 +105,7 @@ pub(super) fn mixes(m: &Model, t: &Ty) -> bool {
         Ty::OneOf(_) => plain(m, t).is_none(),
         Ty::Either(e) => plain(m, t).is_none() || e.types.iter().any(|t| mixes(m, t)),
         Ty::Optional(t) | Ty::Set(t) | Ty::List(t, _) => mixes(m, t),
-        Ty::Map(k, t) => mixes(m, k) || mixes(m, t),
+        Ty::Map(k, t, _) => mixes(m, k) || mixes(m, t),
         Ty::Tuple(ts) => ts.iter().any(|t| mixes(m, t)),
         Ty::Record(fs) => fs.iter().any(|f| mixes(m, &f.1)),
         Ty::Union(vs) => vs.iter().flat_map(|v| &v.1).any(|f| mixes(m, &f.1)),
@@ -121,7 +122,7 @@ pub(super) fn has_names_apart(m: &Model, t: &Ty) -> bool {
     };
     here || match present(&whole) {
         Ty::Set(t) | Ty::List(t, _) => has_names_apart(m, t),
-        Ty::Map(k, t) => has_names_apart(m, k) || has_names_apart(m, t),
+        Ty::Map(k, t, _) => has_names_apart(m, k) || has_names_apart(m, t),
         Ty::Tuple(ts) => ts.iter().any(|t| has_names_apart(m, t)),
         Ty::Either(e) => e.types.iter().any(|t| has_names_apart(m, t)),
         Ty::Record(fs) => fs.iter().any(|f| has_names_apart(m, &f.1)),
@@ -138,7 +139,7 @@ pub(super) fn parts(t: &Ty) -> usize {
     let all = |ts: &mut dyn Iterator<Item = &Ty>| ts.map(parts).sum::<usize>();
     1 + match t {
         Ty::Optional(t) | Ty::Set(t) | Ty::List(t, _) => parts(t),
-        Ty::Map(k, t) => parts(k) + parts(t),
+        Ty::Map(k, t, _) => parts(k) + parts(t),
         Ty::Tuple(ts) => all(&mut ts.iter()),
         Ty::Either(e) => all(&mut e.types.iter()),
         Ty::Record(fs) => all(&mut fs.iter().map(|f| &f.1)),
@@ -190,7 +191,7 @@ pub(super) fn placed(m: &Model, from: &Ty, to: &Ty) -> Ty {
         (Ty::Actor { actor, .. }, _) => keys(m, *actor).unwrap_or_else(|| from.clone()),
         (Ty::Set(a), Ty::Set(b)) => Ty::Set(bx(a, b)),
         (Ty::List(a, n), Ty::List(b, _)) => Ty::List(bx(a, b), *n),
-        (Ty::Map(k, v), Ty::Map(l, w)) => Ty::Map(bx(k, l), bx(v, w)),
+        (Ty::Map(k, v, _), Ty::Map(l, w, _)) => Ty::Map(bx(k, l), bx(v, w), Keys::All),
         (Ty::Tuple(a), Ty::Tuple(b)) if a.len() == b.len() => {
             Ty::Tuple(a.iter().zip(b).map(|(a, b)| placed(m, a, b)).collect())
         }
@@ -321,7 +322,7 @@ pub(super) fn asks_too_much(m: &Model, t: &Ty, all: &Ty) -> bool {
         _ if *others => true,
         Ty::Set(t) => matches!(rest, Ty::Set(of) if asks_too_much(m, t, of)),
         Ty::List(t, _) => matches!(rest, Ty::List(of, _) if asks_too_much(m, t, of)),
-        Ty::Map(_, t) => matches!(rest, Ty::Map(_, of) if asks_too_much(m, t, of)),
+        Ty::Map(_, t, _) => matches!(rest, Ty::Map(_, of, _) if asks_too_much(m, t, of)),
         Ty::Tuple(ts) => match rest {
             Ty::Tuple(of) => ts.iter().zip(of).any(|(t, of)| asks_too_much(m, t, of)),
             _ => false,
@@ -445,7 +446,7 @@ fn one_kind(m: &Model, a: &Ty, b: &Ty) -> Option<Ty> {
         }
         (Ty::Set(x), Ty::Set(y)) => Ty::Set(bx(x, y)?),
         (Ty::List(x, n), Ty::List(y, k)) => Ty::List(bx(x, y)?, *n.max(k)),
-        (Ty::Map(k, v), Ty::Map(l, w)) => Ty::Map(bx(k, l)?, bx(v, w)?),
+        (Ty::Map(k, v, _), Ty::Map(l, w, _)) => Ty::Map(bx(k, l)?, bx(v, w)?, Keys::All),
         // A copy of `actor A in S` is written as its element of `S`.
         (Ty::Actor { actor, .. }, other) | (other, Ty::Actor { actor, .. }) => {
             match join(m, &keys(m, *actor)?, other)? {
@@ -483,7 +484,7 @@ pub(super) fn goes(m: &Model, from: &Ty, to: &Ty) -> bool {
         (Ty::Actor { actor: x, .. }, Ty::Actor { actor: y, .. }) => x == y,
         (_, Ty::Actor { .. }) => false,
         (Ty::Set(a), Ty::Set(b)) | (Ty::List(a, _), Ty::List(b, _)) => goes(m, a, b),
-        (Ty::Map(k, v), Ty::Map(l, w)) => goes(m, k, l) && goes(m, v, w),
+        (Ty::Map(k, v, _), Ty::Map(l, w, _)) => goes(m, k, l) && goes(m, v, w),
         (Ty::Tuple(a), Ty::Tuple(b)) => {
             a.len() == b.len() && a.iter().zip(b).all(|(x, y)| goes(m, x, y))
         }
@@ -535,7 +536,7 @@ pub(super) fn confuses(m: &Model, a: &Ty, b: &Ty, top: bool) -> bool {
             }
         }
         (Ty::Set(a), Ty::Set(b)) | (Ty::List(a, _), Ty::List(b, _)) => inner(a, b),
-        (Ty::Map(a, x), Ty::Map(b, y)) => inner(a, b) || inner(x, y),
+        (Ty::Map(a, x, _), Ty::Map(b, y, _)) => inner(a, b) || inner(x, y),
         (Ty::Tuple(a), Ty::Tuple(b)) => a.iter().zip(b).any(|(x, y)| inner(x, y)),
         (Ty::Record(a), Ty::Record(b)) => fields(a, b),
         (Ty::Union(a), Ty::Union(b)) => a.iter().any(|(n, f)| {
@@ -586,7 +587,7 @@ pub(super) fn fits(m: &Model, from: &Ty, to: &Ty) -> bool {
         }
         (Ty::Set(a), Ty::Set(b)) => fits(m, a, b),
         (Ty::List(a, n), Ty::List(b, k)) => n <= k && fits(m, a, b),
-        (Ty::Map(k, v), Ty::Map(l, w)) => k == l && fits(m, v, w),
+        (Ty::Map(k, v, _), Ty::Map(l, w, _)) => k == l && fits(m, v, w),
         // The number of a copy, or its key, where the declared type wants it.
         (Ty::Actor { actor, .. }, to) => keys(m, *actor).is_some_and(|k| fits(m, &k, to)),
         (from, to) => match (numbers(from), numbers(to)) {
@@ -624,7 +625,7 @@ pub(super) fn bounded(t: &Ty, reach: Reach) -> Ty {
         Ty::Optional(x) => Ty::Optional(b(x)),
         Ty::List(x, ANY_LENGTH) => Ty::List(b(x), reach.list),
         Ty::List(x, n) => Ty::List(b(x), *n),
-        Ty::Map(k, v) => Ty::Map(b(k), b(v)),
+        Ty::Map(k, v, _) => Ty::Map(b(k), b(v), Keys::All),
         Ty::Tuple(ts) => Ty::Tuple(ts.iter().map(|t| bounded(t, reach)).collect()),
         Ty::Either(e) => Ty::either(e.types.iter().map(|t| bounded(t, reach))),
         Ty::Record(fs) => Ty::Record(Arc::new(fields(fs))),
@@ -1160,8 +1161,8 @@ action Stay:
                 Ty::Optional(b(&t)),
                 Ty::Set(b(&t)),
                 Ty::List(b(&t), 1),
-                Ty::Map(b(&t), b(&Ty::Bool)),
-                Ty::Map(b(&Ty::Bool), b(&t)),
+                Ty::Map(b(&t), b(&Ty::Bool), Keys::All),
+                Ty::Map(b(&Ty::Bool), b(&t), Keys::All),
                 Ty::Tuple(vec![Ty::Bool, t.clone()]),
                 Ty::Record(Arc::new(vec![field(&Ty::Bool), field(&t)])),
                 Ty::Union(Arc::new(vec![(0, vec![]), (1, vec![field(&t)])])),

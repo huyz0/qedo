@@ -255,7 +255,9 @@ impl<'a> Conditioner<'a> {
             },
             TypeKind::Optional(of) => Shape::Optional(Box::new(shape(of))),
             TypeKind::Set(of) => Shape::Set(Box::new(shape(of))),
-            TypeKind::Map { key, value } => match shape(key) {
+            // A condition about each key would ask for some that are not there.
+            TypeKind::Map { partial: true, .. } => Shape::Other,
+            TypeKind::Map { key, value, .. } => match shape(key) {
                 Shape::One(key, of) => Shape::Map(key, of, Box::new(shape(value))),
                 _ => Shape::Other,
             },

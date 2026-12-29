@@ -182,7 +182,19 @@ impl<'t> Both<'t> {
                     (m, n) => only(m.is_none() && n.is_none()),
                 }
             }
-            (TypeKind::Map { key: a, value: c }, TypeKind::Map { key: b, value: d }) => {
+            (
+                TypeKind::Map {
+                    key: a,
+                    value: c,
+                    partial: some,
+                },
+                TypeKind::Map {
+                    key: b,
+                    value: d,
+                    partial,
+                },
+            ) => {
+                only(some == partial)?;
                 self.types(a, b)?;
                 self.types(c, d)
             }
