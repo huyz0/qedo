@@ -63,6 +63,8 @@ Then name the file whenever a command needs it:
 qedo bind jar.qed --attach jar.attach.yaml -o src/binding_test.go
 ```
 
+Let the name of the file end with `.attach.yaml`. Then [tools for whole repositories](native-annotations.md#links-for-other-tools) find it too.
+
 This writes the [adapter](bindings.md#adapters), with which [generated tests](https://huyz0.github.io/qedo/docs/real-code/#generated-tests) call your code.
 Neither command changes the model or the code.
 

@@ -395,7 +395,7 @@ It takes files and folders, and prints one line of JSON. For the jar above, that
 ```json
 {"version":1,"errors":[],"models":[
   {"name":"Jar","file":"party/jar.qed","line":2,"digest":"d6544c15c0f0756e","reads":[],
-   "link":"annotations","linkError":null,"fields":{"cookies":"cookies"},"ignored":[],"errors":[],
+   "link":"annotations","mappings":[],"linkError":null,"fields":{"cookies":"cookies"},"ignored":[],"errors":[],
    "actions":[{"name":"Kid.take","line":7,
      "code":{"file":"party/src/kitchen.go","line":6,"endLine":12,"type":"Jar","method":"Take"}}]}]}
 ```
@@ -407,14 +407,20 @@ It takes files and folders, and prints one line of JSON. For the jar above, that
 | `textLine` | the line of the file where `text` starts, with the comments and annotations above the model. `line` is that of `model`. |
 | `digest` | changes when the text of the model changes, or that of a file that it reads. Comments at the end of the model do not count. Compare digests of one version of Qedo only. |
 | `reads` | the files that the model takes in with `use` and `refines`, also through others |
-| `link` | how the model says which code belongs to it: `annotations`, `mapping` for [a mapping](attached-models.md) in the model file, `service` for [a service](#a-service), or `null` if it does not |
+| `link` | how the model says which code belongs to it: `annotations`, `mapping` for [a mapping](attached-models.md), `service` for [a service](#a-service), or `null` if it does not |
 | `actions` | each action with the method that belongs to it as `code`, from its `line` to its `endLine`, or with an `error` that says why there is none |
+| `mappings` | what each mapping file for the model says: its path as `file`, and its own `actions`, `linkError`, `fields` and `ignored`. Those of the model itself are then empty. |
 | `linkError` | why Qedo cannot tell which code belongs to the model, such as an `@location` where there is none, or `null` |
 | `errors` in a model | mistakes that keep Qedo from reading the model or a file that it names. It then has no links. |
-| `errors` at the end | files that Qedo cannot read |
+| `errors` at the end | files that Qedo cannot read, and mapping files that belong to no model |
 
 - One mistake does not hide the rest: the command exits 0 and reports it in `errors`, `linkError` or `error`. It exits 2 only if it cannot start, for example without a file.
-- `actions` is filled only for a model with annotations. Mapping files beside a model and models in the comments of code are not in the list yet.
+- A mapping file counts if its name ends with `.attach.yaml` or `.attach.yml`, and if it is in one of the folders or named itself. A model can have several, such as one for Go
+  and one for Rust. The file does not say where its model is, so Qedo looks for one that has the name and no other link to code: first in the folder of the file, then for the nearest one
+  above or below, and then for the nearest one elsewhere. Outside of its own folder, the `source` must be there from the folder of the model. **Tip:** keep a mapping file beside its model.
+- If the folder of a mapping file has only other models, its own may be gone or have a new name. The file then goes to one above or below at most, and only if that one has no nearer mapping file.
+- A mapping file without a model is in `errors`, and so is one that fits several. A mapping for a service names no code, so it is never there.
+- Models in the comments of code are not in the list yet.
 - It does not look for all mistakes in a model. Use `qedo check` for that. If a model has `errors`, its `reads` and `digest` can leave out files.
 - A model whose files are longer than 1 MB together, or that reads more than 256, is an error.
 - Paths start at the folder where you run it, or at that of `--within`.

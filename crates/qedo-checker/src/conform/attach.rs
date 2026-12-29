@@ -1,7 +1,15 @@
 //! External bindings use the same checked adapter generator as source comments.
-use super::{bind, project};
+use super::{
+    bind,
+    native::{Bindings, Target},
+    project,
+};
 use crate::ir::Model;
-use std::{collections::BTreeMap, ops::Range, path::Path};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    ops::Range,
+    path::Path,
+};
 
 /// A flat YAML subset. Values are plain names, space-separated names or a path.
 #[derive(Default)]
@@ -61,6 +69,60 @@ impl Attachment {
             .get(key)
             .map(String::as_str)
             .ok_or_else(|| format!("missing attachment field {key}"))
+    }
+
+    /// What belongs to these actions and variables of the model. An action
+    /// without a line is left out, and nothing is looked up in `source`.
+    pub fn bindings(
+        &self,
+        source: &Path,
+        actions: &BTreeSet<&str>,
+        variables: &BTreeSet<&str>,
+    ) -> Result<Bindings, String> {
+        let host = self.get("host")?;
+        // `observe` can name getters after the method.
+        let first = |key| {
+            let value = self.0.get(key)?;
+            value.split_whitespace().next().map(str::to_owned)
+        };
+        let mut out = Bindings::default();
+        let known = |name: &str| match variables.contains(name) {
+            true => Ok(name.to_owned()),
+            false => Err(format!("the model has no variable {name}")),
+        };
+        for (key, value) in &self.0 {
+            if key == "ignore" {
+                for name in value.split_whitespace() {
+                    out.ignored.insert(known(name)?);
+                }
+            } else if key == "state" {
+                for name in value.split_whitespace() {
+                    known(name)?;
+                }
+            } else if let Some(name) = key.strip_prefix("field.") {
+                out.fields.insert(known(name)?, value.clone());
+            } else if let Some(name) = key.strip_prefix("action.") {
+                if !actions.contains(name) {
+                    return Err(format!("the model has no action {name}"));
+                }
+                let target = Target {
+                    host: host.into(),
+                    method: Some(value.clone()),
+                    reset: first("reset"),
+                    observe: first("observe"),
+                    files: vec![source.to_owned()],
+                    ..Default::default()
+                };
+                out.actions.insert(name.into(), target);
+            }
+        }
+        for name in variables {
+            if !out.ignored.contains(*name) {
+                let own = || (*name).to_owned();
+                out.fields.entry(own()).or_insert_with(own);
+            }
+        }
+        Ok(out)
     }
 
     /// The adapter for a type in `file`, whose text is the first in `code`.

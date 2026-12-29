@@ -10,8 +10,12 @@ use std::{
     fs,
     hash::{DefaultHasher, Hash, Hasher},
     io::Read as _,
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf},
 };
+
+#[path = "links/mapping.rs"]
+mod mapping;
+use mapping::{Candidate, Names};
 
 /// Changes when a reader of the format would have to change.
 const VERSION: u32 = 1;
@@ -22,6 +26,24 @@ const MOST_BYTES: u64 = 1 << 20;
 /// The most files that a model may read, counting each time. Modules that use
 /// each other twice at every level double it with each.
 const MOST_READS: usize = 256;
+
+/// The most links that a path may go through, as in Linux.
+const MOST_LINKS: usize = 40;
+
+/// Why a path leads nowhere.
+enum Lost {
+    Outside,
+    Missing,
+}
+
+impl std::fmt::Display for Lost {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str(match self {
+            Lost::Outside => "it is not in the folder of `--within`",
+            Lost::Missing => "it is not there",
+        })
+    }
+}
 
 /// Where files may be, and what their paths in the report start at.
 struct Places {
@@ -46,8 +68,9 @@ impl Places {
         })
     }
 
-    /// Where a path leads to, if that may be read. Does not tell whether there
-    /// is something outside.
+    /// Where a path from the command line leads to, if that may be read. Does not
+    /// tell whether there is something outside. [`Places::follow`] is for a path
+    /// that a file names.
     fn real(&self, path: &Path) -> Result<PathBuf, String> {
         match path.canonicalize() {
             Ok(real) if !self.closed || real.starts_with(&self.base) => Ok(real),
@@ -56,21 +79,64 @@ impl Places {
         }
     }
 
+    /// Where a path that a file names from this folder leads to. It may not go
+    /// through a folder outside, not even if it comes back: whether that works
+    /// would tell what is there.
+    fn follow(&self, folder: &Path, name: &Path) -> Result<PathBuf, Lost> {
+        let mut at = folder.to_owned();
+        let mut links = 0;
+        // Those that come first are last.
+        let mut rest = vec![];
+        let mut go = |at: &mut PathBuf, rest: &mut Vec<PathBuf>, path: &Path| {
+            let inside = path.strip_prefix(&self.base).ok();
+            if inside.is_some() {
+                *at = self.base.clone();
+            }
+            let parts = inside.unwrap_or(path).components();
+            let parts = parts.filter(|part| *part != Component::CurDir);
+            rest.extend(parts.rev().map(|part| PathBuf::from(part.as_os_str())));
+            links += 1;
+            links <= MOST_LINKS
+        };
+        go(&mut at, &mut rest, name);
+        while let Some(part) = rest.pop() {
+            match part.components().next() {
+                Some(Component::ParentDir) => _ = at.pop(),
+                _ => at.push(&part),
+            }
+            if self.closed && !at.starts_with(&self.base) {
+                return Err(Lost::Outside);
+            }
+            let kind = at.symlink_metadata().map_err(|_| Lost::Missing)?;
+            if kind.is_symlink() {
+                let target = at.read_link().map_err(|_| Lost::Missing)?;
+                at.pop();
+                if !go(&mut at, &mut rest, &target) {
+                    return Err(Lost::Missing);
+                }
+            }
+        }
+        Ok(at)
+    }
+
     /// The text of a model file. An error never quotes it.
-    fn read(&self, path: &Path) -> Result<(PathBuf, String), String> {
-        let real = self.real(path)?;
+    fn read(&self, path: &Path) -> Result<String, String> {
+        self.read_real(&self.real(path)?)
+    }
+
+    fn read_real(&self, real: &Path) -> Result<String, String> {
         // A pipe would never end.
         if !real.is_file() {
             return Err("it is not a file".into());
         }
         let mut text = String::new();
-        let file = fs::File::open(&real).map_err(|e| e.to_string())?;
+        let file = fs::File::open(real).map_err(|e| e.to_string())?;
         let read = file.take(MOST_BYTES + 1).read_to_string(&mut text);
         if text.len() as u64 > MOST_BYTES {
             return Err("it is longer than 1 MB".into());
         }
         read.map_err(|e| e.to_string())?;
-        Ok((real, text))
+        Ok(text)
     }
 
     /// A message whose paths start at the base too.
@@ -84,9 +150,7 @@ impl Places {
     /// `path` from the base, with `/` on every system. A link has its own path,
     /// not that of where it leads to.
     fn show(&self, path: &Path) -> String {
-        let folder = path.parent().filter(|dir| !dir.as_os_str().is_empty());
-        let folder = self.real(folder.unwrap_or(Path::new(".")));
-        let placed = match (folder, path.file_name()) {
+        let placed = match (self.real(folder_of(path)), path.file_name()) {
             (Ok(folder), Some(name)) => folder.join(name),
             _ => path.to_owned(),
         };
@@ -96,6 +160,11 @@ impl Places {
             .to_string()
             .replace(std::path::MAIN_SEPARATOR, "/")
     }
+}
+
+fn folder_of(file: &Path) -> &Path {
+    let folder = file.parent().filter(|dir| !dir.as_os_str().is_empty());
+    folder.unwrap_or(Path::new("."))
 }
 
 /// What the command found, in the order of the files.
@@ -112,7 +181,11 @@ impl Report {
     }
 }
 
-/// The files with models: those named, and all in the folders that are named.
+fn wanted(path: &Path) -> bool {
+    path.extension().is_some_and(|ext| ext == "qed") || mapping::is_file(path)
+}
+
+/// The files with models or mappings: those named, and all in the folders that are named.
 fn files(places: &Places, inputs: &[String], report: &mut Report) -> Vec<PathBuf> {
     let mut files = vec![];
     for input in inputs {
@@ -126,10 +199,9 @@ fn files(places: &Places, inputs: &[String], report: &mut Report) -> Vec<PathBuf
             continue;
         }
         let mut all = vec![];
-        let walked = Disk.walk(path, &mut |found| {
+        let walked = Disk.walk(path, wanted, &mut |found| {
             match found {
-                Ok(file) if file.extension().is_some_and(|ext| ext == "qed") => all.push(file),
-                Ok(_) => (),
+                Ok(file) => all.push(file),
                 Err((folder, _)) => report.error(places, &folder, "this folder cannot be read"),
             }
             Ok(())
@@ -143,9 +215,12 @@ fn files(places: &Places, inputs: &[String], report: &mut Report) -> Vec<PathBuf
     files
 }
 
+/// A model for the report, and what a mapping file can name in it.
+type Told = (Value, Names);
+
 /// The models of one file.
-fn models_in(places: &Places, path: &Path) -> Result<Vec<Value>, String> {
-    let (_, source) = places.read(path)?;
+fn models_in(places: &Places, path: &Path) -> Result<Vec<Told>, String> {
+    let source = places.read(path)?;
     let sections = models::sections(&source);
     if sections.is_empty() {
         return Ok(vec![model(places, path, &source, None, 1)]);
@@ -163,13 +238,13 @@ fn models_in(places: &Places, path: &Path) -> Result<Vec<Value>, String> {
         let first = line_at(section.range.start);
         let line = line_at(section.header);
         let text = &source[section.range];
-        let mut report = model(places, path, text, Some(&section.name), first);
+        let (mut report, names) = model(places, path, text, Some(&section.name), first);
         report["line"] = line.into();
         if several {
             report["text"] = text.into();
             report["textLine"] = first.into();
         }
-        report
+        (report, names)
     });
     Ok(all.collect())
 }
@@ -190,7 +265,10 @@ impl Read {
         if self.blocked.is_some() {
             return Err("an earlier file cannot be read".into());
         }
-        let found = places.read(&folder.join(name)).and_then(|(real, text)| {
+        let real = places.follow(folder, Path::new(name));
+        let real = real.map_err(|e| e.to_string());
+        let found = real.and_then(|real| {
+            let text = places.read_real(&real)?;
             self.bytes += text.len() as u64;
             if self.texts.len() == MOST_READS || self.bytes > MOST_BYTES {
                 return Err("the model reads too many files".into());
@@ -204,11 +282,13 @@ impl Read {
 }
 
 /// A model with this text, whose first line is line `first` of the file.
-fn model(places: &Places, path: &Path, text: &str, name: Option<&str>, first: usize) -> Value {
-    let line = |offset: usize| models::line_of(text, offset) + first - 1;
+fn model(places: &Places, path: &Path, text: &str, name: Option<&str>, first: usize) -> Told {
+    // A model can have thousands of actions.
+    let ends: Vec<_> = text.match_indices('\n').map(|(at, _)| at).collect();
+    let line = |offset: usize| ends.partition_point(|end| *end < offset) + first;
     let read = RefCell::new(Read::default());
-    let folder = path.parent().unwrap_or(Path::new(""));
-    let load = |name: &str| read.borrow_mut().load(places, folder, name);
+    let folder = places.real(folder_of(path)).unwrap_or_default();
+    let load = |name: &str| read.borrow_mut().load(places, &folder, name);
     let own = qedo_core::parse(text).model;
     let whole = qedo_core::refine::parse(text, Some(&load));
     let read = read.into_inner();
@@ -230,28 +310,44 @@ fn model(places: &Places, path: &Path, text: &str, name: Option<&str>, first: us
     let mut actions = vec![];
     let mut plan = native::Bindings::default();
     let mut unlinked = None;
+    let names = Names::new(name.unwrap_or_default(), &own, &whole.model, &line);
     if errors.is_empty() && link == Some("annotations") {
         match bound(places, path, text, &own, &whole.model) {
             Ok((bindings, results)) => {
                 plan = bindings;
                 actions = results
                     .into_iter()
-                    .map(|(name, found)| action(places, &plan, &line, name, found))
+                    .map(|(name, found)| {
+                        let target = &plan.actions[&name];
+                        let line = line(target.offset as usize);
+                        action(places, target, line, &name, found)
+                    })
                     .collect();
             }
             Err(e) => unlinked = Some(places.tidy(&native::with_lines(&e, line))),
         }
     }
-    if let (Some("mapping"), Err(e)) = (link, attach::header(text)) {
-        unlinked = Some(e);
+    if link == Some("mapping") {
+        let found = match attach::header(text) {
+            Ok(Some(config)) if errors.is_empty() => {
+                mapping::mapped(places, &folder, &names, &config)
+            }
+            Ok(_) => Ok(Default::default()),
+            Err(e) => Err(e),
+        };
+        match found {
+            Ok(found) => (plan, actions) = found,
+            Err(e) => unlinked = Some(places.tidy(&e)),
+        }
     }
     let reads: Vec<_> = read.files.iter().map(|file| places.show(file)).collect();
-    json!({
+    let report = json!({
         "name": name, "file": places.show(path), "line": first,
         "digest": format!("{:016x}", digest.finish()), "reads": reads,
-        "link": link, "linkError": unlinked, "actions": actions, "fields": plan.fields, "ignored": plan.ignored,
+        "link": link, "mappings": [], "linkError": unlinked, "actions": actions, "fields": plan.fields, "ignored": plan.ignored,
         "errors": errors,
-    })
+    });
+    (report, names)
 }
 
 /// A text without the comments and empty lines at its end.
@@ -275,8 +371,11 @@ fn kind(model: &Model, text: &str) -> Option<&'static str> {
     };
     if model.annotations.is_empty() {
         // A broken one is there too.
-        let mapped = !matches!(attach::header(text), Ok(None));
-        return mapped.then_some("mapping");
+        return match attach::header(text) {
+            Ok(None) => None,
+            Ok(Some(config)) if mapping::is_service(&config) => Some("service"),
+            _ => Some("mapping"),
+        };
     }
     Some(match tags.any(names_url) {
         true => "service",
@@ -305,13 +404,12 @@ fn bound(
 
 fn action(
     places: &Places,
-    plan: &native::Bindings,
-    line: &dyn Fn(usize) -> usize,
-    name: String,
+    target: &native::Target,
+    line: usize,
+    name: &str,
     found: Result<(), String>,
 ) -> Value {
-    let target = &plan.actions[&name];
-    let mut report = json!({"name": name, "line": line(target.offset as usize)});
+    let mut report = json!({"name": name, "line": line});
     match (found, target.definition) {
         (Ok(()), Some(offset)) => {
             let file = target.method_file();
@@ -345,12 +443,28 @@ pub(super) fn run(rest: &[String]) -> ExitCode {
         }
     };
     let mut report = Report::default();
-    for file in files(&places, &args.files, &mut report) {
+    let files = files(&places, &args.files, &mut report).into_iter();
+    let (mappings, files): (Vec<_>, Vec<_>) =
+        files.partition(|file: &PathBuf| mapping::is_file(file));
+    let folders = files
+        .iter()
+        .filter_map(|file| places.real(folder_of(file)).ok());
+    let folders = folders.collect();
+    let mut candidates: Vec<Candidate> = vec![];
+    for file in files {
         match models_in(&places, &file) {
-            Ok(found) => report.models.extend(found),
+            Ok(found) => {
+                for (model, names) in found {
+                    let index = report.models.len();
+                    let free = model["link"].is_null();
+                    candidates.push(Candidate::new(&places, index, &file, names, free));
+                    report.models.push(model);
+                }
+            }
             Err(message) => report.error(&places, &file, &message),
         }
     }
+    mapping::assign(&places, &mappings, &candidates, &folders, &mut report);
     println!(
         "{}",
         json!({"version": VERSION, "models": report.models, "errors": report.errors})

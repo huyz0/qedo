@@ -59,11 +59,12 @@ pub struct Disk;
 type Entry = Result<PathBuf, (PathBuf, String)>;
 
 impl Disk {
-    /// Like [`Sources::list`], but goes on after a folder that cannot be read
-    /// if `each` says so.
+    /// Like [`Sources::list`] for the files that `wanted` is true for, but goes
+    /// on after a folder that cannot be read if `each` says so.
     pub fn walk(
         &self,
         dir: &Path,
+        wanted: fn(&Path) -> bool,
         each: &mut dyn FnMut(Entry) -> Result<(), String>,
     ) -> Result<(), String> {
         let error = |e| Err((dir.to_owned(), format!("{}: {e}", dir.display())));
@@ -83,9 +84,9 @@ impl Disk {
             let path = entry.path();
             if kind.is_dir() {
                 if !entry.file_name().to_str().is_some_and(skipped) {
-                    self.walk(&path, each)?;
+                    self.walk(&path, wanted, each)?;
                 }
-            } else if kind.is_file() && listed(&path) {
+            } else if kind.is_file() && wanted(&path) {
                 each(Ok(path))?;
             }
         }
@@ -112,7 +113,7 @@ impl Sources for Disk {
     }
     fn list(&self, dir: &Path) -> Result<Vec<PathBuf>, String> {
         let mut out = vec![];
-        self.walk(dir, &mut |found| {
+        self.walk(dir, listed, &mut |found| {
             found.map(|file| out.push(file)).map_err(|(_, e)| e)
         })?;
         Ok(out)

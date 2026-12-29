@@ -181,8 +181,14 @@ pub fn resolve(key: &str, t: &mut Target) -> Result<(), String> {
     resolve_in(&Disk, key, t, &mut Seen::default())
 }
 
-/// [`resolve`], with files from elsewhere than the disk.
-fn resolve_in(at: &dyn Sources, key: &str, t: &mut Target, seen: &mut Seen) -> Result<(), String> {
+/// [`resolve`], with files from elsewhere than the disk, and for one of several
+/// actions of the same code.
+pub fn resolve_in(
+    at: &dyn Sources,
+    key: &str,
+    t: &mut Target,
+    seen: &mut Seen,
+) -> Result<(), String> {
     let (namespace, host) = match t.host.rsplit_once('.') {
         Some((pkg, name)) => (Some(pkg), name),
         None => (None, t.host.as_str()),
