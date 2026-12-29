@@ -900,6 +900,8 @@ mod tests {
             ("type T = {a: 0..1, b: Phase ", &["or"]),
             ("channel c: Phase ", &["or", "max"]),
             ("actor A:\n    timer t: 0..3 ", &["or"]),
+            ("actor A:\n    timer t: list of Phase ", &["or", "max"]),
+            ("type T = red\n    | A(x: list of Phase ", &["or", "max"]),
         ] {
             let q = query(&format!("{base}{line}"));
             assert_eq!((q.context, &q.keywords[..]), ("operator", words), "{line}");

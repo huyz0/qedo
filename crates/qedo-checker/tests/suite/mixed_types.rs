@@ -283,6 +283,21 @@ fn a_set_cannot_be_indexed() {
     let text = render(&check_with(src, &Options::default()).unwrap()[0]);
     assert!(text.contains("{1} cannot be indexed"), "{text}");
     assert!(!text.contains("is not a key"), "{text}");
+    let src = src.replace("x = {0}", "x[0] = 1");
+    let text = render(&check_with(&src, &Options::default()).unwrap()[0]);
+    assert!(text.contains("{1} cannot be updated this way"), "{text}");
+}
+
+/// `{}` may be a map or a set, so it can stand next to both.
+#[test]
+fn an_empty_map_next_to_others() {
+    let src = "const E = {{}}\nconst M = {{0: 1}}\nvar x: E = {}\nvar y: M = {0: 1}\n\
+               action A:\n    x = {}\n\
+               expect \"r\": always x != {0: 1} and y != {} and {0: 1} not in {x} and {} not in {y}\n";
+    assert_eq!(all_hold(src), 1);
+    let error =
+        first_error("const M = {{0: 1}}\nvar y: M = {0: 1}\nexpect \"r\": always y != {1}\n");
+    assert!(error.contains("these can never be equal"), "{error}");
 }
 
 /// Without weights, each value has the same.
