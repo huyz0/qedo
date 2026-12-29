@@ -161,10 +161,16 @@ fn context(parents: &[T], line: &[T]) -> (&'static str, &'static [&'static str])
         && last == Some(T::Colon)
         && !line.contains(&T::Assign)
     {
-        return ("type", &["bool", "int", "map", "list", "set"]);
+        return (
+            "type",
+            &["bool", "int", "map", "partial map", "list", "set"],
+        );
     }
     if first == Some(T::Type) && last == Some(T::Assign) {
-        return ("type", &["bool", "int", "map", "list", "set"]);
+        return (
+            "type",
+            &["bool", "int", "map", "partial map", "list", "set"],
+        );
     }
     if last == Some(T::On) && matches!(first, Some(T::Send | T::Broadcast))
         || last == Some(T::From) && matches!(first, Some(T::Receive | T::On))
@@ -313,11 +319,16 @@ fn type_context(line: &[T], text: &[&str]) -> Option<(&'static str, &'static [&'
         return None;
     }
     Some(match last {
-        (T::Or, _) => ("type", &["bool", "int", "map", "list", "set", "none"]),
-        (T::Colon | T::Of | T::LParen | T::Comma, _) | (T::Ident, "to") => {
-            ("type", &["bool", "int", "map", "list", "set"])
-        }
+        (T::Or, _) => (
+            "type",
+            &["bool", "int", "map", "partial map", "list", "set", "none"],
+        ),
+        (T::Colon | T::Of | T::LParen | T::Comma, _) | (T::Ident, "to") => (
+            "type",
+            &["bool", "int", "map", "partial map", "list", "set"],
+        ),
         (T::Ident, "max") => ("expression", &[]),
+        (T::Ident, "partial") => ("operator", &["map"]),
         (T::Ident | T::Int | T::RParen | T::KwNone, _) => {
             // The key of a map ends before anything around the map goes on.
             let key = maps > tos;
@@ -841,7 +852,7 @@ mod tests {
     #[test]
     fn types_after_or() {
         let base = "type Phase = ready | waiting\ntype Mix = Phase or bool or none\ntype More = Mix\nactor Client count 2:\n    var state: Phase = ready\n";
-        let types = ["bool", "int", "map", "list", "set"];
+        let types = ["bool", "int", "map", "partial map", "list", "set"];
         for line in [
             "var x: ",
             "var x: set of ",
@@ -881,6 +892,9 @@ mod tests {
         }
         for (line, words) in [
             ("var x: Phase ", &["or"][..]),
+            ("var x: partial ", &["map"]),
+            ("var x: set of partial ", &["map"]),
+            ("var x: partial map Phase ", &["or", "to"]),
             ("var x: 0..3 ", &["or"]),
             ("var x: (0..3, bool) ", &["or"]),
             ("var x: Phase or none ", &["or"]),

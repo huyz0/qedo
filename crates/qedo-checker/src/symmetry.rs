@@ -486,7 +486,7 @@ fn few_parts(t: &Ty, left: &mut usize) -> bool {
         Ty::Bool | Ty::Int | Ty::Range(..) | Ty::Actor { .. } => true,
         Ty::OneOf(all) => all.iter().all(|v| few_values(v, left)),
         Ty::Set(t) | Ty::List(t, _) | Ty::Optional(t) => few_parts(t, left),
-        Ty::Map(k, v) => few_parts(k, left) && few_parts(v, left),
+        Ty::Map(k, v, _) => few_parts(k, left) && few_parts(v, left),
         Ty::Tuple(ts) => ts.iter().all(|t| few_parts(t, left)),
         Ty::Either(e) => e.types.iter().all(|t| few_parts(t, left)),
         Ty::Record(fs) => fs.iter().all(|(_, t)| few_parts(t, left)),
@@ -705,7 +705,7 @@ impl<'a> Scan<'a> {
             Ty::Tuple(ts) => ts.iter().for_each(|t| self.ty(t)),
             Ty::Either(e) => e.types.iter().for_each(|t| self.ty(t)),
             Ty::Set(t) | Ty::List(t, _) | Ty::Optional(t) => self.ty(t),
-            Ty::Map(k, v) => {
+            Ty::Map(k, v, _) => {
                 self.ty(k);
                 self.ty(v);
             }
@@ -1146,7 +1146,7 @@ impl Held {
             Ty::Tuple(ts) => ts.iter().for_each(|t| self.of_type(t)),
             Ty::Either(e) => e.types.iter().for_each(|t| self.of_type(t)),
             Ty::Set(t) | Ty::List(t, _) | Ty::Optional(t) => self.of_type(t),
-            Ty::Map(k, v) => {
+            Ty::Map(k, v, _) => {
                 self.of_type(k);
                 self.of_type(v);
             }
@@ -1621,6 +1621,7 @@ pub fn has_all(key: &E, names: &[Local]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ty::Keys;
     use qedo_core::ast::QuantKind;
 
     fn a(c: u32) -> Value {
@@ -1711,8 +1712,16 @@ mod tests {
         assert!(holds(Ty::Set(Box::new(actor.clone()))));
         assert!(holds(Ty::List(Box::new(actor.clone()), 2)));
         assert!(holds(Ty::Optional(Box::new(actor.clone()))));
-        assert!(holds(Ty::Map(Box::new(actor.clone()), Box::new(Ty::Int))));
-        assert!(holds(Ty::Map(Box::new(Ty::Int), Box::new(actor))));
+        assert!(holds(Ty::Map(
+            Box::new(actor.clone()),
+            Box::new(Ty::Int),
+            Keys::All
+        )));
+        assert!(holds(Ty::Map(
+            Box::new(Ty::Int),
+            Box::new(actor),
+            Keys::All
+        )));
         for t in [
             Ty::Bool,
             Ty::Int,
@@ -1933,7 +1942,7 @@ actor Client count 3:
             (Ty::Set(int()), 2),
             (Ty::List(int(), 3), 2),
             (Ty::Optional(int()), 2),
-            (Ty::Map(int(), Box::new(Ty::Set(int()))), 4),
+            (Ty::Map(int(), Box::new(Ty::Set(int())), Keys::All), 4),
             (Ty::Tuple(vec![Ty::Int, Ty::Bool, Ty::Int]), 4),
             (Ty::either(vec![Ty::Bool, Ty::Set(int())]), 4),
             (
@@ -2152,8 +2161,8 @@ actor Client count 3:
             Ty::Tuple(vec![Ty::Int, one.clone()]),
             Ty::either(vec![Ty::Int, one.clone()]),
             Ty::Set(Box::new(one.clone())),
-            Ty::Map(Box::new(one.clone()), Box::new(Ty::Int)),
-            Ty::Map(Box::new(Ty::Int), Box::new(one.clone())),
+            Ty::Map(Box::new(one.clone()), Box::new(Ty::Int), Keys::All),
+            Ty::Map(Box::new(Ty::Int), Box::new(one.clone()), Keys::All),
         ] {
             scan.ty(&t);
             assert_eq!(scan.broken, HashSet::from([0]), "{t:?}");

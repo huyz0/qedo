@@ -33,7 +33,7 @@ Every property is `expect "unique name": formula`. The checker also always check
 | `next P` | P after the next step | `X P` |
 | `for each x in S: F` | F for every x; `for each p, q in A where p != q: F` | `\A` |
 
-Operators nest freely: `always (P implies eventually Q)`. A failure is a lasso: a path, then a loop marked "repeats forever". A run that ends, because no step is possible or no possible step is fair, repeats its last state forever. After `for each …:` the formula may continue on the next line, indented.
+Operators nest freely: `always (P implies eventually Q)`. A failure is a lasso: a path, then a loop marked "repeats forever" (or only a path, where a limit or an error ends the search and the rule is already broken). A run that ends, because no step is possible or no possible step is fair, repeats its last state forever. After `for each …:` the formula may continue on the next line, indented.
 
 ## Fairness (what liveness assumes)
 

@@ -1341,7 +1341,7 @@ impl<'n> Names<'n> {
                     self.expr(max);
                 }
             }
-            TypeKind::Map { key, value } => {
+            TypeKind::Map { key, value, .. } => {
                 self.ty(key);
                 self.ty(value);
             }

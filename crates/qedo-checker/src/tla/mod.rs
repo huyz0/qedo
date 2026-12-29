@@ -17,7 +17,7 @@ mod step;
 mod types;
 
 use crate::ir::*;
-use crate::ty::Ty;
+use crate::ty::{Keys, Ty};
 use crate::value::{Sym, Value};
 use expr::{quoted, Cx, AND, COMPARE, IMPLIES, NOT, OPEN, OPERATOR, OR, X};
 use qedo_core::ast::{BinaryOp, QuantKind};
@@ -925,7 +925,7 @@ impl<'m> Writer<'m> {
             Ty::Optional(t) => Ty::Optional(wide(t)),
             Ty::Set(t) => Ty::Set(wide(t)),
             Ty::List(t, _) => Ty::List(wide(t), usize::MAX),
-            Ty::Map(k, t) => Ty::Map(k.clone(), wide(t)),
+            Ty::Map(k, t, _) => Ty::Map(k.clone(), wide(t), Keys::All),
             Ty::Tuple(ts) => Ty::Tuple(ts.iter().map(|t| self.widen(t)).collect()),
             _ => t,
         }
@@ -1381,12 +1381,14 @@ impl<'m> Writer<'m> {
     /// A condition that TLC wants to look up in a state. Of one without
     /// variables, it gives wrong verdicts inside `[]` and `<>`, and it stops
     /// at a constraint that is false. It also takes `\A` and `\E` apart there
-    /// and gets those over an empty set wrong, but not what they equal.
+    /// and gets those over an empty set wrong, and definitions, of which one
+    /// that uses itself has no end. But it does not take apart what is equal to
+    /// something.
     fn condition(&mut self, e: &E, cx: &mut Cx) -> R<X> {
         let mut value = self.expr(e, cx, None)?;
         let mut reads = Reads::default();
         self.reads_of(e, &mut HashSet::new(), &mut reads);
-        if reads.each {
+        if reads.each || self.uses_itself(e) {
             value = X::new(format!("{} = TRUE", value.atom()), COMPARE, Ty::Bool);
         }
         Ok(match self.plainly_reads(e, &[], 9) != Some(true) {
@@ -1453,6 +1455,26 @@ impl<'m> Writer<'m> {
                 return Err(Why::new(Span::default(), "TLA+ has no `until`"));
             }
         })
+    }
+
+    /// Whether `e` uses a definition that uses itself.
+    fn uses_itself(&self, e: &E) -> bool {
+        // The definitions from `e` on that are not finished, and those that are.
+        fn found(m: &Model, e: &E, open: &mut Vec<u32>, done: &mut HashSet<u32>) -> bool {
+            let mut again = false;
+            crate::visit::walk(e, &mut |x| {
+                let K::Call(id, _) = x.k else { return };
+                again |= open.contains(&id);
+                if !again && !done.contains(&id) {
+                    open.push(id);
+                    again = found(m, &m.defs[id as usize].body, open, done);
+                    open.pop();
+                    done.insert(id);
+                }
+            });
+            again
+        }
+        found(self.m, e, &mut vec![], &mut HashSet::new())
     }
 
     /// Whether `e` contains a product, also in the definitions it uses.
@@ -1596,6 +1618,9 @@ fn is_progress(c: &Check) -> bool {
 
 /// Writes model `m` as the TLA+ module `name`.
 pub fn export(m: &Model, name: &str) -> R<Export> {
+    if let Some(span) = m.partial {
+        return Err(Why::new(span, "a `partial map` has no translation yet"));
+    }
     let mut own;
     let mut m = m;
     if module::mixes_names(m) {

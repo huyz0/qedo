@@ -72,6 +72,8 @@ Next ==
     \/ \E self \in Kid: Call(self)
 
 \* The parts of steps that `fair` lines are about.
+
+\* Part of Back.
 Fair_Back ==
     /\ ~free(1)
     /\ \E c \in {x_ \in {1, 2}: x_ = 1}:
@@ -81,6 +83,7 @@ Fair_Back ==
               /\ UNCHANGED <<lamp, n, net>>
               /\ Record(<<[kind |-> "step", actor |-> none, id |-> none, name |-> "Back"]>>, FALSE)
 
+\* Part of Back.
 Fair_Back_2 ==
     /\ ~free(2)
     /\ \E c \in {x_ \in {1, 2}: x_ = 2}:
@@ -90,6 +93,7 @@ Fair_Back_2 ==
               /\ UNCHANGED <<lamp, n, net>>
               /\ Record(<<[kind |-> "step", actor |-> none, id |-> none, name |-> "Back"]>>, FALSE)
 
+\* Part of Get.
 Fair_Get ==
     /\ lamp
     /\ \E c \in {x_ \in {1, 2}: x_ = 1}:
@@ -99,6 +103,7 @@ Fair_Get ==
               /\ UNCHANGED <<lamp, n, net>>
               /\ Record(<<[kind |-> "step", actor |-> none, id |-> none, name |-> "Get"]>>, FALSE)
 
+\* Part of Get.
 Fair_Get_2 ==
     /\ \E c \in {x_ \in {1, 2}: x_ = 2}:
          /\ \E n_1 \in {x_ \in {1, 2}: x_ = 2}:
@@ -107,6 +112,7 @@ Fair_Get_2 ==
               /\ UNCHANGED <<lamp, n, net>>
               /\ Record(<<[kind |-> "step", actor |-> none, id |-> none, name |-> "Get"]>>, FALSE)
 
+\* Part of Back.
 Fair_Back_3 ==
     /\ lamp
     /\ \E c \in {x_ \in {1, 2}: x_ = 1}:
@@ -116,6 +122,7 @@ Fair_Back_3 ==
               /\ UNCHANGED <<lamp, n, net>>
               /\ Record(<<[kind |-> "step", actor |-> none, id |-> none, name |-> "Back"]>>, FALSE)
 
+\* Part of Back.
 Fair_Back_4 ==
     /\ lamp
     /\ \E c \in {x_ \in {1, 2}: x_ = 2}:
@@ -125,6 +132,7 @@ Fair_Back_4 ==
               /\ UNCHANGED <<lamp, n, net>>
               /\ Record(<<[kind |-> "step", actor |-> none, id |-> none, name |-> "Back"]>>, FALSE)
 
+\* Part of Call.
 Fair_Call(self) ==
     /\ \E k \in {x_ \in {1, 2}: x_ = 1}:
          /\ n' = [n EXCEPT ![self] = 1 - n[self]]
@@ -132,6 +140,7 @@ Fair_Call(self) ==
          /\ UNCHANGED <<held, lamp>>
          /\ Record(<<[kind |-> "step", actor |-> "Kid", id |-> self, name |-> "Call"], [kind |-> "send", actor |-> "Kid", id |-> self, channel |-> "net", msg |-> [type |-> "Hi", n |-> k]]>>, FALSE)
 
+\* Part of Call.
 Kid_Fair_Call(self) ==
     /\ \E k \in {x_ \in {1, 2}: x_ = 2}:
          /\ n' = [n EXCEPT ![self] = 1 - n[self]]

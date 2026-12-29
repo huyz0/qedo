@@ -1853,6 +1853,16 @@ fn builtin(env: &Env, b: Builtin, mut args: Vec<Value>, span: Span) -> R<Value> 
             if b == Without && env.m.looks_at(span) {
                 alike(env, BinaryOp::In, &x, &a0, span)?;
             }
+            if let (Without, Value::Map(m)) = (b, &a0) {
+                let element = match x {
+                    Value::Actor(a, c) => env.key(a, c),
+                    _ => None,
+                };
+                let mut rest = m.as_ref().clone();
+                rest.remove(&x);
+                element.map(|k| rest.remove(&k));
+                return Ok(Value::from_map(rest));
+            }
             let s = set_of(env, a0, span)?;
             if b == With {
                 one_kind(env, s.iter().chain([&x]), span)?;

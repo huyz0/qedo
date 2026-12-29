@@ -1,0 +1,6 @@
+# The change goes wrong where `o` is `none`, though nothing keeps its result.
+type R = { a: 0..2 }
+var o: R or none = R { a: 0 }
+action Clear:
+    o.a = 1
+    o = none

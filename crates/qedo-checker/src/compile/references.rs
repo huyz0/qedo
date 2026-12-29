@@ -685,7 +685,7 @@ impl Index {
                     self.expr(cx, max);
                 }
             }
-            T::Map { key, value } => {
+            T::Map { key, value, .. } => {
                 self.ty(cx, key);
                 self.ty(cx, value);
             }

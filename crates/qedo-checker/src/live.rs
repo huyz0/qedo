@@ -47,6 +47,17 @@ impl Arena {
         self.index.insert(f, i);
         i
     }
+
+    /// Whether every run fits formula `i`, as is plain from how it is built.
+    fn always_true(&self, i: u32) -> bool {
+        match self.nodes[i as usize] {
+            F::True => true,
+            F::False | F::Atom(_) | F::NotAtom(_) => false,
+            F::And(x, y) => self.always_true(x) && self.always_true(y),
+            F::Or(x, y) => self.always_true(x) || self.always_true(y),
+            F::Next(x) | F::U(_, x) | F::R(_, x) => self.always_true(x),
+        }
+    }
 }
 
 /// Converts `f` (negated when `neg`) to negation normal form.
@@ -112,6 +123,9 @@ pub struct BNode {
     pub pos: Vec<u32>,
     pub neg: Vec<u32>,
     pub incoming: BTreeSet<u32>,
+    /// Whether it asks nothing of what comes later: every way to go on is
+    /// accepted.
+    settled: bool,
     old: BTreeSet<u32>,
     next: BTreeSet<u32>,
 }
@@ -167,6 +181,7 @@ pub fn negated_automaton(f: &Formula) -> Buchi {
                 pos,
                 neg,
                 incoming: p.incoming,
+                settled: p.next.iter().all(|&f| a.always_true(f)),
                 old: p.old,
                 next: p.next.clone(),
             });
@@ -667,6 +682,51 @@ impl Product {
     }
 }
 
+/// The way to node `x`, each with the edge that leads to it. `parent` has the
+/// node and edge before each node.
+fn path_to(parent: &[(u32, u32)], x: u32) -> Vec<(u32, Option<u32>)> {
+    let mut path = vec![];
+    let mut cur = x;
+    loop {
+        let (before, ei) = parent[cur as usize];
+        path.push((cur, (ei != u32::MAX).then_some(ei)));
+        if before == u32::MAX {
+            break;
+        }
+        cur = before;
+    }
+    path.reverse();
+    path
+}
+
+/// The shortest way to a node that accepts every way to go on. Only steps of
+/// the model lead there: that a run stays in a state is no step, and the graph
+/// also says so where a limit or an error left out what comes next. A run that
+/// can really stay repeats its state, so it is found as a cycle.
+fn settled(g: &Graph, b: &Buchi, p: &Product) -> Option<Vec<(u32, Option<u32>)>> {
+    let done = |x: u32| b.nodes[p.nodes[x as usize].1 as usize].settled;
+    if !b.nodes.iter().any(|n| n.settled) {
+        return None;
+    }
+    let mut parent = vec![(u32::MAX, u32::MAX); p.nodes.len()];
+    let mut seen = vec![false; p.nodes.len()];
+    let mut queue: VecDeque<u32> = (0..p.init_count as u32).collect();
+    seen[..p.init_count].fill(true);
+    while let Some(x) = queue.pop_front() {
+        if done(x) {
+            return Some(path_to(&parent, x));
+        }
+        for &(t, ei) in p.out(x) {
+            if step_of(g, ei).0 != STUTTER && !seen[t as usize] {
+                seen[t as usize] = true;
+                parent[t as usize] = (x, ei);
+                queue.push_back(t);
+            }
+        }
+    }
+    None
+}
+
 fn letter_ok(b: &Buchi, node: u32, mask: u64) -> bool {
     let n = &b.nodes[node as usize];
     n.pos.iter().all(|&i| mask & (1 << i) != 0) && n.neg.iter().all(|&i| mask & (1 << i) == 0)
@@ -1149,6 +1209,9 @@ fn path_within(
     None
 }
 
+/// What a trace says that ends before its run does.
+const BROKEN: &str = "from here, the rule is broken whatever comes next";
+
 /// Checks one temporal formula, given the automaton of the runs that violate it
 /// (see [`negated_automaton`]). `frame` is the number of locals its atoms use.
 /// `workers` threads evaluate the conditions.
@@ -1177,8 +1240,38 @@ pub fn check_ltl(
     let mut scratch = Scratch::new(&p);
     let mut left = u64::MAX;
     let found = fair_component(&dues.fairness, &dues, b, &p, None, &mut scratch, &mut left);
+    // Turns a product node into a step of a trace.
+    let step = |node: u32, ei: Option<u32>| -> TraceStep {
+        let s = p.nodes[node as usize].0;
+        let (unit, events) = match ei {
+            Some(ei) => {
+                let (unit, ev) = step_of(g, ei);
+                (
+                    (unit != STUTTER).then_some(unit),
+                    g.events[ev as usize].0.clone(),
+                )
+            }
+            None => (None, vec![]),
+        };
+        TraceStep {
+            unit,
+            events,
+            state: g.state(s),
+            at: Some(s),
+        }
+    };
     let Some((comp, need)) = found else {
-        return Verdict::Holds;
+        // The search does not follow every run to its end. One can break the
+        // rule before that, whatever comes next.
+        return match settled(g, b, &p) {
+            None => Verdict::Holds,
+            Some(path) => Verdict::Fails(Trace {
+                steps: path.iter().map(|&(x, ei)| step(x, ei)).collect(),
+                loop_start: None,
+                failure: Some(BROKEN.into()),
+                waiting: vec![],
+            }),
+        };
     };
     let mut in_comp = scratch.in_comp;
     for &x in &comp {
@@ -1186,17 +1279,7 @@ pub fn check_ltl(
     }
     // Prefix: the closest node of the component.
     let entry = *comp.iter().min().expect("non-empty component");
-    let mut prefix: Vec<(u32, Option<u32>)> = Vec::new();
-    let mut cur = entry;
-    loop {
-        let (par, ei) = p.parent[cur as usize];
-        prefix.push((cur, (ei != u32::MAX).then_some(ei)));
-        if par == u32::MAX {
-            break;
-        }
-        cur = par;
-    }
-    prefix.reverse();
+    let prefix = path_to(&p.parent, entry);
     // Cycle: visit every requirement, then come back.
     let mut cycle: Vec<(u32, u32)> = Vec::new();
     let mut at = entry;
@@ -1238,27 +1321,7 @@ pub fn check_ltl(
             cycle.extend(path);
         }
     }
-    // Turn product nodes into a trace.
     let mut steps = Vec::new();
-    let step = |node: u32, ei: Option<u32>| -> TraceStep {
-        let s = p.nodes[node as usize].0;
-        let (unit, events) = match ei {
-            Some(ei) => {
-                let (unit, ev) = step_of(g, ei);
-                (
-                    (unit != STUTTER).then_some(unit),
-                    g.events[ev as usize].0.clone(),
-                )
-            }
-            None => (None, vec![]),
-        };
-        TraceStep {
-            unit,
-            events,
-            state: g.state(s),
-            at: Some(s),
-        }
-    };
     for (node, ei) in &prefix {
         steps.push(step(*node, *ei));
     }
@@ -1544,6 +1607,94 @@ pub(crate) fn needed_fairness(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn some_formulas_are_plainly_always_true() {
+        let mut a = Arena::default();
+        let [t, f, x, y] = [F::True, F::False, F::Atom(0), F::NotAtom(0)].map(|x| a.add(x));
+        let all = [
+            (F::And(t, t), true),
+            (F::And(t, x), false),
+            (F::And(y, t), false),
+            (F::Or(x, t), true),
+            (F::Or(t, y), true),
+            (F::Or(x, f), false),
+            (F::Next(t), true),
+            (F::Next(x), false),
+            (F::U(f, t), true),
+            (F::U(t, x), false),
+            (F::R(f, t), true),
+            (F::R(t, y), false),
+        ];
+        for (formula, expected) in all {
+            let i = a.add(formula);
+            assert_eq!(a.always_true(i), expected, "{formula:?}");
+        }
+        assert!(a.always_true(t) && ![f, x, y].iter().any(|&i| a.always_true(i)));
+    }
+
+    /// A rule that a run has broken for good fails at every limit of a search.
+    #[test]
+    fn a_run_can_break_a_rule_before_the_search_ends() {
+        for limit in ["explore only where x < 2", "max depth 2", "int in 0..2"] {
+            let src = format!(
+                "var x: int = 0\naction Up:\n    x += 1\n\
+                 expect \"r\": (eventually (x == 5)) and (always (x < 2))\n\
+                 expect \"open\": (eventually (x == 5)) and (always (x < 3))\n\
+                 check:\n    {limit}\n"
+            );
+            let report = crate::check(&src).unwrap().remove(0);
+            let Verdict::Fails(t) = &report.results[0].verdict else {
+                panic!("{limit}");
+            };
+            assert_eq!((t.steps.len(), t.loop_start), (3, None), "{limit}");
+            assert_eq!(t.failure.as_deref(), Some(BROKEN), "{limit}");
+            let open = &report.results[1].verdict;
+            assert!(matches!(open, Verdict::Holds), "{limit}");
+        }
+    }
+
+    /// Nothing says what comes after a step that a limit or an error leaves out.
+    #[test]
+    fn no_run_stays_where_a_step_is_left_out() {
+        let steps = "action Up:\n    x += 1\n";
+        let list = "action Up:\n    l = append(l, 0)\n    x = 2\n";
+        for (var, steps, end) in [
+            ("x: int = 0", steps, "check:\n    int in 0..2\n"),
+            ("x: 0..2 = 0", steps, ""),
+            (
+                "x: 0..2 = 2\nvar l: list of 0..0 = [0 for i in 0..999]",
+                list,
+                "",
+            ),
+        ] {
+            let src = format!(
+                "var {var}\n{steps}\
+                 expect \"a\": always (x == 2 implies next (last step is Up))\n\
+                 expect \"b\": always (x == 2 implies next (x != 2 or last step is Up))\n\
+                 expect \"c\": next (next (next (next (last step is Up))))\n{end}"
+            );
+            let report = crate::check(&src).unwrap().remove(0);
+            for r in &report.results[..3] {
+                assert!(matches!(r.verdict, Verdict::Holds), "{var}: {}", r.name);
+            }
+        }
+    }
+
+    #[test]
+    fn what_breaks_a_rule_can_be_inside_of_it() {
+        let src = "var x: 0..5 = 0\naction Up:\n    when x < 5\n    x += 1\n\
+            expect \"0\": always (x == 1 implies (eventually (x == 5)) and (always (x < 2)))\n\
+            expect \"1\": always ((not (was x == 1)) or (eventually (always false)) or x == 1)\n\
+            check:\n    deadlock off\n    explore only where x < 2\n";
+        let report = crate::check(src).unwrap().remove(0);
+        for r in &report.results[..2] {
+            let Verdict::Fails(t) = &r.verdict else {
+                panic!("{}", r.name);
+            };
+            assert_eq!((t.steps.len(), t.loop_start), (3, None), "{}", r.name);
+        }
+    }
 
     #[test]
     fn the_estimate_adds_up_the_automata() {

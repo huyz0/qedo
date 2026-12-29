@@ -119,7 +119,8 @@ from `last step is` outside of it, as in
 `last step is A receives Hi(n: k) implies x == k`. A model with a step that has
 no translation is refused, with the line (and the file, for a part of the model
 that comes from another one) or the name of the variable. That happens for a
-variable that mixes kinds of values that TLC cannot compare, by its type, as in
+type like `partial map K to V`, for `without` of a map, and for a variable that
+mixes kinds of values that TLC cannot compare, by its type, as in
 `0..3 or bool`, or by a constant set, as in `{0, true}` ([these](#values-of-several-types) work),
 for a change to a part of a value of several types, as in `x[0] = 1` for an `x`
 of `(list of 0..1) or (list of 3..4)`, and for a monitor that changes a variable of a copy, which is an
@@ -186,9 +187,15 @@ Some differences remain, because TLC works in another way:
 - Where the search ends at a bound such as `int in`, Qedo does not follow the
   runs that leave the explored part, and says that its answer is incomplete.
   For TLC such a run stops there, so a rule like `eventually n == 5` fails.
+- Past `explore only where`, a rule can already be broken whatever comes next,
+  as `always (x == 1 implies (eventually x == 5) and (always x < 2))` is at
+  `x == 2`. Qedo reports that. TLC leaves out runs that go past the constraint,
+  and only sees it where `always` joins the whole rule by `and`.
 - Qedo ends the search with an error where a definition calls itself several
   hundred times in a row. TLC goes on for longer.
 - TLC has no numbers above 2,147,483,647 and stops with an error at one.
+- In `explore only where`, a condition that has no value counts as false in Qedo.
+  TLC stops there.
 - TLC looks at `done when` in every state, Qedo only where no step is
   possible. A condition that has no value in some state stops TLC there.
 - TLC reads only plain letters, so others in the message of an `assert` turn
@@ -202,7 +209,10 @@ line, so they are not in the files.
 [`export_check.py`](../crates/qedo-checker/tests/tlc/export_check.py) exports
 a model, runs TLC and Qedo, and compares the verdict on every rule, deadlocks,
 errors inside steps and the number of states. Continuous integration runs it on
-the example models, and every night on 10,000 new random ones. It can also write
+the example models, and every night on 10,000 new random ones. Where TLC goes
+wrong in `done when` or in a `fair` line, it runs again with a module that looks
+at them only where Qedo does. An error that only Qedo reports has to show in TLC
+where a rule asks whether the step is `enabled`. It can also write
 [random models](../crates/qedo-checker/tests/tlc/random_models.py) that mix
 most of the language:
 

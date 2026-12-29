@@ -444,7 +444,7 @@ fn type_names(ty: &TypeExpr) -> Vec<&str> {
         TypeKind::Range { .. } => vec![],
         TypeKind::Tuple(ts) | TypeKind::Either(ts) => ts.iter().flat_map(type_names).collect(),
         TypeKind::Set(t) | TypeKind::Optional(t) | TypeKind::List { elem: t, .. } => type_names(t),
-        TypeKind::Map { key, value } => [type_names(key), type_names(value)].concat(),
+        TypeKind::Map { key, value, .. } => [type_names(key), type_names(value)].concat(),
     }
 }
 
@@ -470,7 +470,7 @@ fn names_needed(def: &TypeDef) -> Vec<&str> {
                 all.extend(max.iter().flat_map(|max| steady::free(max)));
                 todo.push(elem);
             }
-            TypeKind::Map { key, value } => todo.extend([&**key, &**value]),
+            TypeKind::Map { key, value, .. } => todo.extend([&**key, &**value]),
         }
     }
     all
@@ -1434,7 +1434,10 @@ impl Simple<'_> {
             TypeKind::Set(t) | TypeKind::Optional(t) | TypeKind::List { elem: t, .. } => {
                 self.one_kind(t)
             }
-            TypeKind::Map { key, value } => {
+            TypeKind::Map { partial: true, .. } => {
+                self.unsupported(ty.span, "a `partial map` in the simpler model yet")
+            }
+            TypeKind::Map { key, value, .. } => {
                 self.one_kind(key)?;
                 self.one_kind(value)
             }
@@ -1480,7 +1483,7 @@ impl Simple<'_> {
             (TypeKind::Set(t) | TypeKind::Optional(t) | TypeKind::List { elem: t, .. }, _) => {
                 any(t)
             }
-            (TypeKind::Map { key, value }, _) => any(key) || any(value),
+            (TypeKind::Map { key, value, .. }, _) => any(key) || any(value),
             _ => false,
         }
     }
@@ -2564,7 +2567,11 @@ impl Simple<'_> {
 
     fn map(&self, key: TypeExpr, value: TypeExpr) -> TypeExpr {
         let (key, value) = (Box::new(key), Box::new(value));
-        self.a(TypeKind::Map { key, value })
+        self.a(TypeKind::Map {
+            key,
+            value,
+            partial: false,
+        })
     }
 
     /// The types of names that go through a collection.
@@ -2595,7 +2602,11 @@ impl Simple<'_> {
             "maps" => {
                 let key = Box::new(self.element_of(first, env)?);
                 let value = Box::new(self.element_of(&args.get(1)?.value, env)?);
-                Some(self.set(self.a(TypeKind::Map { key, value })))
+                Some(self.set(self.a(TypeKind::Map {
+                    key,
+                    value,
+                    partial: false,
+                })))
             }
             "keys" => self.element_of(first, env).map(|t| self.set(t)),
             "values" => match self.present(&self.find_type(first, env)?)?.kind {
@@ -2685,7 +2696,7 @@ impl Simple<'_> {
         };
         let (ty, def) = self.resolve(ty);
         match (&place.kind, &ty.kind, def) {
-            (ExprKind::Index { index, .. }, TypeKind::Map { key, value: of }, _) => {
+            (ExprKind::Index { index, .. }, TypeKind::Map { key, value: of, .. }, _) => {
                 let at = self.expr(index, &path.env)?;
                 let keys = self.values(key)?;
                 let known = self.within(key, at.clone(), keys.clone());
@@ -2791,7 +2802,7 @@ impl Simple<'_> {
                     filter: None,
                 }))
             }
-            TypeKind::Map { key, value: t } => {
+            TypeKind::Map { key, value: t, .. } => {
                 let kinds = match kind {
                     Some(Kind::Map(both)) => (Some(&both.0), Some(&both.1)),
                     _ => (None, None),
@@ -3020,7 +3031,11 @@ impl Simple<'_> {
                 let all = self.values_of(t, span, what)?;
                 self.function_of("powerset", vec![all], "a choice of a set", span)
             }
-            TypeKind::Map { key, value } => {
+            TypeKind::Map {
+                key,
+                value,
+                partial: false,
+            } => {
                 let keys = self.values_of(key, span, what)?;
                 let all = self.values_of(value, span, what)?;
                 self.function_of("maps", vec![keys, all], "a choice of a map", span)
@@ -3190,7 +3205,7 @@ impl Simple<'_> {
                 let fits = self.fits(t, self.name(&x.name), by)?;
                 fits.map(|fits| self.over(QuantKind::All, x, value, fits))
             }
-            TypeKind::Map { key, value: t } => {
+            TypeKind::Map { key, value: t, .. } => {
                 // Its keys are all the values of the key type.
                 let keys = self.values(key)?;
                 let k = self.new_name("k");

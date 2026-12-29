@@ -126,7 +126,7 @@ fn known(m: &Model, e: &E, local: &dyn Fn(Local) -> Option<Ty>, wide: Option<Wid
         }
         K::Field(b, f) => field_ty(m, present(ty(b)?), *f),
         K::Index(b, i) => match present(ty(b)?) {
-            Ty::Map(_, v) | Ty::List(v, _) => Some(*v),
+            Ty::Map(_, v, _) | Ty::List(v, _) => Some(*v),
             Ty::Tuple(ts) => match i.k {
                 K::Lit(Value::Int(i)) => ts.get(usize::try_from(i).ok()?).cloned(),
                 _ => ts.iter().all(|t| *t == ts[0]).then(|| ts[0].clone()),
@@ -287,7 +287,7 @@ fn numeric(t: &Ty) -> bool {
 /// given the type of the collection.
 pub fn element_ty(t: Ty) -> Option<Ty> {
     match t {
-        Ty::Set(t) | Ty::List(t, _) | Ty::Map(t, _) => Some(*t),
+        Ty::Set(t) | Ty::List(t, _) | Ty::Map(t, _, _) => Some(*t),
         t => {
             let items: Vec<Value> = match only(&t)? {
                 Value::Set(s) => s.iter().cloned().collect(),

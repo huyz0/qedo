@@ -187,8 +187,8 @@ early do not count: a step is one of its steps wherever it could happen.
 A type like `0..3 or bool` works if each of its parts is a range, `bool`, a type
 with a name or an actor, but not with a set, list, map, tuple or `int`. A record
 or message there cannot hold an `int` or a list without `max`. The model cannot
-have channels, timers, pools, `use` or its own `refines`, and an actor that may
-crash cannot have variables or a process.
+have a `partial map`, channels, timers, pools, `use` or its own `refines`, and
+an actor that may crash cannot have variables or a process.
 If a loop ends in a `match` where each case ends the step, one case must take
 everything, or the value must be a variable whose type is not a constant. Only
 then is it clear if a pass needs a step of its own at the end. The command names

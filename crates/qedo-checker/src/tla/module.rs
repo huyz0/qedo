@@ -122,12 +122,13 @@ pub(super) fn write(
                     Some(only) => Some(w.narrowed(&unit.of, &m.narrowed[only as usize])?),
                     None => None,
                 };
+                let whole = &unit.name;
                 let unit = part.as_ref().unwrap_or(unit);
                 steps.push(match (unit.each, step.who) {
                     (Some(_), Some((a, Some(c)))) => format!("{}({})", unit.name, w.copy(a, c)),
                     _ => call(&w, unit),
                 });
-                parts.extend(part);
+                parts.extend(part.map(|part| (part, whole.clone())));
             }
         }
         let fair = match promise.fairness {
@@ -269,11 +270,12 @@ pub(super) fn write(
         out += "    FALSE\n";
     }
     if !parts.is_empty() {
-        out += "\n\\* The parts of steps that `fair` lines are about.";
+        out += "\n\\* The parts of steps that `fair` lines are about.\n";
     }
-    for part in &parts {
+    for (part, whole) in &parts {
         let arg = if part.each.is_some() { "(self)" } else { "" };
-        out += &format!("\n{}{arg} ==\n{}", part.name, part.text);
+        out += &format!("\n\\* Part of {whole}.\n");
+        out += &format!("{}{arg} ==\n{}", part.name, part.text);
     }
     let mut steps = "Next".to_string();
     if live && shape.owed() == "FairStep" {
@@ -457,7 +459,7 @@ pub(super) fn names(m: &Model) -> Vec<Sym> {
             match t {
                 Ty::OneOf(vs) => vs.iter().for_each(&mut in_types),
                 Ty::Set(t) | Ty::List(t, _) | Ty::Optional(t) => todo.push(t),
-                Ty::Map(k, v) => todo.extend([&**k, &**v]),
+                Ty::Map(k, v, _) => todo.extend([&**k, &**v]),
                 Ty::Tuple(ts) => todo.extend(ts),
                 Ty::Either(e) => todo.extend(&e.types),
                 Ty::Record(fs) => todo.extend(fs.iter().map(|f| &f.1)),

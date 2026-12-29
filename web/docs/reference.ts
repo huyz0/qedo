@@ -34,6 +34,7 @@ export const elements: Record<string, Record<string, Record<string, string>>> = 
       "`set of T`": "language/types#set",
       "`list of T max N`": "language/types#list",
       "`map K to V`": "language/types#map",
+      "`partial map K to V`": "language/types#partial-map",
       "`T or none`": "language/types#optional",
       "`T or U`, `0..3 or Colour or none`": "language/types#several",
       "an actor name, `A`": "language/types#actor",
