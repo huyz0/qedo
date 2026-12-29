@@ -40,14 +40,16 @@ pub enum Item {
     Some(Bounds),
     /// A condition or a step that has no branches.
     Part(Part),
+    /// TLC stops with a mistake if it gets here, since this `CASE` has no `OTHER` and none of its
+    /// conditions is true.
+    Fail(Place),
 }
 
 /// The branches of `action`. This adds definitions and names to `spec`, as [`crate::time::read`]
 /// does, so [`Levels`] that were made before do not know all of it.
 ///
 /// `\/` and `\E` are taken apart where they are about a step. `IF` and `CASE` stay whole if there is
-/// none of these in them, and so does everything else, such as `\A`. TLC reports a `CASE` without
-/// `OTHER` in which no condition is true. Here, none of its branches is true then.
+/// none of these in them, and so does everything else, such as `\A`.
 ///
 /// A definition that uses itself also stays whole, and so does one with an `ENABLED` in an instance
 /// with parameters.
@@ -56,6 +58,12 @@ pub fn split(spec: &mut Spec, action: &Part) -> std::result::Result<Vec<Branch>,
     let mut writer = Writer::new(spec, Goal::Steps);
     writer.file = action.file;
     let branches = writer.branches(&action.term).map_err(|problem| *problem)?;
+    set_levels(spec, new);
+    Ok(branches)
+}
+
+/// Finds the levels of the definitions from `new` on.
+pub(crate) fn set_levels(spec: &mut Spec, new: usize) {
     let mut levels = Levels::new(spec);
     let defs = spec.defs[new..].iter();
     let found: Vec<_> = defs
@@ -67,7 +75,6 @@ pub fn split(spec: &mut Spec, action: &Part) -> std::result::Result<Vec<Branch>,
     for (def, level) in spec.defs[new..].iter_mut().zip(found) {
         def.level = level;
     }
-    Ok(branches)
 }
 
 impl Writer<'_> {
@@ -318,6 +325,14 @@ impl Writer<'_> {
         }
         if let Some(branches) = last {
             all.extend(self.under(before, branches, term)?);
+        } else {
+            let place = self.place(term.span);
+            before.push(Item::Fail(place));
+            all.push(Branch {
+                path: Vec::new(),
+                items: before,
+                place,
+            });
         }
         self.at_most(all, term)
     }

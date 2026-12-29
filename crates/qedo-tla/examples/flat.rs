@@ -1,15 +1,18 @@
-//! `flat [--time | --branches] FOLDERS CFG OUT [MODULE]`: writes the flat model as one module to
+//! `flat [--time | --branches | --steps] FOLDERS CFG OUT [MODULE]`: writes the flat model as one module to
 //! `OUT/Flat.tla` and `OUT/Flat.cfg`, and the level of each definition to `OUT/levels`. The modules
 //! are next to the `.cfg` file or in one of `FOLDERS`, with `:` between them. The main one has the
 //! name of the `.cfg` file if there is no `MODULE`.
 //!
 //! With `--time`, the specification and the properties are taken apart first, and each part of a
-//! property is one of its own. With `--branches`, so are the steps and the actions of the promises.
+//! property is one of its own. With `--branches`, so are the steps and the actions of the
+//! promises. With `--steps`, the branches of the steps are plain.
 
 #[path = "../tests/support/branches.rs"]
 mod branches;
 #[path = "../tests/support/flat.rs"]
 mod flat;
+#[path = "../tests/support/steps.rs"]
+mod steps;
 #[path = "../tests/support/time.rs"]
 mod time;
 
@@ -23,7 +26,8 @@ use std::{env, fs, process};
 fn main() {
     let mut args: Vec<String> = env::args().skip(1).collect();
     let with_branches = args[0] == "--branches";
-    let with_time = args[0] == "--time" || with_branches;
+    let with_steps = args[0] == "--steps";
+    let with_time = args[0] == "--time" || with_branches || with_steps;
     if with_time {
         args.remove(0);
     }
@@ -62,6 +66,11 @@ fn main() {
                 if with_branches {
                     show_branches(&mut spec, &time);
                     if let Err(problem) = branches::rebuild(&mut spec, &mut time) {
+                        fail(&problem.render());
+                    }
+                }
+                if with_steps {
+                    if let Err(problem) = steps::rebuild(&mut spec, &mut time) {
                         fail(&problem.render());
                     }
                 }
@@ -109,6 +118,7 @@ fn show_branches(spec: &mut Spec, time: &Time) {
         let kinds = branch.items.iter().map(|item| match item {
             Item::Some(_) => 'E',
             Item::Part(_) => '.',
+            Item::Fail(_) => '!',
         });
         println!(
             "  {} {}",

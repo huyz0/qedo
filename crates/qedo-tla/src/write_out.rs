@@ -320,7 +320,18 @@ impl<'a> Writer<'a> {
         defs.iter().any(has_params)
     }
 
-    fn add_def(&mut self, def: Flat) -> DefId {
+    /// A copy of `def`, in which all names are new.
+    pub fn copy(&mut self, def: DefId, span: Span) -> Result<DefId> {
+        let file = place_of(self.spec, def).file;
+        let copies = Copier::new(self, &[], &[], file).let_defs(&[def], span)?;
+        Ok(copies[0])
+    }
+
+    pub fn is_marked_def(&self, def: DefId) -> bool {
+        self.marked[def.at()]
+    }
+
+    pub fn add_def(&mut self, def: Flat) -> DefId {
         let id = DefId(self.spec.defs.len() as u32);
         self.marked.push(false);
         self.spec.defs.push(def);

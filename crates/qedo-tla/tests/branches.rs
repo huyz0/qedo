@@ -60,6 +60,7 @@ fn shape(defs: &str, next: &str) -> Vec<String> {
         let kind = |item: &Item| match item {
             Item::Some(_) => 'E',
             Item::Part(_) => '.',
+            Item::Fail(_) => '!',
         };
         words.push(branch.items.iter().map(kind).collect());
         words.join(" ")
@@ -160,7 +161,7 @@ fn shapes() {
         ),
         (
             "CASE x = 0 -> Tick [] x = 1 -> Pick",
-            &["Tick ...", "Pick ...", "Pick ..."],
+            &["Tick ...", "Pick ...", "Pick ...", "..!"],
         ),
         ("[Pick]_x", &["Pick .", "Pick .", "."]),
         ("[x = 0]_x", &[".", "."]),
@@ -237,6 +238,7 @@ All == (z' = 6 \\/ Go)\n";
             let (file, span) = match item {
                 Item::Some(bounds) => (bounds.file, bounds.span),
                 Item::Part(part) => (part.file, part.term.span),
+                Item::Fail(place) => (place.file, place.span),
             };
             spec.files[file.at()].text[span.start as usize..span.end as usize].to_string()
         };
