@@ -26,6 +26,8 @@ pub enum Node {
     Minus(Code),
     /// The value before the step.
     Was(Code),
+    /// The value after the step, as `x'`. The text never has it, see [`super::rule`].
+    Next(Code),
     /// `and`, `or` and the like, in a row.
     Row(Op, Vec<Code>),
     /// `then if test else other`
@@ -112,9 +114,13 @@ pub enum Op {
 
 /// How strong each kind of expression holds its parts, as the table in the docs says.
 const IF: u8 = 1;
+/// What the set in `for x in S` has to be, as `if` may follow it.
+pub const SET: u8 = IF + 1;
 const NOT: u8 = 5;
 const NEGATIVE: u8 = 10;
 const STRONGEST: u8 = 11;
+/// What holds stronger than all words.
+pub const ALONE: u8 = STRONGEST;
 
 /// Lines are not longer than this, if they can be broken.
 const WIDTH: usize = 92;
@@ -316,7 +322,11 @@ impl Node {
             | Node::List(all)
             | Node::Set(all)
             | Node::Record(_, all) => all.iter().collect(),
-            Node::Not(one) | Node::Minus(one) | Node::Was(one) | Node::Field(one, _) => vec![one],
+            Node::Not(one)
+            | Node::Minus(one)
+            | Node::Was(one)
+            | Node::Next(one)
+            | Node::Field(one, _) => vec![one],
             Node::If(all) => all.iter().collect(),
             Node::Map(all) => all.iter().flat_map(|(key, value)| [key, value]).collect(),
             Node::Each(_, key, value, loops) => {
@@ -349,6 +359,7 @@ impl Node {
             Node::Not(code) => Node::Not(change(code)),
             Node::Minus(code) => Node::Minus(change(code)),
             Node::Was(code) => Node::Was(change(code)),
+            Node::Next(code) => Node::Next(change(code)),
             Node::Row(op, items) => Node::Row(*op, all(items, change)),
             Node::If([yes, test, no]) => Node::If([change(yes), change(test), change(no)]),
             Node::Tuple(items) => Node::Tuple(all(items, change)),
@@ -385,11 +396,26 @@ impl Node {
     }
 
     /// The same with `value` for a name.
-    fn with_value(self: &Code, name: &str, value: &Code) -> Code {
+    pub fn with_value(self: &Code, name: &str, value: &Code) -> Code {
         match &**self {
             Node::Local(own) if **own == *name => value.clone(),
             _ => Rc::new(self.with(&mut |code| code.with_value(name, value))),
         }
+    }
+
+    /// The same with another name, also in the loops that bind it.
+    pub fn renamed(self: &Code, name: &str, new: &Rc<str>) -> Code {
+        if matches!(&**self, Node::Local(own) if **own == *name) {
+            return Rc::new(Node::Local(new.clone()));
+        }
+        let mut code = self.with(&mut |code| code.renamed(name, new));
+        if let Node::Each(.., loops) | Node::Find(_, loops, _) = &mut code {
+            let names = loops.iter_mut().flat_map(|own| &mut own.names);
+            names
+                .filter(|own| ***own == *name)
+                .for_each(|own| *own = new.clone());
+        }
+        Rc::new(code)
     }
 
     /// How often this looks at a name, where 2 stands for any larger number.
@@ -413,6 +439,20 @@ impl Node {
                 all.map(|code| code.uses_of(name)).sum::<usize>().min(2)
             }
         }
+    }
+
+    /// Whether it has more than `most` parts.
+    pub fn is_longer(&self, most: usize) -> bool {
+        let mut waiting = vec![self];
+        let mut count = 0;
+        while let Some(code) = waiting.pop() {
+            count += 1;
+            if count > most {
+                return true;
+            }
+            waiting.extend(code.inside().into_iter().map(|code| &**code));
+        }
+        false
     }
 
     pub fn uses(&self, name: &str) -> bool {
@@ -464,7 +504,7 @@ pub fn with_value(name: &Rc<str>, value: Code, body: Code) -> Code {
 
 impl Text<'_> {
     /// The text, in brackets if what is around it holds stronger than `level`.
-    fn at(&self, code: &Code, level: u8) -> String {
+    pub fn at(&self, code: &Code, level: u8) -> String {
         let (text, own) = self.with_level(code);
         if own < level {
             format!("({text})")
@@ -495,6 +535,7 @@ impl Text<'_> {
             Node::Not(inner) => return (format!("not {}", self.at(inner, NOT)), NOT),
             Node::Minus(inner) => return (format!("-{}", self.at(inner, STRONGEST)), NEGATIVE),
             Node::Was(inner) => return (format!("was {}", self.at(inner, STRONGEST)), NEGATIVE),
+            Node::Next(_) => unreachable!("only a step has this, and it is turned around"),
             Node::Row(op, items) => {
                 let (word, level) = op.text();
                 let mut text = String::new();
@@ -548,7 +589,7 @@ impl Text<'_> {
                     text.push_str(&format!(
                         " for {} in {}",
                         names.join(", "),
-                        self.at(set, IF + 1)
+                        self.at(set, SET)
                     ));
                     if let Some(test) = test {
                         text.push_str(&format!(" if {}", self.at(test, IF + 1)));
@@ -749,7 +790,7 @@ impl Text<'_> {
         let mut text = String::new();
         for Loop { names, set, test } in loops {
             let names = names.join(", ");
-            text.push_str(&format!("{word} {names} in {}", self.at(set, IF + 1)));
+            text.push_str(&format!("{word} {names} in {}", self.at(set, SET)));
             if let Some(test) = test {
                 text.push_str(&format!(" where {}", self.at(test, IF + 1)));
             }

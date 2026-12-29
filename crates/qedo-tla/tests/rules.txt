@@ -1,0 +1,716 @@
+\* TLC: Now yes, Later no, Small yes, Again yes, Stays no, Answer yes, If yes, Not yes, Each yes, Some yes, Nested no, Values yes
+EXTENDS Integers
+CONSTANT P
+VARIABLES x, at
+v == <<x, at>>
+Init == x = 0 /\ at = [p \in P |-> 0]
+Step == x' = (x + 1) % 3 /\ UNCHANGED at
+Go(p) == at[p] = 0 /\ x = 1 /\ at' = [at EXCEPT ![p] = 1] /\ UNCHANGED x
+Next == Step \/ \E p \in P : Go(p)
+Spec == Init /\ [][Next]_v /\ WF_v(Step)
+Now == x = 0
+Later == <>(\A p \in P : at[p] = 1)
+Small == [](x < 3)
+Again == []<>(x = 2)
+Stays == <>[](x = 2)
+Answer == x = 1 ~> x = 0
+If == IF x = 0 THEN <>(x = 1) ELSE <>[](x = 1)
+Not == ~<>[](x = 1) /\ ~[](x = 0)
+Each == \A p \in P : at[p] = 1 => [](at[p] = 1)
+Some == (\E p \in P : []<>(at[p] = 0)) \/ <>(\A p \in P : at[p] = 1)
+Nested == [](x = 0 => (<>(x = 1) /\ \A p \in P : <>[](at[p] = 1)))
+Values == \A p \in P, k \in 0..1 : [](at[p] = k => (x = 0 ~> x = 2))
+\* cfg
+CONSTANT P = {1, 2}
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+=====
+\* TLC: Grows no, Slow yes, Whole yes, Part yes, Old no, Let yes, Given yes, Lambda yes, Call yes, Changed no, Often yes, AtLast no, Some no
+EXTENDS Integers
+CONSTANT P
+VARIABLES n, f
+v == <<n, f>>
+Init == n = 0 /\ f = [p \in P |-> 0]
+Up(p) == n < 3 /\ f[p] <= n /\ n' = n + 1 /\ f' = [f EXCEPT ![p] = n']
+Reset == n = 3 /\ n' = 0 /\ f' = [p \in P |-> 0]
+Next == Reset \/ \E p \in P : Up(p)
+Spec == Init /\ [][Next]_v /\ WF_v(Next)
+RECURSIVE Sum(_)
+Sum(k) == IF k = 0 THEN 0 ELSE f[k] + Sum(k - 1)
+Both(a) == a' >= a
+New(a) == a'
+Use(F(_), a) == F(a)
+Unused(a) == n
+Grows == [][n' > n]_v
+Slow == [][n' - n < 2]_n
+Whole == [][Sum(2)' # Sum(2)]_v
+Part == [][UNCHANGED n]_<<>>
+Old == [][Sum(2) < 3]_v
+Let == [][LET d == n' - n e(k) == d + k IN e(1) = 2 \/ n' = 0]_v
+Given == [][Use(New, n) = 0 \/ Both(n)]_v
+Lambda == [][Use(LAMBDA k : k' = 0 \/ k' = k + 1, n + 0)]_v
+Call == [][(LET g(z) == Unused(New(n)) IN g(1)) = n]_v
+Changed == [][[n' = n]_f]_<<n, f>>
+Often == []<><<n' = 0>>_n
+AtLast == <>[][n' > n]_v
+Some == [][\A p \in P : f[p]' = f[p]]_f
+\* cfg
+CONSTANT P = {1, 2}
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+=====
+\* TLC: One yes, Two no, Three no
+EXTENDS Integers
+CONSTANT P
+VARIABLES held, wish
+vars == <<held, wish>>
+Init == held = [p \in P |-> {}] /\ wish = [p \in P |-> {}]
+Ask(p, S) == wish[p] = {} /\ held[p] = {} /\ S # {} /\ wish' = [wish EXCEPT ![p] = S] /\ UNCHANGED held
+Take(p, S) ==
+  /\ S # {}
+  /\ S \subseteq wish[p]
+  /\ \A q \in P : S \cap held[q] = {}
+  /\ held' = [held EXCEPT ![p] = @ \cup S]
+  /\ wish' = [wish EXCEPT ![p] = @ \ S]
+Back(p, S) == S # {} /\ S \subseteq held[p] /\ held' = [held EXCEPT ![p] = @ \ S] /\ UNCHANGED wish
+Next == \E p \in P, S \in SUBSET {"a", "b"} : Ask(p, S) \/ Take(p, S) \/ Back(p, S)
+Spec ==
+  /\ Init
+  /\ [][Next]_vars
+  /\ \A p \in P : WF_vars(wish[p] = {} /\ Back(p, held[p]))
+  /\ \A p \in P : SF_vars(\E S \in SUBSET {"a", "b"} : Take(p, S))
+One == \A p \in P : (wish[p] = {} /\ held[p] # {}) ~> held[p] = {}
+Two == \A p \in P : wish[p] # {} ~> wish[p] = {}
+Three == \A p \in P : []<>(held[p] # {})
+\* cfg
+CONSTANT P = {1, 2}
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+=====
+\* TLC: A yes, B yes, C no, D yes, E no
+EXTENDS Integers
+CONSTANTS P, Leader
+VARIABLES at, n
+vars == <<at, n>>
+Init == at = [p \in P |-> 0] /\ n = 0
+Move(p, k) == at[p] < k /\ at' = [at EXCEPT ![p] = k] /\ UNCHANGED n
+Tick == n' = 1 - n /\ UNCHANGED at
+Next == Tick \/ \E p \in P, k \in 0..2 : Move(p, k)
+Spec ==
+  /\ Init
+  /\ [][Next]_vars
+  /\ \A p \in P \ {Leader} : WF_vars(\E k \in 1..2 : Move(p, k))
+  /\ \A p \in P : p = Leader => WF_vars(Move(p, 1))
+  /\ WF_vars(n = 0 /\ Tick)
+  /\ WF_vars(\E k \in 0..2 : (k = 2 \/ n = 0) /\ Move(3, k))
+A == \A p \in P \ {Leader} : <>(at[p] = 2)
+B == <>(at[Leader] > 0)
+C == <>(at[Leader] = 2)
+D == n = 0 ~> n = 1
+E == n = 1 ~> n = 0
+\* cfg
+CONSTANTS
+  P = {1, 2, 3}
+  Leader = 1
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+=====
+\* TLC: A yes, B yes, C yes, D yes, E yes, F no, G yes, H no
+EXTENDS Integers
+VARIABLES x, y
+vars == <<x, y>>
+Init == x = 0 /\ y = 0
+Up == x < 2 /\ x' = x + 1 /\ UNCHANGED y
+Flip == y' = 1 - y /\ UNCHANGED x
+Both == x' = 0 /\ x = 2 /\ y' = 1
+Next == Up \/ Flip \/ Both
+Spec == Init /\ [][Next]_vars /\ WF_x(x' = x + 1 /\ x < 2) /\ SF_vars(y = 1 /\ Both)
+A == <>(ENABLED Both)
+B == []((ENABLED Up) <=> x < 2)
+C == [](ENABLED Flip /\ (ENABLED (x' = 5) \/ x > 9))
+D == [](ENABLED (\E k \in {1, 2} : x' \in {k} /\ x' > x + 1) <=> x = 0)
+E == [](~ENABLED <<x' = x /\ y' = y>>_vars)
+F == WF_vars(Flip)
+G == WF_vars(Up) \/ SF_x(x = 3 /\ x' = 0)
+H == SF_vars(Both)
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+=====
+\* TLC: A no, B yes, C yes
+EXTENDS Integers
+VARIABLES x, y
+vars == <<x, y>>
+Init == x = 0 /\ y = 0
+Up == x' = x + 1 /\ UNCHANGED y
+Down == x > 0 /\ x' = x - 1 /\ UNCHANGED y
+Side == y' = 1 - y /\ UNCHANGED x
+Next == Up \/ Down \/ Side
+Spec == Init /\ [][Next]_vars /\ WF_vars(Up) /\ WF_vars(Side)
+Limit == x < 3
+Steps == y' = y \/ x > 0
+A == <>(x = 3)
+B == [](x <= 3)
+C == <>(x = 1)
+\* cfg
+SPECIFICATION Spec
+CONSTRAINT Limit
+ACTION_CONSTRAINT Steps
+CHECK_DEADLOCK FALSE
+=====
+\* TLC: Same yes, Live yes, Wrong no
+EXTENDS Integers
+VARIABLES hour, minute
+Init == hour = 0 /\ minute = 0
+Next == minute' = (minute + 1) % 3 /\ hour' = (IF minute = 2 THEN (hour + 1) % 4 ELSE hour)
+Spec == Init /\ [][Next]_<<hour, minute>> /\ WF_<<hour, minute>>(Next)
+Clock == INSTANCE Clock WITH h <- hour
+Other == INSTANCE Clock WITH h <- minute
+Same == Clock!Spec
+Live == \A k \in 0..3 : []<>(Clock!Is(k))
+Wrong == Other!Spec
+\* Clock
+EXTENDS Integers
+VARIABLE h
+Is(k) == h = k
+Spec == h \in 0..3 /\ [][h' = (h + 1) % 4]_h
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+=====
+\* TLC: P yes, Q no, R yes, T yes
+EXTENDS Integers
+CONSTANT S
+VARIABLES x, b, s
+v == <<x, b, s>>
+Set(c) == b' = c /\ x' = (x + 1) % 2 /\ UNCHANGED s
+Say(c) == s # c /\ s' = c /\ UNCHANGED <<b, x>>
+Pair(p, q) == p # q /\ s = p /\ s' = q /\ UNCHANGED <<b, x>>
+Next == (\E c \in BOOLEAN : Set(c)) \/ (\E c \in {"a", "b"} : Say(c)) \/ (\E p, q \in S : Pair(p, q))
+Init == x = 0 /\ b = FALSE /\ s = "a"
+Spec ==
+  /\ Init
+  /\ [][Next]_v
+  /\ WF_v(Set(TRUE))
+  /\ \A c \in {"a", "b"} : WF_v(Say(c))
+  /\ \A <<p, q>> \in {<<"b", "c">>} : SF_v(Pair(p, q))
+  /\ WF_v(x = 2 /\ UNCHANGED v)
+P == <>(b = TRUE) /\ []<>(s = "b")
+Q == \A <<c, k>> \in {<<TRUE, 1>>, <<FALSE, 0>>} : <>(b = c /\ x = k)
+R == \A p, q \in 0..1 : \E y \in S : x = p ~> (b = (q = 1) \/ s = y)
+T == []<>(s = "c")
+\* cfg
+CONSTANT S = {"a", "b", "c"}
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+=====
+\* TLC: P no, Q yes, R yes, S no
+EXTENDS Integers, Sequences
+VARIABLES l, n
+v == <<l, n>>
+Add == Len(l) < 2 /\ l' = Append(l, n) /\ n' = 1 - n
+Drop(i) == i <= Len(l) /\ l' = (LET keep(j) == IF j < i THEN l[j] ELSE l[j + 1] IN [j \in 1..Len(l) - 1 |-> keep(j)]) /\ UNCHANGED n
+Turn == IF n = 0 THEN n' = 1 /\ UNCHANGED l ELSE l # <<>> /\ l' = <<Head(l)>> /\ UNCHANGED n
+Next == Add \/ (\E i \in 1..Len(l) : Drop(i)) \/ Turn
+Init == l = <<>> /\ n = 0
+Spec == Init /\ [][Next]_v /\ WF_v(\E i \in 1..Len(l) : i > 1 /\ Drop(i)) /\ WF_v(Turn) /\ SF_v(Drop(1)) /\ WF_v(\E i \in DOMAIN l : Drop(i))
+P == []<>(l = <<>>)
+Q == l = <<1>> ~> l # <<1>>
+R == []<>(Len(l) < 2)
+S == <>[](n = 1)
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+=====
+\* TLC: P yes, Q no, R yes, T yes
+EXTENDS Integers
+VARIABLES x, y
+v == <<x, y>>
+Go(a, b) == x < 2 /\ x' = x + 1 /\ y' = 10 * a + b
+Back == x = 2 /\ x' = 0 /\ UNCHANGED y
+Next == (\E a, b \in {1, 3} : Go(a, b)) \/ Back
+Init == x = 0 /\ y = 0
+Spec ==
+  /\ Init
+  /\ [][Next]_v
+  /\ \A b \in {1, 3} : SF_v(\E a \in {1, 3} : Go(a, b))
+  /\ SF_v(\E a, b \in {1, 3} : Go(a, b) /\ a # b)
+  /\ WF_v(Back)
+P == []<>(y % 10 = 3)
+Q == []<>(y = 13)
+R == \A b \in {1, 3} : []<>(y % 10 = b)
+T == []<>(y \in {13, 31})
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+=====
+\* TLC: P yes, Q yes
+EXTENDS Integers
+VARIABLES x, y
+v == <<x, y>>
+Call == [f : {1, 2}, d : {"up", "down"}]
+Go(c) == x # c.f /\ x' = c.f /\ y' = c.d
+Next == \E c \in Call : Go(c)
+Init == x = 1 /\ y = "up"
+Spec == Init /\ [][Next]_v /\ \A c \in Call : SF_v(Go(c))
+P == []<>(x = 1)
+Q == []<>(x = 2 /\ y = "up")
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+=====
+\* TLC: P yes, Q no, R yes, T yes
+EXTENDS Integers
+VARIABLES x, y
+v == <<x, y>>
+Next == \/ \E i \in {j \in 0..2 : ENABLED (x' = j /\ x < j)} : x' = i /\ UNCHANGED y
+        \/ x = 2 /\ y' = (IF ENABLED (x' = 0 /\ y = 1) THEN 0 ELSE 1) /\ UNCHANGED x
+Init == x = 0 /\ y = 0
+Spec == Init /\ [][Next]_v /\ WF_v(\E i \in {j \in 0..2 : ENABLED (x' = j /\ x < j)} : x' = i /\ UNCHANGED y)
+P == <>(x = 2)
+Q == [](x = 2 => y = 0)
+R == \A n \in 0..2 : n > 0 => <>[](ENABLED (x = n /\ y' = 0) => n = 2)
+T == [][x < 2 => ENABLED (x' = 2 /\ x < 2)]_v
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+=====
+\* TLC: P yes, Q no, R yes
+EXTENDS Integers
+CONSTANT S
+VARIABLES x, y
+v == <<x, y>>
+Go(a, b) == x = 0 /\ x' = a /\ y' = b
+Back(a) == x > 0 /\ x' = 0 /\ y' = a
+Next == (\E a, b \in S : Go(a, b)) \/ (\E a \in S : Back(a))
+Init == x = 0 /\ y = 0
+Spec ==
+  /\ Init
+  /\ [][Next]_v
+  /\ WF_v((\E a \in S : Go(a, a)) \/ (Back(1) /\ y = x) \/ (y # x /\ \E a \in S : Back(a)))
+P == []<>(x = 0)
+Q == []<>(x = y /\ x > 0)
+R == []<>(x > 0)
+\* cfg
+CONSTANT S = {1, 2}
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+=====
+\* TLC: P yes, Q no, R yes
+EXTENDS Integers
+VARIABLES k, x, f
+v == <<k, x, f>>
+Go(a) == x # a /\ x' = a /\ k' \in {"a", "b", "c"} /\ UNCHANGED f
+Next == \E a \in {"a", "b"} : Go(a)
+Init == k = "a" /\ x = "b" /\ f = [i \in 1..2 |-> "a"]
+Spec == Init /\ [][Next]_v /\ WF_v(Go(k)) /\ WF_v(Go(f[1]))
+P == []<>(x = "a")
+Q == []<>(x = "b")
+R == []<>(k # "c") \/ <>[](x = "a")
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+=====
+\* TLC: P yes, Q no
+EXTENDS Integers
+VARIABLES x, y, c
+v == <<x, y, c, 7>>
+Go(a, b) == x = 0 /\ x' = a /\ y' = b /\ UNCHANGED c
+Back == x > 0 /\ x' = 0 /\ UNCHANGED <<y, c>>
+Next == (\E a, b \in {1, 2} : Go(a, b)) \/ Back
+Init == x = 0 /\ y = 0 /\ c = 2
+Spec == Init /\ [][Next]_v /\ WF_<<v, c>>(Back) /\ WF_v(\E a \in 1..c : Go(a, a))
+P == []<>(x > 0)
+Q == []<>(x = y)
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+=====
+\* TLC: P yes, Q no, R yes
+EXTENDS Integers
+CONSTANT S
+VARIABLES x, y, held
+v == <<x, y, held>>
+Give(p, T) == T # {} /\ held' = [held EXCEPT ![p] = @ \ T] /\ UNCHANGED <<x, y>>
+Outer(p) == Give(p, {q \in held[p] : q # p})
+Take(k) == held[k] = {} /\ held' = [held EXCEPT ![k] = S] /\ UNCHANGED <<x, y>>
+Drop(k) == held[k] = {k} /\ held' = [held EXCEPT ![k] = {}] /\ UNCHANGED <<x, y>>
+Grow(k) ==
+  /\ IF x < 3
+     THEN LET a == x + 1 b == a * a IN x' = a /\ y' = b % 7
+     ELSE y > k /\ x' = 0 /\ UNCHANGED y
+  /\ UNCHANGED held
+Say(w) == y = 2 /\ held[1] # held[2] /\ y' = 3 /\ x' = (IF w = "a" THEN 0 ELSE 1) /\ UNCHANGED held
+Other(z) == \E q \in S : q # z /\ Outer(q)
+Next == (\E q \in S : Other(q) \/ Take(q) \/ Drop(q) \/ Grow(q)) \/ (\E w \in {"a", "b"} : Say(w))
+Init == x = 0 /\ y = 0 /\ held = [p \in S |-> {}]
+Spec ==
+  /\ Init
+  /\ [][Next]_v
+  /\ \A r \in S : SF_v(\E z \in S : r # z /\ Outer(r))
+  /\ \A k \in S : SF_v(Take(k))
+  /\ SF_v(Drop(1))
+  /\ SF_v(Grow(1))
+  /\ SF_v(Say("a"))
+P == []<>(held[1] = {})
+Q == []<>(held[2] = {})
+R == []<>(x = 3)
+\* cfg
+CONSTANT S = {1, 2}
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+=====
+\* TLC: P yes, Q no, R no
+EXTENDS Integers, TLC
+VARIABLES x, y
+v == <<x, y>>
+Up == (IF x < 3 THEN x' = x + 1 ELSE x' = 0) /\ UNCHANGED y
+Part == (IF x < 3 THEN y > 0 /\ x' = x + 1 ELSE x' = 0) /\ UNCHANGED y
+Safe(m) == Assert(x < 5, m) /\ y < 2 /\ y' = y + 1 /\ UNCHANGED x
+Back == Assert(y < 6, "y") /\ y = 2 /\ y' = 0 /\ UNCHANGED x
+Never == y = 9 /\ Assert(FALSE, "no") /\ x' = 0 /\ y' = 0
+Next == Up \/ Safe("x is small") \/ Back \/ Never
+Init == x = 0 /\ y = 0
+Spec == Init /\ [][Next]_v /\ WF_v(Part) /\ WF_v(Safe("x is small")) /\ WF_v(Never)
+P == <>(y = 2)
+Q == []<>(y = 0)
+R == <>(x = 1)
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+=====
+\* TLC: P no, Q yes
+EXTENDS Integers, TLC
+VARIABLES x, y
+v == <<x, y>>
+Safe(m) == Assert(x < 5, m) /\ y < 2 /\ y' = y + 1 /\ UNCHANGED x
+Next == Safe("x is small") \/ (x < 2 /\ x' = x + 1 /\ UNCHANGED y)
+Init == x = 0 /\ y = 0
+Spec == Init /\ [][Next]_v /\ WF_v(Assert(x < 6, "x is small") /\ y < 1 /\ y' = y + 1 /\ UNCHANGED x) /\ WF_v(Safe("x"))
+P == <>(x = 2)
+Q == <>(y = 2)
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+=====
+\* TLC: P no, Q yes, R yes, T no, U yes
+EXTENDS Integers
+CONSTANT N
+VARIABLES x, y
+v == <<x, y>>
+Inner == x * N
+Plain(a) == a + N
+Low(a) == Inner + Plain(a) < 12
+Twice(a) == 2 * a
+Next == x' = (x + 1) % 5 /\ y' = y
+Init == x = 0 /\ y = 1
+Spec == Init /\ [][Next]_v /\ WF_v(Next)
+P == [][Low(x')]_x
+Q == [][Twice(x' - x) < 3 /\ (x = 4 /\ y = 1 => x' = 0)]_x
+R == (\A i \in 1..0 : <>(x = 7)) => <>(x = 3)
+T == x = 1 \/ \E i \in 1..0 : <>(x = 1)
+U == \A i \in {2} : <>(x = i) \/ (\A j \in 0..1 : x = j)
+\* cfg
+CONSTANT N = 2
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+=====
+\* TLC: R1 yes, R2 yes, R3 yes, R4 yes, R5 no, R6 yes, R7 no, R8 yes
+EXTENDS Integers
+VARIABLES x, y
+v == <<x, y>>
+Sq(a) == a * a
+Holds(F(_), a) == F(a) /\ a < 9
+Below(F(_), a) == F(a) < 17
+Outer(F(_)) == Holds(F, 7)
+Twice(F(_), G(_), a) == F(a) = 0 /\ G(a) < 2
+Next == x' = (x + 1) % 5 /\ y' = 1 - y
+Init == x = 0 /\ y = 1
+Spec == Init /\ [][Next]_v /\ WF_v(Next)
+R1 == [][Below(Sq, x' - x)]_x
+R2 == [][Below(LAMBDA a : IF ENABLED (y' = 1 /\ x = 0) THEN a ELSE 0, x' - x)]_x
+R3 == [][Holds(LAMBDA a : [a = 7]_y, 7) /\ Twice(LAMBDA a : x' - x' + 0 * a, LAMBDA a : y, x)]_v
+R4 == [][Outer(LAMBDA a : x' # a) /\ (LET Up(a) == x' + a IN Up(1) # 9 /\ Below(Up, x))]_x
+R5 == [][Outer(LAMBDA a : x # a - 4)]_x
+Stay == [x > 9]_y
+Can == ENABLED (x' = 1 /\ x < 9)
+R6 == [][Stay \/ Can]_x
+R7 == [][Stay]_x
+New == x'
+More == New + 1
+Most == More + 1
+Inside(F(_)) == LET Of(a) == F(a) + 1 IN Of(2) + Of(3)
+R8 == [][Most < 7 /\ Inside(LAMBDA a : a * x') < 23]_x
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+=====
+\* TLC: P yes, Q no, R yes
+EXTENDS Integers
+VARIABLES x, y
+v == <<x, y>>
+Part == /\ x < 5
+        /\ IF x < 3 THEN y > 0 /\ x' = x + 1 ELSE x' = 0
+        /\ IF y = 0 THEN y' = 1 ELSE y' = 0
+Same == (IF x < 3 THEN y = 1 /\ x' = 1 ELSE y = 1 /\ x' = 0) /\ y' = y
+Next == Part \/ (x < 3 /\ y = 0 /\ y' = 1 /\ UNCHANGED x)
+Init == x = 0 /\ y = 0
+Spec == Init /\ [][Next]_v /\ WF_v(Next)
+P == [](ENABLED Part <=> x >= 3 \/ y > 0)
+Q == [](ENABLED Part)
+R == [](ENABLED Same <=> y = 1)
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+=====
+\* TLC: P no, Q yes
+EXTENDS Integers
+VARIABLES x, y
+v == <<x, y>>
+Go(n) == x = 0 /\ x' = n /\ UNCHANGED y
+Both == IF x > 9 THEN x' = x - 7 /\ y' = x' % 2 /\ y' < x' ELSE x' = 0 /\ y' = 0
+Other == y = 0 /\ (CASE x = 0 -> x' = 0 [] x < 400 -> x' = 0) /\ UNCHANGED y
+Next == (\E n \in 1..300 : Go(n)) \/ Both \/ Other
+Init == x = 0 /\ y = 0
+Spec == Init /\ [][Next]_v /\ WF_v(Go(250)) /\ WF_v(Both) /\ WF_v(Other)
+P == <>(x = 250)
+Q == []<>(x = 0)
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+=====
+\* TLC: R yes, S yes
+EXTENDS Integers
+CONSTANT P
+VARIABLES f
+Clr(p) == f[p] # 0 /\ f' = [f EXCEPT ![p] = 0]
+Copy(p, q) == f[p] = 0 /\ f' = [f EXCEPT ![p] = 1 - f[q]]
+Next == \E p \in P : Clr(p) \/ \E q \in P \ {p} : Copy(p, q)
+Init == f = [p \in P |-> 0]
+Spec == Init /\ [][Next]_f /\ (\A p \in P : WF_f(Clr(p))) /\ \A p \in P : \A q \in P \ {p} : SF_f(Copy(p, q))
+R == \A p \in P : []<>(f[p] = 1)
+S == \A p \in P : []<>(f[p] = 0)
+\* cfg
+CONSTANTS P = {p1, p2, p3}
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+=====
+\* TLC: R yes, S yes, T no, U yes
+EXTENDS Integers
+CONSTANT P
+VARIABLES net, f
+v == <<net, f>>
+Msg == [to : P, kind : {"a", "b"}]
+Send(m) == m \notin net /\ f[m.to] = 0 /\ net' = net \cup {m} /\ UNCHANGED f
+Recv(m) == m \in net /\ m.kind = "a" /\ net' = net \ {m} /\ f' = [f EXCEPT ![m.to] = 1]
+Take(m) == m.kind = "b" /\ net' = net \ {m} /\ f' = [f EXCEPT ![m.to] = 0]
+Next == (\E m \in Msg : Send(m)) \/ (\E m \in net : Recv(m) \/ Take(m))
+Init == f = [p \in P |-> 0] /\ net = {}
+Spec == Init /\ [][Next]_v /\ \A m \in Msg : WF_v(Recv(m)) /\ WF_v(m \in net /\ Take(m)) /\ WF_v(Send(m))
+R == \A p \in P : [](\E m \in net : m.to = p /\ m.kind = "a") => FALSE
+S == \A p \in P : [kind |-> "a", to |-> p] \in net ~> f[p] = 1
+T == []<>(net = {})
+U == \A m \in Msg : []<>(m \notin net)
+\* cfg
+CONSTANTS P = {p1, p2}
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+=====
+\* TLC: P no, Q yes
+EXTENDS Integers
+VARIABLES x
+Next == x' = (x + 1) % 5
+Spec == x = 0 /\ [][Next]_x /\ WF_x(Next)
+Ac == x' # 0 /\ x' # x
+P == [](x < 3)
+Q == <>(x = 4)
+\* cfg
+SPECIFICATION Spec
+ACTION_CONSTRAINT Ac
+CHECK_DEADLOCK FALSE
+=====
+\* TLC: P no, Q yes, R yes
+EXTENDS Integers, Sequences
+VARIABLES l, x
+v == <<l, x>>
+Put == Len(l) < 3 /\ l' = Append(l, x) /\ x' = 1 - x
+Get == l # <<>> /\ l' = Tail(l) /\ UNCHANGED x
+Next == Put \/ Get
+Spec == l = <<>> /\ x = 1 /\ [][Next]_v /\ WF_v(Next)
+Last == l' = <<>> \/ l'[Len(l')] = 1
+Few == Len(l') < 3
+More == x + x' > 0
+Free == TRUE
+P == [](Len(l) < 2)
+Q == [](Len(l) < 4)
+Small == Len(l) < 4
+R == []<>(l = <<>>)
+\* cfg
+SPECIFICATION Spec
+ACTION_CONSTRAINTS Last Few More Free
+CONSTRAINT Small
+CHECK_DEADLOCK FALSE
+=====
+\* TLC: P no, Q yes, R no
+EXTENDS Integers
+VARIABLES net, x, y
+v == <<net, x, y>>
+Next == \/ \E m \in net : x' = 1 - x /\ UNCHANGED <<net, y>>
+        \/ y' = 1 - y /\ UNCHANGED <<net, x>>
+        \/ net' \in {{}, {"a"}} /\ UNCHANGED <<x, y>>
+Init == net = {"b"} /\ x = 0 /\ y = 0
+Spec == Init /\ [][Next]_v /\ SF_v(x' = 1 - x /\ UNCHANGED <<net, y>>)
+Weak == Init /\ [][Next]_v /\ WF_v(\E m \in net : y' = 1 - y /\ UNCHANGED <<net, x>>)
+P == []<>(y = 1)
+Q == []<>(x = 1)
+R == <>(net = {"a"})
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+=====
+\* TLC: P no, Q no, R no
+EXTENDS Integers
+VARIABLES net, x, y
+v == <<net, x, y>>
+Next == \/ \E m \in net : x' = 1 - x /\ UNCHANGED <<net, y>>
+        \/ y' = 1 - y /\ UNCHANGED <<net, x>>
+        \/ net' \in {{}, {"a"}} /\ UNCHANGED <<x, y>>
+Init == net = {"b"} /\ x = 0 /\ y = 0
+Spec == Init /\ [][Next]_v /\ SF_v(x' = 1 - x /\ UNCHANGED <<net, y>>)
+Weak == Init /\ [][Next]_v /\ WF_v(\E m \in net : y' = 1 - y /\ UNCHANGED <<net, x>>)
+P == []<>(y = 1)
+Q == []<>(x = 1)
+R == <>(net = {"a"})
+\* cfg
+SPECIFICATION Weak
+CHECK_DEADLOCK FALSE
+=====
+\* TLC: P yes, Q yes
+EXTENDS Integers
+VARIABLES own
+Node == {"n1", "n2", "n3"}
+Nbr == [n \in Node |-> IF n = "n1" THEN {"n2"} ELSE IF n = "n2" THEN {"n1"} ELSE {"n3"}]
+Live == {"n1", "n2"}
+Goto(m) == own' = m
+Init == own = "n1"
+Next == \E n \in Live : \E m \in Nbr[n] : Goto(m)
+Spec == Init /\ [][Next]_own /\ \A n \in Node : \A m \in Nbr[n] : SF_own(Goto(m))
+Spec2 == Init /\ [][Next]_own /\ SF_own(\E n \in Node : \E m \in Nbr[n] : n = "n3" /\ Goto(m))
+P == []<>(own = "n2")
+Q == <>(own = "n3")
+\* cfg
+SPECIFICATION Spec2
+CHECK_DEADLOCK FALSE
+=====
+\* TLC: P yes, R yes
+EXTENDS Integers
+VARIABLES x, k
+v == <<x, k>>
+T(p) == IF p \in k THEN {"a", "b", "c"} ELSE {"a"}
+A == \E p \in {1, 2} : \E q \in T(p) : x' = q /\ UNCHANGED k
+Init == x = "a" /\ k = {3}
+Next == A
+Spec == Init /\ [][Next]_v /\ \A p \in 1..3 : WF_v("b" \in T(p) /\ x' = "b" /\ UNCHANGED k)
+P == <>(x = "b")
+R == []<>(x = "a")
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+=====
+\* TLC: P yes, Q yes
+EXTENDS Integers
+VARIABLES at
+N == 1..4
+Others(i) == N \ {i}
+Big(i) == {k \in N : k > i} \cup {1}
+Move(i, j) == at = i /\ at' = j
+Next == (\E i \in N : \E j \in Others(i) : Move(i, j)) \/ \E i \in N : \E j \in Big(i) : i = 9 /\ Move(i, j)
+Spec == at = 1 /\ [][Next]_at /\ \A i \in N : \A j \in Others(i) : SF_at(Move(i, j))
+P == []<>(at = 4)
+Q == <>(at = 2)
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+=====
+\* TLC: P yes, Q yes, R yes
+EXTENDS Integers
+VARIABLES at, s
+v == <<at, s>>
+Msg == [t : {"a", "b"}, n : {1, 2}]
+Send(m) == s' = m /\ at' = 1 - at
+Go(e) == s' = [t |-> "a", n |-> e[1]] /\ at' = e[2]
+Next == (\E m \in Msg : Send(m)) \/ \E e \in {1, 2} \X {0, 1} : Go(e)
+Spec == at = 1 /\ s = [t |-> "a", n |-> 1] /\ [][Next]_v /\ WF_v(Send([t |-> "b", n |-> 2])) /\ SF_v(Go(<<2, 0>>)) /\ SF_v(Go(<<3, 0>>))
+P == []<>(s.t = "b")
+Q == []<>(s.n = 2)
+R == <>(s.n = 3)
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+=====
+\* TLC: P no, Q yes, R yes
+EXTENDS Integers
+CONSTANTS N, Lead, Pr
+VARIABLES x, w
+v == <<x, w>>
+Max == N
+Init == x = 0 /\ w = Lead
+A(i) == x' = (x + i) % 5 /\ w' = w
+B(p) == w # p /\ w' = p /\ x' = x
+Next == (\E i \in 1..Max : A(i)) \/ \E p \in Pr : B(p)
+Fairness == LET F(i) == WF_v(A(i)) IN F(N) /\ F(Max - 1) /\ WF_v(B(Lead)) /\ WF_v(B(CHOOSE p \in Pr : p # Lead))
+Spec == Init /\ [][Next]_v /\ Fairness /\ (\A i \in {} : WF_v(A(i))) /\ WF_v(\E i \in {} : A(i))
+P == []<>(x = 0)
+Q == []<>(w = Lead)
+R == []<>(w # Lead)
+\* cfg
+CONSTANTS N = 3
+ p1 = p1
+ p2 = p2
+ Lead = p1
+ Pr = {p1, p2}
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+=====
+\* TLC: P no
+EXTENDS Integers
+VARIABLES f, t
+v == <<f, t>>
+Nodes == 1..4
+Move(i, j) == f[i] > 0 /\ f' = [f EXCEPT ![i] = @ - 1, ![j] = @ + 1] /\ t' = i
+Init == f = [i \in Nodes |-> IF i = 1 THEN 1 ELSE 0] /\ t = 1
+Next == \E i \in Nodes : \E j \in Nodes \ {i} : Move(i, j)
+Spec == Init /\ [][Next]_v /\ (\A i \in Nodes : \A j \in Nodes \ {i} : WF_v(Move(i, j)))
+P == []<>(t = 2)
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+=====
+\* TLC: P yes, Q yes, R no
+EXTENDS Integers
+VARIABLES x, k
+v == <<x, k>>
+D == 1..3
+A(i) == IF i = 1 THEN {2} ELSE D
+B(i) == {j \in D : j > i} \cup {1}
+C(i) == k \cap (D \ {i})
+Go(i, j) == x = i /\ x' = j /\ k' = k
+Take(i, j) == x = i /\ x' = j /\ k' = {i}
+Put(i, j) == x = i /\ x' = j /\ k' = D
+Wait(i, j) == x = j /\ k' = {j} /\ x' = x
+Next == \/ \E i \in D : \E j \in A(i) : Go(i, j)
+        \/ \E i \in D : \E j \in B(i) : Take(i, j)
+        \/ \E i \in D : \E j \in C(i) : Put(i, j)
+        \/ \E i \in D : \E j \in (IF i = 3 THEN {1} ELSE D) : Wait(i, j)
+Init == x = 1 /\ k = {}
+Spec == /\ Init /\ [][Next]_v
+        /\ SF_v(\E i \in D : \E j \in A(i) : j = 2 /\ Go(i, j))
+        /\ \A i \in D : SF_v(\E j \in B(i) : j # i /\ Take(i, j))
+        /\ \A i, j \in D : WF_v(j \in C(i) /\ Put(i, j))
+        /\ WF_v(\E i \in D : \E j \in (IF i = 3 THEN {1} ELSE D) : j > 1 /\ Wait(i, j))
+P == []<>(x = 2)
+Q == []<>(k # D)
+R == []<>(k = D)
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE

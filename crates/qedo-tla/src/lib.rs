@@ -11,6 +11,7 @@
 pub mod ast;
 pub mod branches;
 pub mod cfg;
+pub mod enabled;
 mod expr;
 pub mod flat;
 pub mod import;

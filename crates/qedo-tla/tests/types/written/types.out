@@ -159,9 +159,9 @@ x79 = ({[type |-> "req", from |-> a, n |-> N]} \subseteq Msg)
 x80 = ({[type |-> "req", from |-> a, n |-> -1]} \in SUBSET Msg)
     bool
 x81 = [v : {1}, w : {}]
-    set of ([v: 1, w: nothing])
+    set {}
 x82 = [v : {1, 2}, w : {a}]
-    set of ([v: int, w: a])
+    set {("v" :> 1, "w" :> a), ("v" :> 2, "w" :> a)}
 x83 = (3 \in {n \in Nat : n > 2})
     bool
 x84 = ({x \in 1..4 : x \in {n \in Nat : n > 2}})

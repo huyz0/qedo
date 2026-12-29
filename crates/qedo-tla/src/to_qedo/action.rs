@@ -5,13 +5,15 @@
 //! that works, and else it reads `was x`.
 
 use super::code::*;
-use super::expr::{Bound, Env, Writer, Written};
+use super::expr::{Arg, Bound, Env, Writer, Written};
+use super::fair::MAX_VALUES;
 use super::names::{short, Taken, Text};
+use super::rule::around;
 use crate::cfg::Value;
 use crate::flat::{FlatBody, Given};
 use crate::names::{Bound as TlaBound, Names as Binder, *};
 use crate::steps::{Body, If, Item, New, Plain};
-use crate::types::find::{Location, Out};
+use crate::types::find::Out;
 use crate::types::{Constant, Constants, Name, TypeId, NOTHING};
 use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
@@ -25,8 +27,19 @@ pub struct Action {
     pub name: String,
     pub place: Place,
     /// Each parameter with its values.
-    pub params: Vec<(Rc<str>, Code)>,
+    pub params: Vec<(Rc<str>, Param)>,
     pub lines: Vec<Line>,
+    pub known: Known,
+    /// Whether a `fair` line names it. No other action has to happen.
+    pub is_promised: bool,
+}
+
+#[derive(Clone, Debug)]
+pub enum Param {
+    /// This set has a name, or is a range.
+    Code(Code),
+    /// This one gets a name.
+    Exact(Code, Values),
 }
 
 #[derive(Clone, Debug)]
@@ -45,8 +58,17 @@ pub enum Line {
     If(Code, Vec<Line>, Vec<Line>),
 }
 
-/// The names of a branch whose values are all known, as for `\E n \in 1..3`.
-pub type Known = HashMap<Rc<str>, Constants>;
+/// The names of a branch of which all values are known that they can have, as for `\E n \in 1..3`.
+pub type Known = HashMap<Rc<str>, Values>;
+
+/// All values of a name, and their type.
+#[derive(Clone, Debug)]
+pub struct Values {
+    pub all: Constants,
+    /// Whether it always can have each of them. The set in `\E m \in network` may have less.
+    pub is_exact: bool,
+    pub of: TypeId,
+}
 
 /// A change with the variables that it reads and gives a value.
 struct Change {
@@ -57,21 +79,44 @@ struct Change {
 
 impl Action {
     pub fn codes(&mut self) -> Vec<&mut Code> {
-        let mut all: Vec<_> = self.params.iter_mut().map(|(_, set)| set).collect();
+        let params = self.params.iter_mut().filter_map(|(_, set)| match set {
+            Param::Code(set) => Some(set),
+            Param::Exact(..) => None,
+        });
+        let mut all: Vec<_> = params.collect();
         self.lines.iter_mut().for_each(|line| line.codes(&mut all));
         all
     }
 
-    /// The text, without a line at the end.
-    pub fn text(&self, names: &Text) -> String {
+    /// Makes a `pick` a parameter, so that a `fair` line can give it a value.
+    pub fn make_param(&mut self, name: &str) {
+        let is_own = |line: &Line| matches!(line, Line::Pick(own, _) if **own == *name);
+        if let Some(at) = self.lines.iter().position(is_own) {
+            if let Line::Pick(name, set) = self.lines.remove(at) {
+                let values = self.known[&name].clone();
+                if !values.is_exact {
+                    let is_in = Line::When(row(Op::In, local(&name), set.clone()));
+                    self.lines.insert(at, is_in);
+                }
+                self.params.push((name, Param::Exact(set, values)));
+            }
+        }
+    }
+
+    /// The text, without a line at the end. `sets` has the texts of the sets that get names.
+    pub fn text(&self, names: &Text, sets: &HashMap<Rc<str>, String>) -> String {
         let params = self.params.iter();
-        let params = params.map(|(name, set)| format!("{name}: {}", names.code(set)));
+        let params = params.map(|(name, set)| match set {
+            Param::Code(set) => format!("{name}: {}", names.code(set)),
+            Param::Exact(..) => format!("{name}: {}", sets[name]),
+        });
         let params = params.collect::<Vec<_>>().join(", ");
         let params = match params.is_empty() {
             true => params,
             false => format!("({params})"),
         };
-        let mut text = format!("action {}{params} (unfair):", self.name);
+        let mark = if self.is_promised { "" } else { " (unfair)" };
+        let mut text = format!("action {}{params}{mark}:", self.name);
         write_lines(&self.lines, names, 4, &mut text);
         text
     }
@@ -118,6 +163,28 @@ impl Line {
                 then.iter_mut().for_each(|line| line.codes(all));
                 other.iter_mut().for_each(|line| line.codes(all));
             }
+        }
+    }
+
+    /// The same with other expressions.
+    pub fn with(&self, change: &dyn Fn(&Code) -> Code) -> Line {
+        let all = |lines: &[Line]| lines.iter().map(|line| line.with(change)).collect();
+        match self {
+            Line::When(code) => Line::When(change(code)),
+            Line::Pick(name, set) => Line::Pick(name.clone(), change(set)),
+            Line::Let(name, value) => Line::Let(name.clone(), change(value)),
+            Line::Assert(test, message) => Line::Assert(change(test), message.clone()),
+            Line::Fail(message) => Line::Fail(message.clone()),
+            Line::Set {
+                place,
+                value,
+                is_number,
+            } => Line::Set {
+                place: change(place),
+                value: change(value),
+                is_number: *is_number,
+            },
+            Line::If(test, then, other) => Line::If(change(test), all(then), all(other)),
         }
     }
 
@@ -190,20 +257,12 @@ impl<'a> Writer<'a> {
     pub fn actions(&mut self, steps: &'a [Plain]) -> Out<Vec<Action>> {
         let mut all = Vec::new();
         for step in steps {
-            let env = Env {
-                level: 0,
-                names: Vec::new(),
-                place: Location {
-                    file: step.place.file,
-                    ring: None,
-                },
-                case: None,
-            };
-            let mut lines = self.lines(&step.body, env, Known::new())?;
+            let mut known = Known::new();
+            let mut lines = self.plain_lines(step, &around(step.place), &mut known)?;
             let is_param = |line: &Line| matches!(line, Line::Pick(_, set) if self.is_param(set));
             let count = lines.iter().take_while(|line| is_param(line)).count();
             let params = lines.drain(..count).map(|line| match line {
-                Line::Pick(name, set) => (name, set),
+                Line::Pick(name, set) => (name, Param::Code(set)),
                 _ => unreachable!("these are `pick`"),
             });
             all.push(Action {
@@ -211,9 +270,23 @@ impl<'a> Writer<'a> {
                 place: step.place,
                 params: params.collect(),
                 lines,
+                known,
+                is_promised: false,
             });
         }
         Ok(all)
+    }
+
+    /// The lines of a branch, with the names in `env` around it.
+    pub fn plain_lines(
+        &mut self,
+        step: &'a Plain,
+        env: &Env<'a>,
+        known: &mut Known,
+    ) -> Out<Vec<Line>> {
+        let mut env = env.clone();
+        env.place.file = step.place.file;
+        self.lines(&step.body, env, known)
     }
 
     /// The last definition that leads to this branch, but for one that only has all of them.
@@ -256,17 +329,17 @@ impl<'a> Writer<'a> {
         Ok(lines)
     }
 
-    fn lines(&mut self, body: &'a Body, mut env: Env<'a>, mut known: Known) -> Out<Vec<Line>> {
-        let mut lines = self.items(body, &mut env, &mut known)?;
+    fn lines(&mut self, body: &'a Body, mut env: Env<'a>, known: &mut Known) -> Out<Vec<Line>> {
+        let mut lines = self.items(body, &mut env, known)?;
         let mut changes = Vec::new();
         for change in &body.changes {
             match change {
                 New::Value(id, part) => {
                     env.place.file = part.file;
-                    self.change(*id, &part.term, &env, &known, &mut changes)?;
+                    self.change(*id, &part.term, &env, known, &mut changes)?;
                 }
                 New::If(one) => {
-                    let choice = self.choice(one, &env, &known)?;
+                    let choice = self.choice(one, &env, known)?;
                     if !matches!(&choice.line, Line::If(_, then, other) if then.is_empty() && other.is_empty())
                     {
                         changes.push(choice);
@@ -297,7 +370,7 @@ impl<'a> Writer<'a> {
     }
 
     /// `\E x \in S, …`
-    fn names(
+    pub fn names(
         &mut self,
         bounds: &'a [TlaBound],
         env: &mut Env<'a>,
@@ -333,12 +406,23 @@ impl<'a> Writer<'a> {
         for (bound, set) in bounds.iter().zip(sets) {
             let exact = self.find.kinds.get(set.of).set.as_ref();
             let exact = exact.and_then(|set| set.exact.clone());
+            let of = self.find.kinds.member(set.of);
+            let values = match exact {
+                Some(all) => Some((all, true)),
+                None => {
+                    let largest = self.largest(&bound.set, env, &mut MAX_VALUES.clone());
+                    largest.map(|all| (all, false))
+                }
+            };
             let (loops, _) = self.members(&bound.names, &set, &bound.set, env)?;
             for own in loops {
                 for name in own.names {
                     // The name may have had other values before.
-                    match &exact {
-                        Some(exact) => known.insert(name.clone(), exact.clone()),
+                    match &values {
+                        Some((all, is_exact)) => {
+                            let (all, is_exact) = (all.clone(), *is_exact);
+                            known.insert(name.clone(), Values { all, is_exact, of })
+                        }
                         None => known.remove(&name),
                     };
                     lines.push(Line::Pick(name, own.set.clone()));
@@ -348,12 +432,64 @@ impl<'a> Writer<'a> {
         Ok(())
     }
 
+    /// Values that are enough for a set, whatever the state and other names are: all of `S` for
+    /// `S \ {x}`. This stops when there is nothing in `left`.
+    fn largest(&mut self, set: &'a Term, env: &Env<'a>, left: &mut usize) -> Option<Constants> {
+        *left = left.checked_sub(1)?;
+        let own = match &*set.kind {
+            TermKind::Op(op, args) => match (op.name, &args[..]) {
+                ("\\", [from, _]) => self.largest(from, env, left),
+                ("\\cap", [a, b]) => match self.largest(a, env, left) {
+                    Some(all) => Some(all),
+                    None => self.largest(b, env, left),
+                },
+                ("\\cup", [a, b]) => self.all_largest([a, b], env, left),
+                _ => None,
+            },
+            TermKind::Filter { set, .. } => self.largest(set, env, left),
+            TermKind::If([_, then, other]) => self.all_largest([then, other], env, left),
+            TermKind::Use { def, args, .. } => match &self.spec.defs[def.at()].body {
+                FlatBody::Term(body) => {
+                    let args = args.iter().map(Arg::Term).collect();
+                    let inner = self.inside(set, *def, args, env).ok();
+                    inner.and_then(|inner| self.largest(body, &inner, left))
+                }
+                _ => None,
+            },
+            _ => None,
+        };
+        if own.is_some() {
+            return own;
+        }
+        let of = self.write(set, env).ok()?.of;
+        let kind = self.find.kinds.get(of).set.as_ref()?;
+        if let Some(all) = &kind.exact {
+            return Some(all.clone());
+        }
+        let of = self.find.kinds.member(of);
+        let all = self.all_of(of, MAX_VALUES)?;
+        Some(Rc::new(all.into_iter().collect()))
+    }
+
+    fn all_largest(
+        &mut self,
+        sets: [&'a Term; 2],
+        env: &Env<'a>,
+        left: &mut usize,
+    ) -> Option<Constants> {
+        let mut all = BTreeSet::new();
+        for set in sets {
+            all.extend(self.largest(set, env, left)?.iter().cloned());
+        }
+        Some(Rc::new(all))
+    }
+
     fn choice(&mut self, one: &'a If, env: &Env<'a>, known: &Known) -> Out<Change> {
         let mut env = env.clone();
         env.place.file = one.test.file;
         let test = self.condition(&one.test.term, &env)?;
-        let then = self.lines(&one.then, env.clone(), known.clone())?;
-        let other = self.lines(&one.other, env, known.clone())?;
+        let then = self.lines(&one.then, env.clone(), &mut known.clone())?;
+        let other = self.lines(&one.other, env, &mut known.clone())?;
         let line = match then.is_empty() && !other.is_empty() {
             true => Line::If(not(&test), other, then),
             false => Line::If(test, then, other),
@@ -430,7 +566,11 @@ impl<'a> Writer<'a> {
         }
         let place: Code = Rc::new(Node::Symbol(id));
         let mut lines = Vec::new();
-        if let TermKind::Except { base, changes } = &*value.kind {
+        let mut inner = value;
+        while let TermKind::Let { body, .. } = &*inner.kind {
+            inner = body;
+        }
+        if let TermKind::Except { base, changes } = &*inner.kind {
             if matches!(&*base.kind, TermKind::Symbol(own, _) if *own == id) {
                 for one in changes {
                     match self.key_change(id, one, value, env, known)? {
@@ -545,7 +685,7 @@ impl<'a> Writer<'a> {
         };
         if let Node::Local(name) = &*key.code {
             if let Some(values) = known.get(name) {
-                return values.is_subset(keys);
+                return values.all.is_subset(keys);
             }
         }
         if let Some(one) = self.find.kinds.known(key.of) {
@@ -668,7 +808,7 @@ fn with_old(code: &Code, old: &Code) -> Code {
 }
 
 /// The variables that get a value in these lines.
-fn given(lines: &[Line], all: &mut BTreeSet<SymbolId>) {
+pub fn given(lines: &[Line], all: &mut BTreeSet<SymbolId>) {
     for line in lines {
         match line {
             Line::Set { place, .. } => {

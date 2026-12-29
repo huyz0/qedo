@@ -390,8 +390,7 @@ var x80: bool = (
 
 [v : {1}, w : {}]
 const N = 3
-type V_w = { v: int, w: int }
-var x81: set of V_w = {V_w { v: v, w: w } for v in {1} for w in {}}
+var x81: set of int = {}
 
 [v : {1, 2}, w : {a}]
 const N = 3

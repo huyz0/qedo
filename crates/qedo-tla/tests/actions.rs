@@ -12,6 +12,7 @@ mod models;
 use golden::{folder, golden};
 use models::split;
 use qedo_checker::Verdict;
+use qedo_tla::enabled;
 use qedo_tla::steps::{plain, starts};
 use qedo_tla::time;
 use qedo_tla::to_qedo::write;
@@ -22,9 +23,10 @@ fn model(block: &str) -> Result<String, String> {
     let mut spec = split(block).unwrap_or_else(|message| panic!("{block}\n{message}"));
     let time = time::read(&mut spec).map_err(|problem| problem.render())?;
     let starts = starts(&mut spec, &time.init).map_err(|problem| problem.render())?;
-    let action = &time.next.expect("it has steps").action;
+    let action = &time.next.as_ref().expect("it has steps").action;
     let steps = plain(&mut spec, action).map_err(|problem| problem.render())?;
-    write(&spec, "M", &starts, &steps).map_err(|problem| problem.render())
+    let enabled = enabled::find(&mut spec, &starts, &steps, &time);
+    write(&spec, "M", &starts, &steps, &time, &enabled).map_err(|problem| problem.render())
 }
 
 /// What Qedo finds, as a block says it.

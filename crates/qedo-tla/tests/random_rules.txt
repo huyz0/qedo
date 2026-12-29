@@ -1,0 +1,830 @@
+\* TLC: P0 no, P1 no, P2 yes
+EXTENDS Integers
+CONSTANT P
+VARIABLES f, n
+vars == <<f, n>>
+A(p) == (n+1)%3 > 0 /\ 1 > 2 /\ f' = [f EXCEPT ![p] = (n+1)%3] /\ n' = f'[1]
+A2(p) == n' = 1 /\ UNCHANGED f
+B(p, k) == (2 # 2 \/ k = 1) /\ n' = 1 /\ UNCHANGED f
+C == f' = [q \in P |-> (f[q]+1)%3] /\ UNCHANGED n
+D == (0 > 0 /\ f[1] = 1) /\ n' = n /\ UNCHANGED f
+Next == 
+  \/ \E p \in P : A(p) 
+  \/ \E p \in P : A2(p) 
+  \/ D 
+  \/ \E k \in 0..2, p \in P : B(p, k) 
+  \/ C
+Init == f \in [P -> {0}] /\ n = 0
+Spec == Init /\ [][Next]_vars /\ WF_<<n>>((\E p \in P : p # 1 /\ A(p)))
+P0 == ((<>((\A q \in P : 0 # (f[q]+1)%3))) => ((((\E q \in P : 1 # 1) => n > 0)) ~> ((\E q \in P : 1 = (n+1)%3))))
+P1 == (<>[](ENABLED (\E p \in P, k \in 0..2 : B(p, k) /\ k # f[p])))
+P2 == (<>[][(C \/ D)]_vars)
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+CONSTANT P = {1, 2}
+=====
+\* TLC: P0 yes, P1 yes, P2 no, P3 no
+EXTENDS Integers
+CONSTANT P
+VARIABLES f, n
+vars == <<f, n>>
+A(p) == 0 = 2 /\ f[p] < (n+1)%3 /\ f' = [f EXCEPT ![p] = (@+1)%3] /\ UNCHANGED n
+A2(p) == n' = 0 /\ UNCHANGED f
+B(p, k) == k = f[p] /\ n' = (n+1)%3 /\ UNCHANGED f
+C == f[1] > 1 /\ 2 > n /\ f' = [f EXCEPT ![1] = n] /\ UNCHANGED n
+D == 1 < (n+1)%3 /\ f[2] < (n+1)%3 /\ f' = [f EXCEPT ![1] = 0] /\ UNCHANGED n
+Next == 
+  \/ \E k \in 0..2, p \in P : B(p, k) 
+  \/ D 
+  \/ C 
+  \/ \E p \in P : A2(p)
+Init == f \in [P -> {0}] /\ n = 1
+Spec == Init /\ [][Next]_vars /\ (\A p \in P \ {1} : WF_<<n>>((A(p) \/ C))) /\ (\A p \in P \ {1} : WF_<<n>>(A2(p)))
+P0 == (<>[](1 # 2))
+P1 == ((\A q \in P : (n+1)%3 # 0))
+P2 == ENABLED (\E p \in P : p # 1 /\ A(p))
+P3 == ([]<>(n > f[2]))
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+CONSTANT P = {1, 2}
+=====
+\* TLC: P0 yes, P1 yes, P2 yes, P3 no
+EXTENDS Integers
+CONSTANT P
+VARIABLES f, n
+vars == <<f, n>>
+A(p) == (f[p]+1)%3 > (f[p]+1)%3 /\ (n > 1 \/ (n+1)%3 = (n+1)%3) /\ f' = [f EXCEPT ![p] = n] /\ UNCHANGED n
+A2(p) == (f[p]+1)%3 > 2 /\ f' = [f EXCEPT ![p] = (@+1)%3] /\ UNCHANGED n
+B(p, k) == n' = (f[p]+1)%3 /\ UNCHANGED f
+C == f' = [q \in P |-> 0] /\ UNCHANGED n
+D == f' = [f EXCEPT ![1] = n] /\ UNCHANGED n
+Next == 
+  \/ C 
+  \/ D
+Init == f \in [P -> {0}] /\ n = 0
+Spec == Init /\ [][Next]_vars /\ WF_vars((\E p \in P : (A(p) \/ C))) /\ (\A p \in P : WF_vars(B(p, n)))
+P0 == ([]<>(f[2] < (n+1)%3))
+P1 == (((\E q \in P : 0 > (n+1)%3)) ~> (n # f[1]))
+P2 == (<>(ENABLED A2(2)))
+P3 == [](1 < f[2])
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+CONSTANT P = {1, 2}
+=====
+\* TLC: P0 yes, P1 no, P2 no, P3 no
+EXTENDS Integers
+CONSTANT P
+VARIABLES f, n
+vars == <<f, n>>
+A(p) == 2 = n /\ f' = [f EXCEPT ![p] = f[p]] /\ UNCHANGED n
+A2(p) == 1 # f[p] /\ n' = 2 /\ UNCHANGED f
+B(p, k) == f' = [f EXCEPT ![p] = (@+1)%3] /\ n' = f'[1]
+C == (\A q \in P : n < 2) /\ UNCHANGED f /\ UNCHANGED n
+D == f' = [q \in P |-> (f[q]+1)%3] /\ UNCHANGED n
+Next == 
+  \/ \E p \in P : A2(p) 
+  \/ \E p \in P : A(p) \/ A2(p) 
+  \/ C 
+  \/ \E k \in 0..2, p \in P : B(p, k) 
+  \/ D
+Init == f \in [P -> {0}] /\ n \in {0,2}
+Spec == Init /\ [][Next]_vars /\ WF_vars((\E p \in P, k \in 0..2 : B(p, k) /\ k # f[p]))
+P0 == [][Next]_vars
+P1 == [][A(1)]_vars
+P2 == (<>[](f[2] > n))
+P3 == ((1 # f[1]) ~> (1 = f[2]))
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+CONSTANT P = {1, 2}
+=====
+\* TLC: P0 no, P1 no, P2 yes, P3 yes
+EXTENDS Integers
+CONSTANT P
+VARIABLES f, n
+vars == <<f, n>>
+A(p) == 0 > (n+1)%3 /\ 2 # 0 /\ n' = f[p] /\ UNCHANGED f
+A2(p) == (n+1)%3 < 1 /\ n' = 2 /\ UNCHANGED f
+B(p, k) == f' = [f EXCEPT ![p] = 1] /\ UNCHANGED n
+C == f' = [q \in P |-> 0] /\ UNCHANGED n
+D == (n = 1 /\ (n+1)%3 # 0) /\ (n+1)%3 = (n+1)%3 /\ n' = f[1] /\ UNCHANGED f
+Next == 
+  \/ \E p \in P : A2(p) 
+  \/ D
+Init == f \in [P -> {0}] /\ n \in {0,2}
+Spec == Init /\ [][Next]_vars /\ (\A p \in P : WF_n(B(p, n))) /\ WF_<<n>>(C) /\ (\A p \in P \ {1} : SF_vars(A2(p)))
+P0 == \A p \in P : (<>[](n < (f[p]+1)%3))
+P1 == ((n = f[1]) ~> (0 < f[1]))
+P2 == [][(\E p \in P : B(p, 2))]_vars
+P3 == [][D]_vars
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+CONSTANT P = {1, 2}
+=====
+\* TLC: P0 no, P1 no, P2 yes, P3 yes
+EXTENDS Integers
+CONSTANT P
+VARIABLES f, n
+vars == <<f, n>>
+A(p) == n' = 2 /\ UNCHANGED f
+A2(p) == (n+1)%3 = f[p] /\ 1 = n /\ f' = [f EXCEPT ![p] = (@+1)%3] /\ n' = (f[p]+1)%3
+B(p, k) == n < 2 /\ n # n /\ n' = k /\ UNCHANGED f
+C == n' \in {0, 0} /\ f' = [q \in P |-> 0]
+D == (n+1)%3 = n /\ f[1] > 2 /\ f' = [q \in P |-> n] /\ n' = f'[1]
+Next == 
+  \/ \E p \in P, k \in 0..2 : B(p, k) 
+  \/ \E p \in P : A(p) \/ A2(p) 
+  \/ D
+Init == f \in [P -> {0}] /\ n = 0
+Spec == Init /\ [][Next]_vars /\ WF_n(C) /\ (\A p \in P : WF_vars((\E k \in 0..1 : B(p, k))))
+P0 == ((ENABLED (\E p \in P : p # 1 /\ A(p))) ~> (ENABLED (2 < n /\ C)))
+P1 == (\A q \in P : ([]<>(ENABLED B(q, n))))
+P2 == (<>(n = f[2]))
+P3 == (<>[][D]_vars)
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+CONSTANT P = {1, 2}
+=====
+\* TLC: P0 no, P1 no, P3 no
+EXTENDS Integers
+CONSTANT P
+VARIABLES f, n
+vars == <<f, n>>
+A(p) == f' = [f EXCEPT ![p] = 2] /\ UNCHANGED n
+A2(p) == n = 1 /\ n' \in {0, n} /\ f' = [f EXCEPT ![p] = (@+1)%3]
+B(p, k) == f' = [f EXCEPT ![p] = f[p]] /\ UNCHANGED n
+C == n' \in {0, 0} /\ f' = [q \in P |-> 2]
+D == (IF 2 > n THEN f' = [f EXCEPT ![1] = n] ELSE UNCHANGED f) /\ n' = (n+1)%3
+Next == 
+  \/ C 
+  \/ \E p \in P : A2(p) 
+  \/ D 
+  \/ \E p \in P, k \in 0..2 : B(p, k)
+Init == f \in [P -> {0}] /\ n = 0
+Spec == Init /\ [][Next]_vars /\ (\A p \in P : WF_vars((A(p) \/ A2(p)))) /\ (\A p \in P : p = 1 => SF_vars((A(p) \/ A2(p)))) /\ (\A p \in P \ {1} : WF_vars((A(p) \/ C)))
+P0 == [][A(1)]_vars
+P1 == ([]<><<B(1, n)>>_<<f, n>>)
+P3 == ((n+1)%3 = 0)
+Lim == (\E q \in P : 2 # f[q])
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+CONSTANT P = {1, 2}
+CONSTRAINT Lim
+=====
+\* TLC: P0 yes, P1 no, P2 yes, P3 no
+EXTENDS Integers
+CONSTANT P
+VARIABLES f, n
+vars == <<f, n>>
+A(p) == n' = (n+1)%3 /\ UNCHANGED f
+A2(p) == f[p] > 0 /\ n = n /\ f' = [f EXCEPT ![p] = (n+1)%3] /\ n' = f[p]
+B(p, k) == (k # 1 /\ n # 0) /\ f' = [f EXCEPT ![p] = (@+1)%3] /\ UNCHANGED n
+C == (\A q \in P : 2 > 1) /\ n' = 0 /\ UNCHANGED f
+D == n' = f[2] /\ UNCHANGED f
+Next == 
+  \/ \E p \in P : A2(p) 
+  \/ D
+Init == f \in [P -> {0}] /\ n \in {0,2}
+Spec == Init /\ [][Next]_vars /\ (\A p \in P \ {1} : WF_vars(B(p, 1)))
+P0 == [][A(1)]_vars
+P1 == ((n+1)%3 = 2)
+P2 == (\E q \in P : (((f[q] > (f[q]+1)%3 /\ 0 > 0)) ~> (1 = 0)))
+P3 == ([]<>((1 > 2 \/ 1 < 0)))
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+CONSTANT P = {1, 2}
+=====
+\* TLC: P1 no, P2 no, P3 no
+EXTENDS Integers
+CONSTANT P
+VARIABLES f, n
+vars == <<f, n>>
+A(p) == n # 0 /\ 2 = (f[p]+1)%3 /\ f' = [f EXCEPT ![p] = (@+1)%3] /\ n' = f'[1]
+A2(p) == 2 < (f[p]+1)%3 /\ n' = 0 /\ UNCHANGED f
+B(p, k) == f' = [f EXCEPT ![p] = k] /\ UNCHANGED n
+C == f[1] # n /\ 0 = (n+1)%3 /\ f' = [q \in P |-> 0] /\ UNCHANGED n
+D == (\A q \in P : 0 < 1) /\ (\A q \in P : (f[q]+1)%3 > (f[q]+1)%3) /\ n' = (n+1)%3 /\ UNCHANGED f
+Next == 
+  \/ C 
+  \/ \E p \in P : A(p) \/ A2(p) 
+  \/ \E p \in P : \E k \in 0..2 : B(p, k) 
+  \/ D 
+  \/ \E p \in P : A2(p)
+Init == f \in [P -> {0}] /\ n \in {0,2}
+Spec == Init /\ [][Next]_vars /\ WF_vars((\E p \in P : A(p)))
+P1 == [][C]_vars
+P2 == (<>(ENABLED A2(2)))
+P3 == [][C]_vars
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+CONSTANT P = {1, 2}
+=====
+\* TLC: P0 no, P1 yes, P2 no, P3 no
+EXTENDS Integers
+CONSTANT P
+VARIABLES f, n
+vars == <<f, n>>
+A(p) == n # (n+1)%3 /\ n = n /\ n' = (n+1)%3 /\ UNCHANGED f
+A2(p) == 1 < (n+1)%3 /\ n' \in {0, 2} /\ f' = [f EXCEPT ![p] = (@+1)%3]
+B(p, k) == f[p] # 0 /\ n' \in {0, k} /\ f' = [f EXCEPT ![p] = k]
+C == ((\A q \in P : 2 < (f[q]+1)%3) \/ f[1] = 1) /\ (IF 0 < 2 THEN f' = [q \in P |-> 1] ELSE UNCHANGED f) /\ n' = 0
+D == ((\E q \in P : 1 < f[q]) => (n+1)%3 < f[1]) /\ f' = [f EXCEPT ![1] = 0] /\ UNCHANGED n
+Next == 
+  \/ D 
+  \/ \E p \in P : A2(p) 
+  \/ \E p \in P : A(p) \/ A2(p) 
+  \/ \E k \in 0..2, p \in P : B(p, k) 
+  \/ C
+Init == f \in [P -> {0}] /\ n = 1
+Spec == Init /\ [][Next]_vars /\ (\A p \in P : SF_vars((\E k \in 0..2 : k < n /\ B(p, k)))) /\ (\A p \in P : SF_vars(B(p, 1))) /\ SF_<<f, n>>((f[1] < 1 /\ C))
+P0 == []((n+1)%3 # 1)
+P1 == ([]<>((\E q \in P : (f[q]+1)%3 > 0)))
+P2 == (<>[]((n+1)%3 < f[2]))
+P3 == ((ENABLED (\E p \in P : B(p, f[p]))) ~> (ENABLED C))
+ALim == f'[1] <= f[1] \/ n' = n
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+CONSTANT P = {1, 2}
+ACTION_CONSTRAINT ALim
+=====
+\* TLC: P0 no, P1 no, P2 yes
+EXTENDS Integers
+CONSTANT P
+VARIABLES f, n
+vars == <<f, n>>
+A(p) == n = n /\ f[p] < f[p] /\ n' \in {0, (n+1)%3} /\ f' = [f EXCEPT ![p] = 0]
+A2(p) == f' = [f EXCEPT ![p] = 0] /\ n' = (f[p]+1)%3
+B(p, k) == k > n /\ (IF n > 0 THEN f' = [f EXCEPT ![p] = 2] ELSE UNCHANGED f) /\ n' = k
+C == (IF f[1] > n THEN f' = [q \in P |-> (f[q]+1)%3] ELSE UNCHANGED f) /\ n' = 2
+D == f[2] = 2 /\ (n+1)%3 > (n+1)%3 /\ n' = n /\ UNCHANGED f
+Next == 
+  \/ \E k \in 0..2, p \in P : B(p, k) 
+  \/ C 
+  \/ \E p \in P : A(p) 
+  \/ D
+Init == f \in [P -> {0}] /\ n = 0
+Spec == Init /\ [][Next]_vars /\ WF_f((\E p \in P : p # 1 /\ A(p))) /\ SF_vars((\E p \in P : A(p)))
+P0 == ([]<>(ENABLED A(1)))
+P1 == ((0 = (n+1)%3) ~> (ENABLED (\E p \in P : p # 1 /\ A(p))))
+P2 == ((<>[](ENABLED Next)) \/ ((f[2] > (n+1)%3) ~> (ENABLED (2 > f[1] /\ C))))
+ALim == n' > 0 \/ f' # f
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+CONSTANT P = {1, 2}
+ACTION_CONSTRAINT ALim
+=====
+\* TLC: P0 no, P1 yes, P2 yes, P3 no
+EXTENDS Integers
+CONSTANT P
+VARIABLES f, n
+vars == <<f, n>>
+A(p) == n # f[p] /\ f' = [f EXCEPT ![p] = (@+1)%3] /\ n' = f'[1]
+A2(p) == ((f[p]+1)%3 < 2 /\ (n+1)%3 # (f[p]+1)%3) /\ (IF 0 # 1 THEN f' = [f EXCEPT ![p] = f[p]] ELSE UNCHANGED f) /\ n' = 1
+B(p, k) == k # 0 /\ n # k /\ n' = k /\ UNCHANGED f
+C == f' = [q \in P |-> 1] /\ UNCHANGED n
+D == (n+1)%3 > n /\ 2 > n /\ UNCHANGED f /\ UNCHANGED n
+Next == 
+  \/ \E p \in P : A(p) \/ A2(p) 
+  \/ \E p \in P : A2(p) 
+  \/ D
+Init == f \in [P -> {0}] /\ n \in {0,2}
+Spec == Init /\ [][Next]_vars /\ (\A p \in P : p = 1 => SF_vars(A2(p)))
+P0 == [][A(1)]_vars
+P1 == (<>[](ENABLED (\E p \in P, k \in 0..2 : B(p, k) /\ k # f[p])))
+P2 == (((n+1)%3 < (n+1)%3) ~> (ENABLED (\E p \in P : A(p))))
+P3 == [][C]_vars
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+CONSTANT P = {1, 2}
+=====
+\* TLC: P0 yes, P1 no, P2 yes, P3 yes
+EXTENDS Integers
+CONSTANT P
+VARIABLES f, n
+vars == <<f, n>>
+A(p) == f[p] < (n+1)%3 /\ 1 < (n+1)%3 /\ n' = n /\ UNCHANGED f
+A2(p) == n > n /\ 2 < f[p] /\ f' = [f EXCEPT ![p] = (@+1)%3] /\ n' = 1
+B(p, k) == f' = [f EXCEPT ![p] = (@+1)%3] /\ UNCHANGED n
+C == f' = [q \in P |-> (f[q]+1)%3] /\ UNCHANGED n
+D == 0 # (n+1)%3 /\ (n+1)%3 > f[1] /\ (IF f[1] > (n+1)%3 THEN f' = [f EXCEPT ![1] = 2] ELSE UNCHANGED f) /\ n' = f[1]
+Next == 
+  \/ \E p \in P : \E k \in 0..2 : B(p, k) 
+  \/ \E p \in P : A2(p)
+Init == f \in [P -> {0}] /\ n = 1
+Spec == Init /\ [][Next]_vars /\ WF_vars(((1 = 1 /\ 0 < 1) /\ C)) /\ (\A p \in P : SF_f(A(p)))
+P0 == [][C]_<<n>>
+P1 == [][A(1)]_vars
+P2 == [][(\E p \in P : B(p, f[p]))]_vars
+P3 == \A p \in P : ((~ENABLED (2 = n /\ A(p))) => (<>((n+1)%3 > n)))
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+CONSTANT P = {1, 2}
+=====
+\* TLC: P0 no, P1 no, P2 no, P3 yes
+EXTENDS Integers
+CONSTANT P
+VARIABLES f, n
+vars == <<f, n>>
+A(p) == 1 = f[p] /\ n' = n /\ UNCHANGED f
+A2(p) == 0 > f[p] /\ 0 < (f[p]+1)%3 /\ n' \in {0, 1} /\ f' = [f EXCEPT ![p] = (@+1)%3]
+B(p, k) == 1 = n /\ k < f[p] /\ n' = 0 /\ UNCHANGED f
+C == UNCHANGED f /\ UNCHANGED n
+D == 2 = 0 /\ n' = n /\ UNCHANGED f
+Next == 
+  \/ \E p \in P : \E k \in 0..2 : B(p, k) 
+  \/ C 
+  \/ \E p \in P : A(p) \/ A2(p) 
+  \/ \E p \in P : A2(p) 
+  \/ D
+Init == f \in [P -> {0}] /\ n \in {0,2}
+Spec == Init /\ [][Next]_vars /\ (\A p \in P : p = 1 => WF_f(A2(p)))
+P0 == ([]<>(ENABLED (\E p \in P : p # 1 /\ A(p))))
+P1 == (\E q \in P : ([]<>(2 = (f[q]+1)%3)))
+P2 == (<>[](f[1] > 0))
+P3 == (([]<>((n+1)%3 < 1)) => ([]<>(ENABLED C)))
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+CONSTANT P = {1, 2}
+=====
+\* TLC: P0 yes, P1 no, P2 no
+EXTENDS Integers
+CONSTANT P
+VARIABLES f, n
+vars == <<f, n>>
+A(p) == f[p] = n /\ 1 = f[p] /\ f' = [f EXCEPT ![p] = f[p]] /\ n' = (n+1)%3
+A2(p) == (IF (n+1)%3 < (n+1)%3 THEN f' = [f EXCEPT ![p] = (@+1)%3] ELSE UNCHANGED f) /\ n' = (n+1)%3
+B(p, k) == k > k /\ f' = [f EXCEPT ![p] = (@+1)%3] /\ n' = f'[1]
+C == 1 > (n+1)%3 /\ n < 0 /\ n' \in {0, 0} /\ UNCHANGED f
+D == 1 # 2 /\ (IF f[2] > (n+1)%3 THEN f' = [f EXCEPT ![1] = 2] ELSE UNCHANGED f) /\ n' = 0
+Next == 
+  \/ \E p \in P : A2(p) 
+  \/ C 
+  \/ \E p \in P : A(p) 
+  \/ D 
+  \/ \E k \in 0..2, p \in P : B(p, k)
+Init == f \in [P -> {0}] /\ n = 0
+Spec == Init /\ [][Next]_vars /\ (\A p \in P : SF_vars((\E k \in 0..1 : B(p, k)))) /\ (\A p \in P : WF_vars((A(p) \/ C)) /\ SF_<<f, n>>((\E k \in 0..1 : B(p, k))))
+P0 == (<>(ENABLED D))
+P1 == ([]<>(ENABLED (\E p \in P : p # 1 /\ A(p))))
+P2 == (~(<>(f[2] = f[2])))
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+CONSTANT P = {1, 2}
+=====
+\* TLC: P0 no, P1 no, P2 yes, P3 yes
+EXTENDS Integers
+CONSTANT P
+VARIABLES f, n
+vars == <<f, n>>
+RECURSIVE Fib(_)
+Fib(k) == IF k <= 1 THEN k + n ELSE Fib(k - 2) + 1
+Old(a) == a
+New(a) == a'
+Twice(a) == a' + a
+Plus(a, b) == a + b
+Sum(a) == a + f[1] + n
+Tot == f[1] + f[2]
+Fun == [p \in P |-> f[p] + n]
+Ap(Op(_), a) == Op(a)
+Next == \E p \in P : f[p] < 2 /\ f' = [f EXCEPT ![p] = @ + 1] /\ n' = (n + p) % 3
+Init == f = [p \in P |-> 0] /\ n = 0
+Spec == Init /\ [][Next]_vars
+P0 == [][(f[1]' = 1 /\ f[2] = 1) => [UNCHANGED vars]_vars]_vars
+P1 == [][(f[1]' = 0 /\ f[2] = 0) => ([f EXCEPT ![1] = (LET b3 == Tot IN b3 + b3)]'[2]) % 2 = 0]_vars
+P2 == [][(f[1]' = 0 /\ f[2] = 1) => (Ap(LAMBDA u2 : (IF (f'[1] < n') THEN n ELSE u2), Plus(f[1], n)) # Sum((LET b1 == 1 IN b1 + b1)))]_n
+P3 == [][(f[1]' = 0 /\ f[2] = 2) => (Sum(Tot)) % 2 = 0]_vars
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+CONSTANT P = {1, 2}
+=====
+\* TLC: P0 yes, P1 no, P3 yes
+EXTENDS Integers
+CONSTANT P
+VARIABLES f, n
+vars == <<f, n>>
+RECURSIVE Fib(_)
+Fib(k) == IF k <= 1 THEN k + n ELSE Fib(k - 2) + 1
+Old(a) == a
+New(a) == a'
+Twice(a) == a' + a
+Plus(a, b) == a + b
+Sum(a) == a + f[1] + n
+Tot == f[1] + f[2]
+Fun == [p \in P |-> f[p] + n]
+Ap(Op(_), a) == Op(a)
+Next == \E p \in P : f[p] < 2 /\ f' = [f EXCEPT ![p] = @ + 1] /\ n' = (n + p) % 3
+Init == f = [p \in P |-> 0] /\ n = 0
+Spec == Init /\ [][Next]_vars
+P0 == [][(f[1]' = 1 /\ f[2] = 2) => ((((LET b2 == Sum(1) IN b2 + b2) + (IF n > 0 THEN (f[2] + 1) ELSE Fun[1])))') % 3 # 0]_vars
+P1 == [][(f[1]' = 0 /\ f[2] = 1) => (Sum(Sum(f[1])) = (LET g2(z2) == Sum(f[1]) IN g2((IF (2 < 1) THEN f[1] ELSE f'[1]))))]_vars
+P3 == [][(f[1]' = 2 /\ f[2] = 0) => (Sum(Fun[1])) % 3 # 0]_n
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+CONSTANT P = {1, 2}
+=====
+\* TLC: P0 yes, P1 yes, P2 yes, P3 no
+EXTENDS Integers
+CONSTANT P
+VARIABLES f, n
+vars == <<f, n>>
+RECURSIVE Fib(_)
+Fib(k) == IF k <= 1 THEN k + n ELSE Fib(k - 2) + 1
+Old(a) == a
+New(a) == a'
+Twice(a) == a' + a
+Plus(a, b) == a + b
+Sum(a) == a + f[1] + n
+Tot == f[1] + f[2]
+Fun == [p \in P |-> f[p] + n]
+Ap(Op(_), a) == Op(a)
+Next == \E p \in P : f[p] < 2 /\ f' = [f EXCEPT ![p] = @ + 1] /\ n' = (n + p) % 3
+Init == f = [p \in P |-> 0] /\ n = 0
+Spec == Init /\ [][Next]_vars
+P0 == [][(f[1]' = 2 /\ f[2] = 1) => (Plus((f[2])', Fib(f[2])) \in {Old(Sum(1)), (CHOOSE h2 \in 0..9 : h2 = Old(1) % 10)})]_f
+P1 == [][(f[1]' = 2 /\ f[2] = 2) => ((Fun[1])') % 3 # 0]_n
+P2 == [][(f[1]' = 0 /\ f[2] = 1) => ((LET a4 == (LET g3(z3) == (Sum(f[2]))' IN g3(Sum(Sum(n)))) IN ((LET b2 == Tot IN b2 + b2))')) % 2 = 0]_n
+P3 == [][(f[1]' = 0 /\ f[2] = 1) => ((CHOOSE h4 \in 0..9 : h4 = Fib(Tot) % 10)) % 3 # 0]_vars
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+CONSTANT P = {1, 2}
+=====
+\* TLC: P0 yes, P1 no, P2 no, P3 yes
+EXTENDS Integers
+CONSTANT P
+VARIABLES f, n
+vars == <<f, n>>
+RECURSIVE Fib(_)
+Fib(k) == IF k <= 1 THEN k + n ELSE Fib(k - 2) + 1
+Old(a) == a
+New(a) == a'
+Twice(a) == a' + a
+Plus(a, b) == a + b
+Sum(a) == a + f[1] + n
+Tot == f[1] + f[2]
+Fun == [p \in P |-> f[p] + n]
+Ap(Op(_), a) == Op(a)
+Next == \E p \in P : f[p] < 2 /\ f' = [f EXCEPT ![p] = @ + 1] /\ n' = (n + p) % 3
+Init == f = [p \in P |-> 0] /\ n = 0
+Spec == Init /\ [][Next]_vars
+P0 == [][(f[1]' = 1 /\ f[2] = 0) => ((IF UNCHANGED <<n, f>> THEN Sum(Fun[1]) ELSE (CHOOSE h3 \in 0..9 : h3 = [f EXCEPT ![1] = Ap(LAMBDA u1 : f[1], n'), ![2] = @ + Old(1)][2] % 10))) % 3 # 0]_vars
+P1 == [][(f[1]' = 0 /\ f[2] = 1) => ([q2 \in P |-> Fib(q2)][2] <= New((IF n > 0 THEN f[1] ELSE f[1])))]_vars
+P2 == [][(f[1]' = 1 /\ f[2] = 2) => ~((n = n') => (\E q1 \in 0..n : (f'[1] # f[1])))]_vars
+P3 == [][(f[1]' = 0 /\ f[2] = 2) => (Ap(LAMBDA u4 : Fib(Fib((n + f[1]))), ((LET g2(z2) == Fib(n) IN g2(Ap(New, f[1]))) + (CHOOSE h2 \in 0..9 : h2 = (LET g1(z1) == z1 IN g1(n)) % 10)))) % 3 # 0]_f
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+CONSTANT P = {1, 2}
+=====
+\* TLC: P0 no, P1 yes, P2 yes, P3 yes
+EXTENDS Integers
+CONSTANT P
+VARIABLES f, n
+vars == <<f, n>>
+RECURSIVE Fib(_)
+Fib(k) == IF k <= 1 THEN k + n ELSE Fib(k - 2) + 1
+Old(a) == a
+New(a) == a'
+Twice(a) == a' + a
+Plus(a, b) == a + b
+Sum(a) == a + f[1] + n
+Tot == f[1] + f[2]
+Fun == [p \in P |-> f[p] + n]
+Ap(Op(_), a) == Op(a)
+Next == \E p \in P : f[p] < 2 /\ f' = [f EXCEPT ![p] = @ + 1] /\ n' = (n + p) % 3
+Init == f = [p \in P |-> 0] /\ n = 0
+Spec == Init /\ [][Next]_vars
+P0 == [][(f[1]' = 1 /\ f[2] = 1) => ([f EXCEPT ![1] = (LET g3(z3) == New((IF n > 0 THEN n ELSE n)) IN g3([q2 \in P |-> (LET a1 == f[1] IN a1)][2])), ![2] = @ + [f EXCEPT ![1] = (IF [(n # 1)]_n THEN Ap(Twice, f[1]) ELSE Old(n)), ![2] = @ + [q2 \in P |-> (LET g1(z1) == q2 IN g1(f[1]))][1]][2]][2]) % 2 = 0]_vars
+P1 == [][(f[1]' = 0 /\ f[2] = 2) => (Ap(Twice, (IF n > 0 THEN Sum(Fib(1)) ELSE Fib(Fib(n))))) % 3 # 0]_n
+P2 == [][(f[1]' = 2 /\ f[2] = 1) => ((LET a2 == [f EXCEPT ![1] = Tot]'[1] IN [q1 \in P |-> n][2]) <= [f EXCEPT ![1] = Sum(n), ![2] = @ + Plus(n', n')][2])]_f
+P3 == [][(f[1]' = 0 /\ f[2] = 0) => (Plus(Old(Tot), [q3 \in P |-> Plus(Ap(New, f[2]), Old(q3))][1])) % 2 = 0]_n
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+CONSTANT P = {1, 2}
+=====
+\* TLC: P0 no, P1 yes, P2 yes, P3 no
+EXTENDS Integers
+CONSTANT P
+VARIABLES f, n
+vars == <<f, n>>
+RECURSIVE Fib(_)
+Fib(k) == IF k <= 1 THEN k + n ELSE Fib(k - 2) + 1
+Old(a) == a
+New(a) == a'
+Twice(a) == a' + a
+Plus(a, b) == a + b
+Sum(a) == a + f[1] + n
+Tot == f[1] + f[2]
+Fun == [p \in P |-> f[p] + n]
+Ap(Op(_), a) == Op(a)
+Next == \E p \in P : f[p] < 2 /\ f' = [f EXCEPT ![p] = @ + 1] /\ n' = (n + p) % 3
+Init == f = [p \in P |-> 0] /\ n = 0
+Spec == Init /\ [][Next]_vars
+P0 == [][(f[1]' = 2 /\ f[2] = 0) => (\A q3 \in P : (Sum(Tot) # Sum(f[1])))]_n
+P1 == [][(f[1]' = 1 /\ f[2] = 2) => ((LET g2(z2) == Plus(n, n) IN g2(New(1))) < ((CHOOSE h1 \in 0..9 : h1 = n' % 10) + (CHOOSE h1 \in 0..9 : h1 = 2 % 10)))]_vars
+P2 == [][(f[1]' = 2 /\ f[2] = 1) => (Plus((Sum(Tot) + (Fib(Tot) + New(n))), (IF (Old(f[1]) # Ap(Old, 1)) THEN Ap(LAMBDA u2 : Fib(f[2]), Ap(LAMBDA u1 : 2, n')) ELSE (LET g2(z2) == Fib(n) IN g2(Ap(Old, Tot)))))) % 3 # 0]_n
+P3 == [][(f[1]' = 1 /\ f[2] = 0) => (Ap(Twice, Fun[1])) % 2 = 0]_vars
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+CONSTANT P = {1, 2}
+=====
+\* TLC: P0 no, P1 yes, P2 no, P3 yes
+EXTENDS Integers
+CONSTANT P
+VARIABLES f, n
+vars == <<f, n>>
+RECURSIVE Fib(_)
+Fib(k) == IF k <= 1 THEN k + n ELSE Fib(k - 2) + 1
+Old(a) == a
+New(a) == a'
+Twice(a) == a' + a
+Plus(a, b) == a + b
+Sum(a) == a + f[1] + n
+Tot == f[1] + f[2]
+Fun == [p \in P |-> f[p] + n]
+Ap(Op(_), a) == Op(a)
+Next == \E p \in P : f[p] < 2 /\ f' = [f EXCEPT ![p] = @ + 1] /\ n' = (n + p) % 3
+Init == f = [p \in P |-> 0] /\ n = 0
+Spec == Init /\ [][Next]_vars
+P0 == [][(f[1]' = 2 /\ f[2] = 0) => (New(Fib(Tot))) % 3 # 0]_vars
+P1 == [][(f[1]' = 1 /\ f[2] = 1) => (Old(Fun[1]) # Sum(Tot))]_vars
+P2 == [][(f[1]' = 2 /\ f[2] = 0) => ((Fun[1])') % 2 = 0]_vars
+P3 == [][(f[1]' = 1 /\ f[2] = 2) => (Old(Tot) <= Sum(Sum(1)))]_vars
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+CONSTANT P = {1, 2}
+=====
+\* TLC: P0 no, P1 no, P2 yes, P3 no
+EXTENDS Integers
+CONSTANT P
+VARIABLES f, n
+vars == <<f, n>>
+I == INSTANCE A WITH a <- n, b <- f, K <- P
+A(p) == n = p /\ f' = [f EXCEPT ![p] = (@ + 1) % 3] /\ UNCHANGED n
+C == n >= 0 /\ n' = (n+1)%3 /\ UNCHANGED f
+Next == C \/ \E p \in P : A(p)
+Init == f = [p \in P |-> 0] /\ n = 0
+Spec == Init /\ [][Next]_vars /\ WF_vars(C)
+P0 == I!S
+P1 == I!Inv
+P2 == I!Ev
+P3 == [][I!Up \/ I!Go(1)]_I!v
+\* A
+EXTENDS Integers
+CONSTANT K
+VARIABLES a, b
+Up == a' = a + 1 /\ UNCHANGED b
+Go(k) == a # k /\ a' = k /\ TRUE
+Nx == Up \/ \E k \in K : Go(k)
+v == <<a, b>>
+S == a = 0 /\ [][Nx]_v
+T == S /\ WF_v(Nx)
+Inv == [](a < 2)
+Ev == [](a = 1 => <>(a # 1))
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+CONSTANT P = {1, 2}
+=====
+\* TLC: P0 no, P1 yes, P2 no, P3 no
+EXTENDS Integers
+CONSTANT P
+VARIABLES f, n
+vars == <<f, n>>
+I == INSTANCE A WITH a <- (IF n = 0 THEN 0 ELSE 1), b <- f, K <- P
+A(p) == n # p /\ f' = [f EXCEPT ![p] = (@ + 1) % 2] /\ n' = n
+C == n = 0 /\ n' = (n+1)%2 /\ UNCHANGED f
+Next == C \/ \E p \in P : A(p)
+Init == f = [p \in P |-> 0] /\ n = 0
+Spec == Init /\ [][Next]_vars /\ WF_vars(Next)
+P0 == I!S
+P1 == I!Inv
+P2 == I!Ev
+P3 == [][I!Up \/ I!Go(1)]_vars
+\* A
+EXTENDS Integers
+CONSTANT K
+VARIABLES a, b
+Up == a' = a + 1 /\ b' = b
+Go(k) == TRUE /\ a' = k /\ TRUE
+Nx == Up \/ \E k \in K : Go(k)
+v == <<a, b>>
+S == a = 0 /\ [][Nx]_v
+T == S /\ (\A k \in K : WF_v(Go(k)))
+Inv == [](a < 2)
+Ev == [](a = 1 => <>(a # 1))
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+CONSTANT P = {1, 2}
+=====
+\* TLC: P0 no, P1 no, P3 no
+EXTENDS Integers
+CONSTANT P
+VARIABLES f, n
+vars == <<f, n>>
+I == INSTANCE A WITH a <- n, b <- f[2], K <- P
+A(p) == n # p /\ f' = [f EXCEPT ![p] = (@ + 1) % 2] /\ UNCHANGED n
+C == n >= 0 /\ n' = 1 /\ UNCHANGED f
+Next == C \/ \E p \in P : A(p)
+Init == f = [p \in P |-> 0] /\ n = 0
+Spec == Init /\ [][Next]_vars /\ WF_vars(Next)
+P0 == I!S
+P1 == I!Inv
+P2 == I!T
+P3 == [][I!Nx]_I!v
+\* A
+EXTENDS Integers
+CONSTANT K
+VARIABLES a, b
+Up == a' = (a+1) % 3 /\ b' = b
+Go(k) == TRUE /\ a' = k /\ b' = b
+Nx == Up \/ \E k \in K : Go(k)
+v == <<a, b>>
+S == a = 0 /\ [][Nx]_v
+T == S /\ (\A k \in K : WF_v(Go(k)))
+Inv == [](a < 1)
+Ev == [](a = 1 => <>(a # 1))
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+CONSTANT P = {1, 2}
+=====
+\* TLC: P0 no, P1 yes, P2 yes, P3 no
+EXTENDS Integers
+CONSTANT P
+VARIABLES f, n
+vars == <<f, n>>
+I == INSTANCE A WITH a <- n, b <- f[2], K <- P
+A(p) == TRUE /\ f' = [f EXCEPT ![p] = (@ + 1) % 2] /\ n' = f'[1]
+C == n >= 0 /\ n' = (n+1)%3 /\ UNCHANGED f
+Next == C \/ \E p \in P : A(p)
+Init == f = [p \in P |-> 0] /\ n = 0
+Spec == Init /\ [][Next]_vars /\ \A p \in P : WF_vars(A(p))
+P0 == I!S
+P1 == I!Inv
+P2 == I!Ev
+P3 == [][I!Up]_n
+\* A
+EXTENDS Integers
+CONSTANT K
+VARIABLES a, b
+Up == a' = 1 /\ b' = b
+Go(k) == b = k /\ a' \in {0, k} /\ TRUE
+Nx == Up \/ \E k \in K : Go(k)
+v == <<a, b>>
+S == a = 0 /\ [][Nx]_v
+T == S /\ WF_v(Up)
+Inv == [](a < 3)
+Ev == [](a = 1 => <>(a # 1))
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+CONSTANT P = {1, 2}
+=====
+\* TLC: P1 yes, P2 no
+EXTENDS Integers
+CONSTANT P
+VARIABLES f, n
+vars == <<f, n>>
+I == INSTANCE A WITH a <- f[1], b <- f, K <- P
+A(p) == TRUE /\ f' = [f EXCEPT ![p] = (@ + 1) % 3] /\ n' = n
+C == n >= 0 /\ n' = (n+1)%3 /\ UNCHANGED f
+Next == C \/ \E p \in P : A(p)
+Init == f = [p \in P |-> 0] /\ n = 0
+Spec == Init /\ [][Next]_vars /\ WF_vars(C)
+P0 == I!S
+P1 == I!Inv
+P2 == I!Ev
+P3 == [][\E k \in P : I!Go(k)]_I!v
+\* A
+EXTENDS Integers
+CONSTANT K
+VARIABLES a, b
+Up == a' = (a+1) % 3 /\ b' = b
+Go(k) == b = k /\ a' = k /\ TRUE
+Nx == Up \/ \E k \in K : Go(k)
+v == <<a, b>>
+S == a = 0 /\ [][Nx]_v
+T == S /\ WF_v(Nx)
+Inv == [](a < 4)
+Ev == [](a = 1 => <>(a # 1))
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+CONSTANT P = {1, 2}
+=====
+\* TLC: P0 yes, P1 no, P2 yes, P3 no
+EXTENDS Integers
+CONSTANT P
+VARIABLES f, n
+vars == <<f, n>>
+I == INSTANCE A WITH a <- (f[1] + f[2]), b <- f, K <- P
+A(p) == n # p /\ f' = [f EXCEPT ![p] = (@ + 1) % 2] /\ UNCHANGED n
+C == n < 2 /\ n' = 1 /\ UNCHANGED f
+Next == C \/ \E p \in P : A(p)
+Init == f = [p \in P |-> 0] /\ n = 0
+Spec == Init /\ [][Next]_vars /\ WF_vars(Next)
+P0 == I!S
+P1 == I!Inv
+P2 == I!Ev
+P3 == [][I!Up]_I!v
+\* A
+EXTENDS Integers
+CONSTANT K
+VARIABLES a, b
+Up == a' = (a + 1) % 2 /\ TRUE
+Go(k) == a # k /\ a' \in {0, k} /\ TRUE
+Nx == Up \/ \E k \in K : Go(k)
+v == <<a, b>>
+S == a = 0 /\ [][Nx]_v
+T == S /\ WF_v(Up)
+Inv == [](a < 1)
+Ev == [](a = 1 => <>(a # 1))
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+CONSTANT P = {1, 2}
+=====
+\* TLC: P0 yes, P1 no, P2 no, P3 yes
+EXTENDS Integers
+CONSTANT P
+VARIABLES f, n
+vars == <<f, n>>
+I == INSTANCE A WITH a <- n, b <- 0, K <- P
+A(p) == f[p] = 0 /\ f' = [f EXCEPT ![p] = (@ + 1) % 2] /\ n' = f'[1]
+C == n = 0 /\ n' = (n+1)%2 /\ UNCHANGED f
+Next == C \/ \E p \in P : A(p)
+Init == f = [p \in P |-> 0] /\ n = 0
+Spec == Init /\ [][Next]_vars /\ WF_vars(Next)
+P0 == I!S
+P1 == I!Inv
+P2 == I!Ev
+P3 == [][I!Nx]_I!v
+\* A
+EXTENDS Integers
+CONSTANT K
+VARIABLES a, b
+Up == a' = (a + 1) % 2 /\ TRUE
+Go(k) == a # k /\ a' \in {0, k} /\ b' = b
+Nx == Up \/ \E k \in K : Go(k)
+v == <<a, b>>
+S == a = 0 /\ [][Nx]_v
+T == S /\ WF_v(Nx)
+Inv == [](a < 1)
+Ev == [](a = 1 => <>(a # 1))
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+CONSTANT P = {1, 2}
+=====
+\* TLC: P0 no, P1 yes, P2 no, P3 no
+EXTENDS Integers
+CONSTANT P
+VARIABLES f, n
+vars == <<f, n>>
+I == INSTANCE A WITH a <- n, b <- f, K <- P
+A(p) == n = p /\ f' = [f EXCEPT ![p] = (@ + 1) % 3] /\ n' = n
+C == n = 0 /\ n' = 1 /\ UNCHANGED f
+Next == C \/ \E p \in P : A(p)
+Init == f = [p \in P |-> 0] /\ n = 0
+Spec == Init /\ [][Next]_vars /\ \A p \in P : WF_vars(A(p))
+P0 == I!S
+P1 == I!Inv
+P2 == I!T
+P3 == [][\E k \in P : I!Go(k)]_vars
+\* A
+EXTENDS Integers
+CONSTANT K
+VARIABLES a, b
+Up == a' = (a+1) % 3 /\ UNCHANGED b
+Go(k) == a = k /\ a' \in {0, k} /\ UNCHANGED b
+Nx == Up \/ \E k \in K : Go(k)
+v == <<a, b>>
+S == a = 0 /\ [][Nx]_v
+T == S /\ (\A k \in K : WF_v(Go(k)))
+Inv == [](a < 4)
+Ev == [](a = 1 => <>(a # 1))
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+CONSTANT P = {1, 2}

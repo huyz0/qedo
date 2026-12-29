@@ -3,7 +3,7 @@
 use crate::flat::{self, Rule};
 use crate::lexer::{lex, Tok};
 use crate::names::{resolve, standard, File, Problem};
-use crate::{cfg, steps, time, to_qedo};
+use crate::{cfg, enabled, steps, time, to_qedo};
 use qedo_core::diagnostic::Diagnostic;
 use std::collections::HashSet;
 
@@ -53,12 +53,7 @@ pub fn import(
     let mut spec = flat::flatten(module, modules, &settings, &config)?;
     let time = time::read(&mut spec)?;
     // What the text does not have yet.
-    let rules = [
-        ("rules about time", &spec.properties),
-        ("limits", &spec.constraints),
-        ("limits", &spec.action_constraints),
-        ("a check after the run", &spec.postconditions),
-    ];
+    let rules = [("a check after the run", &spec.postconditions)];
     let left = rules
         .iter()
         .find_map(|(what, all)| Some((what, all.first()?)));
@@ -78,7 +73,8 @@ pub fn import(
         Some(next) => steps::plain(&mut spec, &next.action)?,
         None => Vec::new(),
     };
-    let text = to_qedo::write(&spec, root, &starts, &all_steps)?;
+    let enabled = enabled::find(&mut spec, &starts, &all_steps, &time);
+    let text = to_qedo::write(&spec, root, &starts, &all_steps, &time, &enabled)?;
     let mut notes = spec.notes;
     notes.extend(time.notes);
     Ok(Imported { text, notes })

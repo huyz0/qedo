@@ -5,12 +5,14 @@
 use super::code::*;
 use super::form::{convert, form, never_equal, shape, stops, Form, Function, Refused};
 use super::names::{clean, Global, Locals};
+use crate::enabled::Enabled;
 use crate::flat::Spec;
 use crate::names::{Bound as TlaBound, Names as Binder, *};
 use crate::types::find::{Find, Location, Meaning, Out};
 use crate::types::{number, Constant, Name, Plain, TypeId, NOTHING};
 use crate::write_out::problem_at;
 use qedo_core::span::Span;
+use std::cell::OnceCell;
 use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
@@ -117,6 +119,10 @@ pub type CaseKey = (usize, bool, Vec<usize>);
 pub struct Around(Option<(Rc<str>, Code)>);
 
 impl Around {
+    pub fn nothing() -> Around {
+        Around(None)
+    }
+
     /// `found` with the value of the name.
     pub fn around(self, found: Written) -> Written {
         let Some((name, value)) = self.0 else {
@@ -132,6 +138,7 @@ impl Around {
 pub struct Writer<'a> {
     pub spec: &'a Spec,
     pub find: Find<'a>,
+    pub enabled: &'a Enabled,
     pub global: Global,
     pub defs: Vec<Def>,
     pub cases: HashMap<CaseKey, usize>,
@@ -149,15 +156,22 @@ pub struct Writer<'a> {
     pub groups: HashMap<Name, usize>,
     pub members: Vec<Vec<Name>>,
     pub forms: HashMap<TypeId, Form>,
+    /// For definitions about a step, the one that looks back from the state after it.
+    pub backs: HashMap<usize, usize>,
+    /// Whether `'` is allowed now.
+    pub in_step: bool,
+    /// For each definition, whether it is about a step.
+    pub steps: OnceCell<Vec<bool>>,
 }
 
 impl<'a> Writer<'a> {
-    pub fn new(spec: &'a Spec, find: Find<'a>) -> Writer<'a> {
+    pub fn new(spec: &'a Spec, find: Find<'a>, enabled: &'a Enabled) -> Writer<'a> {
         let global = Global::new(spec);
         let locals = Rc::new(Locals::new(&global.taken));
         Writer {
             spec,
             find,
+            enabled,
             global,
             defs: Vec::new(),
             cases: HashMap::new(),
@@ -170,6 +184,9 @@ impl<'a> Writer<'a> {
             groups: HashMap::new(),
             members: Vec::new(),
             forms: HashMap::new(),
+            backs: HashMap::new(),
+            in_step: false,
+            steps: OnceCell::new(),
         }
     }
 
@@ -460,6 +477,7 @@ impl<'a> Writer<'a> {
         while let Some(term) = waiting.pop() {
             order.push(term);
             match &*term.kind {
+                TermKind::Op(op, _) if op.name == "ENABLED" => {}
                 TermKind::Op(op, args) if is_about_sets(op.name) => waiting.push(&args[0]),
                 TermKind::Op(..) if self.with_endless(term, env).is_some() => {
                     waiting.extend(self.with_endless(term, env).map(|(set, _)| set));
@@ -486,8 +504,23 @@ impl<'a> Writer<'a> {
                     let found = self.filtered(left, endless, op.name == "\\cap", term, env)?;
                     (found, depth + 1)
                 }
-                TermKind::Op(op, _) if ["UNCHANGED", "ENABLED", "'"].contains(&op.name) => {
-                    return Err(self.not_a_value(term, env));
+                TermKind::Op(op, _) if ["UNCHANGED", "'"].contains(&op.name) => {
+                    if !self.in_step {
+                        return Err(self.not_a_value(term, env));
+                    }
+                    let (value, depth) = done.pop().expect("the operand comes first");
+                    let found = match op.name {
+                        "'" => Written {
+                            code: Rc::new(Node::Next(value.code)),
+                            of: value.of,
+                        },
+                        _ => self.truth(unchanged(&value.code)),
+                    };
+                    (found, depth)
+                }
+                TermKind::Op(op, args) if op.name == "ENABLED" => {
+                    let code = self.enabled(&args[0], env)?;
+                    (self.truth(code), 0)
                 }
                 TermKind::Op(op, args) => {
                     let parts = done.split_off(done.len() - args.len());
@@ -529,8 +562,9 @@ impl<'a> Writer<'a> {
     }
 
     fn not_a_value(&self, term: &Term, env: &Env) -> Box<Problem> {
-        let help = "only a step or a rule about time can have it";
-        self.problem(term, env, "this is no value", help)
+        let help = "only a step or a rule about time can have it. If `ENABLED` asks for it \
+                    through a parameter, write it in the place of the parameter";
+        self.problem(term, env, "this is about a step, not a value", help)
     }
 
     pub fn name(&mut self, name: Name) -> Written {
@@ -888,7 +922,23 @@ impl<'a> Writer<'a> {
                 Written { code, of }
             }
             TermKind::Except { base, changes } => self.except(base, changes, term, env)?,
-            TermKind::Action { .. } | TermKind::Fair { .. } | TermKind::Free { .. } => {
+            // `[A]_v` or `<<A>>_v`
+            TermKind::Action {
+                changes,
+                action,
+                sub,
+            } => {
+                if !self.in_step {
+                    return Err(self.not_a_value(term, env));
+                }
+                let same = unchanged(&self.write(sub, env)?.code);
+                let action = self.condition(action, env)?;
+                self.truth(match changes {
+                    true => join(Op::And, vec![not(&same), action]),
+                    false => join(Op::Or, vec![same, action]),
+                })
+            }
+            TermKind::Fair { .. } | TermKind::Free { .. } => {
                 return Err(self.not_a_value(term, env));
             }
         })
@@ -1222,6 +1272,16 @@ impl<'a> Writer<'a> {
             }
         };
         Ok(Written { code, of })
+    }
+}
+
+/// `UNCHANGED v`
+pub fn unchanged(value: &Code) -> Code {
+    match &**value {
+        Node::Tuple(items) | Node::List(items) => {
+            join(Op::And, items.iter().map(unchanged).collect())
+        }
+        _ => row(Op::Equal, value.clone(), Rc::new(Node::Next(value.clone()))),
     }
 }
 

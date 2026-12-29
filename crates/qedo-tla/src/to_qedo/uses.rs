@@ -4,7 +4,7 @@
 //! in other forms. Those that say the same become one.
 
 use super::code::*;
-use super::expr::is_about_sets;
+use super::expr::{is_about_sets, Around};
 use super::expr::{Arg, Bound, CaseKey, Closure, Def, Env, Waiting, Writer, Written};
 use super::form::{form, is_one_kind};
 use super::names::short;
@@ -21,6 +21,9 @@ const MAX_LEVEL: usize = 40;
 /// One more than what is used, so that those are refused by their number.
 const MAX_LOOK: usize = MAX_LEVEL + 1;
 const MAX_WRITTEN_OUT: usize = 5_000;
+
+/// How many parts the value of a parameter may have that is written at each of its places.
+const MAX_SIZE: usize = 10_000;
 
 /// A use of a definition: the names in its text, and what the parameters get.
 struct Entered<'a> {
@@ -51,6 +54,86 @@ impl<'a> Writer<'a> {
             }
             _ => false,
         }
+    }
+
+    /// Whether a term is about a step, as `x' + 1`.
+    pub fn is_step(&self, term: &'a Term, env: &Env<'a>) -> bool {
+        let mut waiting = vec![term];
+        while let Some(term) = waiting.pop() {
+            let is_own = match &*term.kind {
+                TermKind::Op(op, _) if op.name == "ENABLED" => continue,
+                TermKind::Op(op, _) => ["'", "UNCHANGED"].contains(&op.name),
+                TermKind::Action { .. } => true,
+                TermKind::Use { def, .. } => self.is_step_def(*def),
+                TermKind::Local(id, _) => match env.get(*id) {
+                    Some(Bound::Term(outer)) => self.is_step(outer.term, &outer.env),
+                    _ => false,
+                },
+                _ => false,
+            };
+            if is_own {
+                return true;
+            }
+            waiting.extend(term.kind.inside());
+        }
+        false
+    }
+
+    /// Whether the text of a definition has something about a step in it, maybe through others. Its
+    /// level may be lower, as the one of `F(1)` with `F(a) == 2`, if the argument is about a step.
+    fn is_step_def(&self, def: DefId) -> bool {
+        self.steps.get_or_init(|| {
+            let mut found = vec![false; self.spec.defs.len()];
+            let mut users = vec![Vec::new(); found.len()];
+            for (at, def) in self.spec.defs.iter().enumerate() {
+                let FlatBody::Term(body) = &def.body else {
+                    continue;
+                };
+                let mut waiting = vec![body];
+                while let Some(term) = waiting.pop() {
+                    match &*term.kind {
+                        TermKind::Op(op, _) if op.name == "ENABLED" => continue,
+                        TermKind::Op(op, _) => {
+                            found[at] |= ["'", "UNCHANGED"].contains(&op.name);
+                        }
+                        TermKind::Action { .. } => found[at] = true,
+                        TermKind::Use { def, .. } => users[def.at()].push(at),
+                        _ => {}
+                    }
+                    waiting.extend(term.kind.inside());
+                }
+            }
+            let mut waiting: Vec<_> = (0..found.len()).filter(|at| found[*at]).collect();
+            while let Some(at) = waiting.pop() {
+                for user in std::mem::take(&mut users[at]) {
+                    if !std::mem::replace(&mut found[user], true) {
+                        waiting.push(user);
+                    }
+                }
+            }
+            found
+        })[def.at()]
+    }
+
+    /// Whether the text of a definition is about a step, maybe because of an operator that it gets
+    /// or that is around it. It is written out where it is used: `F(a) == a' = a` with a variable
+    /// for `a` is about both of its values.
+    fn is_about_step(&mut self, def: DefId, args: &[Arg<'a>], env: &Env<'a>) -> bool {
+        if !self.in_step {
+            return false;
+        }
+        let flat = &self.spec.defs[def.at()];
+        let is_given = flat.params.iter().zip(args).any(|(id, arg)| match arg {
+            Arg::Term(arg) => self.spec.locals[id.at()].args > 0 && self.is_step(arg, env),
+            _ => false,
+        });
+        let mut around = self.find.names_around_def(def).into_iter();
+        self.is_step_def(def)
+            || is_given
+            || around.any(|id| match env.get(id) {
+                Some(Bound::Term(outer)) => self.is_step(outer.term, &outer.env),
+                _ => false,
+            })
     }
 
     /// `f[key]`, where `f` is such a function.
@@ -359,6 +442,24 @@ impl<'a> Writer<'a> {
             }
             FlatBody::Term(body) => body,
         };
+        if self.is_about_step(def, &args, env) {
+            if flat.recursive {
+                let message = "Qedo cannot look at a step in a definition that uses itself";
+                let help = "take the parts with `'` out of it";
+                return Err(self.problem(term, env, message, help));
+            }
+            let inner = self.inside(term, def, args, env)?;
+            // The values of the parameters stand at each of their places.
+            let is_long = |(_, bound): &(_, Bound)| match bound {
+                Bound::Value(value) => value.code.is_longer(MAX_SIZE),
+                _ => false,
+            };
+            if inner.names[env.names.len()..].iter().any(is_long) {
+                let help = "Qedo writes out a definition about a step at each use";
+                return Err(self.problem(term, env, "this is too long for Qedo", help));
+            }
+            return self.write(body, &inner);
+        }
         let is_endless = |arg: &Arg<'a>| match arg {
             Arg::Term(arg) => self.is_endless(arg, env),
             Arg::Value(_) => false,
@@ -663,7 +764,11 @@ impl<'a> Writer<'a> {
                         }
                         arg => self.value(arg, env)?,
                     };
-                    let (short, around) = self.with_name(arg, &self.name_of(*id), &inner);
+                    // A name would hide what `'` is about.
+                    let (short, around) = match self.in_step {
+                        true => (arg, Around::nothing()),
+                        false => self.with_name(arg, &self.name_of(*id), &inner),
+                    };
                     inner.names.push((*id, Bound::Value(short)));
                     names.push(around);
                 }

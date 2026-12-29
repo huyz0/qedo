@@ -767,13 +767,11 @@ impl<'a> Find<'a> {
                 self.kinds.record(&all)
             }
             TermKind::Records(fields) => {
-                let mut all = BTreeMap::new();
+                let mut all = Vec::new();
                 for (name, set) in fields {
-                    let set = self.type_of(set)?;
-                    all.insert(name.clone(), self.kinds.member(set));
+                    all.push((name.clone(), self.type_of(set)?));
                 }
-                let record = self.kinds.record(&all);
-                self.kinds.set(record)
+                self.kinds.records(&all)
             }
             TermKind::Except { base, changes } => {
                 let mut found = self.type_of(base)?;

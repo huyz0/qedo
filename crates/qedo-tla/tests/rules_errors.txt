@@ -1,0 +1,162 @@
+EXTENDS Integers
+VARIABLE x
+Init == x = 0
+Next == x' = 1 - x
+Rule == \A n \in Nat : <>(x = n)
+\* cfg
+INIT Init
+NEXT Next
+PROPERTY Rule
+=====
+EXTENDS Integers
+VARIABLE x
+Init == x = 0
+Next == x' = 1 - x
+Rule == (\A a, b \in 1..40 : <>(x = a + b)) \/ x = 0
+\* cfg
+INIT Init
+NEXT Next
+PROPERTY Rule
+=====
+EXTENDS Integers
+VARIABLE x
+Init == x = 0
+Next == x' = 1 - x
+Rule == (\E a \in 1..600 : <>(x = a) /\ []<>(x = 0)) => x = 0
+\* cfg
+INIT Init
+NEXT Next
+PROPERTY Rule
+=====
+EXTENDS Integers
+VARIABLE x
+Init == x = 0
+Next == x' = 1 - x
+RECURSIVE Is(_)
+Is(k) == IF k = 0 THEN x' = 0 ELSE Is(k - 1)
+Rule == [][Is(2)]_x
+\* cfg
+INIT Init
+NEXT Next
+PROPERTY Rule
+=====
+EXTENDS Integers
+VARIABLE x
+Init == x = 0
+Next == x' = 1 - x
+I == INSTANCE A WITH a <- x + 1
+Rule == I!Live
+\* A
+VARIABLE a
+Live == WF_a(a' = 1)
+\* cfg
+INIT Init
+NEXT Next
+PROPERTY Rule
+=====
+EXTENDS Integers
+VARIABLE x
+Init == x = 0
+Next == x' = 1 - x
+RECURSIVE Can(_)
+Can(k) == IF k = 0 THEN x' = 0 ELSE x' = 1 /\ ENABLED Can(k - 1)
+Rule == [](ENABLED Can(1))
+\* cfg
+INIT Init
+NEXT Next
+PROPERTY Rule
+=====
+EXTENDS Integers
+VARIABLE x
+Init == x = 0
+Next == x' = 1 - x
+Can == ENABLED (\A k \in 1..2 : x' = k)
+Rule == <>Can
+\* cfg
+INIT Init
+NEXT Next
+PROPERTY Rule
+=====
+EXTENDS Integers
+VARIABLE x
+Init == x = 0
+I == INSTANCE A WITH a <- x, b <- x + 0
+Spec == Init /\ [][I!Step]_x /\ I!Live
+Rule == <>(x = 1)
+\* A
+EXTENDS Integers
+VARIABLES a, b
+Step == a' = 1 - a /\ b' > 0
+Live == WF_a(Step)
+\* cfg
+SPECIFICATION Spec
+PROPERTY Rule
+=====
+EXTENDS Integers
+VARIABLE x
+Init == x = 0
+A0 == x < 5 /\ x' = x
+A1 == ENABLED A0 /\ ENABLED A0 /\ x' = x
+A2 == ENABLED A1 /\ ENABLED A1 /\ x' = x
+A3 == ENABLED A2 /\ ENABLED A2 /\ x' = x
+A4 == ENABLED A3 /\ ENABLED A3 /\ x' = x
+A5 == ENABLED A4 /\ ENABLED A4 /\ x' = x
+A6 == ENABLED A5 /\ ENABLED A5 /\ x' = x
+A7 == ENABLED A6 /\ ENABLED A6 /\ x' = x
+A8 == ENABLED A7 /\ ENABLED A7 /\ x' = x
+A9 == ENABLED A8 /\ ENABLED A8 /\ x' = x
+A10 == ENABLED A9 /\ ENABLED A9 /\ x' = x
+A11 == ENABLED A10 /\ ENABLED A10 /\ x' = x
+Next == x' = 1 - x
+Rule == [](ENABLED A11)
+\* cfg
+INIT Init
+NEXT Next
+PROPERTY Rule
+=====
+EXTENDS Integers
+VARIABLE x
+Init == x = 0
+Next == x' = 1 - x
+Can(A) == ENABLED A
+Rule == [](Can(Next))
+\* cfg
+INIT Init
+NEXT Next
+PROPERTY Rule
+=====
+EXTENDS Integers
+VARIABLE x
+Init == x = 0
+Next(f) == x' = f[1]
+Rule == <>(x = 3)
+Spec == Init /\ [][\E f \in [1..2 -> 0..1] : Next(f)]_x /\ \A f \in [1..2 -> 0..1] : WF_x(Next(f) /\ x # f[2])
+\* cfg
+SPECIFICATION Spec
+PROPERTY Rule
+=====
+EXTENDS Integers
+VARIABLE x
+D0(a) == a >= 0
+D1(a) == x' >= a /\ D0(a + a)
+D2(a) == x' >= a /\ D1(a + a)
+D3(a) == x' >= a /\ D2(a + a)
+D4(a) == x' >= a /\ D3(a + a)
+D5(a) == x' >= a /\ D4(a + a)
+D6(a) == x' >= a /\ D5(a + a)
+D7(a) == x' >= a /\ D6(a + a)
+D8(a) == x' >= a /\ D7(a + a)
+D9(a) == x' >= a /\ D8(a + a)
+D10(a) == x' >= a /\ D9(a + a)
+D11(a) == x' >= a /\ D10(a + a)
+D12(a) == x' >= a /\ D11(a + a)
+D13(a) == x' >= a /\ D12(a + a)
+D14(a) == x' >= a /\ D13(a + a)
+D15(a) == x' >= a /\ D14(a + a)
+Init == x = 0
+Next == x' = 1 - x
+Spec == Init /\ [][Next]_x
+Rule == [][D15(x)]_x
+\* cfg
+SPECIFICATION Spec
+PROPERTY Rule
