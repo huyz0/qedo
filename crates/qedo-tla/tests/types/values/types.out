@@ -139,19 +139,19 @@ x69 = [q EXCEPT ![9] = "s"]
 x70 = [q EXCEPT ![1] = @ + 1, ![2] = -@]
     list of (int)
 x71 = [<<1, "b">> EXCEPT ![2] = 5]
-    <<1, 5 | "b">>
+    <<1, 5>>
 x72 = [<<1, "b">> EXCEPT ![Len(q) - 1] = {}]
     <<1 | set {}, "b" | set {}>>
 x73 = [[a |-> 0] EXCEPT !.a = {}]
-    [a: 0 | set {}]
+    [a: set {}]
 x74 = [[a |-> 0] EXCEPT !["a"] = {}]
-    [a: 0 | set {}]
+    [a: set {}]
 x75 = [[a |-> 0] EXCEPT !.b = 3]
     [a: 0]
 x76 = [[a |-> 0, b |-> 0] EXCEPT ![str] = "t"]
     [a: 0 | "t", b: 0 | "t"]
 x77 = [[a |-> <<1, 2>>] EXCEPT !.a[2] = TRUE]
-    [a: <<1, TRUE | 2>>]
+    [a: <<1, TRUE>>]
 x78 = [[p \in Proc |-> 0] EXCEPT ![a] = "s"]
     map {a, b, c} to (0 | "s")
 x79 = Append(q, 5)
@@ -269,7 +269,7 @@ x134 = [i \in {} |-> Head(<<>>)]
 x135 = IF N > 2 THEN 1 ELSE {}[1]
     1
 x136 = IF N > 2 THEN 1 ELSE Tail("abc")
-    1
+    1 | unknown
 x137 = Range(q)
     set of (int)
 x138 = Range([a |-> "x"])

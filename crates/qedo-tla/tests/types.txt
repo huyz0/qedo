@@ -167,3 +167,25 @@ Next == x1' \in Int /\ UNCHANGED x2
 CONSTANT a = a
 INIT Init
 NEXT Next
+=====
+EXTENDS Integers, Sequences, TLC
+VARIABLES x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14
+Init ==
+    /\ x1 \in {"", 1}
+    /\ x2 = "a" \o "b"
+    /\ x3 = Tail(x1) \o <<x1>>
+    /\ x4 = TLCGet(1)
+    /\ x5 = JavaTime
+    /\ x6 = [i \in x4 |-> x4[i]]
+    /\ x7 = {i \in x4 : TRUE} \cup {i + 1 : i \in x4}
+    /\ x8 = x4 \X {1}
+    /\ x9 = [x4 -> {1}]
+    /\ x10 = SelectSeq(x4, LAMBDA e : TRUE)
+    /\ x11 = [x4 EXCEPT ![1] = 2]
+    /\ x12 = Print(x4, 5)
+    /\ x13 = CHOOSE e \in STRING : TRUE
+    /\ x14 = (x4 = 1)
+Next == x1' = ToString(1) /\ UNCHANGED <<x2, x3>>
+\* cfg
+INIT Init
+NEXT Next

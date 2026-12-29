@@ -1,7 +1,8 @@
 //! What the operators of TLA+ and of its standard modules make of the types of their arguments.
 //!
 //! Each takes from an argument only the kinds that it can work on. TLC ends with a mistake for
-//! others, or it never gets there. If nothing is left, the result is [`NOTHING`].
+//! others, or it never gets there. If nothing is left, the result is [`NOTHING`]. What may be
+//! unknown gives something unknown.
 
 use super::kind::*;
 use std::collections::{BTreeMap, BTreeSet};
@@ -51,20 +52,30 @@ impl Kinds {
     }
 
     /// The type of the members of a set.
-    pub fn member(&self, set: TypeId) -> TypeId {
-        self.get(set).set.as_ref().map_or(NOTHING, |set| set.of)
+    pub fn member(&mut self, set: TypeId) -> TypeId {
+        let of = self.get(set).set.as_ref().map_or(NOTHING, |set| set.of);
+        self.pass(of, &[set])
+    }
+
+    /// `found`, which may also be unknown if one of `args` is.
+    pub fn pass(&mut self, found: TypeId, args: &[TypeId]) -> TypeId {
+        if !args.iter().any(|arg| self.get(*arg).is_unknown) {
+            return found;
+        }
+        let unknown = self.unknown();
+        self.join(found, unknown)
     }
 
     /// `f[key]`, and `r.key` with a string.
     pub fn apply(&mut self, function: TypeId, key: TypeId) -> TypeId {
-        let Some(function) = self.function_in(function) else {
-            return NOTHING;
+        let found = match self.function_in(function) {
+            None => NOTHING,
+            Some(of) => match self.known(key).and_then(|key| self.parts(&of, &key)) {
+                Some(parts) => self.all(&parts),
+                None => of.value,
+            },
         };
-        let parts = self.known(key).and_then(|key| self.parts(&function, &key));
-        match parts {
-            Some(parts) => self.all(&parts),
-            None => function.value,
-        }
+        self.pass(found, &[function])
     }
 
     /// The types that the value of `key` has, if they are known for each key.
@@ -96,40 +107,44 @@ impl Kinds {
         let old = self.apply(function, *key);
         let new = self.except(old, rest, value);
         let Some(mut of) = self.function_in(function) else {
-            return NOTHING;
+            return self.pass(NOTHING, &[function]);
         };
+        // The place of a known key gets the new value. If it may be another key, it is not known
+        // which one keeps the old value.
         let known = self.known(*key);
-        let place = match &known {
-            Some(Constant::Int(place)) => usize::try_from(place - 1).ok(),
-            _ => None,
+        let mut parts = |own: Constant, part: TypeId| match &known {
+            Some(key) if *key == own => new,
+            Some(_) => part,
+            None => self.join(part, new),
         };
-        let name = match &known {
-            Some(Constant::Name(Name::String(name))) => Some(name),
-            _ => None,
-        };
-        let is_open = known.is_none();
-        of.value = self.join(of.value, new);
-        of.tuple = of.tuple.map(|parts| {
-            let parts = parts.iter().enumerate();
-            let joined = parts.map(|(at, part)| match is_open || Some(at) == place {
-                true => self.join(*part, new),
-                false => *part,
-            });
-            joined.collect()
+        of.tuple = of.tuple.map(|old| {
+            let places = (1..).map(Constant::Int);
+            places
+                .zip(&*old)
+                .map(|(own, part)| parts(own, *part))
+                .collect()
         });
         of.shapes = of.shapes.map(|shapes| {
             let mut all = Shapes::new();
             for (names, values) in &*shapes {
                 let fields = names.iter().zip(&**values);
-                let joined = fields.map(|(own, part)| match is_open || Some(own) == name {
-                    true => self.join(*part, new),
-                    false => *part,
-                });
-                all.insert(names.clone(), joined.collect());
+                let fields = fields
+                    .map(|(name, part)| parts(Constant::Name(Name::String(name.clone())), *part));
+                all.insert(names.clone(), fields.collect());
             }
             Rc::new(all)
         });
-        self.function_of(of)
+        let all: Option<Vec<_>> = match (&of.tuple, &of.shapes) {
+            (Some(tuple), _) => Some(tuple.to_vec()),
+            (None, Some(shapes)) => Some(shapes.values().flat_map(|all| all.to_vec()).collect()),
+            (None, None) => None,
+        };
+        of.value = match all {
+            Some(all) => self.all(&all),
+            None => self.join(of.value, new),
+        };
+        let found = self.function_of(of);
+        self.pass(found, &[function])
     }
 
     /// A function with a known type for each key.
@@ -213,7 +228,7 @@ impl Kinds {
     }
 
     /// `S \X T`
-    pub fn product(&mut self, sets: &[TypeId]) -> TypeId {
+    fn product(&mut self, sets: &[TypeId]) -> TypeId {
         let Some(sets) = sets
             .iter()
             .map(|set| self.set_in(*set))
@@ -266,11 +281,13 @@ impl Kinds {
 
     /// `[S -> T]`
     pub fn functions(&mut self, from: TypeId, into: TypeId) -> TypeId {
+        let both = [from, into];
         let (Some(from), Some(into)) = (self.set_in(from), self.set_in(into)) else {
-            return NOTHING;
+            return self.pass(NOTHING, &both);
         };
         let function = self.function(&from, into.of);
-        self.set(function)
+        let found = self.set(function);
+        self.pass(found, &both)
     }
 
     fn numbers_in(&mut self, a: TypeId, b: TypeId) -> Option<(Plain<i64>, Plain<i64>)> {
@@ -386,9 +403,60 @@ impl Kinds {
         }
     }
 
+    /// Whether `TLCGet` gives a number for this.
+    fn is_count(&self, id: TypeId) -> bool {
+        let counts = [
+            "level",
+            "distinct",
+            "queue",
+            "generated",
+            "diameter",
+            "duration",
+        ];
+        match self.known(id) {
+            Some(Constant::Name(Name::String(name))) => counts.contains(&&*name),
+            _ => false,
+        }
+    }
+
+    fn has_names(&self, id: TypeId) -> bool {
+        !self.get(id).names.is_empty()
+    }
+
+    /// `Append`, `Tail`, `SubSeq` or `\o`, for lists.
+    fn lists(&mut self, name: &str, one: TypeId, two: TypeId) -> TypeId {
+        let Some(of) = self.function_in(one) else {
+            return NOTHING;
+        };
+        let more = match name {
+            "Append" => two,
+            "\\o" => match self.function_in(two) {
+                Some(other) => other.value,
+                None => return NOTHING,
+            },
+            _ => NOTHING,
+        };
+        let value = self.join(of.value, more);
+        self.list(value)
+    }
+
     /// An operator of the language, or of a standard module, whose arguments are all values.
-    /// Some, such as `ToString`, give what Qedo has no values for. That is [`NOTHING`] too.
     pub fn operator(&mut self, name: &str, args: &[TypeId]) -> TypeId {
+        // To list the members of a large set again at each use takes long.
+        if let Some(found) = self.results.get(name).and_then(|all| all.get(args)) {
+            return *found;
+        }
+        let mut found = self.result(name, args);
+        let truth = self.truth();
+        if found != truth && name != "Print" {
+            found = self.pass(found, args);
+        }
+        let results = self.results.entry(name.into()).or_default();
+        results.insert(args.to_vec(), found);
+        found
+    }
+
+    fn result(&mut self, name: &str, args: &[TypeId]) -> TypeId {
         let one = args.first().copied().unwrap_or_default();
         let two = args.get(1).copied().unwrap_or_default();
         match name {
@@ -400,6 +468,7 @@ impl Kinds {
             }
             ".." => self.range(one, two),
             "\\cup" | "\\cap" | "\\" => self.sets(name, one, two),
+            "\\X" => self.product(args),
             "SUBSET" => self.subsets(one),
             "UNION" => self.union(one),
             "DOMAIN" => self.domain(one),
@@ -418,7 +487,7 @@ impl Kinds {
                 self.set(list)
             }
             // Strings have a length too.
-            "Len" if !self.get(one).names.is_empty() => self.number(),
+            "Len" if self.has_names(one) => self.number(),
             "Len" => match self.function_in(one) {
                 Some(of) => match of.keys {
                     Some(keys) => self.int(Plain::One(keys.len() as i64)),
@@ -430,21 +499,13 @@ impl Kinds {
                 let first = self.int(Plain::One(1));
                 self.apply(one, first)
             }
-            "Append" | "Tail" | "SubSeq" | "\\o" => {
-                let Some(of) = self.function_in(one) else {
-                    return NOTHING;
-                };
-                let more = match name {
-                    "Append" => two,
-                    "\\o" => match self.function_in(two) {
-                        Some(other) => other.value,
-                        None => return NOTHING,
-                    },
-                    _ => NOTHING,
-                };
-                let value = self.join(of.value, more);
-                self.list(value)
+            // TLC also puts strings together.
+            "Tail" | "SubSeq" | "\\o" if self.has_names(one) || self.has_names(two) => {
+                let list = self.lists(name, one, two);
+                let unknown = self.unknown();
+                self.join(list, unknown)
             }
+            "Append" | "Tail" | "SubSeq" | "\\o" => self.lists(name, one, two),
             "Cardinality" => match self.set_in(one) {
                 None => NOTHING,
                 Some(set) => match set.exact {
@@ -497,7 +558,14 @@ impl Kinds {
                 }
             },
             "RandomElement" => self.member(one),
-            _ => NOTHING,
+            "JavaTime" => self.number(),
+            "TLCGet" if self.is_count(one) => self.number(),
+            "Real" | "Any" => {
+                let of = self.unknown();
+                self.set(of)
+            }
+            // `ToString`, `TLCGet` and others that Qedo has no values for.
+            _ => self.unknown(),
         }
     }
 

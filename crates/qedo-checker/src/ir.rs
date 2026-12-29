@@ -705,8 +705,11 @@ pub struct Settings {
     pub symmetry: bool,
     /// Skip orders of steps that cannot matter (`skip orders on`).
     pub skip_orders: bool,
-    /// Slots left out of state identity (`ignore x`, TLC's VIEW).
+    /// Slots left out of state identity (`ignore x`, TLC's VIEW). With
+    /// `ignore all but e`, those of every `var`.
     pub ignore: Vec<Slot>,
+    /// What `ignore all but` keeps of them.
+    pub all_but: Option<E>,
 }
 
 /// Steps per run when simulating without `max depth`.
@@ -725,6 +728,18 @@ impl Settings {
             Engine::Simulate => &[],
         }
     }
+
+    /// Whether states can be the same that differ in some variables.
+    pub fn ignores(&self) -> bool {
+        !self.ignored().is_empty() || self.view().is_some()
+    }
+
+    /// The expression of `ignore all but`, unless a simulation tells all
+    /// states apart.
+    pub fn view(&self) -> Option<&E> {
+        let all_but = self.all_but.as_ref();
+        all_but.filter(|_| self.engine == Engine::Explore)
+    }
 }
 
 impl Default for Settings {
@@ -740,6 +755,7 @@ impl Default for Settings {
             seed: 1,
             symmetry: true,
             skip_orders: false,
+            all_but: None,
             ignore: vec![],
         }
     }

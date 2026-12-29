@@ -321,15 +321,8 @@ impl<'a> Levels<'a> {
     pub fn new(spec: &'a Spec) -> Levels<'a> {
         let mut in_let = HashSet::new();
         for def in &spec.defs {
-            let mut waiting = Vec::new();
             if let FlatBody::Term(term) = &def.body {
-                waiting.push(term);
-            }
-            while let Some(term) = waiting.pop() {
-                if let TermKind::Let { defs, .. } = &*term.kind {
-                    in_let.extend(defs.iter().copied());
-                }
-                waiting.extend(term.kind.inside());
+                add_lets(term, &mut in_let);
             }
         }
         let mut ranks = vec![0; spec.defs.len()];
@@ -365,6 +358,7 @@ impl<'a> Levels<'a> {
     /// are too many cases. That does not happen for the terms of [`Spec::defs`].
     pub fn level(&mut self, term: &'a Term) -> Option<Level> {
         self.left = MAX_WORK;
+        add_lets(term, &mut self.in_let);
         self.rank = self.ranks.len();
         let lambda = match &*term.kind {
             TermKind::Lambda(names, body) => self.lambda(term, names, body),
@@ -885,6 +879,17 @@ impl<'a> Levels<'a> {
             });
         }
         id
+    }
+}
+
+/// Adds the definitions of each `LET` in `term`.
+fn add_lets(term: &Term, in_let: &mut HashSet<DefId>) {
+    let mut waiting = vec![term];
+    while let Some(term) = waiting.pop() {
+        if let TermKind::Let { defs, .. } = &*term.kind {
+            in_let.extend(defs.iter().copied());
+        }
+        waiting.extend(term.kind.inside());
     }
 }
 

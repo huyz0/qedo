@@ -68,6 +68,8 @@ pub struct Type {
     pub names: Rc<BTreeSet<Name>>,
     pub set: Option<SetOf>,
     pub function: Option<FunctionOf>,
+    /// Whether there may be values that Qedo has none for, such as text that is put together.
+    pub is_unknown: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -103,6 +105,8 @@ pub struct Kinds {
     depths: Vec<usize>,
     ids: HashMap<Rc<Type>, TypeId>,
     joined: HashMap<(TypeId, TypeId), TypeId>,
+    /// The results of operators, for each list of arguments.
+    pub(super) results: HashMap<Box<str>, HashMap<Vec<TypeId>, TypeId>>,
     /// Whether a type was too deep. Something else stands for it.
     pub is_too_deep: bool,
 }
@@ -115,6 +119,7 @@ impl Default for Kinds {
             depths: vec![0],
             ids: HashMap::from([(nothing, NOTHING)]),
             joined: HashMap::new(),
+            results: HashMap::new(),
             is_too_deep: false,
         }
     }
@@ -160,6 +165,13 @@ impl Kinds {
     pub fn int(&mut self, int: Plain<i64>) -> TypeId {
         self.id(Type {
             int,
+            ..Type::default()
+        })
+    }
+
+    pub fn unknown(&mut self) -> TypeId {
+        self.id(Type {
+            is_unknown: true,
             ..Type::default()
         })
     }
@@ -318,7 +330,11 @@ impl Kinds {
             names,
             set,
             function,
+            is_unknown,
         } = &**kind;
+        if *is_unknown {
+            return None;
+        }
         let mut found = Vec::new();
         match bool {
             Plain::No => {}
@@ -404,6 +420,7 @@ impl Kinds {
             names,
             set,
             function,
+            is_unknown: a.is_unknown || b.is_unknown,
         });
         self.joined.insert(pair, id);
         id
@@ -478,6 +495,7 @@ impl Kinds {
             names,
             set,
             function,
+            is_unknown,
         } = &**self.get(id);
         let mut all = Vec::new();
         match bool {
@@ -527,6 +545,9 @@ impl Kinds {
             } else {
                 all.push(format!("map {from} to ({})", self.show(function.value)));
             }
+        }
+        if *is_unknown {
+            all.push("unknown".to_string());
         }
         match all.is_empty() {
             true => "nothing".to_string(),

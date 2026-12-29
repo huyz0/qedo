@@ -66,7 +66,7 @@ M.tla: error: the values here get deeper and deeper
   |
 4 | Next == x' = {x}
   |         ^^^^^^^^
-  = help: a value holds an older one, as in `x' = {x}`, again and again
+  = help: a value holds an older one, as in `x' = {x}`, or a definition that uses itself adds a level each time
 =====
 EXTENDS Integers
 VARIABLE x
@@ -90,11 +90,11 @@ Next == Do(3, x' = "a")
 INIT Init
 NEXT Next
 -----
-M.tla: error: this uses itself with another action or operator as an argument
- --> 5:13
+M.tla: error: this passes another action or operator to a definition that uses itself
+ --> 5:34
   |
 5 | Do(n, A) == IF n = 0 THEN A ELSE Do(n - 1, A /\ x' = n)
-  |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |                                  ^^^^^^^^^^^^^^^^^^^^^^
   = help: Qedo can only follow the same one again
 =====
 EXTENDS TLC, Sequences
@@ -105,8 +105,8 @@ Next == x' = (CHOOSE v : v \notin {1}) /\ y' = y
 INIT Init
 NEXT Next
 -----
-x : nothing
-y : nothing
+x : unknown
+y : unknown
 =====
 EXTENDS Integers
 VARIABLES x, y
@@ -161,11 +161,11 @@ Next == x' = x
 INIT Init
 NEXT Next
 -----
-M.tla: error: this uses itself with another action or operator as an argument
- --> 5:17
+M.tla: error: this passes another action or operator to a definition that uses itself
+ --> 5:68
   |
 5 | Two(F(_), n) == IF n = 0 THEN F(0) ELSE Two(LAMBDA k : k, n - 1) + Two(LAMBDA k : k + 1, n - 1)
-  |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |                                                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   = help: Qedo can only follow the same one again
 =====
 VARIABLE x
@@ -205,7 +205,7 @@ M.tla: error: the values here get deeper and deeper
   |
 3 | Init == x = {{{{{{{{{{{{{{{{{{{{{1}}}}}}}}}}}}}}}}}}}}}
   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  = help: a value holds an older one, as in `x' = {x}`, again and again
+  = help: a value holds an older one, as in `x' = {x}`, or a definition that uses itself adds a level each time
 =====
 EXTENDS Integers, Sequences, TLC
 CONSTANT a
@@ -249,4 +249,41 @@ x13 : 1 | a
 x14 : set of (int)
 x15 : set of (list of (a))
 x16 : list of (1 | a)
+=====
+EXTENDS Integers, Sequences, TLC
+VARIABLES x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14
+Init ==
+    /\ x1 \in {"", 1}
+    /\ x2 = "a" \o "b"
+    /\ x3 = Tail(x1) \o <<x1>>
+    /\ x4 = TLCGet(1)
+    /\ x5 = JavaTime
+    /\ x6 = [i \in x4 |-> x4[i]]
+    /\ x7 = {i \in x4 : TRUE} \cup {i + 1 : i \in x4}
+    /\ x8 = x4 \X {1}
+    /\ x9 = [x4 -> {1}]
+    /\ x10 = SelectSeq(x4, LAMBDA e : TRUE)
+    /\ x11 = [x4 EXCEPT ![1] = 2]
+    /\ x12 = Print(x4, 5)
+    /\ x13 = CHOOSE e \in STRING : TRUE
+    /\ x14 = (x4 = 1)
+Next == x1' = ToString(1) /\ UNCHANGED <<x2, x3>>
+\* cfg
+INIT Init
+NEXT Next
+-----
+x1 : 1 | "" | unknown
+x2 : unknown
+x3 : unknown
+x4 : unknown
+x5 : int
+x6 : unknown
+x7 : unknown
+x8 : unknown
+x9 : unknown
+x10 : unknown
+x11 : unknown
+x12 : 5
+x13 : unknown
+x14 : bool
 =====

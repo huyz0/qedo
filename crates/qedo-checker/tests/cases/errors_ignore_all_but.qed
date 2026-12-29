@@ -1,0 +1,13 @@
+# Mistakes in `ignore all but`: about more than one state, twice, and mixed
+# with `ignore x`.
+model "Mistakes"
+
+var x: 0..3 = 0
+
+action A:
+    x = (x + 1) mod 4
+
+check:
+    ignore all but was x
+    ignore all but x
+    ignore x

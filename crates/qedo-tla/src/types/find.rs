@@ -9,6 +9,7 @@ use super::kind::*;
 use super::*;
 use crate::flat::{cycles, row, FlatBody, Given};
 use crate::ops::Op;
+use scope::{seen, Scope};
 use std::collections::{BTreeMap, BinaryHeap, HashMap, HashSet};
 
 /// The terms to look at, each as often as needed.
@@ -101,7 +102,7 @@ pub(super) struct Find<'a> {
     /// The cases that read each variable.
     readers: HashMap<SymbolId, HashSet<usize>>,
     constants: HashMap<SymbolId, Rc<Given>>,
-    in_let: HashSet<DefId>,
+    scope: Scope,
     /// The names around a term that it uses, also through the definitions of a `LET`.
     free: HashMap<*const TermKind, Rc<HashSet<LocalId>>>,
     /// For each definition that uses itself, the number of its ring.
@@ -127,22 +128,10 @@ type Out<T> = std::result::Result<T, Box<Problem>>;
 impl<'a> Find<'a> {
     pub fn new(spec: &'a Spec) -> Find<'a> {
         let mut rings = vec![None; spec.defs.len()];
-        for (ring, defs) in cycles::rings_of(&spec.defs).into_iter().enumerate() {
-            for def in defs {
+        let all = cycles::rings_of(&spec.defs);
+        for (ring, defs) in all.iter().enumerate() {
+            for &def in defs {
                 rings[def] = spec.defs[def].recursive.then_some(ring);
-            }
-        }
-        let mut in_let = HashSet::new();
-        for def in &spec.defs {
-            let mut waiting = Vec::new();
-            if let FlatBody::Term(term) = &def.body {
-                waiting.push(term);
-            }
-            while let Some(term) = waiting.pop() {
-                if let TermKind::Let { defs, .. } = &*term.kind {
-                    in_let.extend(defs.iter().copied());
-                }
-                waiting.extend(term.kind.inside());
             }
         }
         Find {
@@ -152,7 +141,7 @@ impl<'a> Find<'a> {
             variables: spec.variables.iter().map(|id| (*id, NOTHING)).collect(),
             readers: HashMap::new(),
             constants: spec.constants.iter().cloned().collect(),
-            in_let,
+            scope: Scope::new(spec, &all),
             free: HashMap::new(),
             rings,
             terms: Vec::new(),
@@ -295,7 +284,7 @@ impl<'a> Find<'a> {
         };
         let help = match self.left {
             0 => "very many ways to use its definitions would have to be looked at",
-            _ => "a value holds an older one, as in `x' = {x}`, again and again",
+            _ => "a value holds an older one, as in `x' = {x}`, or a definition that uses itself adds a level each time",
         };
         Err(self.problem(body, message, help))
     }
@@ -336,43 +325,14 @@ impl<'a> Find<'a> {
         if let Some(free) = self.free.get(&key) {
             return free.clone();
         }
-        let mut names = HashSet::new();
-        let mut done = HashSet::new();
-        let mut waiting = vec![term];
-        while let Some(term) = waiting.pop() {
-            match &*term.kind {
-                TermKind::Local(id, _) => {
-                    names.insert(*id);
-                }
-                TermKind::Use { def, .. } if self.in_let.contains(def) && done.insert(*def) => {
-                    if let FlatBody::Term(body) = &self.spec.defs[def.at()].body {
-                        waiting.push(body);
-                    }
-                }
-                _ => {}
-            }
-            self.left = self.left.saturating_sub(1);
-            waiting.extend(term.kind.inside());
-        }
-        let free = Rc::new(names);
+        let free = Rc::new(self.scope.free(term));
         self.free.insert(key, free.clone());
         free
     }
 
-    /// Those of `names` that `term` uses.
-    fn seen(&mut self, term: &'a Term, names: &[(LocalId, Meaning)]) -> Vec<(LocalId, Meaning)> {
-        if names.is_empty() {
-            return Vec::new();
-        }
-        let free = self.free(term);
-        let used = names.iter().filter(|(name, _)| free.contains(name));
-        let used: BTreeMap<_, _> = used.copied().collect();
-        used.into_iter().collect()
-    }
-
     fn outer(&mut self, term: &'a Term) -> TermId {
         let names = std::mem::take(&mut self.names);
-        let seen: Names = self.seen(term, &names).into();
+        let seen = seen(&self.free(term), &names).into();
         self.names = names;
         self.intern(Outer {
             term,
@@ -399,31 +359,38 @@ impl<'a> Find<'a> {
                 return Ok(Meaning::Term(outer));
             }
         }
-        if takes > 0 || mode != Mode::Value && self.may_assign(term) {
+        if takes > 0 || mode != Mode::Value && self.may_assign(term, 0) {
             return Ok(Meaning::Term(self.outer(term)));
         }
         Ok(Meaning::Value(self.type_of(term)?))
     }
 
     /// Whether a variable may get a value in `term`, or `term` may be that variable. It is enough
-    /// to be right if this is `false`.
-    fn may_assign(&self, term: &'a Term) -> bool {
-        let mut waiting = vec![term];
-        while let Some(term) = waiting.pop() {
-            let found = match &*term.kind {
-                TermKind::Symbol(id, _) => self.spec.symbols[id.at()].variable,
-                TermKind::Use { def, .. } => {
-                    self.spec.defs[def.at()].level > Level::Constant || self.in_let.contains(def)
-                }
-                TermKind::Local(id, _) => matches!(self.meaning_of(*id), Some(Meaning::Term(_))),
-                _ => false,
-            };
-            if found {
-                return true;
+    /// to be right if this is `false`. `uses` counts the definitions around `term`.
+    fn may_assign(&self, term: &Term, uses: usize) -> bool {
+        let may = |term: &Term| self.may_assign(term, uses);
+        match &*term.kind {
+            TermKind::Symbol(id, _) => self.spec.symbols[id.at()].variable,
+            // What a parameter of another definition is, is not looked up.
+            TermKind::Local(id, _) => {
+                uses > 0 || matches!(self.meaning_of(*id), Some(Meaning::Term(_)))
             }
-            waiting.extend(term.kind.inside());
+            TermKind::Use { def, .. } => match &self.spec.defs[def.at()].body {
+                FlatBody::Term(body) => uses == 5 || self.may_assign(body, uses + 1),
+                _ => false,
+            },
+            TermKind::Op(op, _) => {
+                let formulas = ["'", "/\\", "\\/", "=>", "=", "\\in", "\\subseteq"];
+                formulas.contains(&op.name)
+            }
+            TermKind::If([_, yes, no]) => may(yes) || may(no),
+            TermKind::Case { arms, other } => {
+                arms.iter().map(|(_, value)| value).chain(other).any(may)
+            }
+            TermKind::Let { body, .. } => may(body),
+            TermKind::List { .. } | TermKind::Quantified { .. } | TermKind::Action { .. } => true,
+            _ => false,
         }
-        false
     }
 
     /// Gives `names` the members of a set.
@@ -529,7 +496,11 @@ impl<'a> Find<'a> {
                     let both = [false, true].map(Constant::Bool);
                     self.kinds.exact(both.into())
                 }
-                _ => self.kinds.set(NOTHING),
+                // `STRING`
+                _ => {
+                    let any = self.kinds.unknown();
+                    self.kinds.set(any)
+                }
             },
             TermKind::Symbol(id, args) => {
                 let args = self.types_of(args)?;
@@ -550,7 +521,7 @@ impl<'a> Find<'a> {
                     }
                 }
             }
-            TermKind::Use { def, args, .. } => self.call(*def, args, Mode::Value)?,
+            TermKind::Use { def, args, .. } => self.call(term, *def, args, Mode::Value)?,
             TermKind::Lambda(..) => unreachable!("only an argument is a `LAMBDA`"),
             TermKind::Op(..)
             | TermKind::Index(..)
@@ -558,7 +529,7 @@ impl<'a> Find<'a> {
             | TermKind::Free { .. } => unreachable!("this is a row"),
             TermKind::Product(sets) => {
                 let sets = self.types_of(sets)?;
-                self.kinds.product(&sets)
+                self.kinds.operator("\\X", &sets)
             }
             TermKind::List { items, .. } => {
                 self.types_of(items)?;
@@ -610,10 +581,11 @@ impl<'a> Find<'a> {
                 let member = self.kinds.member(set);
                 self.bind(names, member);
                 self.type_of(test)?;
-                match self.kinds.set_in(set) {
+                let found = match self.kinds.set_in(set) {
                     Some(_) => self.kinds.set(member),
                     None => NOTHING,
-                }
+                };
+                self.kinds.pass(found, &[set])
             }
             TermKind::Each { value, bounds } => {
                 self.bounds(bounds)?;
@@ -632,9 +604,9 @@ impl<'a> Find<'a> {
                 let sets = self.bounds(bounds)?;
                 let from = match &*sets {
                     [set] => *set,
-                    _ => self.kinds.product(&sets),
+                    _ => self.kinds.operator("\\X", &sets),
                 };
-                match self.kinds.set_in(from) {
+                let found = match self.kinds.set_in(from) {
                     None => {
                         self.type_of(value)?;
                         NOTHING
@@ -655,7 +627,8 @@ impl<'a> Find<'a> {
                             found = next;
                         }
                     }
-                }
+                };
+                self.kinds.pass(found, &[from])
             }
             TermKind::Functions(from, into) => {
                 let (from, into) = (self.type_of(from)?, self.type_of(into)?);
@@ -743,7 +716,8 @@ impl<'a> Find<'a> {
 
     // --- uses ---
 
-    fn call(&mut self, def: DefId, args: &'a [Term], mode: Mode) -> Out<TypeId> {
+    /// `term` is the use.
+    fn call(&mut self, term: &'a Term, def: DefId, args: &'a [Term], mode: Mode) -> Out<TypeId> {
         let flat = &self.spec.defs[def.at()];
         let before = self.needs.len();
         let mut meanings = Vec::new();
@@ -760,12 +734,13 @@ impl<'a> Find<'a> {
             return Ok(NOTHING);
         }
         let names = self.names.clone();
-        self.call_with(def, &meanings, &names, self.place, mode)
+        self.call_with(term, def, &meanings, &names, self.place, mode)
     }
 
-    /// `names` and `place` are those where the use stands.
+    /// `names` and `place` are those where the use `term` stands.
     fn call_with(
         &mut self,
+        term: &'a Term,
         def: DefId,
         args: &[Meaning],
         names: &[(LocalId, Meaning)],
@@ -773,27 +748,22 @@ impl<'a> Find<'a> {
         mode: Mode,
     ) -> Out<TypeId> {
         let flat = &self.spec.defs[def.at()];
-        let body = match &flat.body {
-            FlatBody::Term(body) => body,
+        match &flat.body {
+            FlatBody::Term(_) => {}
             FlatBody::Given(given) => {
                 let args = self.values(args)?;
                 return Ok(self.given(given, &args));
             }
             FlatBody::Standard(_) => return self.standard(&flat.name, args),
-        };
+        }
         let mut own: Vec<_> = flat
             .params
             .iter()
             .copied()
             .zip(args.iter().copied())
             .collect();
-        if self.in_let.contains(&def) {
-            // Not the parameters of a use of the same definition around this one.
-            let seen = self.seen(body, names);
-            own.extend(
-                seen.into_iter()
-                    .filter(|(name, _)| !flat.params.contains(name)),
-            );
+        if self.scope.around.contains_key(&def) {
+            own.extend(seen(&self.scope.around[&def], names));
         }
         own.sort_unstable_by_key(|(name, _)| *name);
         let ring = self.rings[def.at()];
@@ -806,10 +776,11 @@ impl<'a> Find<'a> {
         let old = self.cases[id].names.clone();
         if old != own {
             let Some(all) = self.join_names(&old, &own) else {
-                self.place.file = flat.place.expect("a term has a place").file;
-                let message = "this uses itself with another action or operator as an argument";
+                self.place.file = place.file;
+                let message =
+                    "this passes another action or operator to a definition that uses itself";
                 let help = "Qedo can only follow the same one again";
-                return Err(self.problem(body, message, help));
+                return Err(self.problem(term, message, help));
             };
             if all != old {
                 self.cases[id].names = all;
@@ -860,7 +831,7 @@ impl<'a> Find<'a> {
                 Ok(self.one(Key::Case(What::Term(outer), mode, own.into())))
             }
             _ if args.is_empty() => Ok(self.one(Key::Case(What::Term(outer), mode, Rc::new([])))),
-            TermKind::Use { def, .. } => self.call_with(*def, args, &names, place, mode),
+            TermKind::Use { def, .. } => self.call_with(term, *def, args, &names, place, mode),
             TermKind::Op(op, _) => {
                 let args = self.values(args)?;
                 Ok(self.kinds.operator(op.name, &args))
@@ -878,15 +849,16 @@ impl<'a> Find<'a> {
         match (name, args) {
             ("SelectSeq" | "SortSeq", [list, _]) => {
                 let list = self.values(&[*list])?[0];
-                Ok(match self.kinds.function_in(list) {
+                let found = match self.kinds.function_in(list) {
                     Some(of) => self.kinds.list(of.value),
                     None => NOTHING,
-                })
+                };
+                Ok(self.kinds.pass(found, &[list]))
             }
             ("BagOfAll", [Meaning::Term(each), bag]) => {
                 let bag = self.values(&[*bag])?[0];
                 let Some(of) = self.kinds.function_in(bag) else {
-                    return Ok(NOTHING);
+                    return Ok(self.kinds.pass(NOTHING, &[bag]));
                 };
                 let key = self.apply(*each, &[Meaning::Value(of.key)], Mode::Value)?;
                 let from = SetOf {
@@ -938,7 +910,7 @@ impl<'a> Find<'a> {
                     self.names.truncate(names);
                 }
                 TermKind::Use { def, args, .. } => {
-                    self.call(*def, args, mode)?;
+                    self.call(term, *def, args, mode)?;
                 }
                 TermKind::Local(id, args) => {
                     if let Some(Meaning::Term(outer)) = self.meaning_of(*id) {

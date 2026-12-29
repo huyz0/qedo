@@ -1,0 +1,56 @@
+State of q:
+/\ q = <<1, 2>>
+/\ q = <<>>
+
+State of x1:
+/\ x1 = 0
+/\ x1 = {"root", "mid", "leaf"}
+
+State of x10:
+/\ x10 = [val |-> 0, prev |-> [val |-> 0, prev |-> <<>>]]
+/\ x10 = [val |-> 1, prev |-> [val |-> 0, prev |-> <<>>]]
+/\ x10 = [val |-> 1, prev |-> [val |-> 1, prev |-> <<>>]]
+
+State of x11:
+/\ x11 = 2
+/\ x11 = 3
+
+State of x12:
+/\ x12 = 0
+/\ x12 = <<"s", {}, 3>>
+
+State of x2:
+/\ x2 = 0
+/\ x2 = 3
+
+State of x3:
+/\ x3 = 0
+/\ x3 = {a, 1, 2}
+
+State of x4:
+/\ x4 = 0
+/\ x4 = 4
+
+State of x5:
+/\ x5 = 0
+/\ x5 = 5
+
+State of x6:
+/\ x6 = 0
+/\ x6 = <<1>>
+
+State of x7:
+/\ x7 = 0
+/\ x7 = 5
+
+State of x8:
+/\ x8 = 0
+/\ x8 = 1
+/\ x8 = 2
+/\ x8 = 3
+/\ x8 = 4
+
+State of x9:
+/\ x9 = 0
+/\ x9 = 2..4
+

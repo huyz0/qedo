@@ -130,6 +130,9 @@ impl Reader<'_> {
 /// Whether `value` is in the type, also in each single fact of it.
 pub fn is_in(kinds: &Kinds, id: TypeId, value: &Constant) -> bool {
     let kind = kinds.get(id);
+    if kind.is_unknown {
+        return true;
+    }
     match value {
         Constant::Bool(value) => kind.bool == Plain::Any || kind.bool == Plain::One(*value),
         Constant::Int(value) => kind.int == Plain::Any || kind.int == Plain::One(*value),

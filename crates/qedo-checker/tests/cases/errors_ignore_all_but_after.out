@@ -1,0 +1,30 @@
+error: `ignore all but` already leaves out all other variables
+ --> 7:20
+  |
+7 |     ignore all but z
+  |                    ^
+  = help: use either `ignore x` lines or one `ignore all but`
+error: `z` is not defined
+ --> 7:20
+  |
+7 |     ignore all but z
+  |                    ^
+  = help: declare it with `var`, `const`, `def` or `type`
+error: `ignore all but` needs a value
+ --> 8:5
+  |
+8 |     ignore all but
+  |     ^^^^^^^^^^^^^^
+  = help: write `ignore x` to leave the variable `x` out, or `ignore all but (x, y mod 2)` to say what counts
+error: `ignore` needs a value
+ --> 9:5
+  |
+9 |     ignore
+  |     ^^^^^^
+  = help: write `ignore x` to leave the variable `x` out, or `ignore all but (x, y mod 2)` to say what counts
+error: unknown check setting `ignore all`
+  --> 10:5
+   |
+10 |     ignore all x
+   |     ^^^^^^^^^^^^
+   = help: settings are: max depth, max states, deadlock on/off, explore only where, ignore, ignore all but, symmetry, skip orders on/off, engine, runs, seed, strategy, memory, int in a..b

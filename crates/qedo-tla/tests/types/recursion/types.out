@@ -1,0 +1,38 @@
+q = <<1, 2>>
+q' = <<>>
+Drain(q, 0)
+    list of (int)
+x1 = 0
+x1' = LET RECURSIVE Ids(_)
+    0 | set of ("leaf" | "mid" | "root")
+x2 = 0
+    int
+x3 = 0
+    0 | set of (int | a)
+x4 = 0
+Each(LAMBDA e : x4' = 4, {1, 2})
+    int
+x5 = 0
+Do(x11, x5' = 5)
+    int
+x6 = 0
+Put(x6', 2, "none")
+    0 | "none" | <<int>>
+x7 = 0
+    int
+x8 = 0
+x8' = TLCGet("level") % 5
+    int
+x9 = 0
+x9' = LET n == CHOOSE n \in {2, 3} : TRUE IN n..4
+    0 | set of (int)
+x10 = [val |-> 0, prev |-> [val |-> 0, prev |-> <<>>]]
+x10' = [val |-> 1, prev |-> [x10 EXCEPT !.prev = <<>>]]
+    [prev: [prev: <<>>, val: int], val: int]
+x11 = 2
+Do(x11, x5' = 5)
+x11' \in {2, 3}
+    int
+x12 = 0
+x12' = [<<1, 2, 3>> EXCEPT ![1] = "s", ![2] = {}]
+    0 | <<"s", set {}, 3>>

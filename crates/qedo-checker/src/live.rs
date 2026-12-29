@@ -10,6 +10,7 @@ use crate::eval::{eval_const, EvalError};
 use crate::exec::{narrowed_successors, Outcome};
 use crate::explore::{holds, Exploration, Graph, Trace, TraceStep, Verdict, STAY_EVENTS, STUTTER};
 use crate::fxhash::FxHashMap;
+use crate::ignored::kept;
 use crate::ir::*;
 use crate::unforced::{unforced, Cycle};
 use crate::value::{self, Value};
@@ -320,6 +321,7 @@ fn changes(m: &Model, g: &Graph) -> Vec<bool> {
                 let from = from.get_or_insert_with(|| g.state(s));
                 let to = g.state(e.to);
                 own.iter().any(|&i| from[i] != to[i])
+                    || kept(m, (&from[..]).into()) != kept(m, (&to[..]).into())
             }
         }));
     }
@@ -434,15 +436,13 @@ fn fits_in(
     if units.is_empty() {
         return Ok(found);
     }
-    // Also in a simulation, which tells the states apart that differ there.
-    let ignored = &m.settings.ignore;
     let state = g.state(s);
     for u in units {
         // The edges by where they lead, as there can be many.
         let mut edges: FxHashMap<Vec<Value>, Vec<u32>> = FxHashMap::default();
         for ei in g.out_range(s).filter(|&ei| g.edges[ei as usize].unit == u) {
             let to = g.state(g.edges[ei as usize].to);
-            let to = without(ignored, to.to_vec());
+            let to = without(m, to.to_vec());
             edges.entry(to).or_default().push(ei);
         }
         for &(promise, only) in &of_unit[u as usize] {
@@ -464,7 +464,7 @@ fn fits_in(
                         continue;
                     }
                 };
-                for &ei in edges.get(&without(ignored, to)).into_iter().flatten() {
+                for &ei in edges.get(&without(m, to)).into_iter().flatten() {
                     if g.events[g.edges[ei as usize].ev as usize].0 == events {
                         found.push((Fit::Edge(ei), promise));
                     }
@@ -475,11 +475,16 @@ fn fits_in(
     Ok(found)
 }
 
-/// The state without the values of `ignored` variables.
-fn without(ignored: &[Slot], mut state: Vec<Value>) -> Vec<Value> {
-    for &slot in ignored {
+/// The state without the values of ignored variables, and with what
+/// `ignore all but` keeps of them. Also in a simulation, which tells the states
+/// apart that differ there.
+fn without(m: &Model, mut state: Vec<Value>) -> Vec<Value> {
+    let kept = kept(m, (&state[..]).into());
+    for &slot in &m.settings.ignore {
         state[slot as usize] = Value::None;
     }
+    // Every state of the graph has a value there.
+    state.extend(kept.and_then(Result::ok));
     state
 }
 

@@ -7,11 +7,12 @@
 mod find;
 mod kind;
 mod operators;
+mod scope;
 
 pub use kind::*;
 
 use crate::cfg::Value;
-use crate::flat::{Level, Spec};
+use crate::flat::Spec;
 use crate::names::{Names as Binder, *};
 use qedo_core::diagnostic::Diagnostic;
 use std::collections::HashMap;
