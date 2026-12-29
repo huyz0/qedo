@@ -1,0 +1,83 @@
+const P = 1
+const B = 2
+actor C count 2
+var m: partial map int to 0..3 = {}
+var deep: partial map 0..1 to (partial map int to 0..3) = {}
+action A:
+    m[P] = 1
+    m[B] = 2
+action Deep:
+    deep[0][P] = 1
+-----
+const P = 1
+const B = 2
+actor C count 2
+var deep: partial map 0..1 to (partial map int to 0..3) = {}
+var m: partial map (C or 0..2) to 0..3 = {}
+action A(c: C):
+    m[c] = 1
+-----
+const P = 1
+const B = 2
+actor C count 2
+var deep: partial map 0..1 to (partial map int to 0..3) = {}
+var m: partial map (C or 0..2) to 0..3 = {}
+action A(c: C):
+    m[c] += 1
+-----
+const P = 1
+const B = 2
+actor C count 2
+var deep: partial map 0..1 to (partial map int to 0..3) = {}
+var m: map (C or 0..2) to 0..3 = any
+action A(c: C):
+    m[c] = 1
+-----
+const P = 1
+const B = 2
+actor C count 2
+var deep: partial map 0..1 to (partial map int to 0..3) = {}
+var m: partial map (C or 0..2) to 0..3 = {}
+action A(c: C):
+    when m[c] == 1
+    m = {}
+=====
+refines "simple.qed" where:
+    P means W[ana]
+    B means ana
+    deep means {}
+    C means 1..2
+const S = {ana, ben}
+actor W in S
+var m: partial map S to 0..3 = {}
+=====
+const S = (set ana ben)
+actor W in S:
+var m: partial map (S) to (0..3) = {}
+expect "starts like simple.qed": (and (== m {}) (== {} {}))
+expect "each step is a step of simple.qed": (always (or (or (and (== m (was m)) (== {} (was {}))) (and (in 1 (.. 0 3)) (and (in 2 (.. 0 3)) (and (== m (map-of [k'4 in (| (| (set-for k'2 [k'2 in (was m)]) (set ([] W ana))) (set ana))] (if (== k'4 ana) 2 (if (== k'4 ([] W ana)) 1 ([] (was m) k'4))))) (== {} (was {})))))) (and (in 0 (was {})) (and (in 1 (.. 0 3)) (and (== m (was m)) (== {} (map-of [k'7 in (was {})] (if (== k'7 0) (map-of [k'6 in (| (set-for k'5 [k'5 in ([] (was {}) 0)]) (set ([] W ana)))] (if (== k'6 ([] W ana)) 1 ([] ([] (was {}) 0) k'6))) ([] (was {}) k'7)))))))))
+looks at the kinds of values 7 times
+-----
+error: simple.qed, line 7: `refines` does not support a comparison of copies of an actor with ids that they do not equal
+ --> 1:9
+  |
+1 | refines "simple.qed" where:
+  |         ^^^^^^^^^^^^
+-----
+error: simple.qed, line 7: `refines` does not support a comparison of copies of an actor with ids that they do not equal
+ --> 1:9
+  |
+1 | refines "simple.qed" where:
+  |         ^^^^^^^^^^^^
+-----
+error: simple.qed, line 7: `refines` does not support a comparison of copies of an actor with ids that they do not equal
+ --> 1:9
+  |
+1 | refines "simple.qed" where:
+  |         ^^^^^^^^^^^^
+-----
+error: simple.qed, line 7: `refines` does not support a comparison of copies of an actor with ids that they do not equal
+ --> 1:9
+  |
+1 | refines "simple.qed" where:
+  |         ^^^^^^^^^^^^

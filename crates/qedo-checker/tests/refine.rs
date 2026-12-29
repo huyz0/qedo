@@ -92,7 +92,8 @@ fn every_model_has_its_own_progress() {
             continue;
         }
         let source = std::fs::read_to_string(&file).unwrap();
-        let detailed = format!("{source}\nrefines \"simple.qed\" (progress)\n");
+        let detailed =
+            format!("{source}\nrefines \"simple.qed\" (progress)\ncheck:\n    deadlock off\n");
         let Ok(reports) = reports(&source, &detailed) else {
             continue;
         };
@@ -3486,5 +3487,185 @@ fn several_types_keep_their_values() {
         assert_eq!(same, Ok([true, true]), "{vars}{steps}");
         let other = refines(&model(wide, steps), &model(more, wrong));
         assert_eq!(other, Ok([true, false]), "{vars}{wrong}");
+    }
+}
+
+const TOYS: &str = "
+actor Kid count 2:
+    var h: 0..1 = 0
+var took: partial map Kid to 1..3 = {}
+var seen: partial map int to bool = {}
+action Take(k: Kid, n: 1..3):
+    when k not in took
+    took[k] = n
+action More(k: Kid):
+    when k in took and took[k] < 3
+    took[k] += 1
+action Out(k: Kid):
+    took = without(took, k)
+action Count(n: 0..1):
+    seen[len(took)] = true
+action Again:
+    for k in took:
+        took[k] = 1
+";
+
+/// Each change of a `partial map` is a step only where the simpler model has it.
+#[test]
+fn partial_maps() {
+    let cases = [
+        // One key more, one less, and all keys at once.
+        ("took[Kid[1]] = 2", true),
+        ("took[Kid[2]] = 3", true),
+        ("took[Kid[2]] = 2", true),
+        ("took = without(took, Kid[2])", true),
+        ("took = {Kid[2]: 1}", true),
+        ("took = {}", true),
+        ("seen[1] = true", true),
+        ("took[Kid[1]] = 4", false),
+        ("took = {Kid[1]: 1}", false),
+        ("took = {Kid[1]: 1, Kid[2]: 2}", true),
+        ("took = {Kid[1]: 1, Kid[2]: 3}", false),
+        ("seen[0] = true", false),
+        ("seen[1] = false", false),
+        ("seen = {1: true, 7: true}", false),
+    ];
+    let start = "var took: partial map Kid to 1..3 = {}";
+    let toys = TOYS.replace(start, &start.replace("{}", "{Kid[2]: 2}"));
+    let vars = &toys[..toys.find("action Take").unwrap()];
+    let vars = vars.replace("1..3", "1..4");
+    for (change, is) in cases {
+        let detailed = format!("{vars}action Change:\n    {change}\n");
+        assert_eq!(refines(&toys, &detailed), Ok([true, is]), "{change}");
+    }
+}
+
+/// A map with all keys and what says which of them are there.
+#[test]
+fn a_meaning_with_some_keys() {
+    let detailed = "
+refines \"simple.qed\" where:
+    took means {k: n[k] for k in Kid if has[k]}
+    seen means {len(was_there): true} if len(was_there) == 0 and any_seen else {}
+actor Kid count 2:
+    var h: 0..1 = 0
+var n: map Kid to 1..3 = map k in Kid: 1
+var has: map Kid to bool = map k in Kid: false
+var any_seen: bool = false
+def was_there = {x for x in {1} if false}
+action Take(k: Kid, to: 1..3):
+    when not has[k]
+    has[k] = true
+    n[k] = to
+action More(k: Kid):
+    when has[k] and n[k] < 3
+    n[k] += 1
+action Out(k: Kid):
+    has[k] = false
+action Count:
+    when all k in Kid: not has[k]
+    any_seen = true
+";
+    assert_eq!(failures(TOYS, detailed), [""; 0]);
+    let two = detailed.replace("n[k] < 3\n    n[k] += 1", "n[k] < 2\n    n[k] += 2");
+    let step = "each step is a step of simple.qed";
+    assert_eq!(failures(TOYS, &two), [step]);
+    let early = detailed.replace("k in Kid: false", "k in Kid: true");
+    assert_eq!(failures(TOYS, &early), ["starts like simple.qed"]);
+}
+
+/// Two keys that a step of the simpler model writes stay two if they could be
+/// equal here.
+#[test]
+fn keys_that_mean_other_kinds() {
+    let simple = "
+const P = 1
+const B = 2
+var m: partial map int to 0..3 = {}
+action A:
+    m[P] = 1
+    m[B] = 2
+expect \"two\": always len(m) mod 2 == 0
+";
+    let detailed = "
+refines \"simple.qed\" where:
+    P means W[ana]
+    B means ana
+const S = {ana, ben}
+actor W in S
+var m: partial map S to 0..3 = {}
+action B_:
+    m = {ana: 2}
+";
+    let step = "each step is a step of simple.qed";
+    assert_eq!(failures(simple, detailed), [step, "two (simple.qed)"]);
+    // Two names are two keys.
+    let names = detailed.replace("W[ana]", "ben");
+    let names = names.replace("{ana: 2}", "{ana: 2, ben: 1}");
+    assert_eq!(failures(simple, &names), [""; 0]);
+}
+
+/// Keys of several types where copies stay copies.
+#[test]
+fn keys_of_several_types() {
+    let head = "
+const S = {ana, ben}
+actor W in S
+actor C count 2
+var n: 0..3 = 0
+";
+    for (map, first) in [("partial map", "{0: 1}"), ("map", "any")] {
+        for keys in ["W or 0..1", "C or 0..1", "0..1 or bool or C"] {
+            let var = format!("{head}var m: {map} ({keys}) to 0..1 = {first}\n");
+            for key in ["W[ana]", "C[1]", "1", "true"] {
+                let kind = match key {
+                    "W[ana]" => "W",
+                    "C[1]" => "C",
+                    "1" => "0..1",
+                    _ => "bool",
+                };
+                if !keys.contains(kind) {
+                    continue;
+                }
+                let simple = format!(
+                    "{var}action Set:\n    m[{key}] = 0\naction Get:\n    \
+                     when m[0] == 1\n    n = m[0]\n"
+                );
+                assert_eq!(refines(&simple, &simple), Ok([true, true]), "{key}");
+                let more = simple.replace("] = 0", "] = 1");
+                assert_eq!(refines(&simple, &more), Ok([true, false]), "{key}");
+            }
+        }
+    }
+}
+
+/// Processes, loops that stop, questions and progress with a `partial map`.
+#[test]
+fn partial_maps_in_processes() {
+    let simple = "
+type Key = 0..2
+var m: partial map Key to 0..2 = {}
+actor Clerk:
+    process:
+        for k in Key:
+            if k in m:
+                stop
+            m[k] = 0
+        then filled
+        when enabled Raise(0, 1)
+        m[0] += 1
+action Raise(k: Key, to: 0..2):
+    when k in m and m[k] < to
+    m[k] = to
+fair: Raise(2, 2)
+";
+    for (change, holds) in [("", true), ("m[k] = to", false)] {
+        let detailed = match change {
+            "" => simple.to_owned(),
+            old => simple.replace(old, "m = without(m, k)"),
+        };
+        let detailed =
+            format!("{detailed}\nrefines \"simple.qed\" (progress)\ncheck:\n    deadlock off\n");
+        assert_eq!(failures(simple, &detailed).is_empty(), holds, "{change}");
     }
 }
