@@ -536,6 +536,10 @@ fn it_says_when_every_order_is_followed() {
         "`enabled` may depend on every variable",
     );
     note(
+        "check:\n    explore only where lock == none or was lock == none\n",
+        "`explore only where` looks at the steps",
+    );
+    note(
         "monitor \"m\":\n    var n: 0..1 = 0\n    on W[w].hold:\n        n = 1\n",
         "a monitor watches every step",
     );

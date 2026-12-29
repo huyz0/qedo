@@ -1,0 +1,31 @@
+# A step past the limit is looked at, but nothing after it.
+model "Shop"
+
+var jar: 0..4 = 0
+var eaten: 0..9 = 0
+var open: bool = true
+
+def one_by_one = jar <= was jar + 1 and jar < 4
+
+action Bake(n: 1..2):
+    when open and jar + n <= 4
+    jar += n
+
+action Eat:
+    when jar > 0 and eaten < 9
+    jar -= 1
+    eaten += 1
+
+action Close:
+    open = false
+
+expect "two at once are seen": possible (jar == 2 and eaten == 0)
+expect "the jar gets full": possible jar == 4
+expect "nothing after two at once": never [was jar == 0 and jar == 2] then Eat
+expect "nothing is baked behind closed doors": always (last step is Bake implies open)
+expect "all is eaten in the end": eventually jar == 0
+
+check:
+    explore only where one_by_one and eaten < 2
+    explore only where not (last step is Close and jar > 1)
+    deadlock off

@@ -6,7 +6,7 @@
 use crate::compile::compile_at;
 use crate::exec::{some_successors, Only, Outcome};
 use crate::explore::{
-    assumed, combinations, holds, initial_values, Starts as Filled, Trace, TraceStep,
+    assumed, combinations, explored, holds, initial_values, Starts as Filled, Trace, TraceStep,
 };
 use crate::ir::{Check, Init, Instance, Model, Property, SlotInfo, SlotInit, UnitKind, E, K};
 use crate::report::render_trace;
@@ -419,8 +419,7 @@ fn go_on(
     let Some((step, next)) = next.split_first() else {
         return false;
     };
-    let explored = |e: &E| matches!(holds(m, e, 0, &state, &state, &[], false), Ok(true));
-    if !m.settings.constraint.iter().all(explored) {
+    if !explored(m, &state) {
         return false;
     }
     let fits = |state: &[Value]| {

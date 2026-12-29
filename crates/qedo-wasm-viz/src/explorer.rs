@@ -645,6 +645,46 @@ mod tests {
             .contains("duplicate view group"));
     }
 
+    /// The steps of a run lead to the states that the search stored, also where
+    /// it stored one twice: after a step within a limit and after one past it.
+    #[test]
+    fn runs_past_limits_on_steps() {
+        let mut session = Explorer::new();
+        let src = "var x: 0..100 = 0\naction Near:\n    when x < 100\n    x += 1\n\
+                   action Far:\n    when x < 100\n    x += 1\n\
+                   expect \"near\": never Near then Near\nexpect \"far\": never Near then Far\n\
+                   expect \"last\": always x < 1 or last step is Near\n\
+                   check:\n    explore only where not (last step is Far)\n";
+        let doc = session.check(src);
+        assert!(doc.contains("\"states\":201"), "{doc}");
+        let ids = |rule| session.trace_ids(0, rule);
+        let step = |from, to| {
+            let out = session.outgoing(0, from, 0, None);
+            let edge = out[1..].chunks(2).find(|e| e[0] == to);
+            edge.map(|e| e[1])
+        };
+        let units =
+            |ids: Vec<u32>| -> Vec<_> { ids.windows(2).map(|w| step(w[0], w[1])).collect() };
+        assert_eq!(units(ids(0)), [Some(0), Some(0)]);
+        assert_eq!(units(ids(1)), [Some(0), Some(1)]);
+        assert_eq!(units(ids(2)), [Some(1)]);
+
+        // Also where the search knows a state by other names. The last one is
+        // past the limit, so no step leaves it.
+        let src = "actor W count 2:\n    var n: 0..9 = 0\n    action Up:\n        when n < 9\n        n += 1\n\
+                   \x20   action Far:\n        when n < 9\n        n += 1\n\
+                   expect \"y\": always not (some w in W: last step is w.Far) or (sum w in W: w.n) < 2\n\
+                   check:\n    deadlock off\n    explore only where not (some w in W: last step is w.Far)\n";
+        session.check(src);
+        let ids = session.trace_ids(0, 0);
+        let edges = ids.windows(2).map(|w| {
+            let out = session.outgoing(0, w[0], 0, None);
+            out[1..].chunks(2).any(|e| e[0] == w[1])
+        });
+        assert_eq!(edges.collect::<Vec<_>>(), [true, true]);
+        assert_eq!(session.outgoing(0, ids[2], 0, None), [0]);
+    }
+
     #[test]
     fn compact_graph_keeps_real_ids_and_filters_edges() {
         let mut session = Explorer::new();

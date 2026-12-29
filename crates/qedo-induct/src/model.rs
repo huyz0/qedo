@@ -86,8 +86,8 @@ pub struct Model<'a> {
     /// Swept constants, in the order of the declarations.
     pub swept: Vec<&'a str>,
     pub deadlock: bool,
-    /// The condition of `explore only where`: no steps from other states.
-    pub within: Option<&'a Expr>,
+    /// The conditions of `explore only where`: no steps from other states.
+    pub within: Vec<&'a Expr>,
 }
 
 impl<'a> Model<'a> {
@@ -111,7 +111,7 @@ impl<'a> Model<'a> {
             monitors: vec![],
             swept: vec![],
             deadlock: true,
-            within: None,
+            within: vec![],
         };
         let mut swept = vec![];
         for item in &ast.items {
@@ -134,7 +134,7 @@ impl<'a> Model<'a> {
                                 .map(|w| &w.name)
                                 .eq(["explore", "only", "where"])
                             {
-                                m.within = value.as_ref();
+                                m.within.extend(value.as_ref());
                             }
                         }
                     }
