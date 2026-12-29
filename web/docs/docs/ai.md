@@ -62,6 +62,8 @@ Other programs ask for a command and its arguments, often in a file like this:
 
 The first line of a check says `HOLDS`, `FAILS` or `NOT DECIDED`, so that an unfinished check is not taken for a pass.
 
+`prove` can take long the first time, because it downloads Z3. Your agent may stop waiting before that is done. On a slow connection, run `qedo induct` once in a terminal first.
+
 ## What to ask
 
 The agent uses the skill when you mention Qedo. In Claude Code you can also type `/qedo`. For example:

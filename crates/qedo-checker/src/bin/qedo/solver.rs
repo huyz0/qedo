@@ -52,8 +52,11 @@ pub(super) fn find(solver: &str) -> Result<PathBuf, String> {
     }
     if let Some(own) = env::var_os("QEDO_Z3").filter(|own| !own.is_empty()) {
         let own = PathBuf::from(own);
+        // Windows finds `z3.exe` also as `z3`.
+        let mut long = own.clone().into_os_string();
+        long.push(env::consts::EXE_SUFFIX);
         // A name alone is on `PATH`.
-        if own.components().count() > 1 && !own.is_file() {
+        if own.components().count() > 1 && !own.is_file() && !Path::new(&long).is_file() {
             return Err(format!("QEDO_Z3 names {}, which is no file", own.display()));
         }
         return Ok(own);
@@ -101,6 +104,17 @@ const PART: &str = ".part-";
 /// Longer than any download takes, in seconds.
 const LONGEST: u64 = 3600;
 
+/// How long to remember that a program does not run here, in seconds. The
+/// system can get an update.
+const REMEMBERED: u64 = 24 * 3600;
+
+/// The seconds since a file or folder changed, if it is there.
+fn age(path: &Path) -> Option<u64> {
+    let changed = fs::metadata(path).and_then(|about| about.modified()).ok()?;
+    // The clock of a shared drive can be ahead of this one.
+    Some(changed.elapsed().unwrap_or_default().as_secs())
+}
+
 /// Downloads a package with `curl` into its own folder in `cache`, unless that
 /// was done before.
 fn install(
@@ -118,6 +132,12 @@ fn install(
     let works = |dir: &Path| version(&program(dir)).as_deref() == Some(tested);
     if works(&dir) {
         return Ok(program(&dir));
+    }
+    // Without this, each command would download it again, for nothing.
+    let useless = cache.join(format!("{name}.does-not-run"));
+    let does_not_run = || "the program does not run on this system".to_owned();
+    if age(&useless).is_some_and(|age| (0..REMEMBERED).contains(&age)) {
+        return Err(does_not_run());
     }
     note(&format!("downloading Z3 {tested} (first use)"));
     let error = |e| format!("{}: {e}", cache.display());
@@ -137,7 +157,10 @@ fn install(
         .and_then(|()| fs::remove_file(&archive).map_err(error))
         .and_then(|()| match works(&part) {
             true => Ok(()),
-            false => Err("the program does not run on this system".into()),
+            false => {
+                let _ = fs::write(&useless, "");
+                Err(does_not_run())
+            }
         })
         .and_then(|()| {
             // Another process may have placed a good one by now.
@@ -155,10 +178,9 @@ fn install(
 fn remove_old_parts(cache: &Path) {
     for entry in fs::read_dir(cache).into_iter().flatten().flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
-        let changed = entry.metadata().and_then(|about| about.modified()).ok();
-        let age = changed.and_then(|time| time.elapsed().ok());
-        let old = age.is_some_and(|age| !(0..LONGEST).contains(&age.as_secs()));
-        if old && name.starts_with("z3_solver-") && name.contains(PART) {
+        let ours = name.starts_with("z3_solver-") && name.contains(PART);
+        let old = age(&entry.path()).is_some_and(|age| !(0..LONGEST).contains(&age));
+        if ours && old {
             let _ = fs::remove_dir_all(entry.path());
         }
     }
@@ -297,10 +319,15 @@ mod tests {
         };
         // What stopped downloads left, long ago and just now, and other folders.
         let (left, fresh) = ("z3_solver-1.0.0.0.part-1-1", "z3_solver-1.0.0.0.part-2-2");
-        let others = ["go.part-1", "z3_solver-1.0.0.0", fresh];
+        let ahead = "z3_solver-1.0.0.0.part-3-3";
+        let others = ["go.part-1", "z3_solver-1.0.0.0", fresh, ahead];
         for name in others.iter().chain([&left]) {
             fs::create_dir_all(cache.join(name)).unwrap();
-            if *name != fresh {
+            if *name == ahead {
+                let folder = fs::File::open(cache.join(name)).unwrap();
+                let soon = SystemTime::now() + std::time::Duration::from_secs(60);
+                folder.set_modified(soon).unwrap();
+            } else if *name != fresh {
                 let folder = fs::File::open(cache.join(name)).unwrap();
                 let age = std::time::Duration::from_secs(LONGEST + 60);
                 folder.set_modified(SystemTime::now() - age).unwrap();
@@ -317,7 +344,21 @@ mod tests {
         fs::write(&answer, broken).unwrap();
         let why = "the program does not run on this system";
         assert_eq!(get(&other), Err(why.into()));
-        assert_eq!(files(&cache), others);
+        // It is not worth another download before the next day.
+        let asked = fs::read_to_string(&log).unwrap();
+        assert_eq!(get(&other), Err(why.into()));
+        assert_eq!(fs::read_to_string(&log).unwrap(), asked);
+        let mark = "z3_solver-1.2.3.0-py3-none-any.does-not-run";
+        assert_eq!(files(&cache), [&others[..], &[mark]].concat());
+        for (hours, times) in [(23, 2), (25, 3)] {
+            let file = fs::File::options().write(true).open(cache.join(mark));
+            let age = std::time::Duration::from_secs(hours * 3600);
+            file.unwrap().set_modified(SystemTime::now() - age).unwrap();
+            assert_eq!(get(&other), Err(why.into()));
+            let asked = fs::read_to_string(&log).unwrap();
+            assert_eq!(asked.lines().count(), times, "{asked}");
+        }
+        fs::remove_file(cache.join(mark)).unwrap();
 
         fs::write(&answer, bytes).unwrap();
         let program = get(&digest).unwrap();

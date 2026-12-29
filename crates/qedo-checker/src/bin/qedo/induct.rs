@@ -131,6 +131,11 @@ pub(super) fn run(rest: &[String]) -> ExitCode {
     let begun = Instant::now();
     let mut sent = 0;
     let mut ask_for = |scripts: &[String], ms: u32, time: Duration| {
+        // They are of use without a solver too.
+        if let Some(dir) = args.value("--smt-out") {
+            export(Path::new(dir), sent, scripts)?;
+        }
+        sent += scripts.len();
         let program = program.as_ref();
         let z3 = Z3 {
             program: program
@@ -138,10 +143,6 @@ pub(super) fn run(rest: &[String]) -> ExitCode {
                 .clone(),
             timeout: ms,
         };
-        if let Some(dir) = args.value("--smt-out") {
-            export(Path::new(dir), sent, scripts)?;
-        }
-        sent += scripts.len();
         z3.ask_within(scripts, time)
     };
     // Everything takes this much time together.

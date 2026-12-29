@@ -129,9 +129,14 @@ fn nothing_from_the_current_folder() {
 #[test]
 fn a_program_that_is_not_there() {
     let dir = Dir::new("none");
-    let text = errors(dir.induct().env("QEDO_Z3", "/none/z3").output().unwrap());
+    let mut command = dir.induct();
+    // The questions can go to another solver.
+    let questions = dir.0.join("questions");
+    command.arg("--smt-out").arg(&questions);
+    let text = errors(command.env("QEDO_Z3", "/none/z3").output().unwrap());
     let want = "ERROR z3: QEDO_Z3 names /none/z3, which is no file\n";
     assert!(text.starts_with(want), "{text}");
+    assert!(fs::read_dir(questions).unwrap().count() > 0);
 }
 
 #[test]
