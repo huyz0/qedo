@@ -503,8 +503,9 @@ impl Kinds {
             "DOMAIN" => self.domain(one),
             "=" | "#" | "~" | "/\\" | "\\/" | "=>" | "<=>" | "~>" | "-+->" | "[]" | "<>"
             | "ENABLED" | "UNCHANGED" | "\\in" | "\\notin" | "\\subseteq" | "<" | "<=" | ">"
-            | ">=" | "\\cdot" | "IsFiniteSet" | "IsABag" | "BagIn" | "\\sqsubseteq" | "Assert"
-            | "PrintT" | "TLCSet" => self.truth(),
+            | ">=" | "\\cdot" | "IsFiniteSet" | "Assert" | "PrintT" | "TLCSet"
+            | "JsonSerialize" | "ndJsonSerialize" | "IOSerialize" | "CBORSerialize"
+            | "CSVWrite" | "CSVWriteRecord" => self.truth(),
             "Nat" | "Int" => {
                 let of = self.number();
                 self.set(of)
@@ -536,69 +537,14 @@ impl Kinds {
                     None => self.number(),
                 },
             },
-            // A bag is a function from its members to numbers.
-            "BagToSet" => self.domain(one),
-            "SetToBag" => match self.set_in(one) {
-                None => NOTHING,
-                Some(from) => {
-                    let count = self.int(Plain::One(1));
-                    self.function(&from, count)
-                }
-            },
-            "EmptyBag" => self.tuple(&[]),
-            "\\oplus" => match (self.function_in(one), self.function_in(two)) {
-                (Some(_), Some(_)) => {
-                    let all = self.merge(one, two);
-                    self.counted(all, true)
-                }
-                _ => NOTHING,
-            },
-            "\\ominus" => self.counted(one, false),
-            "BagUnion" => match self.set_in(one) {
-                None => NOTHING,
-                Some(bags) => {
-                    let bag = self.counted(bags.of, false);
-                    let empty = self.tuple(&[]);
-                    self.join(bag, empty)
-                }
-            },
-            "SubBag" => match self.function_in(one) {
-                None => NOTHING,
-                Some(_) => {
-                    let bag = self.counted(one, false);
-                    self.set(bag)
-                }
-            },
-            "BagCardinality" | "CopiesIn" => self.number(),
             ":>" => self.pair(one, two),
             "@@" => self.merge(one, two),
             "Print" => two,
-            "Permutations" => match self.set_in(one) {
-                None => NOTHING,
-                Some(from) => {
-                    let one = self.function(&from, from.of);
-                    self.set(one)
-                }
-            },
             "RandomElement" => self.member(one),
             "JavaTime" => self.number(),
             "TLCGet" if self.is_count(one) => self.number(),
             // `ToString`, `TLCGet` and others that Qedo has no values for.
             _ => self.unknown(),
         }
-    }
-
-    /// A bag with the members of `bag`, or with some of them.
-    fn counted(&mut self, bag: TypeId, has_all: bool) -> TypeId {
-        let Some(of) = self.function_in(bag) else {
-            return NOTHING;
-        };
-        let count = self.number();
-        let from = SetOf {
-            of: of.key,
-            exact: of.keys.filter(|_| has_all),
-            is_from_one: of.is_list && has_all,
-        };
-        self.function(&from, count)
     }
 }

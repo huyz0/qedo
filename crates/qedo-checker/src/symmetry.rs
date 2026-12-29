@@ -12,7 +12,8 @@
 //!   property), reads a copy's `id`, or binds one in an event pattern;
 //! - nothing depends on the order of copies: comparisons (`<`), `min`,
 //!   `max`, `first`, `last`, `values`, list comprehensions and `for` loops
-//!   are fine only where the values involved cannot hold copies;
+//!   are fine only where the values involved cannot hold copies, or where a
+//!   comprehension goes through a list that is written there (`[a, b]`);
 //! - every copy has the same steps, and the initial states are closed under
 //!   swapping copies;
 //! - the model has no properties about runs (liveness or event patterns),
@@ -746,6 +747,19 @@ impl<'a> Scan<'a> {
         self.apart(held);
     }
 
+    /// Something that goes through `domain` one after the other. The items of a list that is
+    /// written there (`for h in [f(x)]`) stand in the same order whatever their names are.
+    fn one_by_one(&mut self, domain: &E) {
+        match &domain.k {
+            K::List(_) => {}
+            K::Cond(_, yes, no) => {
+                self.one_by_one(yes);
+                self.one_by_one(no);
+            }
+            _ => self.order(domain),
+        }
+    }
+
     /// Something whose result depends on which of two values is larger. A copy
     /// compared with a number compares by kind of value, the same for every
     /// copy, and so does a name.
@@ -957,7 +971,7 @@ impl<'a> Scan<'a> {
                 kind: Comp::List,
                 domain,
                 ..
-            } => self.order(domain),
+            } => self.one_by_one(domain),
             // The last of several values for a key counts.
             K::Comprehension {
                 kind: Comp::Map,
@@ -968,7 +982,7 @@ impl<'a> Scan<'a> {
             } if !matches!((&element.k, &binds[..]), (K::Local(key), [l]) if key == l)
                 && !has_all(element, binds) =>
             {
-                self.order(domain)
+                self.one_by_one(domain)
             }
             K::Queue(c, copy) => self.queue(*c, copy.as_deref()),
             // The order of the copies decides the result.
@@ -977,14 +991,14 @@ impl<'a> Scan<'a> {
                 domain,
                 ..
             }
-            | K::Fold { domain, .. } => self.order(domain),
+            | K::Fold { domain, .. } => self.one_by_one(domain),
             // The first name is the key, so the last value of the others counts.
             K::Quant {
                 kind: QuantKind::Map,
                 binds,
                 domain,
                 ..
-            } if binds.len() > 1 => self.order(domain),
+            } if binds.len() > 1 => self.one_by_one(domain),
             K::LastStep(p) | K::Enabled(p, _) => self.event(p),
             K::Call(id, args) => self.call(*id, args),
             _ => {}

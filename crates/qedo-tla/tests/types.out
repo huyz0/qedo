@@ -315,8 +315,8 @@ NEXT Next
 x1 : unknown
 x2 : unknown
 x3 : unknown
-x4 : unknown
-x5 : map some of (1) to (int) | unknown
+x4 : list of (nothing)
+x5 : map some of (1 | unknown) to (int | unknown)
 =====
 EXTENDS Integers
 VARIABLES x, y

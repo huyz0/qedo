@@ -1,0 +1,29 @@
+# The values that `for` takes from a list that is written there keep their
+# order when names change places. So no two people are told apart here. The
+# doors are, since a list of them has the order of their names.
+model "Names in lists"
+
+type Person = ana | ben | cleo
+type Door = left | right
+
+var waiting: set of Person = {}
+var inside: Person or none = none
+var open: Door = left
+
+def others(p: Person) = [rest for rest in [waiting - {p}]][0]
+def all_here(p: Person) = [len(rest[0]) for rest in [[others(p)] if p in waiting else [{}]]][0] == 2
+
+action Come(p: Person):
+    when p not in waiting and inside == none
+    waiting = waiting | {p}
+
+action Enter(p: Person):
+    when all_here(p)
+    waiting = others(p)
+    inside = p
+
+action Turn:
+    open = [d for d in Door if d != open][0]
+
+expect "nobody is in both places": always inside not in waiting
+done when inside != none

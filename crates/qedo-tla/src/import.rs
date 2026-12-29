@@ -2,7 +2,7 @@
 
 use crate::flat::{self, Rule};
 use crate::lexer::{lex, Tok};
-use crate::names::{resolve, standard, File, Problem};
+use crate::names::{library, resolve, standard, File, Problem};
 use crate::{cfg, steps, time, to_qedo};
 use qedo_core::diagnostic::Diagnostic;
 use std::collections::HashSet;
@@ -95,8 +95,11 @@ fn missing(root: &str, find: &dyn Fn(&str) -> Option<String>) -> Vec<String> {
         if standard::find(&name).is_some() || !known.insert(name.clone()) {
             continue;
         }
-        let Some(text) = find(&name) else {
-            missing.push(name);
+        let own_text = || library::find(&name).map(String::from);
+        let Some(text) = find(&name).or_else(own_text) else {
+            if standard::community(&name).is_none() {
+                missing.push(name);
+            }
             continue;
         };
         let (used, own) = modules_in(&text);

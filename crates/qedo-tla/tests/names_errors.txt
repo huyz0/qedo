@@ -448,3 +448,13 @@ VARIABLE c
 I(p(_)) == INSTANCE A
 I(p(_, _)) == INSTANCE A
 \* A
+=====
+a == FoldSet(1, 2, 3)
+=====
+a == SortSeq(<<>>, 1)
+=====
+EXTENDS Bags
+SetToBag(S) == S
+=====
+EXTENDS TLC
+Permutations(S) == S

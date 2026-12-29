@@ -4,6 +4,7 @@
 //! every use of a name points at its declaration or definition. Nothing is copied for `INSTANCE`,
 //! and the `.cfg` file plays no part yet: it can still change what a name means.
 
+pub mod library;
 mod scope;
 pub mod standard;
 mod term;
@@ -125,6 +126,9 @@ pub struct Entry {
     pub meaning: Meaning,
     /// Declared with `LOCAL`, so that other modules do not see it.
     pub local: bool,
+    /// A module that comes with Qedo only passes it on from another one. Not all versions of these
+    /// modules do that, so any other meaning of the name goes first.
+    pub passed: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]

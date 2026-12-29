@@ -16,6 +16,14 @@ pub fn print(modules: &Modules) -> String {
     names.out.into_iter().collect()
 }
 
+/// The standard module for a module that Qedo has in another form.
+fn own(module: &str) -> Option<&str> {
+    match module {
+        "Bags" => Some(module),
+        _ => module.strip_prefix("Qedo_"),
+    }
+}
+
 struct Printer<'a> {
     modules: &'a Modules,
     lines: Vec<LineIndex>,
@@ -76,13 +84,16 @@ impl Printer<'_> {
     fn write(&mut self, text: &str) {
         let module = &self.modules.files[self.file.at()].name;
         // `Names.java` leaves out the modules with theorems.
-        if !module.ends_with("Theorems") {
+        if !module.ends_with("Theorems") && own(module).is_none() {
             self.out.insert(format!("{module} {text}\n"));
         }
     }
 
     fn place(&self, name: &str, place: Place) -> String {
         let file = &self.modules.files[place.file.at()];
+        if let Some(standard) = own(&file.name) {
+            return format!("{name} -> {standard}");
+        }
         let (line, _) = self.lines[place.file.at()].line_col(&file.text, place.span.start);
         format!("{name} -> {} {line}", file.name)
     }

@@ -1,0 +1,398 @@
+x1 = Restrict(sq, {1, 3})
+    map {1, 3} to (int)
+x2 = Restrict([n \in 1..4 |-> n * n], {2, 3})
+    map {2, 3} to (int)
+x3 = RestrictDomain(sq, LAMBDA k : k > 1)
+    map some of (int) to (int)
+x4 = RestrictValues(cnt, LAMBDA v : v > 1)
+    map some of (a | b | c) to (int)
+x5 = IsRestriction([n \in {2} |-> 7], [n \in 1..3 |-> n + 5])
+    bool
+x6 = IsRestriction([n \in {2} |-> 7], [n \in 1..3 |-> n])
+    bool
+x7 = Range(sq)
+    set of (int)
+x8 = Range(cnt)
+    set of (int)
+x9 = Pointwise(sq, <<10, 20, 30>>, LAMBDA p, q : p + q)
+    map {1, 2, 3} to (int)
+x10 = Inverse(sq, 1..3, {5, 7, 8})
+    map {5, 7, 8} to (int)
+x11 = AntiFunction(sq)
+    map some of (int) to (int)
+x12 = IsInjective(sq)
+    bool
+x13 = IsInjective(<<1, 1>>)
+    bool
+x14 = Injection({1, 2}, {4, 5})
+    set of (map {1, 2} to (int))
+x15 = Surjection({1, 2, 3}, {4, 5})
+    set of (map {1, 2, 3} to (int))
+x16 = Bijection({a, b}, {1, 2})
+    set of (map {a, b} to (int))
+x17 = ExistsInjection({1, 2}, {3})
+    bool
+x18 = ExistsSurjection({1, 2}, {3})
+    bool
+x19 = ExistsBijection({1, 2}, Proc)
+    bool
+x20 = FoldFunctionOnSet(LAMBDA p, q : p + q, 0, sq, {1, 3})
+    int
+x21 = FoldFunction(LAMBDA p, q : {p} \cup q, {}, cnt)
+    set of (int)
+x22 = SumFunctionOnSet(cnt, {a, b})
+    int
+x23 = SumFunction(cnt)
+    int
+x24 = FoldSet(LAMBDA p, q : p + q, 0, 1..10)
+    int
+x25 = FoldSet(LAMBDA p, q : p \cup q, {}, {{1}, {2}, {2, 3}})
+    set of (int)
+x26 = FoldSet(LAMBDA p, q : p + q, 7, {})
+    7
+x27 = SumSet({1, 5, 9})
+    int
+x28 = ProductSet({2, 3, 7})
+    int
+x29 = ReduceSet(LAMBDA p, q : p + q, 1..4, 100)
+    int
+x30 = MapThenSumSet(LAMBDA p : p * p, 1..4)
+    int
+x31 = MapThenSumSet(LAMBDA p : cnt[p], Proc)
+    int
+x32 = FlattenSet({{1}, {2, 3}})
+    set {1, 2, 3}
+x33 = SymDiff({1, 2}, {2, 3})
+    set {1, 3}
+x34 = Quantify(1..10, LAMBDA k : k % 2 = 0)
+    int
+x35 = Quantify(Proc, LAMBDA p : cnt[p] > 1)
+    int
+x36 = kSubset(2, 1..4)
+    set of (set of (int))
+x37 = kSubset(0, Proc)
+    set of (set of (a | b | c))
+x38 = kSubset(5, Proc)
+    set of (set of (a | b | c))
+x39 = Max({3, 9, 4})
+    int
+x40 = Min({3, 9, 4})
+    int
+x41 = Choices({{1, 2}, {3}})
+    set of (set of (int))
+x42 = ChooseUnique(1..5, LAMBDA k : k * k = 9)
+    int
+x43 = ToSet(sq)
+    set of (int)
+x44 = ToSet(<<>>)
+    set of (nothing)
+x45 = ToBag(<<a, b, a>>)
+    map some of (a | b) to (int)
+x46 = Len(SetToSeq(Proc))
+    int
+x47 = ToSet(SetToSeq(1..4))
+    set of (int)
+x48 = SetToSeqs({1, 2, 3})
+    set of (list of (int))
+x49 = SetToSortSeq({4, 1, 3}, <)
+    list of (int)
+x50 = SetToSortSeq({4, 1, 3}, LAMBDA p, q : p > q)
+    list of (int)
+x51 = SetToAllKPermutations({1, 2})
+    set of (list of (int))
+x52 = TupleOf({1, 2}, 2)
+    set of (map {1, 2} to (int))
+x53 = SeqOf({1, 2}, 2)
+    set of (list of (int))
+x54 = BoundedSeq({a}, 3)
+    set of (list of (a))
+x55 = Contains(sq, 7)
+    bool
+x56 = Contains(<<>>, 7)
+    bool
+x57 = IsSorted(sq, <=)
+    bool
+x58 = IsSorted(<<2, 1>>, <=)
+    bool
+x59 = Reverse(sq)
+    map {1, 2, 3} to (int)
+x60 = Reverse(<<>>)
+    <<>>
+x61 = Remove(<<1, 2, 1, 3>>, 1)
+    list of (int)
+x62 = ReplaceAll(<<1, 2, 1, 3>>, 1, 9)
+    map {1, 2, 3, 4} to (int)
+x63 = SelectInSeq(sq, LAMBDA k : k > 5)
+    int
+x64 = SelectInSeq(sq, LAMBDA k : k > 50)
+    int
+x65 = SelectInSubSeq(sq, 2, 3, LAMBDA k : k > 5)
+    int
+x66 = SelectLastInSeq(sq, LAMBDA k : k > 5)
+    int
+x67 = SelectLastInSubSeq(sq, 1, 2, LAMBDA k : k > 5)
+    int
+x68 = InsertAt(sq, 2, 0)
+    list of (int)
+x69 = InsertAt(sq, 4, 0)
+    list of (int)
+x70 = ReplaceAt(sq, 2, 0)
+    <<5, 0, 8>>
+x71 = RemoveAt(sq, 2)
+    list of (int)
+x72 = RemoveFirst(<<1, 2, 1>>, 1)
+    list of (int)
+x73 = RemoveFirst(<<1, 2, 1>>, 4)
+    list of (int)
+x74 = RemoveFirstMatch(sq, LAMBDA k : k > 5)
+    list of (int)
+x75 = Cons(4, sq)
+    list of (int)
+x76 = Snoc(4, sq)
+    list of (int)
+x77 = Front(sq)
+    list of (int)
+x78 = Last(sq)
+    8
+x79 = IsPrefix(<<5>>, sq)
+    bool
+x80 = IsPrefix(sq, <<5>>)
+    bool
+x81 = IsStrictPrefix(sq, sq)
+    bool
+x82 = IsSuffix(<<7, 8>>, sq)
+    bool
+x83 = IsStrictSuffix(sq, sq)
+    bool
+x84 = Prefixes(sq)
+    set of (list of (int))
+x85 = CommonPrefixes({<<1, 2, 3>>, <<1, 2>>, <<1, 2, 4>>})
+    set of (list of (int))
+x86 = LongestCommonPrefix({<<1, 2, 3>>, <<1, 2, 4>>})
+    list of (int)
+x87 = Suffixes(sq)
+    set of (list of (int))
+x88 = SeqMod(6, 3)
+    int
+x89 = SeqMod(7, 3)
+    int
+x90 = FoldSeq(LAMBDA p, q : p + q, 0, sq)
+    int
+x91 = FoldLeft(LAMBDA p, q : p - q, 0, sq)
+    int
+x92 = FoldLeft(LAMBDA p, q : Append(p, q + 1), <<>>, sq)
+    list of (int)
+x93 = FoldRight(LAMBDA p, q : p - q, sq, 0)
+    int
+x94 = FoldLeftDomain(LAMBDA p, i : p + i * sq[i], 0, sq)
+    int
+x95 = FoldRightDomain(LAMBDA i, p : p + i * sq[i], sq, 0)
+    int
+x96 = FlattenSeq(<<<<1, 2>>, <<>>, <<3>>>>)
+    list of (int)
+x97 = FlattenSeq(<<>>)
+    <<>>
+x98 = Zip(<<1, 2>>, <<a, b>>)
+    map {1, 2} to (<<int, a | b>>)
+x99 = Interleave(<<1, 2>>, <<3, 4>>)
+    list of (<<int>>)
+x100 = SubSeqs(<<1, 2>>)
+    set of (list of (int))
+x101 = AllSubSeqs(<<1, 2>>)
+    set of (list of (int))
+x102 = IndexFirstSubSeq(<<7>>, sq)
+    int
+x103 = ReplaceSubSeqAt(2, <<0, 0>>, <<7>>, sq)
+    list of (int)
+x104 = ReplaceFirstSubSeq(<<0, 0>>, <<7>>, sq)
+    list of (int)
+x105 = ReplaceAllSubSeqs(<<0>>, <<1>>, <<1, 2, 1>>)
+    list of (int)
+x106 = BagAdd(bag, a)
+    map {a, b} to (int)
+x107 = BagAdd(EmptyBag, a)
+    map some of (a) to (1)
+x108 = BagRemove(bag, a)
+    map some of (a | b) to (int)
+x109 = BagRemove(bag, b)
+    map some of (a | b) to (int)
+x110 = BagRemove(bag, c)
+    map {a, b} to (int)
+x111 = BagRemoveAll(bag, a)
+    map {b} to (int)
+x112 = FoldBag(LAMBDA p, q : p + q, 0, SetToBag(1..3))
+    int
+x113 = SumBag(SetToBag(1..3) (+) SetToBag({3}))
+    int
+x114 = ProductBag(SetToBag(1..3) (+) SetToBag({3}))
+    int
+x115 = MapThenFoldSet(LAMBDA p, q : p + q, 0, LAMBDA p : p * 2, LAMBDA S : CHOOSE s \in S : TRUE, 1..3)
+    int
+x116 = bag (+) SetToBag({b, c})
+    map {a, b, c} to (int)
+x117 = bag (-) SetToBag({a, b})
+    map some of (a | b) to (int)
+x118 = bag (-) bag
+    map some of (a | b) to (int)
+x119 = bag (-) SetToBag({c})
+    map some of (a | b) to (int)
+x120 = <<2, 1>> (+) SetToBag({2, 3})
+    map {1, 2, 3} to (int)
+x121 = IsABag(bag)
+    bool
+x122 = IsABag(<<0>>)
+    bool
+x123 = BagToSet(bag)
+    set {a, b}
+x124 = BagIn(a, bag)
+    bool
+x125 = BagIn(c, bag)
+    bool
+x126 = (SetToBag({a, b}) \sqsubseteq bag)
+    bool
+x127 = (bag \sqsubseteq SetToBag({a, b}))
+    bool
+x128 = SubBag(bag)
+    set of (map some of (a | b) to (int))
+x129 = SubBag(EmptyBag)
+    set of (<<>>)
+x130 = BagUnion({bag, SetToBag({a, c}), EmptyBag})
+    map some of (a | b | c) to (int)
+x131 = BagOfAll(LAMBDA p : p = a, bag)
+    map some of (bool) to (int)
+x132 = BagOfAll(LAMBDA p : p, bag)
+    map some of (a | b) to (int)
+x133 = BagCardinality(bag)
+    int
+x134 = BagCardinality(EmptyBag)
+    0
+x135 = CopiesIn(a, bag)
+    int
+x136 = CopiesIn(c, bag)
+    int
+x137 = 5 & 3
+    int
+x138 = 5 | 3
+    int
+x139 = 5 ^^ 3
+    int
+x140 = Not(0)
+    int
+x141 = shiftR(20, 2)
+    int
+x142 = factorial[5]
+    int
+x143 = choose(5, 2)
+    int
+x144 = IsDyadicRational(Half(One))
+    bool
+x145 = Add(Half(One), One)
+    [den: int, num: int]
+x146 = Half(Half(One))
+    [den: int, num: int]
+x147 = G!IsDirectedGraph(gr)
+    bool
+x148 = G!DirectedSubgraph(gr)
+    set of ([edge: set of (<<int, int>>), node: set of (int)])
+x149 = G!Transpose(gr)
+    [edge: set of (<<int, int>>), node: set {1, 2, 3}]
+x150 = G!IsUndirectedGraph(gr)
+    bool
+x151 = G!SimplePath(gr)
+    set of (list of (int))
+x152 = G!AreConnectedIn(1, 3, gr)
+    bool
+x153 = G!AreConnectedIn(3, 1, gr)
+    bool
+x154 = G!IsStronglyConnected(gr)
+    bool
+x155 = G!ConnectionsIn(gr)
+    map 9 members of <<int, int>> to (bool)
+x156 = G!ConnectionsIn([node |-> 1..7, edge |-> {<<1, 2>>, <<2, 7>>}])[1, 7]
+    bool
+x157 = G!IsTreeWithRoot(gr, 1)
+    bool
+x158 = G!IsTreeWithRoot(gr, 3)
+    bool
+x159 = G!GraphUnion(gr, [node |-> {4}, edge |-> {}])
+    [edge: set {(1 :> 1, 2 :> 2), (1 :> 2, 2 :> 3)}, node: set {1, 2, 3, 4}]
+x160 = G!HasCycle(gr)
+    bool
+x161 = G!IsDag(gr)
+    bool
+x162 = G!Successors(gr, 1)
+    set of (int)
+x163 = G!AllSuccessors(gr, {1, 2})
+    set of (int)
+x164 = G!Predecessors(gr, 3)
+    set of (int)
+x165 = G!Ancestors(gr, 3)
+    set of (int)
+x166 = G!Descendants(gr, 1)
+    set of (int)
+x167 = G!InDegree(gr, 3)
+    int
+x168 = G!OutDegree(gr, 3)
+    int
+x169 = G!Roots(gr)
+    set of (int)
+x170 = G!Leaves(gr)
+    set of (int)
+x171 = G!EmptyGraph
+    [edge: set {}, node: set {}]
+x172 = G!Graphs({1})
+    set of ([edge: set of (<<1, 1>>), node: set {1}])
+x173 = U!ConnectedComponents(ug)
+    set of (set of (int))
+x174 = U!IsLoopFreeUndirectedGraph(ug)
+    bool
+x175 = U!AreConnectedIn(1, 3, ug)
+    bool
+x176 = U!SimplePath(ug)
+    set of (list of (int))
+x177 = U!UndirectedGraphs({1, 2})
+    set of ([edge: set of (set of (int)), node: set {1, 2}])
+x178 = QuorumSystem({1, 2})
+    set of (set of (set of (int)))
+x179 = QuorumSystem({{1, 2}, {2, 3}, {1, 3}})
+    set of (set of (set of (set of (int))))
+x180 = IsReflexive(rel, 1..3)
+    bool
+x181 = IsIrreflexive(rel, 1..3)
+    bool
+x182 = IsSymmetric(rel, 1..3)
+    bool
+x183 = IsAntiSymmetric(rel, 1..3)
+    bool
+x184 = IsTransitive(rel, 1..3)
+    bool
+x185 = IsTransitiveUnder(<, 1..3)
+    bool
+x186 = IsStrictlyTotallyOrderedUnder(<, 1..3)
+    bool
+x187 = IsPartiallyOrdered(rel, 1..3)
+    bool
+x188 = TransitiveClosure(rel, 1..3)
+    map 9 members of <<int, int>> to (bool)
+x189 = TransitiveClosure([x, y \in 1..7 |-> y = x + 1], 1..7)[1, 7]
+    bool
+x190 = ReflexiveTransitiveClosure(rel, 1..3)
+    map 9 members of <<int, int>> to (bool)
+x191 = IsConnected(rel, 1..3)
+    bool
+x192 = IsCausalOrder(<<[v |-> <<1, 0>>], [v |-> <<1, 1>>]>>, LAMBDA l : l.v)
+    bool
+x193 = SortSeq(<<<<2, 1>>, <<1, 2>>, <<2, 0>>, <<1, 1>>>>, LAMBDA p, q : p[1] < q[1])
+    list of (<<int, int>>)
+x194 = SortSeq(<<<<2, 1>>, <<1, 2>>, <<2, 0>>, <<1, 1>>>>, LAMBDA p, q : p[1] <= q[1])
+    list of (<<int, int>>)
+x195 = SortSeq(<<3, 1, 2>>, >)
+    list of (int)
+x196 = SortSeq(<<>>, <)
+    list of (nothing)
+x197 = Permutations({a, b})
+    set of (map {a, b} to (a | b))
+x198 = Permutations({1, 2, 3})
+    set of (map {1, 2, 3} to (int))
+x199 = Permutations({})
+    set of (<<>>)

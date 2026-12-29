@@ -123,6 +123,8 @@ pub struct Find<'a> {
     place: Location,
     /// The cases that have to be finished first.
     needs: Vec<usize>,
+    /// Where each definition is used first.
+    used: HashMap<DefId, Place>,
 }
 
 /// Something that ends the work.
@@ -168,6 +170,7 @@ impl<'a> Find<'a> {
             names: Vec::new(),
             place: Location::default(),
             needs: Vec::new(),
+            used: HashMap::new(),
         }
     }
 
@@ -315,6 +318,63 @@ impl<'a> Find<'a> {
             text: file.text.clone(),
             diagnostic: Diagnostic::error(term.span, message).with_help(help),
         })
+    }
+
+    /// The same problem at a place that people know: for one inside of a module that comes with
+    /// Qedo, this is where the model uses that.
+    pub fn in_model(&self, problem: Problem) -> Problem {
+        let of_file = |file: &File| problem.file == format!("{}.tla", file.name);
+        let Some(file) = self.spec.files.iter().position(of_file) else {
+            return problem;
+        };
+        let (file, span) = (FileId(file as u32), problem.diagnostic.span);
+        let mut place = Place { file, span };
+        let mut inside = None;
+        let mut seen = HashSet::new();
+        loop {
+            let file = &self.spec.files[place.file.at()];
+            if !library::is_own(&file.name, &file.text) {
+                break;
+            }
+            let around = self.spec.defs.iter().zip(0..).filter_map(|(def, at)| {
+                let (FlatBody::Term(body), Some(own)) = (&def.body, def.place) else {
+                    return None;
+                };
+                let (own, all) = (own.file, body.span.range());
+                let is_around = own == place.file
+                    && all.start <= place.span.range().start
+                    && place.span.range().end <= all.end;
+                is_around.then_some((all.len(), DefId(at)))
+            });
+            let around = around.filter(|(_, def)| !seen.contains(def)).min();
+            let Some((_, def)) = around else {
+                return problem;
+            };
+            seen.insert(def);
+            let Some(used) = self.used.get(&def) else {
+                return problem;
+            };
+            inside = Some((def, library::shown(&file.name)));
+            place = *used;
+        }
+        let Some((def, module)) = inside else {
+            return problem;
+        };
+        let name = &self.spec.defs[def.at()].name;
+        let name = name.rsplit('!').next().unwrap_or(name);
+        let (help, message) = (problem.diagnostic.help, problem.diagnostic.message);
+        let message = format!(
+            "{message}, inside of `{name}` of the module `{module}`, which comes with Qedo"
+        );
+        let file = &self.spec.files[place.file.at()];
+        Problem {
+            file: format!("{}.tla", file.name),
+            text: file.text.clone(),
+            diagnostic: Diagnostic {
+                help,
+                ..Diagnostic::error(place.span, message)
+            },
+        }
     }
 
     /// The type of another case, as far as it is known.
@@ -885,6 +945,12 @@ impl<'a> Find<'a> {
         Ok(self.result(id))
     }
 
+    /// `term`, which is in this file, uses the definition.
+    pub fn uses(&mut self, def: DefId, term: &Term, file: FileId) {
+        let span = term.span;
+        self.used.entry(def).or_insert(Place { file, span });
+    }
+
     /// The case of a definition with a text, for these arguments.
     fn case_for(
         &mut self,
@@ -895,6 +961,7 @@ impl<'a> Find<'a> {
         place: Location,
         mode: Mode,
     ) -> Out<usize> {
+        self.uses(def, term, place.file);
         let flat = &self.spec.defs[def.at()];
         let mut own: Vec<_> = flat
             .params
@@ -999,7 +1066,7 @@ impl<'a> Find<'a> {
     /// An operator of a standard module.
     fn standard(&mut self, name: &str, args: &[Meaning]) -> Out<TypeId> {
         match (name, args) {
-            ("SelectSeq" | "SortSeq", [list, _]) => {
+            ("SelectSeq", [list, _]) => {
                 let list = self.values(&[*list])?[0];
                 let found = match self.kinds.function_in(list) {
                     Some(of) => self.kinds.list(of.value),
@@ -1007,21 +1074,6 @@ impl<'a> Find<'a> {
                 };
                 let found = self.kinds.pass_text(found, &[list]);
                 Ok(self.kinds.pass(found, &[list]))
-            }
-            ("BagOfAll", [Meaning::Term(each), bag]) => {
-                let bag = self.values(&[*bag])?[0];
-                let Some(of) = self.kinds.function_in(bag) else {
-                    return Ok(self.kinds.pass(NOTHING, &[bag]));
-                };
-                let key = self.apply(*each, &[Meaning::Value(of.key)], Mode::Value)?;
-                let from = SetOf {
-                    of: key,
-                    exact: None,
-                    is_from_one: false,
-                };
-                let count = self.kinds.number();
-                let found = self.kinds.function(&from, count);
-                Ok(self.kinds.pass(found, &[bag]))
             }
             _ => {
                 let args = self.values(args)?;

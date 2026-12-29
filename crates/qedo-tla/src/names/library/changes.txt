@@ -1,0 +1,161 @@
+What Qedo reads in place of some definitions of the community modules, also where a model brings
+these modules along. TLC has Java code for most of them, which gives the same as what stands here.
+Each block names the module and has its own text, one or more versions of it, and the new one.
+
+==== FiniteSetsExt
+FoldSet(op(_,_), base, set) ==
+   MapThenFoldSet(op, base, LAMBDA x : x, LAMBDA s : CHOOSE x \in s : TRUE, set)
+---- As the Java code, it takes the first one first.
+FoldSet(op(_,_), base, set) ==
+  LET RECURSIVE From(_, _)
+      From(S, acc) ==
+        IF S = {} THEN acc ELSE LET x == CHOOSE x \in S : TRUE IN From(S \ {x}, op(x, acc))
+  IN  From(set, base)
+==== Functions
+FoldFunctionOnSet(op(_,_), base, fun, indices) ==
+  MapThenFoldSet(op, base, LAMBDA i : fun[i], LAMBDA s: CHOOSE x \in s : TRUE, indices)
+---- The same.
+FoldFunctionOnSet(op(_,_), base, fun, indices) ==
+  LET RECURSIVE From(_, _)
+      From(S, acc) ==
+        IF S = {} THEN acc ELSE LET x == CHOOSE x \in S : TRUE IN From(S \ {x}, op(fun[x], acc))
+  IN  From(indices, base)
+==== Functions
+FoldFunction(op(_,_), base, fun) ==
+  MapThenFoldSet(op, base, LAMBDA i : fun[i], LAMBDA s: CHOOSE x \in s : TRUE, DOMAIN fun)
+---- The same.
+FoldFunction(op(_,_), base, fun) == FoldFunctionOnSet(op, base, fun, DOMAIN fun)
+==== BagsExt
+FoldBag(op(_,_), base, B) ==
+   MapThenFoldBag(op, base, LAMBDA x: x, LAMBDA S : CHOOSE x \in S : TRUE, B)
+---- The first text takes `base` once more for each element.
+FoldBag(op(_,_), base, B) ==
+  LET RECURSIVE Times(_, _, _)
+      Times(x, n, acc) == IF n = 0 THEN acc ELSE Times(x, n - 1, op(acc, x))
+      RECURSIVE From(_, _)
+      From(S, acc) ==
+        IF S = {} THEN acc ELSE LET x == CHOOSE x \in S : TRUE IN From(S \ {x}, Times(x, B[x], acc))
+  IN  From(DOMAIN B, base)
+==== SequencesExt
+SetToSeq(S) ==
+  CHOOSE f \in [1..Cardinality(S) -> S] : IsInjective(f)
+---- Most functions that the first text looks at are none of these.
+SetToSeq(S) ==
+  LET RECURSIVE From(_)
+      From(T) == IF T = {} THEN <<>> ELSE LET x == CHOOSE x \in T : TRUE IN <<x>> \o From(T \ {x})
+  IN  From(S)
+==== SequencesExt
+SetToSeqs(S) ==
+  LET D == 1..Cardinality(S)
+  IN { f \in [D -> S] : \A i,j \in D : i # j => f[i] # f[j] }
+---- The same.
+SetToSeqs(S) ==
+  LET RECURSIVE From(_)
+      From(T) == IF T = {} THEN {<<>>} ELSE UNION {{<<x>> \o s : s \in From(T \ {x})} : x \in T}
+  IN  From(S)
+==== SequencesExt
+FlattenSeq(seqs) ==
+  IF Len(seqs) = 0 THEN seqs ELSE
+    LET flatten[i \in 1..Len(seqs)] ==
+        IF i = 1 THEN seqs[i] ELSE flatten[i-1] \o seqs[i]
+    IN flatten[Len(seqs)]
+---- An empty list of lists would make this a list of lists too.
+FlattenSeq(seqs) ==
+  LET flatten[i \in 0..Len(seqs)] == IF i = 0 THEN <<>> ELSE flatten[i-1] \o seqs[i]
+  IN  flatten[Len(seqs)]
+==== Relation
+TransitiveClosure(R, S) ==
+  LET N == Cardinality(S)
+      trcl[n \in Nat] ==
+          [x,y \in S |-> IF n=0 THEN R[x,y]
+                         ELSE \/ trcl[n-1][x,y]
+                              \/ \E z \in S : trcl[n-1][x,z] /\ trcl[n-1][z,y]]
+  IN  trcl[N]
+---- The first text computes the values for `n-1` many times for each `n`.
+TransitiveClosure(R, S) ==
+  LET RECURSIVE Through(_)
+      Through(T) ==
+        LET z == CHOOSE z \in T : TRUE
+            before == Through(T \ {z})
+        IN  IF T = {} THEN [x,y \in S |-> R[x,y]]
+            ELSE [x,y \in S |-> before[x,y] \/ (before[x,z] /\ before[z,y])]
+  IN  Through(S)
+==== Graphs
+SimplePath(G) ==
+    { p \in Path(G) : \A i,j \in 1..Len(p) : p[i] = p[j] => i = j }
+or
+SimplePath(G) ==
+    {p \in SeqOf(G.node, Cardinality(G.node)) :
+             /\ p # << >>
+             /\ Cardinality({ p[i] : i \in DOMAIN p }) = Len(p)
+             /\ \A i \in 1..(Len(p)-1) : <<p[i], p[i+1]>> \in G.edge}
+---- There are paths without end, or many that have no such edges.
+SimplePath(G) ==
+  LET RECURSIVE Longer(_)
+      Longer(P) ==
+        LET Next == {q \in P \X G.node :
+                      /\ <<q[1][Len(q[1])], q[2]>> \in G.edge
+                      /\ \A i \in 1..Len(q[1]) : q[1][i] # q[2]}
+        IN  IF P = {} THEN {} ELSE P \cup Longer({Append(q[1], q[2]) : q \in Next})
+  IN  Longer({<<n>> : n \in G.node})
+==== Graphs
+AreConnectedIn(m, n, G) ==
+  \E p \in Path(G) : (p[1] = m) /\ (p[Len(p)] = n)
+or
+AreConnectedIn(m, n, G) ==
+    \E p \in SimplePath(G) : (p[1] = m) /\ (p[Len(p)] = n)
+---- The same.
+AreConnectedIn(m, n, G) ==
+  LET RECURSIVE From(_)
+      From(S) ==
+        LET Next == {q \in G.node \ S : \E p \in S : <<p, q>> \in G.edge}
+        IN  IF Next = {} THEN S ELSE From(S \cup Next)
+  IN  n \in From({m} \cap G.node)
+==== UndirectedGraphs
+SimplePath(G) ==
+  { p \in Path(G) : \A i,j \in 1..Len(p) : p[i] = p[j] => i = j }
+or
+SimplePath(G) ==
+    {p \in SeqOf(G.node, Cardinality(G.node)) :
+             /\ p # << >>
+             /\ Cardinality({ p[i] : i \in DOMAIN p }) = Len(p)
+             /\ \A i \in 1..(Len(p)-1) : {p[i], p[i+1]} \in G.edge}
+---- The same.
+SimplePath(G) ==
+  LET RECURSIVE Longer(_)
+      Longer(P) ==
+        LET Next == {q \in P \X G.node :
+                      /\ {q[1][Len(q[1])], q[2]} \in G.edge
+                      /\ \A i \in 1..Len(q[1]) : q[1][i] # q[2]}
+        IN  IF P = {} THEN {} ELSE P \cup Longer({Append(q[1], q[2]) : q \in Next})
+  IN  Longer({<<n>> : n \in G.node})
+==== UndirectedGraphs
+AreConnectedIn(m, n, G) ==
+  \E p \in Path(G) : (p[1] = m) /\ (p[Len(p)] = n)
+---- The same.
+AreConnectedIn(m, n, G) ==
+  LET RECURSIVE From(_)
+      From(S) ==
+        LET Next == {q \in G.node \ S : \E p \in S : {p, q} \in G.edge}
+        IN  IF Next = {} THEN S ELSE From(S \cup Next)
+  IN  n \in From({m} \cap G.node)
+==== UndirectedGraphs
+ConnectedComponents(G) ==
+    LET IsCC(S) == /\ S # {}
+                   /\ \A m,n \in S : \E p \in Seq(S) :
+                         /\ p # << >>
+                         /\ p[1] = m /\ p[Len(p)] = n
+                         /\ \A i \in 1 .. Len(p)-1 : {p[i], p[i+1]} \in G.edge
+    IN  { S \in SUBSET G.node :
+            /\ IsCC(S)
+            /\ \A T \in SUBSET G.node : S \subseteq T /\ S # T => ~ IsCC(T)
+        }
+---- The same.
+ConnectedComponents(G) == {{n \in G.node : AreConnectedIn(m, n, G)} : m \in G.node}
+==== DyadicRationals
+LOCAL GCD(n, m) ==
+    Max(Divisors(n) \cap Divisors(m))
+---- The first text knows only numbers above zero.
+LOCAL GCD(n, m) ==
+  LET size == IF n < 0 THEN -n ELSE n
+  IN  IF n = 0 THEN m ELSE Max(Divisors(size) \cap Divisors(m))

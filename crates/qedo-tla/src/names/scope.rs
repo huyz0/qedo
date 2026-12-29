@@ -90,6 +90,14 @@ pub(super) struct Scope {
     pub old: Vec<LocalId>,
 }
 
+/// Where the text of a module is from.
+enum Text {
+    Standard(&'static standard::Standard),
+    Model(Rc<str>),
+    Shipped(Rc<str>),
+    Missing,
+}
+
 /// What the modules after one `EXTENDS` brought so far.
 #[derive(Default)]
 struct Known {
@@ -133,11 +141,13 @@ impl Resolver<'_> {
         if let Some(standard) = standard::find(name) {
             return self.load_standard(standard).map(Some);
         }
-        let Some(text) = (self.files)(name) else {
-            return Ok(None);
+        let (text, is_shipped) = match self.text_of(name) {
+            Text::Standard(standard) => return self.load_standard(standard).map(Some),
+            Text::Model(text) => (text, false),
+            Text::Shipped(text) => (text, true),
+            Text::Missing => return Ok(None),
         };
         self.loaded.insert(name.to_string(), None);
-        let text: Rc<str> = text.into();
         let file = File {
             name: name.to_string(),
             text: text.clone(),
@@ -165,20 +175,57 @@ impl Resolver<'_> {
         })?;
         self.scope = around;
         self.loaded.insert(name.to_string(), Some(module));
+        if is_shipped {
+            self.mark_passed(module);
+        }
         Ok(Some(module))
     }
 
+    /// What to read for the module `name`, which is none of the standard ones.
+    fn text_of(&mut self, name: &str) -> Text {
+        let mut own = (self.files)(name);
+        if name == "Bags" && own.take().is_some() {
+            self.not_read(name);
+        }
+        if let Some(standard) = standard::community(name) {
+            let is_copy = |text: &String| library::is_copy(text, standard.operators);
+            if own.as_ref().is_none_or(is_copy) {
+                return Text::Standard(standard);
+            }
+        }
+        match (own, library::find(name)) {
+            (Some(own), Some(_)) => Text::Model(library::changed(name, &own).into()),
+            (Some(own), None) => Text::Model(own.into()),
+            (None, Some(text)) => Text::Shipped(library::changed(name, text).into()),
+            (None, None) => Text::Missing,
+        }
+    }
+
+    /// Marks the names that this module has from others.
+    fn mark_passed(&mut self, module: ModuleId) {
+        let names = &mut self.out.modules[module.at()].names;
+        for entry in names.values_mut() {
+            entry.passed = match entry.meaning {
+                Meaning::Def(_, def) => self.out.defs[def.at()].module != module,
+                _ => false,
+            };
+        }
+    }
+
+    /// A note about a file of the model whose module TLC and Qedo know themselves.
+    fn not_read(&mut self, name: &str) {
+        let message =
+            format!("`{name}` is a standard module, so the file `{name}.tla` is not read");
+        self.out.notes.push(Problem {
+            file: format!("{name}.tla"),
+            text: "".into(),
+            diagnostic: Diagnostic::warning(Span::at(0), message),
+        });
+    }
+
     fn load_standard(&mut self, standard: &'static standard::Standard) -> Result<ModuleId> {
-        if (self.files)(standard.name).is_some() {
-            let message = format!(
-                "`{0}` is a standard module, so the file `{0}.tla` is not read",
-                standard.name
-            );
-            self.out.notes.push(Problem {
-                file: format!("{}.tla", standard.name),
-                text: "".into(),
-                diagnostic: Diagnostic::warning(Span::at(0), message),
-            });
+        if standard::community(standard.name).is_none() && (self.files)(standard.name).is_some() {
+            self.not_read(standard.name);
         }
         let mut names = HashMap::new();
         for extended in standard.extends {
@@ -210,6 +257,7 @@ impl Resolver<'_> {
             let entry = Entry {
                 meaning: Meaning::Def(Vec::new(), def),
                 local: false,
+                passed: false,
             };
             let names = &mut self.out.modules[module.at()].names;
             names.insert(name.to_string(), entry);
@@ -308,6 +356,19 @@ impl Resolver<'_> {
         self.scope.own.insert(name, hidden);
     }
 
+    /// Takes `name` away if it only came along with a module of Qedo.
+    fn give_way(&mut self, name: &str) {
+        let entry = self.scope.names.get(name);
+        if !entry.is_some_and(|entry| entry.passed) {
+            return;
+        }
+        match self.scope.own.remove(name) {
+            Some(Some(hidden)) => self.scope.names.insert(name.to_string(), hidden),
+            Some(None) => self.scope.names.remove(name),
+            None => None,
+        };
+    }
+
     fn add_module(&mut self, name: String, id: ModuleId) {
         self.scope.modules.insert(name.clone(), id);
         self.scope.own_modules.push(name);
@@ -360,10 +421,14 @@ impl Resolver<'_> {
             if entry.local {
                 continue;
             }
+            if !entry.passed {
+                self.give_way(&text);
+            }
             // What this module extends hides the names around it.
             let old = self.scope.names.get(&text);
             match old.filter(|_| self.scope.own.contains_key(&text)) {
                 None => self.insert(text, entry),
+                Some(_) if entry.passed => {}
                 Some(old) => match (&old.meaning, &entry.meaning) {
                     // SANY warns here. The first definition counts for this module.
                     (
@@ -416,10 +481,17 @@ impl Resolver<'_> {
 
     /// Gives `name` a meaning up to the end of the module or of the expression around it.
     fn declare(&mut self, name: &Name, meaning: Meaning, local: bool) -> Result<()> {
-        if self.scope.names.contains_key(&name.text) {
+        self.give_way(&name.text);
+        let old = self.scope.names.get(&name.text);
+        if old.is_some_and(|old| !old.passed) {
             return self.taken(name);
         }
-        self.insert(name.text.clone(), Entry { meaning, local });
+        let entry = Entry {
+            meaning,
+            local,
+            passed: false,
+        };
+        self.insert(name.text.clone(), entry);
         Ok(())
     }
 
@@ -440,7 +512,10 @@ impl Resolver<'_> {
             Some(place) => {
                 let file = &self.out.files[place.file.at()];
                 let line = file.text[..place.span.range().start].matches('\n').count() + 1;
-                if place.file == self.scope.file {
+                if library::is_own(&file.name, &file.text) {
+                    let name = library::shown(&file.name);
+                    format!("in the module `{name}`, which comes with Qedo")
+                } else if place.file == self.scope.file {
                     format!("on line {line}")
                 } else {
                     format!("in `{}.tla`, line {line}", file.name)
@@ -523,6 +598,14 @@ impl Resolver<'_> {
         }
         let error = Diagnostic::error(span, format!("unknown name `{name}`"));
         Err(match standard::home(name) {
+            // Then the file of the model does not have the name.
+            Some(home) if standard::find(home).is_none() && (self.files)(home).is_some() => {
+                let help = format!(
+                    "the community module `{home}` defines it, but the model has its own \
+                     `{home}.tla`, which is read instead"
+                );
+                error.with_help(help)
+            }
             Some(home) => error.with_help(format!("the module needs `EXTENDS {home}`")),
             None => error,
         })
@@ -641,6 +724,11 @@ impl Resolver<'_> {
             if entry.local {
                 continue;
             }
+            if !entry.passed {
+                self.give_way(&name);
+            } else if self.scope.names.contains_key(&name) {
+                continue;
+            }
             if let Some(old) = self.scope.names.get(&name) {
                 let same = match (&old.meaning, &entry.meaning) {
                     (Meaning::Def(_, a), Meaning::Def(_, b)) => {
@@ -670,7 +758,13 @@ impl Resolver<'_> {
                 Meaning::Symbol(_) | Meaning::Local(_) => continue,
             };
             let local = unit.local;
-            self.insert(name, Entry { meaning, local });
+            let passed = entry.passed;
+            let entry = Entry {
+                meaning,
+                local,
+                passed,
+            };
+            self.insert(name, entry);
         }
         Ok(())
     }

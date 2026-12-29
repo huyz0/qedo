@@ -794,7 +794,7 @@ M.tla: error: Qedo has no values for what this may be
   |
 5 | Init == x = ("ab" \o "c")
   |              ^^^^^^^^^^^
-  = help: text that is put together, `ToString`, `TLCGet` and the like cannot be imported
+  = help: text that is put together, `ToString`, `TLCGet`, `IOEnv` and the like cannot be imported
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
@@ -837,7 +837,7 @@ Next == x' = x
 INIT Init
 NEXT Next
 -----
-M.tla: error: Qedo cannot import `ToString` yet
+M.tla: error: Qedo cannot import `ToString`
  --> 5:14
   |
 5 | Init == x = (ToString(1))
@@ -853,12 +853,12 @@ Next == x' = x
 INIT Init
 NEXT Next
 -----
-M.tla: error: Qedo cannot import `TLCGet` yet
+M.tla: error: Qedo cannot import `TLCGet`
  --> 5:14
   |
 5 | Init == x = (TLCGet(1))
   |              ^^^^^^^^^
-  = help: write what it means in another way
+  = help: this is about the run of TLC, not about the model
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
@@ -869,7 +869,7 @@ Next == x' = x
 INIT Init
 NEXT Next
 -----
-M.tla: error: Qedo cannot import `JavaTime` yet
+M.tla: error: Qedo cannot import `JavaTime`
  --> 5:14
   |
 5 | Init == x = (JavaTime + 1)
@@ -885,12 +885,12 @@ Next == x' = x
 INIT Init
 NEXT Next
 -----
-M.tla: error: Qedo cannot import `RandomElement` yet
+M.tla: error: Qedo cannot import `RandomElement`
  --> 5:14
   |
 5 | Init == x = (RandomElement(1..2))
   |              ^^^^^^^^^^^^^^^^^^^
-  = help: write what it means in another way
+  = help: TLC takes other values in each run; write the whole set, so that Qedo checks each of its members
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
@@ -901,12 +901,31 @@ Next == x' = x
 INIT Init
 NEXT Next
 -----
-M.tla: error: Qedo cannot import `Permutations` yet
- --> 5:14
-  |
-5 | Init == x = (Permutations({1}))
-  |              ^^^^^^^^^^^^^^^^^
-  = help: write what it means in another way
+model "M"
+
+const Keys = {1}
+
+var x: set of map Keys to int = Permutations({1})
+
+def Permutations(S: set of int) = [
+    {
+        {x_2: r[(choose i in 1..len(first_[0]): first_[0][i - 1] == x_2) - 1] for x_2 in S}
+        for r in s
+    }
+    for s in [Rows(S)]
+    for first_ in [[Row(S)] if len(s) > 0 and len(S) > 0 else []]
+][0]
+
+def Rows(T: set of int) = (
+    {[]} if T == {} else {x_3 for x_2 in T for x_3 in {[x_2] + r for r in Rows(T - {x_2})}}
+)
+
+def Row(T: set of int) = [] if T == {} else [X(T)] + Row(T - {X(T)})
+
+def X(T: set of int) = choose x_2 in T: true
+
+check:
+    int in -2147483648..2147483647
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
@@ -917,12 +936,31 @@ Next == x' = x
 INIT Init
 NEXT Next
 -----
-M.tla: error: Qedo cannot import `SortSeq` yet
- --> 5:14
-  |
-5 | Init == x = (SortSeq(<<2, 1>>, LAMBDA p, q : p < q))
-  |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  = help: write what it means in another way
+model "M"
+
+var x: list of int = SortSeq((2, 1))
+
+def SortSeq(s: (int, int)) = Sorted(2, s)
+
+def Sorted(n: int, s: (int, int)) = [] if n == 0 else Put(Sorted_2(n - 1, s), s[1])
+
+def Put(t: list of int, x_2: int) = (
+    [x_2] + t if t == [] or x_2 < t[0]
+    else (
+        [t[i] for i in range(0, K(t, x_2))]
+        + [x_2]
+        + [t[i] for i in range(K(t, x_2), len(t))]
+    )
+)
+
+def K(t: list of int, x_2: int) = (
+    choose k in 1..len(t): not x_2 < t[k - 1] and (all j in k + 1..len(t): x_2 < t[j - 1])
+)
+
+def Sorted_2(n: int, s: (int, int)) = [] if n == 0 else Put(Sorted_2(n - 1, s), s[n - 1])
+
+check:
+    int in -2147483648..2147483647
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
@@ -933,7 +971,7 @@ Next == x' = x
 INIT Init
 NEXT Next
 -----
-M.tla: error: Qedo cannot import `Any` yet
+M.tla: error: Qedo cannot import `Any`
  --> 5:14
   |
 5 | Init == x = (Any)
@@ -2546,7 +2584,7 @@ Next == x' = x
 INIT Init
 NEXT Next
 -----
-M.tla: error: Qedo cannot import `ToString` yet
+M.tla: error: Qedo cannot import `ToString`
  --> 5:14
   |
 5 | Init == x = (ToString(1) = "a")
@@ -2562,7 +2600,7 @@ Next == x' = x
 INIT Init
 NEXT Next
 -----
-M.tla: error: Qedo cannot import `ToString` yet
+M.tla: error: Qedo cannot import `ToString`
  --> 5:20
   |
 5 | Init == x = ("a" = ToString(1))
@@ -2583,7 +2621,7 @@ M.tla: error: Qedo has no values for what this may be
   |
 5 | Init == x = ({1, ToString(1)})
   |               ^
-  = help: text that is put together, `ToString`, `TLCGet` and the like cannot be imported
+  = help: text that is put together, `ToString`, `TLCGet`, `IOEnv` and the like cannot be imported
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
@@ -2594,7 +2632,7 @@ Next == x' = x
 INIT Init
 NEXT Next
 -----
-M.tla: error: Qedo cannot import `ToString` yet
+M.tla: error: Qedo cannot import `ToString`
  --> 5:14
   |
 5 | Init == x = (ToString(1) \in {"a", "1"})
@@ -2729,7 +2767,7 @@ M.tla: error: this gives a set without end to a definition that uses itself
   |
 6 | Init == x = (R(Nat, 2))
   |              ^^^^^^^^^
-  = help: Qedo cannot write that out
+  = help: Qedo cannot write that out. The `.cfg` file can put a smaller set in its place, as in `Nat <- MCNat`
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 RECURSIVE R(_, _)
@@ -4554,7 +4592,7 @@ Next == x' = x
 INIT Init
 NEXT Next
 -----
-M.tla: error: Qedo cannot import `ToString` yet
+M.tla: error: Qedo cannot import `ToString`
  --> 4:14
   |
 4 | Init == x = (ToString(1) = "a")
@@ -4569,7 +4607,7 @@ Next == x' = x
 INIT Init
 NEXT Next
 -----
-M.tla: error: Qedo cannot import `ToString` yet
+M.tla: error: Qedo cannot import `ToString`
  --> 4:20
   |
 4 | Init == x = ("a" = ToString(1))
@@ -6602,4 +6640,298 @@ M.tla: error: Qedo cannot change these values into the form that they need here
 6 | Next == x' = x /\ "n" \in DOMAIN x
   |                           ^^^^^^^^
   = help: values of several kinds come together in this place, such as lists and records
+=====
+EXTENDS Integers, Json, IOUtils, CBOR, CSV, TLC
+VARIABLE x
+Init == x = <<JsonSerialize("a", 1), ndJsonSerialize("a", 1), IOSerialize(1, "a", TRUE), CBORSerialize("a", 1), CSVWrite("a", 1, "b"), CSVWriteRecord(1, ",", 1, "a"), TLCSet(1, 2)>>
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: (bool, bool, bool, bool, bool, bool, bool) = (
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+)
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, TLCExt
+VARIABLE x
+Init == x = <<AssertEq(1, 2), TLCDefer(1 = 2), TLCNoOp(3), TLCCache(4, {5})>>
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: (bool, bool, int, int) = (
+    AssertEq(1, 2),
+    TLCDefer(1 == 2),
+    TLCNoOp(3),
+    TLCCache(4, {5})
+)
+
+def AssertEq(a: int, b: int) = a == b
+
+def TLCDefer(expression: bool) = true
+
+def TLCNoOp(val: int) = val
+
+def TLCCache(expression: int, closure_: set of int) = expression
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Randomization
+VARIABLE x
+Init == x = RandomSubset(2, 1..3)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: Qedo cannot import `RandomSubset`
+ --> 4:13
+  |
+4 | Init == x = RandomSubset(2, 1..3)
+  |             ^^^^^^^^^^^^^^^^^^^^^
+  = help: TLC takes other values in each run; write the whole set, so that Qedo checks each of its members
+=====
+EXTENDS Integers, Randomization
+VARIABLE x
+Init == x = RandomSetOfSubsets(2, 1, 1..3)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: Qedo cannot import `RandomSetOfSubsets`
+ --> 4:13
+  |
+4 | Init == x = RandomSetOfSubsets(2, 1, 1..3)
+  |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  = help: TLC takes other values in each run; write the whole set, so that Qedo checks each of its members
+=====
+EXTENDS Integers, TLCExt
+VARIABLE x
+Init == x = TLCGetAndSet(1, LAMBDA a, b : a + b, 1, 0)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: Qedo cannot import `TLCGetAndSet`
+ --> 4:13
+  |
+4 | Init == x = TLCGetAndSet(1, LAMBDA a, b : a + b, 1, 0)
+  |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  = help: this is about the run of TLC, not about the model
+=====
+EXTENDS Integers, TLCExt
+VARIABLE x
+Init == x = TLCGetOrDefault(1, 0)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: Qedo cannot import `TLCGetOrDefault`
+ --> 4:13
+  |
+4 | Init == x = TLCGetOrDefault(1, 0)
+  |             ^^^^^^^^^^^^^^^^^^^^^
+  = help: this is about the run of TLC, not about the model
+=====
+EXTENDS Integers, TLCExt
+VARIABLE x
+Init == x = TLCModelValue("a")
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: Qedo cannot import `TLCModelValue`
+ --> 4:13
+  |
+4 | Init == x = TLCModelValue("a")
+  |             ^^^^^^^^^^^^^^^^^^
+  = help: write what it means in another way
+=====
+EXTENDS Integers, IOUtils
+VARIABLE x
+Init == x = IOEnv.K
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: Qedo cannot import `IOEnv`
+ --> 4:13
+  |
+4 | Init == x = IOEnv.K
+  |             ^^^^^
+  = help: a model for Qedo has no texts and sees no files; write the value that it needs
+=====
+EXTENDS Integers, IOUtils
+VARIABLE x
+Init == x = atoi("1")
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: Qedo cannot import `atoi`
+ --> 4:13
+  |
+4 | Init == x = atoi("1")
+  |             ^^^^^^^^^
+  = help: a model for Qedo has no texts and sees no files; write the value that it needs
+=====
+EXTENDS Integers, Json
+VARIABLE x
+Init == x = ToJson(<<1>>)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: Qedo cannot import `ToJson`
+ --> 4:13
+  |
+4 | Init == x = ToJson(<<1>>)
+  |             ^^^^^^^^^^^^^
+  = help: a model for Qedo has no texts and sees no files; write the value that it needs
+=====
+EXTENDS Integers, GraphViz
+VARIABLE x
+Init == x = DotDiGraph([node |-> {1}, edge |-> {}], LAMBDA v : "v", LAMBDA e : "e")
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: Qedo cannot import `DotDiGraph`
+ --> 4:13
+  |
+4 | Init == x = DotDiGraph([node |-> {1}, edge |-> {}], LAMBDA v : "v", LAMBDA e : "e")
+  |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  = help: a model for Qedo has no texts and sees no files; write the value that it needs
+=====
+EXTENDS Integers, FiniteSets
+Graphs == INSTANCE Graphs
+VARIABLE x
+Init == x = Cardinality(Graphs!Path([node |-> {1}, edge |-> {}]))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this set has no end, inside of `Path` of the module `Graphs`, which comes with Qedo
+ --> 5:25
+  |
+5 | Init == x = Cardinality(Graphs!Path([node |-> {1}, edge |-> {}]))
+  |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  = help: Qedo can only ask what is in it, with `\in` or `\subseteq`. The `.cfg` file can put a smaller set in its place, as in `Nat <- MCNat`
+=====
+EXTENDS Integers, Statistics
+VARIABLE x
+Init == x = ChiSquare([a |-> 1], [a |-> 1], "0.1")
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: Qedo cannot import `ChiSquare`
+ --> 4:13
+  |
+4 | Init == x = ChiSquare([a |-> 1], [a |-> 1], "0.1")
+  |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  = help: Qedo has only whole numbers
+=====
+EXTENDS Integers, FiniteSetsExt
+VARIABLE x
+Init == x = SumSet(Nat)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this gives a set without end to a definition that uses itself, inside of `SumSet` of the module `FiniteSetsExt`, which comes with Qedo
+ --> 4:13
+  |
+4 | Init == x = SumSet(Nat)
+  |             ^^^^^^^^^^^
+  = help: Qedo cannot write that out. The `.cfg` file can put a smaller set in its place, as in `Nat <- MCNat`
+=====
+EXTENDS Integers, FiniteSetsExt
+VARIABLE x
+Init == x = 0
+Next == x' = x
+Inv == FoldSet(LAMBDA s, a : a \cap s, Nat, {1..4, 1..2}) = 1..2
+\* cfg
+INIT Init
+NEXT Next
+INVARIANT Inv
+-----
+M.tla: error: this gives a set without end to a definition that uses itself, inside of `FoldSet` of the module `FiniteSetsExt`, which comes with Qedo
+ --> 6:8
+  |
+6 | Inv == FoldSet(LAMBDA s, a : a \cap s, Nat, {1..4, 1..2}) = 1..2
+  |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  = help: Qedo cannot write that out. The `.cfg` file can put a smaller set in its place, as in `Nat <- MCNat`
+=====
+EXTENDS Integers, SequencesExt
+VARIABLE x
+Init == x = <<>>
+Next == x' = FoldSeq(LAMBDA e, a : <<e, a>>, <<>>, x)
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: Qedo finds values inside of values here, without an end
+ --> 5:36
+  |
+5 | Next == x' = FoldSeq(LAMBDA e, a : <<e, a>>, <<>>, x)
+  |                                    ^^^^^^^^
+  = help: maybe a value holds an older one, as in `x' = {x}`. Qedo does not look at tests such as `m.type = "a"`, so it can help to name the fields of each kind of record differently
+=====
+EXTENDS Integers, TLC
+VARIABLE x
+Init == x = 0
+Next == x' = 1 /\ TLCSet(1, x) /\ TLCSet("exit", x = 1)
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: Qedo has no such order
+ --> 5:35
+  |
+5 | Next == x' = 1 /\ TLCSet(1, x) /\ TLCSet("exit", x = 1)
+  |                                   ^^^^^^^^^^^^^^^^^^^^^
+  = help: `TLCSet` with a text is an order to TLC itself. To end a search early, add a `CONSTRAINT`
+=====
+EXTENDS Integers, FiniteSetsExt
+VARIABLE x
+Init == x = 0
+Next == x' = MapThenSumSet(LAMBDA i : i, Int)
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this set has no end, inside of `MapThenSumSet` of the module `FiniteSetsExt`, which comes with Qedo
+ --> 5:14
+  |
+5 | Next == x' = MapThenSumSet(LAMBDA i : i, Int)
+  |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  = help: Qedo can only ask what is in it, with `\in` or `\subseteq`. The `.cfg` file can put a smaller set in its place, as in `Nat <- MCNat`
 =====

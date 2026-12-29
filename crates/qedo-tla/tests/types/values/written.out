@@ -465,12 +465,31 @@ const N = 3
 var x90: int = len([{1: 2}[i] for i in 1..len({1: 2})])
 
 Append(SetToBag({1, 2}), 5)
-Terms.tla: error: Qedo cannot import `SetToBag` yet
-    = help: write what it means in another way
+const N = 3
+var x91: list of int = append([[m[i] for i in 1..len(m)] for m in [SetToBag({1, 2})]][0], 5)
+def SetToBag(S: set of int) = {e: 1 for e in S}
 
 SortSeq(q, LAMBDA e, f : e > f)
-Terms.tla: error: Qedo cannot import `SortSeq` yet
-    = help: write what it means in another way
+const N = 3
+var x92: list of int = SortSeq(q)
+def SortSeq(s_2: list of int) = Sorted(len(s_2), s_2)
+def Sorted(n_2: int, s_2: list of int) = (
+    [] if n_2 == 0 else Put(Sorted(n_2 - 1, s_2), s_2[n_2 - 1])
+)
+def Put(t_2: list of int, x_2: int) = (
+    [x_2] + t_2 if t_2 == [] or x_2 > t_2[0]
+    else (
+        [t_2[i] for i in range(0, K(t_2, x_2))]
+        + [x_2]
+        + [t_2[i] for i in range(K(t_2, x_2), len(t_2))]
+    )
+)
+def K(t_2: list of int, x_2: int) = (
+    choose k in 1..len(t_2): (
+        not x_2 > t_2[k - 1] and (all j in k + 1..len(t_2): x_2 > t_2[j - 1])
+    )
+)
+def q = [4, 5, 6] if N > 2 else []
 
 1 :> 2
 const N = 3
@@ -573,8 +592,21 @@ var x103: partial map int to int = [
 def q = [4, 5, 6] if N > 2 else []
 
 Permutations({1, 2})
-Terms.tla: error: Qedo cannot import `Permutations` yet
-    = help: write what it means in another way
+const N = 3
+var x104: set of map 1..2 to int = Permutations({1, 2})
+def Permutations(S: set of int) = [
+    {
+        {x_2: r[(choose i in 1..len(first_[0]): first_[0][i - 1] == x_2) - 1] for x_2 in S}
+        for r in s_2
+    }
+    for s_2 in [Rows(S)]
+    for first_ in [[Row(S)] if len(s_2) > 0 and len(S) > 0 else []]
+][0]
+def Rows(T: set of int) = (
+    {[]} if T == {} else {x_3 for x_2 in T for x_3 in {[x_2] + r for r in Rows(T - {x_2})}}
+)
+def Row(T: set of int) = [] if T == {} else [X(T)] + Row(T - {X(T)})
+def X(T: set of int) = choose x_2 in T: true
 
 TLCEval(5)
 const N = 3
@@ -585,44 +617,131 @@ const N = 3
 var x106: int = 5
 
 EmptyBag
-Terms.tla: error: Qedo cannot import `EmptyBag` yet
-    = help: write what it means in another way
+const N = 3
+var x107: list of int = EmptyBag
+def EmptyBag = []
 
 SetToBag({1, 3})
-Terms.tla: error: Qedo cannot import `SetToBag` yet
-    = help: write what it means in another way
+const N = 3
+const Keys = {1, 3}
+var x108: map Keys to int = SetToBag({1, 3})
+def SetToBag(S: set of int) = {e: 1 for e in S}
 
 SetToBag({1}) (+) SetToBag({3})
-Terms.tla: error: Qedo cannot import `SetToBag` yet
-    = help: write what it means in another way
+const N = 3
+const Keys = {1, 3}
+const Keys_2 = {1}
+const Keys_3 = {3}
+var x109: map Keys to int = n_oplus(SetToBag({1}), SetToBag({3}))
+def n_oplus(B1: map Keys_2 to int, B2: map Keys_3 to int) = {
+    e: CopiesIn(e, B1) + CopiesIn(e, B2)
+    for e in keys(B1) | keys(B2)
+}
+def CopiesIn(e: int, B: partial map int to int) = B[e] if e in keys(B) else 0
+def SetToBag(S: set of int) = {e: 1 for e in S}
 
 SetToBag({1, 2}) (-) SetToBag({2})
-Terms.tla: error: Qedo cannot import `SetToBag` yet
-    = help: write what it means in another way
+const N = 3
+const Keys = {2}
+var x110: partial map int to int = n_ominus(SetToBag({1, 2}), SetToBag({2}))
+def n_ominus(B1: map 1..2 to int, B2: map Keys to int) = {
+    e: B1[e] - CopiesIn(e, B2)
+    for e in {e for e in keys(B1) if B1[e] > CopiesIn(e, B2)}
+}
+def CopiesIn(e: int, B: map Keys to int) = B[e] if e in keys(B) else 0
+def SetToBag(S: set of int) = {e: 1 for e in S}
 
 BagToSet(SetToBag(Proc))
-Terms.tla: error: Qedo cannot import `SetToBag` yet
-    = help: write what it means in another way
+const N = 3
+type Proc = a_2 | b_2 | c
+var x111: set of Proc = BagToSet(SetToBag(Proc))
+def BagToSet(B: map Proc to int) = keys(B)
+def SetToBag(S: set of Proc) = {e: 1 for e in S}
 
 BagUnion({SetToBag({1}), SetToBag({2})})
-Terms.tla: error: Qedo cannot import `SetToBag` yet
-    = help: write what it means in another way
+const N = 3
+var x112: partial map int to int = BagUnion({SetToBag({1}), SetToBag({2})})
+def BagUnion(S: set of partial map int to int) = {
+    e: Sum(e, S)
+    for e in {x_2 for B in S for x_2 in keys(B)}
+}
+def Sum(e: int, All: set of partial map int to int) = From(All, e)
+def From(S: set of partial map int to int, e: int) = (
+    0 if S == {} else CopiesIn(e, E(S)) + From(S - {E(S)}, e)
+)
+def CopiesIn(e: int, B: partial map int to int) = B[e] if e in keys(B) else 0
+def E(S: set of partial map int to int) = choose e in S: true
+def SetToBag(S: set of int) = {e: 1 for e in S}
 
 BagOfAll(LAMBDA e : e > 1, SetToBag({1, 2, 3}))
-Terms.tla: error: Qedo cannot import `BagOfAll` yet
-    = help: write what it means in another way
+const N = 3
+var x113: partial map bool to int = BagOfAll(SetToBag({1, 2, 3}))
+def BagOfAll(B: map 1..3 to int) = {
+    e: Sum(B, {d for d in keys(B) if (d > 1) == e})
+    for e in {d > 1 for d in keys(B)}
+}
+def Sum(B: map 1..3 to int, All: set of int) = From(All, B)
+def From(S: set of int, B: map 1..3 to int) = (
+    0 if S == {} else B[E(S)] + From(S - {E(S)}, B)
+)
+def E(S: set of int) = choose e in S: true
+def SetToBag(S: set of int) = {e: 1 for e in S}
 
 SubBag(SetToBag({1}))
-Terms.tla: error: Qedo cannot import `SetToBag` yet
-    = help: write what it means in another way
+const N = 3
+const Keys = {1}
+var x114: set of list of int = SubBag(SetToBag({1}))
+def SubBag(B: map Keys to int) = From(keys(B), B)
+def From(S: set of int, B: map Keys to int) = (
+    {EmptyBag} if S == {}
+    else [
+        (
+            rest_
+            | {
+                [
+                    [m[i] for i in 1..len(m)]
+                    for m in [
+                        [
+                            [
+                                {k: f[k] if k in f else g[k] for k in keys(f) | keys(g)}
+                                for g in [{i: b_3[i - 1] for i in 1..len(b_3)}]
+                            ][0]
+                            for f in [
+                                [
+                                    {i: l[i - 1] for i in 1..len(l)}
+                                    for l in [[{E(S): n_2}[i] for i in 1..len({E(S): n_2})]]
+                                ][0]
+                            ]
+                        ][0]
+                    ]
+                ][0]
+                for n_2 in 1..B[E(S)]
+                for b_3 in rest_
+            }
+        )
+        for rest_ in [From(S - {E(S)}, B)]
+    ][0]
+)
+def EmptyBag = []
+def E(S: set of int) = choose e in S: true
+def SetToBag(S: set of int) = {e: 1 for e in S}
 
 BagCardinality(SetToBag(Proc))
-Terms.tla: error: Qedo cannot import `SetToBag` yet
-    = help: write what it means in another way
+const N = 3
+type Proc = a_2 | b_2 | c
+var x115: int = BagCardinality(SetToBag(Proc))
+def BagCardinality(B: map Proc to int) = Sum(B, keys(B))
+def Sum(B: map Proc to int, All: set of Proc) = From(All, B)
+def From(S: set of Proc, B: map Proc to int) = (
+    0 if S == {} else B[E(S)] + From(S - {E(S)}, B)
+)
+def E(S: set of Proc) = choose e in S: true
+def SetToBag(S: set of Proc) = {e: 1 for e in S}
 
 CopiesIn(1, <<3, 4>>)
-Terms.tla: error: Qedo cannot import `CopiesIn` yet
-    = help: write what it means in another way
+const N = 3
+var x116: int = CopiesIn(1, (3, 4))
+def CopiesIn(e: int, B: (int, int)) = B[0] if e in 1..2 else 0
 
 IF N > 2 THEN 1 ELSE "a"
 const N = 3
@@ -720,7 +839,7 @@ def no_value = first([])
 
 IF N > 2 THEN 1 ELSE Tail("abc")
 Terms.tla: error: Qedo has no values for what this may be
-    = help: text that is put together, `ToString`, `TLCGet` and the like cannot be imported
+    = help: text that is put together, `ToString`, `TLCGet`, `IOEnv` and the like cannot be imported
 
 Range(q)
 const N = 3
@@ -873,8 +992,15 @@ Terms.tla: error: this takes a text apart
     = help: Qedo has no text, only names that stand for themselves
 
 BagUnion({})
-Terms.tla: error: Qedo cannot import `BagUnion` yet
-    = help: write what it means in another way
+const N = 3
+var x162: partial map int to int = BagUnion({})
+# ends the run with a mistake
+def no_value = first([])
+def BagUnion(S: set of int) = {e: Sum(e, S) for e in {}}
+def Sum(e: int, All: set of int) = From(All, e)
+def From(S: set of int, e: int) = 0 if S == {} else CopiesIn(e, E(S)) + From(S - {E(S)}, e)
+def CopiesIn(e: int, B: int) = no_value if e else 0
+def E(S: set of int) = choose e in S: true
 
 (1..3000) \X (1..3000) \X {}
 const N = 3

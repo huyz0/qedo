@@ -67,7 +67,7 @@ pub fn form(kinds: &Kinds, id: TypeId) -> Result<Form> {
     if kind.is_unknown {
         return Err((
             "Qedo has no values for what this may be",
-            "text that is put together, `ToString`, `TLCGet` and the like cannot be imported",
+            "text that is put together, `ToString`, `TLCGet`, `IOEnv` and the like cannot be imported",
         ));
     }
     if kind.set.is_some() && kind.function.is_some() {

@@ -280,8 +280,21 @@ impl<'a> Writer<'a> {
     }
 
     pub fn not_yet(&self, name: &str, at: &Term, env: &Env) -> Box<Problem> {
-        let message = format!("Qedo cannot import `{name}` yet");
-        self.problem(at, env, &message, "write what it means in another way")
+        let help = match name {
+            "RandomElement" | "RandomSubset" | "RandomSetOfSubsets" | "TestRandomSetOfSubsets" => {
+                "TLC takes other values in each run; write the whole set, so that Qedo checks each of \
+                 its members"
+            }
+            "TLCGet" | "TLCGetOrDefault" | "TLCGetAndSet" => {
+                "this is about the run of TLC, not about the model"
+            }
+            "ChiSquare" | "Integrate" => "Qedo has only whole numbers",
+            _ if standard::is_outside(name) => {
+                "a model for Qedo has no texts and sees no files; write the value that it needs"
+            }
+            _ => "write what it means in another way",
+        };
+        self.problem(at, env, &format!("Qedo cannot import `{name}`"), help)
     }
 
     fn text(&self, at: &Term, env: &Env) -> Box<Problem> {
@@ -464,6 +477,15 @@ impl<'a> Writer<'a> {
         self.fit(code, &own, found, at, env)
     }
 
+    fn is_text(&mut self, arg: &Arg<'a>, env: &Env<'a>) -> Out<bool> {
+        let of = match arg {
+            Arg::Term(term) => self.type_of(term, env)?,
+            Arg::Value(value) => value.of,
+            Arg::Endless(..) => return Ok(false),
+        };
+        Ok(self.find.kinds.has_strings(of))
+    }
+
     /// An operator of a standard module.
     pub fn library(
         &mut self,
@@ -474,9 +496,18 @@ impl<'a> Writer<'a> {
     ) -> Out<Written> {
         let mut args = args;
         match name {
+            // Such a text is an order to TLC, as in `TLCSet("exit", TRUE)`.
+            "TLCSet" if self.is_text(&args[0], env)? => {
+                let help =
+                    "`TLCSet` with a text is an order to TLC itself. To end a search early, \
+                            add a `CONSTRAINT`";
+                let message = "Qedo has no such order";
+                return Err(self.problem(term, env, message, help));
+            }
             "Nat" | "Int" | "Real" | "Seq" => return Err(self.endless(term, env)),
-            // What is printed may be a text that Qedo has no value for.
-            "PrintT" => return Ok(self.truth(truth(true))),
+            // What is printed or kept may be a text that Qedo has no value for.
+            "PrintT" | "TLCSet" | "JsonSerialize" | "ndJsonSerialize" | "IOSerialize"
+            | "CBORSerialize" | "CSVWrite" | "CSVWriteRecord" => return Ok(self.truth(truth(true))),
             "Print" => return self.value(args.remove(1), env),
             "Assert" => {
                 let test = self.value(args.remove(0), env)?;
