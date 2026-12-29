@@ -3607,8 +3607,9 @@ fn facts_about_many_divisions() {
 
 /// What the solver is asked about the rules a, b and c after the start, if it
 /// answers like this: a small letter for a step, a large one for whether the
-/// proved rules imply the rule.
-fn asked_about_rules(answer: impl Fn(&str, char) -> bool) -> (String, String) {
+/// proved rules imply the rule. Without a proof, the rule with the number `example`
+/// has an example.
+fn asked_with_example(example: &str, answer: impl Fn(&str, char) -> bool) -> (String, String) {
     let src = "var x: int = 0\naction Go:\n    x += 1\n\
                expect \"a\": always x != 71\nexpect \"b\": always x != 72\n\
                expect \"c\": always x != 73\ncheck:\n    deadlock off\n";
@@ -3616,11 +3617,14 @@ fn asked_about_rules(answer: impl Fn(&str, char) -> bool) -> (String, String) {
     let mut starts = 3;
     let mut ask = |scripts: &[String]| {
         let answers = scripts.iter().map(|script| {
-            if script.contains(":smt.ematching false") {
-                return Answer::Unknown("no example".into());
-            }
             let goal = script.lines().rfind(|l| l.starts_with("(assert"));
             let goal = goal.unwrap_or_default();
+            if script.contains(":smt.ematching false") {
+                return match goal.contains(example) {
+                    true => Answer::Sat(String::new()),
+                    false => Answer::Unknown("no example".into()),
+                };
+            }
             if starts > 0 || !goal.contains('7') {
                 starts -= i32::from(starts > 0);
                 return Answer::Unsat;
@@ -3646,6 +3650,10 @@ fn asked_about_rules(answer: impl Fn(&str, char) -> bool) -> (String, String) {
     (asked, proved.map(|r| r.name).collect())
 }
 
+fn asked_about_rules(answer: impl Fn(&str, char) -> bool) -> (String, String) {
+    asked_with_example("no rule", answer)
+}
+
 #[test]
 fn proved_rules_can_imply_others() {
     let get = |proves: &'static str| asked_about_rules(move |_, rule| proves.contains(rule));
@@ -3669,6 +3677,16 @@ fn proved_rules_can_imply_others() {
         _ => "aB".contains(rule),
     });
     assert_eq!(late, pair("abcacaBCc", "abc"));
+    // Here b fails without a, and c without b. Then a follows. An example for c
+    // shows that nothing implies it, but it gets another try too.
+    let chain = |asked: &str, rule| match rule {
+        'b' => !asked.contains('b') || asked.contains('A'),
+        'c' => asked.matches('c').count() < 2 || asked.contains('A'),
+        _ => rule == 'A',
+    };
+    let all = |asked| pair(asked, "abc");
+    assert_eq!(asked_with_example("73", chain), all("abcbccABbc"));
+    assert_eq!(asked_about_rules(chain), all("abcbccABCbc"));
 }
 
 /// Two rules without a proof that imply each other do not prove each other.
@@ -3726,7 +3744,7 @@ fn an_error_does_not_follow() {
                action Off:\n        when busy\n        busy = false\n        n -= 1\n\
                expect \"n\": always n == (count a in A: a.busy)\n\
                expect \"busy\": always (all a in A: a.busy implies n > 0)\n\
-               expect \"error\": always (all a in A: a.busy implies 9 / (n - 1) > 0 or true)\n\
+               expect \"error\": always (all a in A: a.busy implies 9 / (n - 5) > 0 or true)\n\
                check:\n    N in 1..3\n    deadlock off\n";
     let proved = names(src, |v| *v == Verdict::Proved);
     assert_eq!(proved, ["n", "busy"]);

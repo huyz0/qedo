@@ -902,9 +902,9 @@ impl<'a> Search<'_, 'a> {
                 settled.insert(rule.at);
             }
         }
-        // The rules without an answer, with the rules that could help each. One
-        // may get an answer once a rule is proved that could not help before.
-        let mut unknown: Vec<(&Rule, BTreeSet<usize>)> = vec![];
+        // The rules without a proof, with the rules that could help each. One may
+        // get a proof once a rule is proved that could not help before.
+        let mut open: Vec<(&Rule, BTreeSet<usize>)> = vec![];
         loop {
             kept.sort_by_key(|r| r.at);
             let states = kept.iter().filter(|r| r.kind == Kind::State);
@@ -918,19 +918,26 @@ impl<'a> Search<'_, 'a> {
                 if !helps(&verdict) {
                     failed = true;
                     kept.retain(|r| r.at != rule.at);
-                    if matches!(verdict, Verdict::Unknown(_)) {
-                        unknown.push((rule, states.iter().map(|r| r.at).collect()));
+                    if !matches!(verdict, Verdict::Skipped(_)) {
+                        open.push((rule, states.iter().map(|r| r.at).collect()));
                     }
                 }
-                verdicts[rule.at].1 = Some(verdict);
+                // Without an answer again, the first reason says as much.
+                match (&verdicts[rule.at].1, &verdict) {
+                    (Some(Verdict::Unknown(_)), Verdict::Unknown(_)) => {}
+                    _ => verdicts[rule.at].1 = Some(verdict),
+                }
             }
             if failed {
                 continue;
             }
             // Those that are left are proved, also without any that come later.
             settled.extend(states.iter().map(|r| r.at));
-            let open: Vec<&Rule> = unknown.iter().map(|(rule, _)| *rule).collect();
-            let follow = self.follow(&mut proof, &open, &states);
+            // An example shows that the proved rules do not imply a rule.
+            let unknown = open.iter().map(|(rule, _)| *rule);
+            let unknown = unknown.filter(|r| matches!(verdicts[r.at].1, Some(Verdict::Unknown(_))));
+            let unknown: Vec<&Rule> = unknown.collect();
+            let follow = self.follow(&mut proof, &unknown, &states);
             let known = states.iter().map(|r| r.at).chain(follow.iter().copied());
             let known: BTreeSet<usize> = known.collect();
             for at in follow {
@@ -941,8 +948,8 @@ impl<'a> Search<'_, 'a> {
             let again = |(rule, helped): &(&Rule, BTreeSet<usize>)| {
                 known.contains(&rule.at) || !known.is_subset(helped)
             };
-            let (again, rest): (Vec<_>, _) = unknown.into_iter().partition(again);
-            unknown = rest;
+            let (again, rest): (Vec<_>, _) = open.into_iter().partition(again);
+            open = rest;
             if again.is_empty() {
                 break;
             }
