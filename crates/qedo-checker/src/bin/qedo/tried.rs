@@ -324,6 +324,22 @@ mod tests {
     }
 
     #[test]
+    fn rules_named_like_those_of_the_checker() {
+        let own = |name| format!("expect \"{name}\": always x < 1\n");
+        let src = format!(
+            "var x: 0..1 = 0\naction Flip:\n    x = 1 - x\n{}{}",
+            own(NO_ERRORS),
+            own(NO_STOP)
+        );
+        let parsed = qedo_core::parse(&src);
+        let models = qedo_checker::compile::compile(&src, &parsed.model).unwrap();
+        let tried = add("a.qed", &src, &models, &["expect \"h\": always x < 2"]).unwrap();
+        // The model's own rules fail, and nothing is wrong with its steps.
+        let broken: Vec<_> = tried.broken.keys().map(String::as_str).collect();
+        assert_eq!(broken, [NO_STOP, NO_ERRORS]);
+    }
+
+    #[test]
     fn characters_that_cannot_be_seen() {
         let bad = "\n\u{1b}\u{200b}\u{200f}\u{2028}\u{202e}\u{2060}\u{feff}";
         assert!(bad.chars().all(unseen));
