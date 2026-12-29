@@ -5,9 +5,10 @@ use super::flow::{cache, output};
 use sha2::{Digest, Sha256};
 use std::{
     env, fs,
-    io::{Cursor, Read},
+    io::Cursor,
     path::{Path, PathBuf},
     process::Command,
+    time::{SystemTime, UNIX_EPOCH},
 };
 
 /// The version, and the files of its official release. See `tools/z3/z3.py`.
@@ -50,7 +51,12 @@ pub(super) fn find(solver: &str) -> Result<PathBuf, String> {
         return Ok(solver.into());
     }
     if let Some(own) = env::var_os("QEDO_Z3").filter(|own| !own.is_empty()) {
-        return Ok(own.into());
+        let own = PathBuf::from(own);
+        // A name alone is on `PATH`.
+        if own.components().count() > 1 && !own.is_file() {
+            return Err(format!("QEDO_Z3 names {}, which is no file", own.display()));
+        }
+        return Ok(own);
     }
     let system = format!("{}-{}", env::consts::OS, env::consts::ARCH);
     let (tested, package) = tested(LIST, &system);
@@ -58,91 +64,159 @@ pub(super) fn find(solver: &str) -> Result<PathBuf, String> {
     if own.as_deref() == Some(tested) {
         return Ok(solver.into());
     }
+    // With another one at hand, nobody should wait long for a connection.
+    let patience = match own {
+        Some(_) => ["--connect-timeout", "5", "--retry", "0"],
+        None => ["--connect-timeout", "10", "--retry", "2"],
+    };
     let program = match package {
-        Some(package) => cache().and_then(|dir| install(&dir, tested, package, "curl")),
+        Some(package) => cache().and_then(|dir| install(&dir, tested, package, "curl", &patience)),
         None => Err(format!("it has no file for {system}")),
     };
     program.or_else(|why| match own {
         Some(own) => {
-            eprintln!("using Z3 {own} from PATH, because Z3 {tested} is not available: {why}");
+            note(&format!(
+                "using Z3 {own} from PATH, because Z3 {tested} is not available: {why} \
+                 (QEDO_Z3=z3 always uses the one from PATH)"
+            ));
             Ok(solver.into())
         }
         None => Err(format!("Z3 {tested} is not available: {why}")),
     })
 }
 
-/// Downloads a package with `curl` into its own folder in `cache`, unless that
-/// was done before.
-fn install(cache: &Path, tested: &str, package: Package, curl: &str) -> Result<PathBuf, String> {
-    // The name also has the number of the build, which can change alone.
-    let name = package.file.split("-py3").next().unwrap_or(tested);
-    let dir = cache.join(name);
-    let program = dir.join("z3").with_extension(env::consts::EXE_EXTENSION);
-    if program.exists() {
-        return Ok(program);
-    }
-    eprintln!("downloading Z3 {tested} (first use)");
-    let error = |e| format!("{}: {e}", dir.display());
-    fs::create_dir_all(&dir).map_err(error)?;
-    // Another process may do the same at this moment.
-    let part = |what: &str| dir.join(format!("{what}-{}", std::process::id()));
-    let (archive, new) = (part("download"), part("z3"));
-    let url = format!("{RELEASES}/z3-{tested}/{}", package.file);
-    let placed = download(curl, &url, &archive)
-        .and_then(|()| fs::read(&archive).map_err(error))
-        .and_then(|bytes| unpack(&bytes, package, &program))
-        .and_then(|bytes| {
-            fs::write(&new, bytes).map_err(error)?;
-            executable(&new).map_err(error)?;
-            match version(&new) {
-                Some(_) => Ok(()),
-                None => Err("the program does not run on this system".into()),
-            }
-        })
-        .and_then(|()| {
-            let moved = fs::rename(&new, &program);
-            // Windows refuses this when the other process was first.
-            moved.or_else(|e| program.exists().then_some(()).ok_or(error(e)))
-        });
-    for file in [archive, new] {
-        let _ = fs::remove_file(file);
-    }
-    placed.map(|()| program)
+/// Says on one line what happens with the solver. It is no error.
+fn note(text: &str) {
+    eprintln!("{}", text.replace(['\r', '\n'], " "));
 }
 
-fn download(curl: &str, url: &str, to: &Path) -> Result<(), String> {
+/// Whether a line of the command is one of [`note`].
+pub(super) fn is_note(line: &str) -> bool {
+    line.starts_with("downloading Z3 ") || line.starts_with("using Z3 ")
+}
+
+/// Marks a folder that is not complete yet.
+const PART: &str = ".part-";
+
+/// Longer than any download takes, in seconds.
+const LONGEST: u64 = 3600;
+
+/// Downloads a package with `curl` into its own folder in `cache`, unless that
+/// was done before.
+fn install(
+    cache: &Path,
+    tested: &str,
+    package: Package,
+    curl: &str,
+    patience: &[&str],
+) -> Result<PathBuf, String> {
+    // It has the number of the build, which can change alone, and the system,
+    // because two of them can share a home.
+    let name = package.file.trim_end_matches(".whl");
+    let dir = cache.join(name);
+    let program = |dir: &Path| dir.join("z3").with_extension(env::consts::EXE_EXTENSION);
+    let works = |dir: &Path| version(&program(dir)).as_deref() == Some(tested);
+    if works(&dir) {
+        return Ok(program(&dir));
+    }
+    note(&format!("downloading Z3 {tested} (first use)"));
+    let error = |e| format!("{}: {e}", cache.display());
+    fs::create_dir_all(cache).map_err(error)?;
+    remove_old_parts(cache);
+    // Another process may do the same at this moment, also one with the same
+    // number in another container.
+    let now = SystemTime::now().duration_since(UNIX_EPOCH);
+    let now = now.unwrap_or_default().as_nanos();
+    let part = cache.join(format!("{name}{PART}{}-{now}", std::process::id()));
+    fs::create_dir(&part).map_err(error)?;
+    let archive = part.join("download");
+    let url = format!("{RELEASES}/z3-{tested}/{}", package.file);
+    let placed = download(curl, patience, &url, &archive)
+        .and_then(|()| fs::read(&archive).map_err(error))
+        .and_then(|bytes| unpack(&bytes, package, &part))
+        .and_then(|()| fs::remove_file(&archive).map_err(error))
+        .and_then(|()| match works(&part) {
+            true => Ok(()),
+            false => Err("the program does not run on this system".into()),
+        })
+        .and_then(|()| {
+            // Another process may have placed a good one by now.
+            if !works(&dir) {
+                let _ = fs::remove_dir_all(&dir);
+            }
+            let moved = fs::rename(&part, &dir);
+            moved.or_else(|e| works(&dir).then_some(()).ok_or(error(e)))
+        });
+    let _ = fs::remove_dir_all(&part);
+    placed.map(|()| program(&dir))
+}
+
+/// Removes what downloads left that somebody stopped.
+fn remove_old_parts(cache: &Path) {
+    for entry in fs::read_dir(cache).into_iter().flatten().flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let changed = entry.metadata().and_then(|about| about.modified()).ok();
+        let age = changed.and_then(|time| time.elapsed().ok());
+        let old = age.is_some_and(|age| !(0..LONGEST).contains(&age.as_secs()));
+        if old && name.starts_with("z3_solver-") && name.contains(PART) {
+            let _ = fs::remove_dir_all(entry.path());
+        }
+    }
+}
+
+fn download(curl: &str, patience: &[&str], url: &str, to: &Path) -> Result<(), String> {
     let mut curl = Command::new(curl);
     curl.args(["--fail", "--location", "--silent", "--show-error"])
-        .args(["--proto", "=https", "--retry", "2"])
-        .args(["--connect-timeout", "10", "--max-time", "900"])
+        .args(["--proto", "=https"])
+        .args(patience)
+        // A connection that stands still ends too.
+        .args(["--speed-limit", "1000", "--speed-time", "30"])
+        .args(["--max-time", "900"])
         .arg("--output")
         .arg(to)
         .arg(url);
     output(&mut curl).map(drop)
 }
 
-/// The program in a package, which must be the one from the list.
-fn unpack(bytes: &[u8], package: Package, program: &Path) -> Result<Vec<u8>, String> {
+/// Whether the program needs this file of a package. On Windows it needs the C++
+/// runtime, which not every computer has.
+fn needed(file: &str, windows: bool) -> bool {
+    let (folder, name) = file.rsplit_once('/').unwrap_or(("", file));
+    match windows {
+        true if folder == "z3/lib" => name.ends_with(".dll") && name != "libz3.dll",
+        true => folder.ends_with(".data/data/bin") && name == "z3.exe",
+        false => folder.ends_with(".data/data/bin") && name == "z3",
+    }
+}
+
+/// Puts what the program needs from a package, which must be the one from the
+/// list, into a folder.
+fn unpack(bytes: &[u8], package: Package, dir: &Path) -> Result<(), String> {
     let digest = Sha256::digest(bytes);
     let digest: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
     let Package { file, .. } = package;
     if digest != package.digest {
         return Err(format!("the download is not the {file} that Qedo knows"));
     }
-    let error = |e| format!("{file}: {e}");
-    let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|e| error(e.to_string()))?;
-    let name = program.file_name().unwrap_or_default().to_string_lossy();
-    let end = format!(".data/data/bin/{name}");
-    let place = archive
-        .file_names()
-        .position(|name| name.is_ok_and(|name| name.ends_with(&end)));
-    let place = place.ok_or_else(|| error(format!("it has no {end}")))?;
-    let mut entry = archive.by_index(place).map_err(|e| error(e.to_string()))?;
-    let mut content = vec![];
-    entry
-        .read_to_end(&mut content)
-        .map_err(|e| error(e.to_string()))?;
-    Ok(content)
+    let error = |e: std::io::Error| format!("{file}: {e}");
+    let archive = zip::ZipArchive::new(Cursor::new(bytes));
+    let mut archive = archive.map_err(|e| error(e.into()))?;
+    for at in 0..archive.len() {
+        let mut entry = archive.by_index(at).map_err(|e| error(e.into()))?;
+        let name = entry.name().map_err(|e| error(e.into()))?.into_owned();
+        if !needed(&name, cfg!(windows)) {
+            continue;
+        }
+        // Only the last part, so that nothing gets outside of the folder.
+        let to = dir.join(name.rsplit('/').next().unwrap_or(&name));
+        let mut new = fs::File::create(&to).map_err(error)?;
+        std::io::copy(&mut entry, &mut new).map_err(error)?;
+        // A crash must not leave an empty program.
+        new.sync_all().map_err(error)?;
+        drop(new);
+        executable(&to).map_err(error)?;
+    }
+    Ok(())
 }
 
 #[cfg(unix)]
@@ -159,7 +233,11 @@ fn executable(_: &Path) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Write;
+
+    fn hash(bytes: &[u8]) -> String {
+        let digest = Sha256::digest(bytes);
+        digest.iter().map(|b| format!("{b:02x}")).collect()
+    }
 
     #[test]
     fn the_list_names_a_file_for_each_system() {
@@ -179,6 +257,7 @@ mod tests {
     /// A package whose program is this script, with its hash.
     #[cfg(unix)]
     fn package(program: &str) -> (Vec<u8>, String) {
+        use std::io::Write;
         let mut zip = zip::ZipWriter::new(Cursor::new(vec![]));
         let options = zip::write::SimpleFileOptions::default();
         for (name, text) in [("z3/lib/z3", "no"), ("z3-1.2.3.data/data/bin/z3", program)] {
@@ -186,8 +265,8 @@ mod tests {
             zip.write_all(text.as_bytes()).unwrap();
         }
         let bytes = zip.finish().unwrap().into_inner();
-        let digest = Sha256::digest(&bytes);
-        (bytes, digest.iter().map(|b| format!("{b:02x}")).collect())
+        let digest = hash(&bytes);
+        (bytes, digest)
     }
 
     #[cfg(unix)]
@@ -195,65 +274,107 @@ mod tests {
     fn a_download_is_checked_and_kept() {
         let dir = env::temp_dir().join(format!("qedo-solver-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
-        let script = |name: &str, text: &str| {
-            let path = dir.join(name);
-            fs::write(&path, format!("#!/bin/sh\n{text}\n")).unwrap();
-            executable(&path).unwrap();
-            path.to_str().unwrap().to_owned()
-        };
         // Copies the file next to it to the place after `--output`.
-        let curl = script(
-            "curl",
-            "echo \"$@\" >> \"$0.log\"\nwhile [ \"$1\" != --output ]; do shift; done\n\
-             cp \"$0.answer\" \"$2\"",
-        );
+        let curl = dir.join("curl");
+        let text = "#!/bin/sh\necho \"$@\" >> \"$0.log\"\n\
+                    while [ \"$1\" != --output ]; do shift; done\ncp \"$0.answer\" \"$2\"\n";
+        fs::write(&curl, text).unwrap();
+        executable(&curl).unwrap();
         let answer = dir.join("curl.answer");
         let log = dir.join("curl.log");
         let cache = dir.join("cache");
         let get = |digest: &str| {
             let file = "z3_solver-1.2.3.0-py3-none-any.whl";
-            install(&cache, "1.2.3", Package { file, digest }, &curl)
+            let package = Package { file, digest };
+            let patience = ["--retry", "7"];
+            install(&cache, "1.2.3", package, curl.to_str().unwrap(), &patience)
         };
-        let files = || {
-            fs::read_dir(cache.join("z3_solver-1.2.3.0"))
-                .unwrap()
-                .count()
+        let files = |dir: &Path| {
+            let names = fs::read_dir(dir).unwrap().map(|e| e.unwrap().file_name());
+            let mut names: Vec<_> = names.map(|name| name.into_string().unwrap()).collect();
+            names.sort();
+            names
         };
+        // What stopped downloads left, long ago and just now, and other folders.
+        let (left, fresh) = ("z3_solver-1.0.0.0.part-1-1", "z3_solver-1.0.0.0.part-2-2");
+        let others = ["go.part-1", "z3_solver-1.0.0.0", fresh];
+        for name in others.iter().chain([&left]) {
+            fs::create_dir_all(cache.join(name)).unwrap();
+            if *name != fresh {
+                let folder = fs::File::open(cache.join(name)).unwrap();
+                let age = std::time::Duration::from_secs(LONGEST + 60);
+                folder.set_modified(SystemTime::now() - age).unwrap();
+            }
+        }
 
         let (bytes, digest) = package("#!/bin/sh\necho Z3 version 1.2.3 - 64 bit\n");
         fs::write(&answer, &bytes[1..]).unwrap();
         let why = "the download is not the z3_solver-1.2.3.0-py3-none-any.whl that Qedo knows";
         assert_eq!(get(&digest), Err(why.into()));
-        assert_eq!(files(), 0);
+        assert_eq!(files(&cache), others);
 
         let (broken, other) = package("#!/bin/sh\nexit 1\n");
         fs::write(&answer, broken).unwrap();
         let why = "the program does not run on this system";
         assert_eq!(get(&other), Err(why.into()));
-        assert_eq!(files(), 0);
+        assert_eq!(files(&cache), others);
 
         fs::write(&answer, bytes).unwrap();
         let program = get(&digest).unwrap();
-        assert_eq!(program, cache.join("z3_solver-1.2.3.0/z3"));
+        assert_eq!(program, cache.join("z3_solver-1.2.3.0-py3-none-any/z3"));
         assert_eq!(version(&program).as_deref(), Some("1.2.3"));
-        assert_eq!(files(), 1);
+        assert_eq!(files(&cache).len(), others.len() + 1);
+        assert_eq!(files(program.parent().unwrap()), ["z3"]);
         let asked = fs::read_to_string(&log).unwrap();
+        assert!(asked.contains(" --retry 7 "), "{asked}");
         let url = format!("{RELEASES}/z3-1.2.3/z3_solver-1.2.3.0-py3-none-any.whl\n");
         assert!(asked.ends_with(&url), "{asked}");
 
         // The second time there is nothing to download.
         assert_eq!(get("").unwrap(), program);
         assert_eq!(fs::read_to_string(&log).unwrap(), asked);
+        // One that is broken, or has another version, is replaced.
+        for text in ["", "#!/bin/sh\necho Z3 version 1.2.4\n"] {
+            fs::write(&program, text).unwrap();
+            assert_eq!(get(&digest).unwrap(), program);
+            assert_eq!(version(&program).as_deref(), Some("1.2.3"));
+        }
         fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
-    fn a_package_without_the_program() {
+    fn a_package_that_is_no_archive() {
         let bytes = b"not a zip";
-        let digest = Sha256::digest(bytes);
-        let digest: String = digest.iter().map(|b| format!("{b:02x}")).collect();
-        let (file, digest) = ("file", &*digest);
-        let text = unpack(bytes, Package { file, digest }, Path::new("z3")).unwrap_err();
+        let (file, digest) = ("file", &*hash(bytes));
+        let text = unpack(bytes, Package { file, digest }, Path::new("none")).unwrap_err();
         assert!(text.starts_with("file: "), "{text}");
+    }
+
+    #[test]
+    fn what_the_program_needs() {
+        let program = "z3_solver-5.5.0.0.data/data/bin/z3";
+        assert!(needed(program, false) && !needed(program, true));
+        let program = format!("{program}.exe");
+        assert!(needed(&program, true) && !needed(&program, false));
+        // The packages for other systems have these files too.
+        let runtime = "z3/lib/msvcp140.dll";
+        assert!(needed(runtime, true) && !needed(runtime, false));
+        for other in [
+            "z3/lib/libz3.dll",
+            "z3/lib/z3.py",
+            "z3/z3.exe",
+            "z3.exe",
+            "z3/z3",
+            "a.dll",
+        ] {
+            assert!(!needed(other, true) && !needed(other, false), "{other}");
+        }
+    }
+
+    #[test]
+    fn notes_are_not_errors() {
+        assert!(is_note("downloading Z3 5.5.0 (first use)"));
+        assert!(is_note("using Z3 4.8.12 from PATH, because"));
+        assert!(!is_note("ERROR z3: using Z3 is"));
     }
 }

@@ -105,7 +105,7 @@ Each command links to the page that explains it.
 | --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
 | [`qedo verify`](connect/logs.mdx)                                     | Reads a log of what your program did, and checks that the model allows it.                    | `qedo verify jar.qed party.log`                          |
 | [`qedo tests`](connect/generate-tests.mdx)                            | Writes test cases from the model, and can run them on your code in the same command.          | `qedo tests --negative jar.qed -o tests.json`            |
-| [`qedo prove`](connect/prove.mdx)                                     | Proves that a method does what an action says. Needs Z3 or cvc5.                              | `qedo prove jar.qed --lower --action Kid.take`           |
+| [`qedo prove`](connect/prove.mdx)                                     | Proves that a method does what an action says.                                                | `qedo prove jar.qed --lower --action Kid.take`           |
 | [`qedo service`](generated/attached-models.md#external-http-services) | Sends test requests to an HTTP service. It resets the data there, so use only a test service. | `qedo service bank.qed --base-url http://localhost:8080` |
 
 These commands help you connect a model to code:

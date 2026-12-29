@@ -58,13 +58,18 @@ pub(super) fn output(cmd: &mut Command) -> Result<String, String> {
 
 /// Where programs that Qedo builds or downloads on first use are kept.
 pub(super) fn cache() -> Result<PathBuf, String> {
-    if let Some(dir) = env::var_os("QEDO_CACHE") {
+    if let Some(dir) = env::var_os("QEDO_CACHE").filter(|dir| !dir.is_empty()) {
         return Ok(dir.into());
     }
-    let base = env::var_os("XDG_CACHE_HOME")
-        .or_else(|| env::var_os("LOCALAPPDATA"))
-        .map(PathBuf::from)
-        .or_else(|| env::var_os("HOME").map(|h| Path::new(&h).join(".cache")))
+    // A relative one would mean the current folder, where anybody may have put
+    // a program.
+    let folder = |name: &str| {
+        let dir = env::var_os(name).map(PathBuf::from);
+        dir.filter(|dir| dir.is_absolute())
+    };
+    let base = folder("XDG_CACHE_HOME")
+        .or_else(|| folder("LOCALAPPDATA"))
+        .or_else(|| folder("HOME").map(|home| home.join(".cache")))
         .ok_or("set QEDO_CACHE to a writable directory")?;
     Ok(base.join("qedo"))
 }

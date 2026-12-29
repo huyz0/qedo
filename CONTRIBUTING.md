@@ -2,7 +2,7 @@
 
 ## Build and test
 
-You need stable Rust. The tests of proofs also need `z3` on the `PATH` (they never download it), in the version that [`z3.txt`](crates/qedo-checker/z3.txt) names, because another one can find other proofs and examples. This puts it in a folder of your choice:
+You need stable Rust. The tests of proofs also need `z3` on the `PATH` (`.cargo/config.toml` keeps `cargo test` and `cargo run` from downloading it), in the version that [`z3.txt`](crates/qedo-checker/z3.txt) names, because another one can find other proofs and examples. This puts it in a folder of your choice:
 
 ```sh
 python3 tools/z3/z3.py install ~/.local/bin

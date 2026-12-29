@@ -216,7 +216,7 @@ cargo test -p qedo-trace --test bank explore_and_replay -- --nocapture
 ```
 
 [Static implementation proofs](design/implementation-bindings.md#phase-7--static-implementation-proofs)
-use Z3 or cvc5 on `PATH` to check the supported two-field transfer pattern
+use Z3, which Qedo downloads, or cvc5 on `PATH` to check the supported two-field transfer pattern
 in Java, Kotlin, Go, Rust and TypeScript. The proof checks guards, updates and
 one intervening peer transfer under the documented assumptions.
 

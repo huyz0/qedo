@@ -75,6 +75,13 @@ fn tested() -> &'static str {
     version.unwrap()
 }
 
+/// The name of the download for this system.
+fn file() -> &'static str {
+    let system = format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH);
+    let line = TESTED.lines().find(|l| l.starts_with(&system)).unwrap();
+    line.split(' ').nth(1).unwrap()
+}
+
 #[test]
 fn the_tested_version_on_the_path() {
     let dir = Dir::new("same");
@@ -90,6 +97,41 @@ fn the_tested_version_on_the_path() {
     // Without a name, the variable says nothing.
     let text = errors(dir.induct().env("QEDO_Z3", "").output().unwrap());
     assert!(text.starts_with("ERROR z3: this is it\n"), "{text}");
+}
+
+/// The current folder can have a program from anybody.
+#[test]
+fn nothing_from_the_current_folder() {
+    let dir = Dir::new("current");
+    dir.curl();
+    let folder = file().trim_end_matches(".whl");
+    for place in ["", "qedo/"] {
+        dir.solver(&format!("{place}{folder}/z3"), tested(), "a trap");
+    }
+    let model = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/lock.qed");
+    let home = dir.0.join("home");
+    for (name, value) in [
+        ("QEDO_CACHE", ""),
+        ("XDG_CACHE_HOME", ""),
+        ("XDG_CACHE_HOME", "."),
+    ] {
+        let mut command = dir.command(&["induct", model.to_str().unwrap()]);
+        command.current_dir(&dir.0).env("HOME", &home);
+        command
+            .env_remove("QEDO_CACHE")
+            .env_remove("XDG_CACHE_HOME");
+        let text = errors(command.env(name, value).output().unwrap());
+        assert!(text.contains("curl: no network"), "{text}");
+    }
+    assert!(home.join(".cache/qedo").exists());
+}
+
+#[test]
+fn a_program_that_is_not_there() {
+    let dir = Dir::new("none");
+    let text = errors(dir.induct().env("QEDO_Z3", "/none/z3").output().unwrap());
+    let want = "ERROR z3: QEDO_Z3 names /none/z3, which is no file\n";
+    assert!(text.starts_with(want), "{text}");
 }
 
 #[test]
@@ -113,7 +155,8 @@ fn without_a_download() {
     // Another version is better than none.
     dir.solver("bin/z3", "4.8.12", "old");
     let text = errors(dir.induct().output().unwrap());
-    let note = format!("{first}using Z3 4.8.12 from PATH, because {why}curl: no network\n");
+    let own = "(QEDO_Z3=z3 always uses the one from PATH)";
+    let note = format!("{first}using Z3 4.8.12 from PATH, because {why}curl: no network {own}\n");
     let want = format!("{note}ERROR z3: this is old\n");
     assert!(text.starts_with(&want), "{text}");
 }
@@ -123,10 +166,7 @@ fn a_download_counts_more_than_another_version() {
     let dir = Dir::new("kept");
     dir.curl();
     dir.solver("bin/z3", "4.8.12", "old");
-    let system = format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH);
-    let line = TESTED.lines().find(|l| l.starts_with(&system)).unwrap();
-    let file = line.split(' ').nth(1).unwrap();
-    let folder = file.split("-py3").next().unwrap();
+    let folder = file().trim_end_matches(".whl");
     dir.solver(&format!("cache/{folder}/z3"), tested(), "kept");
     let text = errors(dir.induct().output().unwrap());
     assert!(text.starts_with("ERROR z3: this is kept\n"), "{text}");

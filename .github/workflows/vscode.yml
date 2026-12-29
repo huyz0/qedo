@@ -105,6 +105,8 @@ jobs:
           qedo=../../target/${{ matrix.rust }}/release/qedo
           "$qedo" induct ../../examples/lock.qed
           ls "$QEDO_CACHE"/z3_solver-*/z3*
+          # What Z3 needs there, for a computer without it.
+          if [ "$RUNNER_OS" = Windows ]; then ls "$QEDO_CACHE"/z3_solver-*/vcruntime140.dll; fi
           # The second time it takes the one that it has.
           "$qedo" induct ../../examples/lock.qed 2>&1 | tee "$RUNNER_TEMP/again"
           if grep downloading "$RUNNER_TEMP/again"; then exit 1; fi
