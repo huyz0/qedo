@@ -1689,8 +1689,10 @@ check:
     let Verdict::NotInductive(found) = &rules[0].verdict else {
         panic!("{rules:?}");
     };
+    // Which copy sends depends on the version of the solver.
     let found = found.to_string();
-    assert!(found.contains("M.box[M.P[1]] = [M.Bye]"), "{found}");
+    let sent = |copy| found.contains(&format!("after:  M.box[M.P[{copy}]] = [M.Bye]"));
+    assert!(sent(1) || sent(2), "{found}");
 
     let refused = read(
         &rule("always true"),
@@ -2667,9 +2669,10 @@ fn a_set_that_changes_several_times_in_one_step() {
 }
 
 #[test]
-fn a_deadlock_question_without_and_with_lists() {
-    // A solver that settles the question about deadlocks only in one form.
-    let deadlock = |src: &str, lists: Option<bool>| {
+fn ways_to_ask_about_a_deadlock() {
+    // A solver that has this answer to one way to ask about deadlocks, and none
+    // to the others.
+    let deadlock = |src: &str, way: &str, answer: Answer| {
         let mut asked = vec![];
         let mut first = true;
         let mut ask = |scripts: &[String]| {
@@ -2678,10 +2681,21 @@ fn a_deadlock_question_without_and_with_lists() {
                 if !script.contains("(not (exists ") {
                     return Answer::Unsat;
                 }
-                let listed = script.contains("(store ((as const");
-                asked.push(listed);
-                match lists == Some(listed) {
-                    true => Answer::Unsat,
+                let this = match (
+                    script.contains(":smt.ematching false"),
+                    script.contains(":smt.arith.solver 2"),
+                    script.contains("(store ((as const"),
+                ) {
+                    (false, false, false) => "proof",
+                    (false, false, true) => "proof with lists",
+                    (true, false, false) => "example",
+                    (true, true, false) => "example, other search",
+                    (true, false, true) => "example with lists",
+                    other => panic!("{other:?}"),
+                };
+                asked.push(this);
+                match this == way {
+                    true => answer.clone(),
                     false => Answer::Unknown("the solver found no answer".into()),
                 }
             };
@@ -2694,18 +2708,41 @@ fn a_deadlock_question_without_and_with_lists() {
         };
         let parsed = qedo_core::parse(src);
         let report = prove(src, &parsed.model, at_most(0), &mut ask, &mut |_, _| true);
-        let rules = report.unwrap().unwrap().rules;
-        (rules.last().unwrap().verdict == Verdict::Proved, asked)
+        let mut rules = report.unwrap().unwrap().rules;
+        (rules.pop().unwrap().verdict, asked)
     };
     let sets = "var s: set of 1..3 = {}\naction Go(i: 1..3):\n    s = s | {i}\n";
-    assert_eq!(deadlock(sets, Some(false)), (true, vec![false]));
-    assert_eq!(deadlock(sets, Some(true)), (true, vec![false, true]));
-    // The last two questions look for an example.
-    let all = vec![false, true, false, true];
-    assert_eq!(deadlock(sets, None), (false, all));
-    // Without sets there is one form only.
+    let all = [
+        "proof",
+        "proof with lists",
+        "example",
+        "example, other search",
+        "example with lists",
+    ];
+    for (i, way) in all.iter().enumerate() {
+        let answer = match i {
+            0 | 1 => Answer::Unsat,
+            _ => Answer::Sat(String::new()),
+        };
+        let (verdict, asked) = deadlock(sets, way, answer);
+        // It stops at the first answer.
+        assert_eq!(asked, all[..=i]);
+        match i {
+            0 | 1 => assert_eq!(verdict, Verdict::Proved),
+            _ => assert!(matches!(verdict, Verdict::NotInductive(_)), "{verdict:?}"),
+        }
+    }
+    let unknown = |src: &str, way: &str| match deadlock(src, way, Answer::Unsat) {
+        (Verdict::Unknown(_), asked) => asked,
+        (other, _) => panic!("{other:?}"),
+    };
+    assert_eq!(unknown(sets, ""), all);
+    // No example at this size is an answer too.
+    assert_eq!(unknown(sets, all[2]), all[..3]);
+    assert_eq!(unknown(sets, all[3]), all[..4]);
+    // Without sets there are no lists.
     let none = "var n: 0..3 = 0\naction Go(i: 1..3):\n    n = i\n";
-    assert_eq!(deadlock(none, None), (false, vec![false, false]));
+    assert_eq!(unknown(none, ""), [all[0], all[2], all[3]]);
 }
 
 #[test]

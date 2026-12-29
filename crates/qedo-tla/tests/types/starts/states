@@ -1,0 +1,72 @@
+State of x1:
+/\ x1 = 1
+
+State of x10:
+/\ x10 = [n |-> 1, s |-> "a"]
+
+State of x11:
+/\ x11 = 4
+
+State of x12:
+/\ x12 = 7
+
+State of x13:
+/\ x13 = 1
+
+State of x14:
+/\ x14 = 1
+
+State of x15:
+/\ x15 = 1
+/\ x15 = a
+
+State of x16:
+/\ x16 = 5
+
+State of x17:
+/\ x17 = 1
+
+State of x18:
+/\ x18 = 6
+/\ x18 = a
+
+State of x19:
+/\ x19 = "w"
+/\ x19 = 3
+
+State of x2:
+/\ x2 = 5
+
+State of x20:
+/\ x20 = {1}
+/\ x20 = {}
+
+State of x21:
+/\ x21 = <<>>
+
+State of x22:
+/\ x22 = "end"
+/\ x22 = 1
+/\ x22 = 2
+
+State of x3:
+/\ x3 = 5
+
+State of x4:
+/\ x4 = a
+
+State of x5:
+/\ x5 = {}
+
+State of x6:
+/\ x6 = 5
+
+State of x7:
+/\ x7 = 6
+
+State of x8:
+/\ x8 = 6
+
+State of x9:
+/\ x9 = <<1, 2>>
+

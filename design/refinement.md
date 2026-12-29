@@ -79,7 +79,8 @@ A path like `patterns/lock` names a [built-in model](patterns.md).
   `me.id`.
 - Names are in the order in which the detailed model first writes them. If that
   is another order than in the simpler model, `first`, `last`, `choose` and
-  `fold` may give another value than they do in the simpler model alone.
+  `fold` may give another value than they do in the simpler model alone, and a
+  `for` may go through them in another order.
 - Only two values that are compared directly are equal like that, or the values in
   a collection that a variable is given: `busy = {me}` is a step `busy = {me.id}`.
   A set is not looked through for the member of `Ids` that a copy equals. If the simpler
@@ -146,21 +147,36 @@ An `(unfair)` action, or an actor that `may pause`, gives no rule. A simpler
 model with a `fair` line is refused.
 
 The rules of the simpler model about what happens later, such as `eventually`
-and `leads to`, then appear too, except those with
-`next`, `was`, `last step is` or `enabled`.
+and `leads to`, then appear too, except those with `next`, `was` or
+`last step is`.
 
 ## What it covers
 
 The simpler model can have variables, definitions, assumptions, actions and
-processes, with or without copies. A step can have parameters over a range,
-`bool`, an actor, a set or an enum. It can use every statement except `for`,
-`stop` in an action, and changes to one item of a list, to one field of a value
-that can be `none`, or to a part of a value from a constant set. A `case` for a variant with fields needs one of these types
-for each field.
+processes, with or without copies. A step can have parameters of every type
+except `int` and lists without `max`. It can use every statement except `then`
+inside a `for`, a change to a part of a value from a constant set, and a change
+to a part of a tuple whose number is not written out, such as `t[i] = 1`. Steps
+and rules can ask what is `enabled`, but not a step about itself, and not about
+an actor that may crash. A `case` for
+a variant with fields needs types for its fields that a parameter could have.
+
+Some of this has a price:
+
+- `qedo induct` cannot prove yet that each step is a step of a simpler model
+  that uses `for`, changes one item of a list, or has a parameter that is a map
+  or a list. It says so, and `qedo check` still checks the rule.
+- For a parameter such as `s: set of 1..10`, a check tries all 1,024 sets for
+  each step.
+- For a `for` with a `pick` in it, a check works out all ways through the loop
+  for each step: five passes with four choices each are 1,024 ways.
 
 Check the simpler model on its own first. A step that is an error there may
 count as one of its steps here. The weights of a `pick` there have no meaning
 here, so a mistake in them shows only in that check.
+
+Its `explore only where`, `max depth` and the other lines that end a search
+early do not count: a step is one of its steps wherever it could happen.
 
 It cannot have channels, timers, pools, `use` or its own `refines`, and an actor
 that may crash cannot have variables or a process. If a loop ends in a `match`
@@ -173,8 +189,9 @@ The `always` and `never` rules of the simpler model appear as rules of the
 detailed one, with the file in parentheses. They follow from the other two, and
 `qedo induct` uses them, so the detailed model needs fewer rules of its own.
 A rule with `was` allows steps that change nothing in the simpler model.
-Rules about what is possible are left out, and those with `last step is` or
-`enabled`.
+In a rule, `enabled` asks what the simpler model could do, not the detailed one.
+Rules with `possible` are left out, and those with `last step is` or with
+`enabled` for an actor that may crash.
 
 ## How it works
 
@@ -188,7 +205,9 @@ action Pay(n: 1..5):          some n in 1..5:
     money -= n                    alice + bob == was (alice + bob) - n
 ```
 
-An action with several paths gives one such condition for each path. The step
+An action with several paths gives one such condition for each path. A `for`
+becomes one `fold`, which finds all ways that the loop can end. `enabled` is the
+condition for the action without the values after it. The step
 that a process is at becomes one more variable, a number for each copy. With
 `(progress)`, the rule for an action is `always eventually (not possible or
 taken)`, where both come from the same conditions. The tests check that every

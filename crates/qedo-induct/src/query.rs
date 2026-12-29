@@ -126,6 +126,27 @@ struct Rule<'a> {
 
 /// How many questions go to the solver at once.
 const BATCH: usize = 32;
+
+/// Settings for a second search for an example. Z3 5 gives up on some questions
+/// about long lists and deadlocks that these settings answer: its older solver
+/// for numbers, and no settings that it chooses by itself. It is fast where it
+/// helps, so [`crate::Z3`] gives it little time.
+pub const OTHER_SEARCH: &str =
+    "(set-option :smt.arith.solver 2)\n(set-option :smt.auto_config false)\n";
+
+/// How to ask questions.
+#[derive(Clone, Copy)]
+enum Way {
+    Plain,
+    /// With little time for those that divide by a number that is not known.
+    Quick,
+    /// With [`OTHER_SEARCH`].
+    Other,
+}
+
+/// Why the solver was not asked. Other settings do not make a question shorter.
+const TOO_LONG: &str = "the question is too long";
+
 /// The largest value in a size that the limits name. The solver has few answers
 /// for larger ones, and a rule about each three members gets very long.
 const LARGEST: u64 = 12;
@@ -782,7 +803,7 @@ impl<'a> Search<'_, 'a> {
         let mut answers = self.ask(&scripts).into_iter();
         let answer = |asked: bool| {
             let answer = asked.then(|| answers.next()).flatten();
-            answer.unwrap_or_else(|| Answer::Unknown("the question is too long".into()))
+            answer.unwrap_or_else(|| Answer::Unknown(TOO_LONG.into()))
         };
         asked.into_iter().map(answer).collect()
     }
@@ -1143,9 +1164,9 @@ impl<'a> Search<'_, 'a> {
         unknown
     }
 
-    /// Asks as [`Search::answers`] does. Where the solver has no answer, a list
-    /// of the members of sets can help it. It can also take much longer with
-    /// one, so the questions without lists come first.
+    /// Asks as [`Search::answers`] does, and once more in other ways where the
+    /// solver has no answer. A list of the members of sets can help it. It can
+    /// also take much longer with one, so the questions without lists come first.
     ///
     /// A question about a proof that divides by an unknown number has little
     /// time at first. Without an answer, the solver gets facts about divisions,
@@ -1159,11 +1180,18 @@ impl<'a> Search<'_, 'a> {
         find: bool,
     ) -> Vec<(usize, Question, Answer)> {
         let quick = !find && self.limits.question > division::FIRST;
-        let mut out = self.answers(proof, asked, find, quick);
-        if !find {
+        let first = if quick { Way::Quick } else { Way::Plain };
+        let mut out = self.answers(proof, asked, find, first);
+        if find {
+            let open = unanswered(&out);
+            let again = out.iter().filter(|a| open.contains(&(a.0, a.1.place)));
+            let again = again.filter(|a| a.2 != Answer::Unknown(TOO_LONG.into()));
+            let again = again.map(|a| (a.0, a.1.clone())).collect();
+            replace(&mut out, self.answers(proof, again, find, Way::Other));
+        } else {
             self.settle_divisions(proof, &mut out, quick);
         }
-        let open: BTreeSet<_> = open(&out).map(|n| (out[n].0, out[n].1.place)).collect();
+        let open = unanswered(&out);
         let mut again = vec![];
         for i in open.iter().map(|(i, _)| *i).collect::<BTreeSet<_>>() {
             let write = |proof: &mut _| with_lists(proof, parts[i], known, find);
@@ -1175,7 +1203,7 @@ impl<'a> Search<'_, 'a> {
             let questions = questions.into_iter().map(|q| (i, q));
             again.extend(questions.filter(|(i, q)| open.contains(&(*i, q.place))));
         }
-        replace(&mut out, self.answers(proof, again, find, false));
+        replace(&mut out, self.answers(proof, again, find, Way::Plain));
         out
     }
 
@@ -1188,7 +1216,9 @@ impl<'a> Search<'_, 'a> {
         out: &mut [(usize, Question, Answer)],
         quick: bool,
     ) {
-        let open: Vec<_> = open(out).collect();
+        let open = unanswered(out);
+        let open = (0..out.len()).filter(|n| open.contains(&(out[*n].0, out[*n].1.place)));
+        let open: Vec<_> = open.collect();
         let asked: Vec<_> = open.iter().map(|n| &out[*n].1).collect();
         let proved = self.divided(proof, &asked);
         let mut again = vec![];
@@ -1199,7 +1229,7 @@ impl<'a> Search<'_, 'a> {
                 _ => {}
             }
         }
-        replace(out, self.answers(proof, again, false, false));
+        replace(out, self.answers(proof, again, false, Way::Plain));
     }
 
     /// Which of some questions have a proof with the facts of [`division`], or
@@ -1218,22 +1248,25 @@ impl<'a> Search<'_, 'a> {
         proved
     }
 
-    /// Asks about each part until one of its questions is satisfiable. With
-    /// `quick`, questions that divide by an unknown number get little time.
+    /// Asks about each part until one of its questions is satisfiable.
     fn answers(
         &mut self,
         proof: &Proof,
         mut questions: Vec<(usize, Question)>,
         find: bool,
-        quick: bool,
+        way: Way,
     ) -> Vec<(usize, Question, Answer)> {
         let mut out = vec![];
         let mut settled = BTreeSet::new();
         while !questions.is_empty() {
             let rest = questions.split_off(questions.len().min(BATCH));
-            let write = |(_, q): &(usize, Question)| match quick {
-                true => division::quickly(proof.script(q, find)),
-                false => proof.script(q, find),
+            let write = |(_, q): &(usize, Question)| {
+                let script = proof.script(q, find);
+                match way {
+                    Way::Plain => script,
+                    Way::Quick => division::quickly(script),
+                    Way::Other => OTHER_SEARCH.to_owned() + &script,
+                }
             };
             let write = || questions.iter().map(write).collect::<Vec<_>>();
             let scripts = match find {
@@ -1254,18 +1287,19 @@ impl<'a> Search<'_, 'a> {
     }
 }
 
-/// Where the questions are that have no answer, about parts that no other
-/// question settles.
-fn open(out: &[(usize, Question, Answer)]) -> impl Iterator<Item = usize> + '_ {
-    let sat = out.iter().filter(|a| matches!(a.2, Answer::Sat(_)));
+/// The questions without an answer, by part and place. A part with an example
+/// needs no more answers.
+fn unanswered(asked: &[(usize, Question, Answer)]) -> BTreeSet<(usize, (usize, usize))> {
+    let sat = asked.iter().filter(|a| matches!(a.2, Answer::Sat(_)));
     let settled: BTreeSet<_> = sat.map(|a| a.0).collect();
-    let unknown = |n: &usize| matches!(out[*n].2, Answer::Unknown(_));
-    (0..out.len()).filter(move |n| unknown(n) && !settled.contains(&out[*n].0))
+    let unknown = asked.iter().filter(|a| matches!(a.2, Answer::Unknown(_)));
+    let open = unknown.filter(|a| !settled.contains(&a.0));
+    open.map(|a| (a.0, a.1.place)).collect()
 }
 
-/// Puts later answers in the place of those that the same questions had.
-fn replace(out: &mut [(usize, Question, Answer)], later: Vec<(usize, Question, Answer)>) {
-    for (i, q, answer) in later {
+/// Puts new answers in the place of the old ones to the same questions.
+fn replace(out: &mut [(usize, Question, Answer)], new: Vec<(usize, Question, Answer)>) {
+    for (i, q, answer) in new {
         let same = |a: &&mut (usize, Question, Answer)| (a.0, a.1.place) == (i, q.place);
         if let Some(old) = out.iter_mut().find(same) {
             *old = (i, q, answer);

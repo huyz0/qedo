@@ -1,0 +1,44 @@
+\A i \in {1} : x1 = i
+    1
+TRUE => x2 = 5
+    5
+(1 = 1 => x3 = 5) /\ (1 = 2 => x3 = 6)
+    int
+x4 \in {a}
+    a
+x5 \in {{}}
+    set {}
+Eq(x6, 5)
+    5
+Do(x7 = 6)
+    6
+Do2(LAMBDA k : x8 = k)
+    6
+\E i, j \in {1, 2} : i < j /\ x9 = <<i, j>>
+    <<int, int>>
+\E <<i, j>> \in {<<1, "a">>} : x10 = [n |-> i, s |-> j]
+    [n: 1, s: "a"]
+LET t == x11 = 4 IN t
+    4
+LET t(k) == x12 = k IN t(7)
+    7
+IF 1 = 1 THEN x13 = 1 ELSE x13 = "no"
+    1 | "no"
+CASE 1 = 1 -> x14 = 1 [] OTHER -> x14 = "no"
+    1 | "no"
+(x15 = 1 \/ x15 = a) /\ x15 \in {1, 2, a}
+    int | a
+(\A i \in {} : x16 = {}) /\ x16 = 5
+    5 | set {}
+Both(x17 = 1, x17 \in {1, 2})
+    int
+Pass(LAMBDA k : Eq(x18, k))
+    6 | a
+Through(x19)
+    3 | "w"
+\E S \in SUBSET {1} : x20 = S
+    set 1..n
+x21 = IF 1 = 1 THEN <<>> ELSE <<1>>
+    list of (1)
+Rec(2, x22)
+    int | "end"

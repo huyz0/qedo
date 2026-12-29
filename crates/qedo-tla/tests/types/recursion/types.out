@@ -1,0 +1,116 @@
+q = <<1, 2>>
+q' = <<>>
+Drain(q, 0)
+Run(q, x11)
+    list of (int)
+x1 = 0
+x1' = LET RECURSIVE Ids(_)
+    0 | set of ("leaf" | "mid" | "root")
+x2 = 0
+    int
+x3 = 0
+    0 | set of (int | a)
+x4 = 0
+Each(LAMBDA e : x4' = 4, {1, 2})
+    int
+x5 = 0
+Do(x11, x5' = 5)
+    int
+x6 = 0
+Put(x6', 2, "none")
+    0 | "none" | <<int>>
+x7 = 0
+    int
+x8 = 0
+x8' = TLCGet("level") % 5
+    int
+x9 = 0
+x9' = LET n == CHOOSE n \in {2, 3} : TRUE IN n..4
+    0 | set of (int)
+x10 = [val |-> 0, prev |-> [val |-> 0, prev |-> <<>>]]
+x10' = [val |-> 1, prev |-> [x10 EXCEPT !.prev = <<>>]]
+    [prev: [prev: <<>>, val: int], val: int]
+x11 = 2
+Do(x11, x5' = 5)
+x11' \in {2, 3}
+Run(q, x11)
+    int
+x12 = 0
+x12' = [<<1, 2, 3>> EXCEPT ![1] = "s", ![2] = {}]
+    0 | <<"s", set {}, 3>>
+x13 = 0
+Do(1, IF 1 = 1 THEN x13' = "if" ELSE TRUE)
+    0 | "if"
+x14 = 0
+Do(1, CASE 1 = 1 -> x14' = "case" [] OTHER -> TRUE)
+    0 | "case"
+x15 = 0
+Do(1, LET s == "let" IN x15' = s)
+    0 | "let"
+x16 = 0
+x16' = "list")
+    0 | "list"
+x17 = 0
+Do(1, \E s \in {"some"} : x17' = s)
+    0 | "some"
+x18 = 0
+Do(1, <<x18' = 1 - x18>>_x18)
+    int
+x19 = 0
+Do(1, Is(x19', "is"))
+    0 | "is"
+x20 = 0
+    int
+x21 = 0
+    0 | <<set of (5 | set of (5 | set {5})), set of (5 | set of (5 | set {5})), set of (5 | set of (5 | set {5})), set of (5 | set of (5 | set {5})), set of (5 | set of (5 | set {5})), set of (5 | set of (5 | set {5})), set of (5 | set of (5 | set {5})), set of (5 | set of (5 | set {5})), set of (5 | set of (5 | set {5}))>>
+x22 = 0
+Do(1, Id(x22' = 22))
+    int
+x23 = 0
+Via(LAMBDA k : x23' = k)
+    int
+x24 = 0
+    int
+x25 = 0
+    0 | <<1, 1, 2>>
+x26 = 0
+    0 | "act"
+x27 = 0
+At([p \in {1} |-> x27' = "at"])
+    0 | "at"
+x28 = 0
+Ap(=, x28', "eq")
+    0 | "eq"
+x29 = 0
+Ap(\in, x29', {"in"})
+    0 | "in"
+x30 = 0
+Ap(/\, TRUE, x30' = "and")
+    0 | "and"
+x31 = 0
+Ap(\/, x31' = "or1", x31' = "or2")
+    0 | "or1" | "or2"
+x32 = 0
+Ap(=>, TRUE, x32' = "then")
+    0 | "then"
+x33 = 0
+Then(x33' = "imp")
+    0 | "imp"
+x34 = 0
+    int
+x35 = 0
+    bool | 0
+x36 = 0
+x36' = Ap(LAMBDA v, w : Count(LAMBDA k : <<k, v>>, w), 1, 2)
+    0 | <<2, 1>>
+x37 = 0
+Do(1, TRUE => x37' = "implied")
+    0 | "implied"
+x38 = 0
+Choice(x38' = "chosen")
+    0 | "chosen"
+x39 = 0
+Via2(LAMBDA k : Only(x39', k))
+    0 | "only"
+x40 = 0
+    int

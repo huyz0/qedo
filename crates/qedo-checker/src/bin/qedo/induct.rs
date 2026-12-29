@@ -34,6 +34,14 @@ fn for_search(left: Duration) -> Duration {
     left / 4 * 3
 }
 
+/// The same limits, with this many milliseconds for each question.
+fn with_time(limits: &Limits, ms: u32) -> Limits {
+    Limits {
+        question: Duration::from_millis(ms.into()),
+        ..limits.clone()
+    }
+}
+
 fn export(dir: &Path, first: usize, scripts: &[String]) -> std::io::Result<()> {
     std::fs::create_dir_all(dir)?;
     for (i, script) in scripts.iter().enumerate() {
@@ -189,11 +197,13 @@ pub(super) fn run(rest: &[String]) -> ExitCode {
         let left = until.map(|until| until.saturating_duration_since(Instant::now()));
         ask_for(scripts, first, left.unwrap_or(Duration::MAX))
     };
-    let short = Limits {
-        question: Duration::from_millis(first.into()),
-        ..limits.clone()
-    };
-    let proved = prove(&src, &parsed.model, short, &mut ask, &mut confirm);
+    let proved = prove(
+        &src,
+        &parsed.model,
+        with_time(&limits, first),
+        &mut ask,
+        &mut confirm,
+    );
     let mut report = match unpacked(proved) {
         Ok(report) => report,
         Err(stop) => return stopped(stop),
@@ -461,6 +471,12 @@ mod tests {
     #[test]
     fn parts_of_the_time() {
         assert_eq!([1, 29, 30, 20_000].map(quick), [1, 1, 1, 666]);
+        let all = Limits {
+            size: 7,
+            ..Limits::default()
+        };
+        let short = with_time(&all, 250);
+        assert_eq!((short.size, short.question.as_millis()), (7, 250));
         let parts = [0, 8, 600].map(|s| for_search(Duration::from_secs(s)).as_secs());
         assert_eq!(parts, [0, 6, 450]);
         assert_eq!(for_proof(Duration::from_secs(600)).as_secs(), 300);

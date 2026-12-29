@@ -1,0 +1,98 @@
+const Ids = {ana, bo}
+var h: Ids = ana
+var o: set of Ids or none = none
+actor Kid in Ids:
+    process:
+        h = ana
+        then go
+        h = bo
+    action go(i: 0..1):
+        when i == 1
+        h = bo
+actor Bo in Kid:
+    action Go:
+        when enabled Kid.go(1)
+        h = ana
+-----
+const Ids = {ana, bo}
+var h: Ids = ana
+var o: set of Ids or none = none
+actor Kid in Ids:
+    process:
+        h = ana
+        then go
+        h = bo
+    action go(i: 0..1):
+        when i == 1
+        h = bo
+actor Bo in Kid:
+    action Go:
+        when enabled Kid.go
+        h = ana
+-----
+const Ids = {ana, bo}
+var h: Ids = ana
+var o: set of Ids or none = none
+actor Kid in Ids:
+    process:
+        h = ana
+        then go
+        h = bo
+actor Bo in Kid:
+    action Go:
+        when enabled Kid.go()
+        h = ana
+-----
+const Ids = {ana, bo}
+var h: Ids = ana
+var o: set of Ids or none = none
+actor Kid in Ids:
+    process:
+        h = ana
+        then go
+        h = bo
+actor Bo in Kid:
+    action Go:
+        when enabled Kid.go(1)
+        h = ana
+=====
+const Ids = {ana, bo}
+var h: Ids = ana
+var o: set of Ids or none = none
+actor Kid in Ids:
+    var a: 0..1 = 0
+refines "simple.qed" where:
+    Bo means Kid
+    Kid is at start means map k in Kid: false
+    Kid is at go means map k in Kid: true
+    Kid is done means map k in Kid: false
+=====
+const Ids = (set ana bo)
+var h: Ids = ana
+var o: set of (Ids or none) = none
+actor Kid in Ids:
+  var a: 0..1 = 0
+expect "starts like simple.qed": (and (and (== h ana) (== (if true o none) none)) (all [me'2 in Kid] (== ([] (map-of [c'1 in Kid] (if ([] (map-of [k in Kid] false) c'1) 1 (if ([] (map-of [k in Kid] true) c'1) 3 (if ([] (map-of [k in Kid] false) c'1) -1 -2)))) me'2) 1)))
+expect "each step is a step of simple.qed": (always (or (or (or (or (and (and (== h (was h)) (== o (was o))) (== (map-of [c'1 in Kid] (if ([] (map-of [k in Kid] false) c'1) 1 (if ([] (map-of [k in Kid] true) c'1) 3 (if ([] (map-of [k in Kid] false) c'1) -1 -2)))) (was (map-of [c'1 in Kid] (if ([] (map-of [k in Kid] false) c'1) 1 (if ([] (map-of [k in Kid] true) c'1) 3 (if ([] (map-of [k in Kid] false) c'1) -1 -2))))))) (some [me'3 in Kid] (and (== ([] (was (map-of [c'1 in Kid] (if ([] (map-of [k in Kid] false) c'1) 1 (if ([] (map-of [k in Kid] true) c'1) 3 (if ([] (map-of [k in Kid] false) c'1) -1 -2))))) me'3) 1) (and (in ana Ids) (and (and (== h ana) (== o (was o))) (== (map-of [c'1 in Kid] (if ([] (map-of [k in Kid] false) c'1) 1 (if ([] (map-of [k in Kid] true) c'1) 3 (if ([] (map-of [k in Kid] false) c'1) -1 -2)))) (map-of [k'4 in Kid] (if (== k'4 me'3) 3 ([] (was (map-of [c'1 in Kid] (if ([] (map-of [k in Kid] false) c'1) 1 (if ([] (map-of [k in Kid] true) c'1) 3 (if ([] (map-of [k in Kid] false) c'1) -1 -2))))) k'4))))))))) (some [me'3 in Kid] (and (== ([] (was (map-of [c'1 in Kid] (if ([] (map-of [k in Kid] false) c'1) 1 (if ([] (map-of [k in Kid] true) c'1) 3 (if ([] (map-of [k in Kid] false) c'1) -1 -2))))) me'3) 3) (and (in bo Ids) (and (and (== h bo) (== o (was o))) (== (map-of [c'1 in Kid] (if ([] (map-of [k in Kid] false) c'1) 1 (if ([] (map-of [k in Kid] true) c'1) 3 (if ([] (map-of [k in Kid] false) c'1) -1 -2)))) (map-of [k'5 in Kid] (if (== k'5 me'3) -1 ([] (was (map-of [c'1 in Kid] (if ([] (map-of [k in Kid] false) c'1) 1 (if ([] (map-of [k in Kid] true) c'1) 3 (if ([] (map-of [k in Kid] false) c'1) -1 -2))))) k'5))))))))) (some [me'3 in Kid] (some [i'6 in (.. 0 1)] (and (== i'6 1) (and (in bo Ids) (and (and (== h bo) (== o (was o))) (== (map-of [c'1 in Kid] (if ([] (map-of [k in Kid] false) c'1) 1 (if ([] (map-of [k in Kid] true) c'1) 3 (if ([] (map-of [k in Kid] false) c'1) -1 -2)))) (was (map-of [c'1 in Kid] (if ([] (map-of [k in Kid] false) c'1) 1 (if ([] (map-of [k in Kid] true) c'1) 3 (if ([] (map-of [k in Kid] false) c'1) -1 -2)))))))))))) (some [me'7 in Kid] (and (some [me'8 in Kid] (some [i'9 in (.. 0 1)] (and (== i'9 1) (and (== i'9 1) (and (in bo Ids) true))))) (and (in ana Ids) (and (and (== h ana) (== o (was o))) (== (map-of [c'1 in Kid] (if ([] (map-of [k in Kid] false) c'1) 1 (if ([] (map-of [k in Kid] true) c'1) 3 (if ([] (map-of [k in Kid] false) c'1) -1 -2)))) (was (map-of [c'1 in Kid] (if ([] (map-of [k in Kid] false) c'1) 1 (if ([] (map-of [k in Kid] true) c'1) 3 (if ([] (map-of [k in Kid] false) c'1) -1 -2))))))))))))
+-----
+const Ids = (set ana bo)
+var h: Ids = ana
+var o: set of (Ids or none) = none
+actor Kid in Ids:
+  var a: 0..1 = 0
+expect "starts like simple.qed": (and (and (== h ana) (== (if true o none) none)) (all [me'2 in Kid] (== ([] (map-of [c'1 in Kid] (if ([] (map-of [k in Kid] false) c'1) 1 (if ([] (map-of [k in Kid] true) c'1) 3 (if ([] (map-of [k in Kid] false) c'1) -1 -2)))) me'2) 1)))
+expect "each step is a step of simple.qed": (always (or (or (or (or (and (and (== h (was h)) (== o (was o))) (== (map-of [c'1 in Kid] (if ([] (map-of [k in Kid] false) c'1) 1 (if ([] (map-of [k in Kid] true) c'1) 3 (if ([] (map-of [k in Kid] false) c'1) -1 -2)))) (was (map-of [c'1 in Kid] (if ([] (map-of [k in Kid] false) c'1) 1 (if ([] (map-of [k in Kid] true) c'1) 3 (if ([] (map-of [k in Kid] false) c'1) -1 -2))))))) (some [me'3 in Kid] (and (== ([] (was (map-of [c'1 in Kid] (if ([] (map-of [k in Kid] false) c'1) 1 (if ([] (map-of [k in Kid] true) c'1) 3 (if ([] (map-of [k in Kid] false) c'1) -1 -2))))) me'3) 1) (and (in ana Ids) (and (and (== h ana) (== o (was o))) (== (map-of [c'1 in Kid] (if ([] (map-of [k in Kid] false) c'1) 1 (if ([] (map-of [k in Kid] true) c'1) 3 (if ([] (map-of [k in Kid] false) c'1) -1 -2)))) (map-of [k'4 in Kid] (if (== k'4 me'3) 3 ([] (was (map-of [c'1 in Kid] (if ([] (map-of [k in Kid] false) c'1) 1 (if ([] (map-of [k in Kid] true) c'1) 3 (if ([] (map-of [k in Kid] false) c'1) -1 -2))))) k'4))))))))) (some [me'3 in Kid] (and (== ([] (was (map-of [c'1 in Kid] (if ([] (map-of [k in Kid] false) c'1) 1 (if ([] (map-of [k in Kid] true) c'1) 3 (if ([] (map-of [k in Kid] false) c'1) -1 -2))))) me'3) 3) (and (in bo Ids) (and (and (== h bo) (== o (was o))) (== (map-of [c'1 in Kid] (if ([] (map-of [k in Kid] false) c'1) 1 (if ([] (map-of [k in Kid] true) c'1) 3 (if ([] (map-of [k in Kid] false) c'1) -1 -2)))) (map-of [k'5 in Kid] (if (== k'5 me'3) -1 ([] (was (map-of [c'1 in Kid] (if ([] (map-of [k in Kid] false) c'1) 1 (if ([] (map-of [k in Kid] true) c'1) 3 (if ([] (map-of [k in Kid] false) c'1) -1 -2))))) k'5))))))))) (some [me'3 in Kid] (some [i'6 in (.. 0 1)] (and (== i'6 1) (and (in bo Ids) (and (and (== h bo) (== o (was o))) (== (map-of [c'1 in Kid] (if ([] (map-of [k in Kid] false) c'1) 1 (if ([] (map-of [k in Kid] true) c'1) 3 (if ([] (map-of [k in Kid] false) c'1) -1 -2)))) (was (map-of [c'1 in Kid] (if ([] (map-of [k in Kid] false) c'1) 1 (if ([] (map-of [k in Kid] true) c'1) 3 (if ([] (map-of [k in Kid] false) c'1) -1 -2)))))))))))) (some [me'7 in Kid] (and (or (some [me'8 in Kid] (and (== ([] (was (map-of [c'1 in Kid] (if ([] (map-of [k in Kid] false) c'1) 1 (if ([] (map-of [k in Kid] true) c'1) 3 (if ([] (map-of [k in Kid] false) c'1) -1 -2))))) me'8) 3) (and (in bo Ids) true))) (some [me'8 in Kid] (some [i'10 in (.. 0 1)] (and (== i'10 1) (and (in bo Ids) true))))) (and (in ana Ids) (and (and (== h ana) (== o (was o))) (== (map-of [c'1 in Kid] (if ([] (map-of [k in Kid] false) c'1) 1 (if ([] (map-of [k in Kid] true) c'1) 3 (if ([] (map-of [k in Kid] false) c'1) -1 -2)))) (was (map-of [c'1 in Kid] (if ([] (map-of [k in Kid] false) c'1) 1 (if ([] (map-of [k in Kid] true) c'1) 3 (if ([] (map-of [k in Kid] false) c'1) -1 -2))))))))))))
+-----
+const Ids = (set ana bo)
+var h: Ids = ana
+var o: set of (Ids or none) = none
+actor Kid in Ids:
+  var a: 0..1 = 0
+expect "starts like simple.qed": (and (and (== h ana) (== (if true o none) none)) (all [me'2 in Kid] (== ([] (map-of [c'1 in Kid] (if ([] (map-of [k in Kid] false) c'1) 1 (if ([] (map-of [k in Kid] true) c'1) 3 (if ([] (map-of [k in Kid] false) c'1) -1 -2)))) me'2) 1)))
+expect "each step is a step of simple.qed": (always (or (or (or (and (and (== h (was h)) (== o (was o))) (== (map-of [c'1 in Kid] (if ([] (map-of [k in Kid] false) c'1) 1 (if ([] (map-of [k in Kid] true) c'1) 3 (if ([] (map-of [k in Kid] false) c'1) -1 -2)))) (was (map-of [c'1 in Kid] (if ([] (map-of [k in Kid] false) c'1) 1 (if ([] (map-of [k in Kid] true) c'1) 3 (if ([] (map-of [k in Kid] false) c'1) -1 -2))))))) (some [me'3 in Kid] (and (== ([] (was (map-of [c'1 in Kid] (if ([] (map-of [k in Kid] false) c'1) 1 (if ([] (map-of [k in Kid] true) c'1) 3 (if ([] (map-of [k in Kid] false) c'1) -1 -2))))) me'3) 1) (and (in ana Ids) (and (and (== h ana) (== o (was o))) (== (map-of [c'1 in Kid] (if ([] (map-of [k in Kid] false) c'1) 1 (if ([] (map-of [k in Kid] true) c'1) 3 (if ([] (map-of [k in Kid] false) c'1) -1 -2)))) (map-of [k'4 in Kid] (if (== k'4 me'3) 3 ([] (was (map-of [c'1 in Kid] (if ([] (map-of [k in Kid] false) c'1) 1 (if ([] (map-of [k in Kid] true) c'1) 3 (if ([] (map-of [k in Kid] false) c'1) -1 -2))))) k'4))))))))) (some [me'3 in Kid] (and (== ([] (was (map-of [c'1 in Kid] (if ([] (map-of [k in Kid] false) c'1) 1 (if ([] (map-of [k in Kid] true) c'1) 3 (if ([] (map-of [k in Kid] false) c'1) -1 -2))))) me'3) 3) (and (in bo Ids) (and (and (== h bo) (== o (was o))) (== (map-of [c'1 in Kid] (if ([] (map-of [k in Kid] false) c'1) 1 (if ([] (map-of [k in Kid] true) c'1) 3 (if ([] (map-of [k in Kid] false) c'1) -1 -2)))) (map-of [k'5 in Kid] (if (== k'5 me'3) -1 ([] (was (map-of [c'1 in Kid] (if ([] (map-of [k in Kid] false) c'1) 1 (if ([] (map-of [k in Kid] true) c'1) 3 (if ([] (map-of [k in Kid] false) c'1) -1 -2))))) k'5))))))))) (some [me'6 in Kid] (and (some [me'7 in Kid] (and (== ([] (was (map-of [c'1 in Kid] (if ([] (map-of [k in Kid] false) c'1) 1 (if ([] (map-of [k in Kid] true) c'1) 3 (if ([] (map-of [k in Kid] false) c'1) -1 -2))))) me'7) 3) (and (in bo Ids) true))) (and (in ana Ids) (and (and (== h ana) (== o (was o))) (== (map-of [c'1 in Kid] (if ([] (map-of [k in Kid] false) c'1) 1 (if ([] (map-of [k in Kid] true) c'1) 3 (if ([] (map-of [k in Kid] false) c'1) -1 -2)))) (was (map-of [c'1 in Kid] (if ([] (map-of [k in Kid] false) c'1) 1 (if ([] (map-of [k in Kid] true) c'1) 3 (if ([] (map-of [k in Kid] false) c'1) -1 -2))))))))))))
+-----
+error: simple.qed, line 11: `go` is not declared
+ --> 6:9
+  |
+6 | refines "simple.qed" where:
+  |         ^^^^^^^^^^^^
