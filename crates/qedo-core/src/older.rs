@@ -15,7 +15,7 @@
 //! use, comes along as it was if it differs now, here as `old.most`.
 
 use crate::ast::*;
-use crate::modules::{self, Kind, Kinds, Met, Sources};
+use crate::modules::{self, Kind, Kinds, Sources};
 use crate::outline::outline;
 use crate::refine::Load;
 use crate::Diagnostic;
@@ -54,13 +54,21 @@ pub struct Rule {
     item: Item,
 }
 
+/// What became of a [`Premise`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Change {
+    Removed,
+    Added,
+    /// It reads the same, but a definition that it uses differs.
+    Redefined,
+}
+
 /// Something that the older version or the new one assumes, or how far its
 /// check goes: `assume`, `fair`, `done when` and the lines of `check:`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Premise {
     pub piece: Piece,
-    /// Whether the new model has it, and the older version does not.
-    pub added: bool,
+    pub now: Change,
 }
 
 /// What [`compare`] finds.
@@ -78,6 +86,9 @@ pub struct Asked {
 #[derive(Clone, Debug)]
 struct Kept {
     item: Item,
+    /// Where it is among the declarations of the older version. A constant
+    /// can use the values of one before it.
+    at: usize,
     needs: BTreeSet<String>,
 }
 
@@ -93,8 +104,9 @@ impl Asked {
                 open.extend(&self.kept[name].needs);
             }
         }
-        let kept = needs.into_iter().map(|name| self.kept[name].item.clone());
-        model.items.extend(kept);
+        let mut kept: Vec<&Kept> = needs.into_iter().map(|name| &self.kept[name]).collect();
+        kept.sort_by_key(|kept| kept.at);
+        model.items.extend(kept.iter().map(|k| k.item.clone()));
         model.items.extend(picked.iter().map(|r| r.item.clone()));
         model
     }
@@ -170,8 +182,10 @@ fn title(item: &Item) -> (u8, &str) {
 /// A definition or constant.
 struct Def {
     item: Item,
+    at: usize,
     meaning: String,
-    met: Met,
+    /// The declarations that it uses.
+    met: BTreeSet<String>,
 }
 
 /// What one of the two versions declares.
@@ -180,99 +194,64 @@ struct Side {
     defs: BTreeMap<String, Def>,
     /// The constant that declares a value, as in `const Names = {ana, ben}`.
     listed: BTreeMap<String, String>,
-    /// The definitions of actors: by their name, and then that of the actor.
-    members: BTreeMap<String, BTreeMap<String, (String, Met)>>,
-    /// The constants that decide what can happen or what is checked.
+    /// What decides what can happen or what is checked.
     driving: BTreeSet<String>,
 }
 
 impl Side {
     fn of(model: &mut Model) -> Side {
         let kinds = modules::kinds(&mut model.items);
+        let mut listed = modules::value_sources(&mut model.items);
         let none = BTreeMap::new();
-        let mut side = Side {
-            listed: modules::value_sources(&mut model.items),
-            defs: BTreeMap::new(),
-            members: BTreeMap::new(),
-            driving: BTreeSet::new(),
-            kinds,
-        };
+        let mut defs = BTreeMap::new();
         let mut open = vec![];
-        for item in &mut model.items {
-            if is_rule(item) {
+        for (at, item) in model.items.iter_mut().enumerate() {
+            let skipped = matches!(item.kind, ItemKind::View(_) | ItemKind::Model(_));
+            if skipped || is_rule(item) {
                 continue;
             }
-            let mut met = modules::meet(&mut item.kind, &side.kinds, &none);
-            match &mut item.kind {
-                ItemKind::Const { name, .. } | ItemKind::Def(DefDecl { name, .. }) => {
-                    let name = name.name.clone();
-                    let def = Def {
-                        meaning: meaning(item),
-                        item: item.clone(),
-                        met,
-                    };
-                    side.defs.insert(name, def);
-                    continue;
-                }
-                ItemKind::Actor(actor) => {
-                    for (def, met) in modules::members(actor, &side.kinds) {
-                        let name = def.name.name.clone();
-                        let span = def.span;
-                        let kind = ItemKind::Def(def);
-                        let text = meaning(&Item { kind, span });
-                        let of = side.members.entry(name).or_default();
-                        of.insert(actor.name.name.clone(), (text, met));
-                    }
-                    // Some of its definitions may be there only for rules.
-                    let mut steps = actor.clone();
-                    let is_def = |item: &ActorItem| matches!(item, ActorItem::Def(_));
-                    steps.items.retain(|item| !is_def(item));
-                    met = modules::meet(&mut ItemKind::Actor(steps), &side.kinds, &none);
-                }
-                ItemKind::Check(lines) => {
-                    for line in lines {
-                        if let CheckItem::Sweep { name, .. } = line {
-                            open.push(name.name.clone());
-                        }
-                    }
-                }
-                ItemKind::View(_) | ItemKind::Model(_) => continue,
-                _ => {}
+            let met = modules::meet(&mut item.kind, &kinds, &none);
+            if let ItemKind::Const { name, .. } | ItemKind::Def(DefDecl { name, .. }) = &item.kind {
+                let name = name.name.clone();
+                let def = Def {
+                    meaning: meaning(item),
+                    item: item.clone(),
+                    at,
+                    met,
+                };
+                defs.insert(name, def);
+                continue;
             }
-            open.extend(met.names);
-            open.extend(met.parts);
+            if let ItemKind::Check(lines) = &item.kind {
+                open.extend(lines.iter().filter_map(|line| match line {
+                    CheckItem::Sweep { name, .. } => Some(name.name.clone()),
+                    CheckItem::Setting { .. } => None,
+                }));
+            }
+            open.extend(met);
         }
-        side.driving = side.reach(open);
+        // The other ones are values of a type.
+        listed.retain(|_, source| defs.contains_key(source));
+        let mut side = Side {
+            kinds,
+            defs,
+            listed,
+            driving: BTreeSet::new(),
+        };
+        while let Some(name) = open.pop() {
+            if side.driving.insert(name.clone()) {
+                let def = side.defs.get(&name);
+                open.extend(def.iter().flat_map(|def| def.met.iter().cloned()));
+                open.extend(side.listed.get(&name).cloned());
+            }
+        }
         side
     }
 
     /// The names in `met`. With a value goes the constant that declares it.
-    fn uses(&self, met: &Met) -> BTreeSet<String> {
-        let listed = met.names.iter().filter_map(|name| self.listed.get(name));
-        met.names.iter().chain(listed).cloned().collect()
-    }
-
-    /// `open`, and what the definitions and constants among them use.
-    fn reach(&self, mut open: Vec<String>) -> BTreeSet<String> {
-        let mut all = BTreeSet::new();
-        while let Some(name) = open.pop() {
-            if !all.insert(name.clone()) {
-                continue;
-            }
-            let own = self.members.get(&name).into_iter().flatten();
-            let own = own.map(|(_, (_, met))| met);
-            for met in self
-                .defs
-                .get(&name)
-                .map(|def| &def.met)
-                .into_iter()
-                .chain(own)
-            {
-                open.extend(met.names.union(&met.parts).cloned());
-            }
-            open.extend(self.listed.get(&name).cloned());
-        }
-        all
+    fn uses(&self, met: &BTreeSet<String>) -> BTreeSet<String> {
+        let listed = met.iter().filter_map(|name| self.listed.get(name));
+        met.iter().chain(listed).cloned().collect()
     }
 }
 
@@ -283,10 +262,13 @@ struct Comparison {
     /// The definitions of the older version that a rule takes along, because
     /// they or something in them differ now.
     differ: BTreeSet<String>,
-    /// The definitions of actors that differ now. They belong to an actor of
-    /// the new model, so the old ones cannot come along.
-    odd: BTreeSet<String>,
-    /// The name of each definition in `differ` beside the new model.
+    /// The constants that say how large the model is. The new model has them.
+    given: BTreeSet<String>,
+    /// What is a variable in one version and a definition in the other, and
+    /// what uses that.
+    shifted: BTreeSet<String>,
+    /// The name of each definition in `differ` beside the new model, and of
+    /// each value that only these declare.
     names: BTreeMap<String, String>,
 }
 
@@ -318,38 +300,27 @@ fn users<T: Clone>(
 impl Comparison {
     fn of([old, new]: [Side; 2], sources: Sources) -> Comparison {
         // A constant that steps use says how large the model is.
-        let given = |name: &String| {
-            old.kinds.get(name) == Some(&Kind::Const)
-                && new.kinds.contains_key(name)
-                && (old.driving.contains(name) || new.driving.contains(name))
+        let is_given = |name: &&String| {
+            old.kinds.get(*name) == Some(&Kind::Const)
+                && new.kinds.contains_key(*name)
+                && (old.driving.contains(*name) || new.driving.contains(*name))
         };
-        let own = |(name, _): &(&String, &Def)| !given(name);
-        let same = |(name, def): &(&String, &Def)| {
+        let given: BTreeSet<String> = old.defs.keys().filter(is_given).cloned().collect();
+        let defs = || old.defs.iter().filter(|(name, _)| !given.contains(*name));
+        let used = || defs().map(|(name, def)| (name.clone(), old.uses(&def.met)));
+        let differs = |(name, def): &(&String, &Def)| {
             let now = new.defs.get(*name);
-            now.is_some_and(|now| now.meaning == def.meaning)
+            now.is_none_or(|now| now.meaning != def.meaning)
         };
-        let defs = || old.defs.iter().filter(own);
-        let changed = defs().filter(|d| !same(d));
-        let changed = changed.map(|(name, _)| (name.clone(), ()));
-        let used = defs().map(|(name, def)| (name.clone(), old.uses(&def.met)));
-        let differ: BTreeSet<String> = users(changed.collect(), used).into_keys().collect();
-
-        let mut odd = BTreeMap::new();
-        for (name, actors) in &old.members {
-            let now = new.members.get(name);
-            let other = |(actor, (text, met)): (&String, &(String, Met))| {
-                let now = now.and_then(|now| now.get(actor));
-                now.is_some_and(|(now, _)| now != text) || !differ.is_disjoint(&old.uses(met))
-            };
-            if actors.iter().any(other) {
-                odd.insert(name.clone(), ());
-            }
-        }
-        let parts = old.members.iter().map(|(name, actors)| {
-            let parts = actors.values().flat_map(|(_, met)| met.parts.clone());
-            (name.clone(), parts.collect())
-        });
-        let odd = users(odd, parts).into_keys().collect();
+        let changed = defs().filter(differs).map(|(name, _)| (name.clone(), ()));
+        let differ: BTreeSet<String> = users(changed.collect(), used()).into_keys().collect();
+        let shifts = |(name, kind): &(&String, &Kind)| {
+            let now = new.kinds.get(*name);
+            !differ.contains(*name) && now.is_some_and(|now| now != *kind)
+        };
+        let shifts = old.kinds.iter().filter(shifts);
+        let shifts = shifts.map(|(name, _)| (name.clone(), ()));
+        let shifted = users(shifts.collect(), used()).into_keys().collect();
 
         // No name of either version starts like this.
         let taken = |prefix: &str| {
@@ -361,10 +332,17 @@ impl Comparison {
             prefix.insert_str(0, "older_");
         }
         let place = |name: &String| (name.clone(), format!("{prefix}{name}"));
+        // Without another name, a value could take the place of a new name in
+        // a pattern of the new model.
+        let alone = |(name, source): &(&String, &String)| {
+            differ.contains(*source) && new.kinds.get(*name) != Some(&Kind::Value)
+        };
+        let values = old.listed.iter().filter(alone).map(|(name, _)| name);
         Comparison {
-            names: differ.iter().map(place).collect(),
+            names: differ.iter().chain(values).map(place).collect(),
             differ,
-            odd,
+            given,
+            shifted,
             old,
             new,
             sources,
@@ -380,17 +358,9 @@ impl Comparison {
     }
 
     fn asked(self, old: &Model, new: Model) -> Asked {
-        let mut kept = BTreeMap::new();
-        for (name, place) in &self.names {
-            let mut item = self.old.defs[name].item.clone();
-            modules::declare_as(&mut item.kind, &|_| place.clone());
-            let needs = self.needs(&self.old.defs[name].met);
-            kept.insert(name.clone(), Kept { item, needs });
-        }
         let mut known = self.new.kinds.clone();
-        let mut along: Vec<Item> = kept.values().map(|k| k.item.clone()).collect();
-        for (name, kind) in modules::kinds(&mut along) {
-            known.entry(name).or_insert(kind);
+        for (name, place) in &self.names {
+            known.insert(place.clone(), self.old.kinds[name]);
         }
         let all = self.old.kinds.keys().map(|name| {
             let place = self.names.get(name).unwrap_or(name);
@@ -401,20 +371,30 @@ impl Comparison {
             known,
             old: &self.old,
         };
+        let mut kept = BTreeMap::new();
         // Why a rule with this definition would not say the same.
-        let defs = &self.old.defs;
-        let odd = defs
-            .iter()
-            .filter_map(|(name, def)| Some((name.clone(), self.odd_part(&def.met)?)));
-        let mut lost: BTreeMap<String, String> = odd.collect();
-        for (name, kept) in &mut kept {
-            if let (_, Some(why)) = beside.place(&mut kept.item) {
-                lost.insert(name.clone(), why);
+        let mut lost: BTreeMap<String, String> = BTreeMap::new();
+        let defs = self.old.defs.iter();
+        let defs: Vec<_> = defs
+            .filter(|(name, _)| !self.given.contains(*name))
+            .collect();
+        for (name, def) in &defs {
+            let mut item = def.item.clone();
+            if let Some(why) = beside.place(&mut item).1.or_else(|| self.mixed(def)) {
+                lost.insert(name.to_string(), why);
+            }
+            if self.differ.contains(*name) {
+                let place = &self.names[*name];
+                if let Some((name, _)) = modules::declares(&mut item.kind) {
+                    name.name.clone_from(place);
+                }
+                let (needs, at) = (self.needs(&def.met), def.at);
+                kept.insert(name.to_string(), Kept { item, at, needs });
             }
         }
         let used = defs
             .iter()
-            .map(|(name, def)| (name.clone(), self.old.uses(&def.met)));
+            .map(|(name, def)| (name.to_string(), self.old.uses(&def.met)));
         let lost = users(lost, used);
 
         let (rules, base): (Vec<Item>, Vec<Item>) = new.items.iter().cloned().partition(is_rule);
@@ -424,13 +404,12 @@ impl Comparison {
             let mut asked = item.clone();
             let (met, why) = beside.place(&mut asked);
             let needs = self.needs(&met);
-            let why = why
-                .or_else(|| self.odd_part(&met))
-                .or_else(|| met.names.iter().find_map(|name| lost.get(name).cloned()));
+            let why = why.or_else(|| met.iter().find_map(|name| lost.get(name).cloned()));
             let same = texts.contains(&meaning(item));
             // The same `refines` still compares the model with the same file.
             let refines = matches!(item.kind, ItemKind::Refines { .. });
-            if same && (refines || needs.is_empty() && why.is_none()) {
+            let as_it_was = needs.is_empty() && why.is_none() && met.is_disjoint(&self.shifted);
+            if same && (refines || as_it_was) {
                 return None;
             }
             Some(Rule {
@@ -457,35 +436,49 @@ impl Comparison {
         }
     }
 
-    /// What must come along with something that meets this.
-    fn needs(&self, met: &Met) -> BTreeSet<String> {
-        let uses = self.old.uses(met);
-        uses.intersection(&self.differ).cloned().collect()
+    /// Why a constant cannot come along that lists some values of the new model
+    /// and some that it does not have any more. It would have to declare these.
+    fn mixed(&self, def: &Def) -> Option<String> {
+        let is_value = |name: &&String| self.old.kinds.get(*name) == Some(&Kind::Value);
+        let values = def.met.iter().filter(is_value);
+        let (own, there): (Vec<_>, Vec<_>) =
+            values.partition(|name| self.names.contains_key(*name));
+        let is_const = matches!(def.item.kind, ItemKind::Const { .. });
+        let name = own.first().filter(|_| is_const && !there.is_empty())?;
+        Some(format!("`{name}` is not in the model any more"))
     }
 
-    /// Why something that meets this is about an actor that says it in another
-    /// way now.
-    fn odd_part(&self, met: &Met) -> Option<String> {
-        let name = met.parts.intersection(&self.odd).next()?;
-        Some(format!(
-            "`{name}` of an actor is defined in another way now"
-        ))
+    /// What must come along with something that uses these names.
+    fn needs(&self, met: &BTreeSet<String>) -> BTreeSet<String> {
+        let uses = self.old.uses(met);
+        uses.intersection(&self.differ).cloned().collect()
     }
 
     fn premises(&self, old: &Model, new: &Model) -> Vec<Premise> {
         let [old, new] = [old, new].map(|model| {
             let items = model.items.iter().flat_map(premises);
-            items.collect::<Vec<_>>()
+            let texts = items.map(|item| (meaning(&item), item));
+            texts.collect::<Vec<_>>()
         });
+        let [before, now] = [&old, &new].map(|all| {
+            let texts = all.iter().map(|(text, _)| text);
+            texts.collect::<BTreeSet<_>>()
+        });
+        let premise = |item: &Item, now| Premise {
+            piece: self.piece(item.span),
+            now,
+        };
         let mut all = vec![];
-        for (these, others, added) in [(&old, &new, false), (&new, &old, true)] {
-            let others: BTreeSet<&String> = others.iter().map(|(text, _)| text).collect();
-            let gone = these.iter().filter(|(text, _)| !others.contains(text));
-            all.extend(gone.map(|(_, span)| Premise {
-                piece: self.piece(*span),
-                added,
-            }));
+        for (text, item) in &old {
+            let met = modules::meet(&mut item.kind.clone(), &self.old.kinds, &BTreeMap::new());
+            if !now.contains(text) {
+                all.push(premise(item, Change::Removed));
+            } else if !met.is_disjoint(&self.differ) || !met.is_disjoint(&self.shifted) {
+                all.push(premise(item, Change::Redefined));
+            }
         }
+        let added = new.iter().filter(|(text, _)| !before.contains(text));
+        all.extend(added.map(|(_, item)| premise(item, Change::Added)));
         all
     }
 }
@@ -503,40 +496,46 @@ impl Beside<'_> {
     /// Gives the names in `item` those that they have beside the new model.
     /// Returns what it uses, by the older names, and why it would not say the
     /// same there.
-    fn place(&self, item: &mut Item) -> (Met, Option<String>) {
+    fn place(&self, item: &mut Item) -> (BTreeSet<String>, Option<String>) {
         let met = modules::meet(&mut item.kind, &self.old.kinds, &self.map);
-        let placed = |name: &String| self.map.get(name).unwrap_or(name).clone();
-        let before: BTreeSet<String> = met.names.iter().map(placed).collect();
-        let gone = met.names.iter().find(|name| {
-            let place = self.map.get(*name);
-            place.is_some_and(|place| !self.known.contains_key(place))
-        });
-        if let Some(name) = gone {
-            let why = format!("`{name}` is not in the model any more");
-            return (met, Some(why));
-        }
+        let place = |name: &String| self.map.get(name).unwrap_or(name).clone();
         // A name in a pattern stands for any value unless it is declared, and
         // a built-in function gives way to a declared one.
         let now = modules::meet(&mut item.kind, &self.known, &BTreeMap::new());
-        let other = before.symmetric_difference(&now.names).next();
-        let why = other.map(|name| format!("`{name}` means something else now"));
+        let before = met.iter().map(place).collect();
+        let captured = now.difference(&before).next().cloned();
+        let gone = met.iter().find(|name| {
+            self.old.kinds.contains_key(*name) && !self.known.contains_key(&place(name))
+        });
+        let is_other = |name: &&String| {
+            let [was, now] = [self.old.kinds.get(*name), self.known.get(&place(name))];
+            was != now && !(was.is_some_and(is_read) && now.is_some_and(is_read))
+        };
+        let why = match (gone, met.iter().find(is_other).cloned().or(captured)) {
+            (Some(name), _) => Some(format!("`{name}` is not in the model any more")),
+            (_, Some(name)) => Some(format!("`{name}` means something else now")),
+            _ => None,
+        };
         (met, why)
     }
 }
 
-/// What an item assumes, without comments, and where.
-fn premises(item: &Item) -> Vec<(String, crate::Span)> {
+/// Whether a rule can use the name of this kind for what it is just then.
+fn is_read(kind: &Kind) -> bool {
+    matches!(kind, Kind::Const | Kind::Var | Kind::Def)
+}
+
+/// What an item assumes, each by itself.
+fn premises(item: &Item) -> Vec<Item> {
     match &item.kind {
-        ItemKind::Assume(_) | ItemKind::Fair { .. } | ItemKind::DoneWhen(_) => {
-            vec![(meaning(item), item.span)]
-        }
+        ItemKind::Assume(_) | ItemKind::Fair { .. } | ItemKind::DoneWhen(_) => vec![item.clone()],
         ItemKind::Check(lines) => {
-            let line = |line: &CheckItem| {
+            let alone = |line: &CheckItem| {
                 let (CheckItem::Sweep { span, .. } | CheckItem::Setting { span, .. }) = line;
                 let kind = ItemKind::Check(vec![line.clone()]);
-                (meaning(&Item { kind, span: *span }), *span)
+                Item { kind, span: *span }
             };
-            lines.iter().map(line).collect()
+            lines.iter().map(alone).collect()
         }
         _ => vec![],
     }

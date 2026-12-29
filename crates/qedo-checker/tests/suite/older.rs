@@ -187,7 +187,7 @@ fn a_rule_that_does_not_fit_any_more_hides_no_other() {
         + "expect \"a\": always n < 4\n\
            expect \"b\": always n in {1, 2} or n == 0\n\
            expect \"c\": always n != 1\n\
-           scenario \"d\": n == 5\n";
+           scenario \"d\": [n == 5]\n";
     let new = "type T = a | b\nvar n: T = a\naction Up:\n  n = b\n";
     let (reports, asked) = ask(&old, new);
     let whys: Vec<_> = asked.rules.iter().map(|r| r.why_not.clone()).collect();
@@ -232,21 +232,54 @@ fn each_combination_of_a_sweep_is_asked() {
 }
 
 #[test]
-fn a_mistake_in_the_model_is_one_of_the_model() {
-    let older = |text: &str| Older {
-        path: "old.qed".into(),
-        text: text.into(),
-        load: loader(Path::new("")),
-    };
-    let message = |old: &str, new: &str| {
-        let errors = check_older(new, &Options::default(), &older(old));
-        errors.map(|_| ()).expect_err("a mistake")[0]
-            .message
-            .clone()
+fn a_mistake_is_one_of_its_own_version() {
+    let mistake = |old: &str, new: &str| {
+        let older = Older {
+            path: "old.qed".into(),
+            text: old.into(),
+            load: loader(Path::new("")),
+        };
+        let checked = check_older(new, &Options::default(), &older).map(|_| ());
+        let mistakes = checked.expect_err("a mistake");
+        let line = |text: &str| text[..mistakes.list[0].span.range().start].lines().count();
+        (
+            mistakes.in_older,
+            line(if mistakes.in_older { old } else { new }),
+        )
     };
     let old = COUNTER.to_owned() + "expect \"few\": always n < 4\n";
-    let new = COUNTER.replace("n -= 1", "m -= 1");
-    assert!(!message(&old, &new).contains("old.qed"));
-    // Also if there is nothing to ask.
-    assert!(!message(COUNTER, &new).contains("old.qed"));
+    let bad = COUNTER.replace("n -= 1", "m -= 1");
+    assert_eq!(mistake(&old, &bad), (false, 7));
+    assert_eq!(
+        mistake(COUNTER, &bad),
+        (false, 7),
+        "also with nothing to ask"
+    );
+    assert_eq!(mistake(&bad, COUNTER), (true, 7));
+    assert_eq!(mistake("\nexpect always\n", COUNTER), (true, 2));
+}
+
+#[test]
+fn values_that_come_along_take_no_name_in_the_steps() {
+    let old = COUNTER.to_owned()
+        + "const Known = {who, she}\nexpect \"few\": always n <= 3 or len(Known) == 3\n";
+    let new = COUNTER.replace("  n -= 1", "  match n:\n    case who:\n      n = who - 1");
+    let (reports, asked) = ask(&old, &new);
+    assert_eq!(asked.rules[0].why_not, None);
+    assert_eq!(results(&reports)[0], ("few".into(), "fails"));
+}
+
+#[test]
+fn many_rules_that_do_not_fit_are_all_found() {
+    let mut old = COUNTER.to_owned();
+    for i in 0..40 {
+        let rule = if i % 7 == 3 { "n in {1, 2}" } else { "n < 9" };
+        old += &format!("expect \"r{i}\": always n == 0 or {rule}\n");
+    }
+    let new = "type T = a | b\nvar n: T = a\naction Up:\n  n = b\n";
+    let old = old.replace("n == 0 or n < 9", "n == n");
+    let (_, asked) = ask(&old, new);
+    for (i, rule) in asked.rules.iter().enumerate() {
+        assert_eq!(rule.why_not.is_some(), i % 7 == 3, "{i}");
+    }
 }

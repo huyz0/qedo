@@ -999,7 +999,25 @@ fn the_rules_of_an_older_version() {
     let bad = file("bad.qed", "var n: 0..5 = 0\nexpect always\n");
     let (code, out, err) = qedo(&["check", "--rules-of", &bad, &new]);
     assert_eq!((code, out.as_str()), (2, ""));
-    assert!(err.contains(&format!("{bad}, line 2: ")), "{err}");
+    assert!(err.starts_with(&format!("{bad}:\nerror: ")), "{err}");
+    assert!(err.contains("2 | expect always\n"), "{err}");
+    let (code, out, _) = qedo(&["check", "--json", "--rules-of", &bad, &new]);
+    assert_eq!(code, 2);
+    let message = format!("\"message\":\"{}: ", bad.replace('\\', "\\\\"));
+    assert!(
+        out.contains(&message) && out.contains("\"line\":2"),
+        "{out}"
+    );
+    let gone = file(
+        "gone.qed",
+        &format!("{model}var k: bool = true\nexpect \"k\": always k\n"),
+    );
+    let (code, out, _) = qedo(&["check", "--rules-of", &gone, &new]);
+    assert_eq!(code, 0);
+    assert!(
+        out.ends_with("(line 10)\nNone of these rules can be checked.\n\n"),
+        "{out}"
+    );
 
     let code_file = file("a.go", "package a\n");
     let (code, _, err) = qedo(&["check", "--rules-of", &code_file, &new]);

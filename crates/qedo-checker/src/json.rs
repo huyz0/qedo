@@ -15,7 +15,7 @@ use crate::report::{describe_step, Report, StateGraph};
 use crate::ty::Beyond;
 use crate::value::{Names, Value};
 use qedo_core::ast::{Expr, ExprKind, ItemKind, ViewItem};
-use qedo_core::older::{Asked, Now, Piece};
+use qedo_core::older::{Asked, Change, Now, Piece};
 use qedo_core::LineIndex;
 use std::fmt::Write as _;
 
@@ -100,7 +100,11 @@ fn older(w: &mut W, asked: &Asked) {
         w.open('{');
         piece(w, &premise.piece);
         w.key("now");
-        w.str(if premise.added { "added" } else { "removed" });
+        w.str(match premise.now {
+            Change::Removed => "removed",
+            Change::Added => "added",
+            Change::Redefined => "redefined",
+        });
         w.close('}');
     }
     w.close(']');

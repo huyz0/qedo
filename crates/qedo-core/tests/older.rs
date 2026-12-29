@@ -1,6 +1,6 @@
 //! What became of the rules of an older version of a model.
 
-use qedo_core::older::{compare, Asked, Now};
+use qedo_core::older::{compare, Asked, Change, Now};
 use qedo_core::outline;
 
 type Files<'f> = &'f [(&'f str, &'f str)];
@@ -77,7 +77,7 @@ fn a_rule_that_is_as_it_was_is_left_out() {
 #[test]
 fn a_rule_that_is_gone_or_says_something_else_is_asked() {
     let old = "expect \"few\": always x < 3\n\
-               scenario \"full\": x == 9\n\
+               scenario \"full\": [x == 9]\n\
                monitor \"up\":\n  var last: 0..9 = 0\n  assert x >= last\n";
     let new = "expect \"few\": always x < 5\n\
                expect \"full\": possible x == 9\n\
@@ -93,7 +93,7 @@ fn a_rule_that_is_gone_or_says_something_else_is_asked() {
     assert_eq!(texts[1].place.as_deref(), Some("was/old.qed, line 4"));
     let lines = added(&asked);
     assert_eq!(lines[0], "expect \"few\": (always (< x 3))");
-    assert_eq!(lines[1], "scenario \"full\": (== x 9)");
+    assert_eq!(lines[1], "scenario \"full\": (list (== x 9))");
     assert_eq!(lines[2], "monitor \"up\":");
     let own = outline(&asked.model(|_| false));
     assert_eq!(own, "var x: 0..9 = 0\nvar y: 0..9 = 0\n");
@@ -101,10 +101,13 @@ fn a_rule_that_is_gone_or_says_something_else_is_asked() {
 
 #[test]
 fn a_scenario_that_should_be_impossible_differs_from_one_that_should_not() {
-    let old = "scenario \"full\" (impossible): x == 9\n";
-    let asked = both(old, "scenario \"full\": x == 9\n");
+    let old = "scenario \"full\" (impossible): [x == 9]\n";
+    let asked = both(old, "scenario \"full\": [x == 9]\n");
     assert_eq!(rules(&asked), ["full reworded"]);
-    assert_eq!(added(&asked), ["scenario \"full\" (impossible): (== x 9)"]);
+    assert_eq!(
+        added(&asked),
+        ["scenario \"full\" (impossible): (list (== x 9))"]
+    );
 }
 
 #[test]
@@ -120,8 +123,8 @@ fn definitions_that_differ_come_along() {
     assert_eq!(
         added(&asked),
         [
-            "def old.few = (<= (call old.twice x) most)",
             "def old.twice(n: 0..9) = (* n 2)",
+            "def old.few = (<= (call old.twice x) most)",
             "expect \"few\": (always (and old.few low))",
         ]
     );
@@ -176,19 +179,6 @@ fn a_limit_that_only_rules_use_comes_along_and_a_size_does_not() {
             assert_eq!(rules(&asked), [""; 0], "{old} / {new}");
         }
     }
-    // A definition that steps use, and one that only rules use.
-    let actor = |step: &str| {
-        format!(
-            "actor A:\n  var z: 0..9 = 0\n  def full = z >= most\n  def fine = not full\n  \
-             action Up:\n    when {step}\n    z += 1\nexpect \"r\": always A.z < 3 or A.full\n"
-        )
-    };
-    let limits = |step: &str| [limit(3), limit(5)].map(|text| text + &actor(step));
-    let [old, new] = limits("fine");
-    assert_eq!(rules(&both(&old, &new)), [""; 0]);
-    let [old, new] = limits("z < 9");
-    let why = "r redefined: `full` of an actor is defined in another way now";
-    assert_eq!(rules(&both(&old, &new)), ["few redefined", why]);
     // It is not a size any more.
     let asked = both(&(limit(3) + "type T = 0..most\n"), "");
     assert_eq!(rules(&asked), ["few removed"]);
@@ -227,7 +217,7 @@ fn a_rule_about_something_that_is_gone_is_not_asked() {
             "b",
         ),
         (
-            "type T = a | b\nexpect \"r\": all t in {a}: always t != b\n",
+            "type T = a | b\nexpect \"r\": always all t in {a}: t != b\n",
             "a",
         ),
         (
@@ -267,45 +257,15 @@ fn a_name_that_means_something_else_now_is_not_asked() {
 }
 
 #[test]
-fn a_definition_of_an_actor_that_differs_is_not_asked() {
-    let old =
-        "actor A count 2:\n  var z: 0..3 = 0\n  def low = z < 2\n  def fine = low or z == 3\n\
-               actor B:\n  var z: 0..3 = 0\n  def calm = z == 0\n\
-               def every = all a in A: a.fine\n\
-               expect \"r\": always every\n\
-               expect \"s\": always A[1].low\n\
-               expect \"t\": always B.calm\n\
-               expect \"u\": always A[1].z < 3\n";
-    let why = "of an actor is defined in another way now";
-    let asked = both(old, &old.replace("z < 2", "z < 3"));
-    assert_eq!(
-        rules(&asked),
-        [
-            format!("r redefined: `fine` {why}"),
-            format!("s redefined: `low` {why}")
-        ]
-    );
-    // What it uses outside of the actor counts too.
-    let old = "def much(n: 0..3) = n > 2\n\
-               actor A count 2:\n  var z: 0..3 = 0\n  def low = not much(z)\n\
-               expect \"s\": always A[1].low\n";
-    let asked = both(old, &old.replace("n > 2", "n > 1"));
-    assert_eq!(rules(&asked), [format!("s redefined: `low` {why}")]);
-    // Gone, or one of another actor: the checker says what is wrong.
-    let asked = both(old, &old.replace("low", "small"));
-    assert_eq!(rules(&asked), ["s reworded"]);
-}
-
-#[test]
 fn values_come_along_with_the_constant_that_declares_them() {
     let old = "const Names = {ana, ben}\nexpect \"r\": some n in Names: n == ana\n";
-    let asked = both(old, &old.replace("ana", "amy"));
+    let asked = both(old, &old.replace("ana", "amy").replace("ben", "bob"));
     assert_eq!(rules(&asked), ["r reworded"]);
-    assert_eq!(added(&asked)[0], "const old.Names = (set ana ben)");
+    assert_eq!(added(&asked)[0], "const old.Names = (set old.ana old.ben)");
     // The rule does not name the constant.
     let old = "const Names = {ana, ben}\nexpect \"r\": all n in {ana}: n == ana\n";
     let asked = both(old, "");
-    assert_eq!(added(&asked)[0], "const old.Names = (set ana ben)");
+    assert_eq!(added(&asked)[0], "const old.Names = (set old.ana old.ben)");
 }
 
 #[test]
@@ -378,7 +338,11 @@ fn what_a_check_assumes_is_compared() {
     let premises = both(old, &new).premises;
     let line = |p: &qedo_core::older::Premise| {
         let place = p.piece.place.as_deref().unwrap_or("nowhere");
-        let sign = if p.added { '+' } else { '-' };
+        let sign = match p.now {
+            Change::Added => '+',
+            Change::Removed => '-',
+            Change::Redefined => '~',
+        };
         format!("{sign} {} ({place})", p.piece.text)
     };
     assert_eq!(
@@ -424,4 +388,115 @@ fn long_chains_of_definitions_are_followed_quickly() {
     let asked = both(&chain("x < 3"), &chain("x < 4"));
     assert_eq!(asked.rules.len(), 1499);
     assert!(asked.rules.iter().all(|r| r.now == Now::Redefined));
+}
+
+#[test]
+fn a_limit_is_no_size_because_something_else_has_its_name() {
+    let rule = "const most = 3\ndef few = x <= most\nexpect \"few\": always few\n";
+    for other in [
+        "actor A:\n  var most: 0..9 = 1\n  action Up:\n    when most > 0\n    x += 1\n",
+        "type O = { most: 0..9, few: bool }\nvar o: O = O { most: 1, few: true }\n\
+         action Up:\n  when o.most > 0 and o.few\n  x += 1\n",
+        "action Up(most: 1..3):\n  x += most\n",
+        "action Up:\n  pick most from 1..3\n  x += most\n",
+    ] {
+        let old = other.to_owned() + rule;
+        let asked = both(&old, &old.replace("most = 3", "most = 5"));
+        assert_eq!(rules(&asked), ["few redefined"], "{other}");
+    }
+    // In a definition of an actor it is one.
+    let actor = "actor A:\n  def fine = x < most\n  action Up:\n    when fine\n    x += 1\n";
+    let old = actor.to_owned() + rule;
+    let asked = both(&old, &old.replace("most = 3", "most = 5"));
+    assert_eq!(rules(&asked), [""; 0]);
+}
+
+#[test]
+fn what_an_actor_or_monitor_declares_is_no_definition_of_the_model() {
+    let old = "def low = x < 3\nexpect \"r\": always low\n\
+               actor Q:\n  var low: bool = false\n\
+               expect \"q\": always Q.low or x < 9\n\
+               monitor \"m\":\n  var low: bool = true\n  assert low\n";
+    let asked = both(old, &old.replace("x < 3", "x < 4"));
+    assert_eq!(rules(&asked), ["r redefined"]);
+}
+
+#[test]
+fn a_definition_that_reads_the_same_can_mean_something_else() {
+    let old = "def first_one = len([x]) == 1\ndef fine = first_one\nexpect \"r\": always fine\n";
+    let asked = both(old, &(old.to_owned() + "def len(a: 0..9) = a\n"));
+    let why = "`len` means something else now";
+    assert_eq!(rules(&asked), [format!("r redefined: {why}")]);
+    let old = "type Msg = Pay(n: 0..3)\nchannel net: Msg max 2\n\
+               actor A:\n  var z: bool = false\n  on Pay(k) from net:\n    z = true\n\
+               def paid = last step is A receives Pay(n)\n\
+               expect \"r\": always not paid\n";
+    let asked = both(old, &(old.to_owned() + "const n = 2\n"));
+    let why = "`n` means something else now";
+    assert_eq!(rules(&asked), [format!("r redefined: {why}")]);
+}
+
+#[test]
+fn a_variable_that_becomes_a_definition_is_noticed() {
+    let old = "var seen: 0..9 = 0\ndef few = seen <= 3\n\
+               expect \"r\": always seen <= 3\nexpect \"s\": always few\nexpect \"t\": always x < 9\n";
+    let asked = both(old, &old.replace("var seen: 0..9 = 0", "def seen = 0"));
+    assert_eq!(rules(&asked), ["r redefined", "s redefined"]);
+    assert_eq!(added(&asked).len(), 2, "with what `seen` is now");
+    let asked = both(
+        old,
+        &old.replace("var seen: 0..9 = 0", "action seen:\n  x += 1"),
+    );
+    let why = "`seen` means something else now";
+    assert_eq!(rules(&asked)[0], format!("r redefined: {why}"));
+}
+
+#[test]
+fn constants_come_along_in_the_order_that_they_had() {
+    let old = "const Big = {ana, ben, cy}\nconst Alpha = {ana, ben}\n\
+               expect \"r\": always all a in Alpha: a in Big\n\
+               expect \"s\": always len(Alpha) == 2\n";
+    let asked = both(old, "");
+    let lines = added(&asked);
+    assert_eq!(lines[0], "const old.Big = (set old.ana old.ben old.cy)");
+    assert_eq!(lines[1], "const old.Alpha = (set old.ana old.ben)");
+    // Also for a rule that names only the second.
+    let model = asked.model(|r| r.name == "s");
+    assert!(outline(&model).contains("const old.Big"));
+}
+
+#[test]
+fn a_value_that_is_gone_is_not_declared_again() {
+    let old = "const Names = {ana, ben}\nconst Vips = {ana}\n\
+               var holder: Names or none = none\n\
+               expect \"r\": always holder not in Vips\nexpect \"s\": always holder != ana\n";
+    let new = old
+        .replace("{ana, ben}", "{amy, ben}")
+        .replace("Vips = {ana}", "Vips = {amy}")
+        .replace("ana", "amy");
+    let why = "`ana` is not in the model any more";
+    let asked = both(old, &new);
+    let both_rules = [format!("r redefined: {why}"), format!("s reworded: {why}")];
+    assert_eq!(rules(&asked), both_rules);
+    // Some of its values are there, so it cannot declare the others.
+    let old = "const Names = {ana, ben}\nexpect \"r\": always len(Names) == 2\n";
+    let asked = both(old, "const Others = {ben, cy}\n");
+    assert_eq!(rules(&asked), [format!("r removed: {why}")]);
+    // It is a variable now.
+    let asked = both(old, "var ana: bool = true\n");
+    assert_eq!(rules(&asked), ["r removed"]);
+    assert_eq!(added(&asked)[0], "const old.Names = (set old.ana old.ben)");
+}
+
+#[test]
+fn an_assumption_that_uses_a_changed_definition_is_named() {
+    let old = "def ready = x < 2\naction Up:\n  when x < 9\n  x += 1\n\
+               fair: Up when ready\nassume ready\ndone when x == 9\n";
+    let premises = both(old, &old.replace("x < 2", "x < 3")).premises;
+    let texts: Vec<_> = premises
+        .iter()
+        .map(|p| (p.piece.text.as_str(), p.now))
+        .collect();
+    let now = Change::Redefined;
+    assert_eq!(texts, [("fair: Up when ready", now), ("assume ready", now)]);
 }

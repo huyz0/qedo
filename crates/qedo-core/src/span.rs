@@ -50,9 +50,15 @@ impl fmt::Debug for Span {
 }
 
 /// Maps byte offsets to 1-based line and column numbers.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct LineIndex {
     line_starts: Vec<u32>,
+}
+
+impl Default for LineIndex {
+    fn default() -> Self {
+        LineIndex::new("")
+    }
 }
 
 impl LineIndex {

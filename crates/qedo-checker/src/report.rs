@@ -9,7 +9,7 @@ use crate::ty::Beyond;
 use crate::value::Value;
 use crate::waiting::LINES;
 use crate::{ignored, relies, symmetry, unreached};
-use qedo_core::older::{Asked, Now};
+use qedo_core::older::{Asked, Change, Now};
 use std::fmt::Write as _;
 
 /// Everything found about one model (one combination of swept constants).
@@ -862,15 +862,23 @@ pub fn older(asked: &Asked, path: &str) -> String {
         }
         out.push('\n');
     }
-    for (added, what) in [(false, "removed"), (true, "added")] {
-        let these = asked.premises.iter().filter(|p| p.added == added);
-        for premise in these {
-            let place = premise.piece.place.as_deref();
-            let place = place.map_or(String::new(), |place| format!(" ({place})"));
-            let text = premise.piece.text.split_whitespace();
-            let text = text.collect::<Vec<_>>().join(" ");
-            let _ = writeln!(out, "Also {what}: `{text}`{place}");
-        }
+    for premise in &asked.premises {
+        let place = premise.piece.place.as_deref();
+        let place = place.map_or(String::new(), |place| format!(" ({place})"));
+        let text = premise.piece.text.split_whitespace();
+        let text = text.collect::<Vec<_>>().join(" ");
+        let _ = match premise.now {
+            Change::Removed => writeln!(out, "Also removed: `{text}`{place}"),
+            Change::Added => writeln!(out, "Also added: `{text}`{place}"),
+            Change::Redefined => writeln!(
+                out,
+                "Also different: something that `{text}`{place} uses is defined in another way now"
+            ),
+        };
+    }
+    let mut rules = asked.rules.iter();
+    if !asked.rules.is_empty() && rules.all(|r| r.why_not.is_some()) {
+        out.push_str("None of these rules can be checked.\n");
     }
     out.push('\n');
     out

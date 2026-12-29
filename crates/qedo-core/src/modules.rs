@@ -28,6 +28,7 @@ pub struct Source {
     pub path: String,
     base: u32,
     text: String,
+    lines: LineIndex,
     /// Where the model names it.
     at: Span,
 }
@@ -36,6 +37,7 @@ pub struct Source {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Sources {
     own: String,
+    lines: LineIndex,
     files: Vec<Source>,
     /// Whether the text was put together from annotations in code, so that
     /// the lines of it are not those of any file.
@@ -47,6 +49,7 @@ impl Sources {
     pub fn new(src: &str, model: &Model) -> Sources {
         Sources {
             own: src.to_owned(),
+            lines: LineIndex::new(src),
             files: model.files.clone(),
             made: false,
         }
@@ -56,13 +59,14 @@ impl Sources {
     /// place, if it has one: `line 3`, or `lock.qed, line 3`.
     pub fn read(&self, span: Span) -> Option<(&str, Option<String>)> {
         let file = self.files.iter().rev().find(|f| f.base <= span.start);
-        let (text, base) = file.map_or((&self.own, 0), |f| (&f.text, f.base));
+        let own = (&self.own, &self.lines, 0);
+        let (text, lines, base) = file.map_or(own, |f| (&f.text, &f.lines, f.base));
         let start = span.start - base;
         let part = text.get(start as usize..span.end.checked_sub(base)? as usize)?;
         if part.trim().is_empty() {
             return None;
         }
-        let (line, _) = LineIndex::new(text).line_col(text, start);
+        let (line, _) = lines.line_col(text, start);
         let place = match file {
             Some(file) => Some(format!("{}, line {line}", file.path)),
             None if self.made => None,
@@ -81,8 +85,7 @@ impl Model {
         let Some(first) = file(span) else {
             return (span, None);
         };
-        let lines = LineIndex::new(&first.text);
-        let (line, _) = lines.line_col(&first.text, span.start - first.base);
+        let (line, _) = first.lines.line_col(&first.text, span.start - first.base);
         let mut at = first.at;
         while let Some(outer) = file(at) {
             at = outer.at;
@@ -488,6 +491,7 @@ impl Linker<'_> {
         self.files.push(Source {
             path: path.clone(),
             base,
+            lines: LineIndex::new(&text),
             text,
             at,
         });
@@ -769,28 +773,11 @@ impl Linker<'_> {
 
 /// What `item` uses of the `known` names of its model, each of which gets the
 /// name that `map` has for it.
-pub(crate) fn meet(item: &mut ItemKind, known: &Kinds, map: &BTreeMap<String, String>) -> Met {
-    met(known, map, |names| names.item(item))
-}
-
-/// The definitions of an actor, with what each uses.
-pub(crate) fn members(actor: &mut ActorDecl, known: &Kinds) -> Vec<(DefDecl, Met)> {
-    let own = own_names(&actor.items);
-    let defs = actor.items.iter_mut().filter_map(|item| match item {
-        ActorItem::Def(d) => Some(d),
-        _ => None,
-    });
-    defs.map(|d| {
-        let met = met(known, &BTreeMap::new(), |names| {
-            names.own.clone_from(&own);
-            names.def(d);
-        });
-        (d.clone(), met)
-    })
-    .collect()
-}
-
-fn met(known: &Kinds, map: &BTreeMap<String, String>, visit: impl FnOnce(&mut Names)) -> Met {
+pub(crate) fn meet(
+    item: &mut ItemKind,
+    known: &Kinds,
+    map: &BTreeMap<String, String>,
+) -> BTreeSet<String> {
     let aliases = BTreeSet::new();
     let rename = Rename {
         map,
@@ -798,7 +785,7 @@ fn met(known: &Kinds, map: &BTreeMap<String, String>, visit: impl FnOnce(&mut Na
         module: None,
     };
     let mut names = Names::new(&aliases, Some(rename));
-    visit(&mut names);
+    names.item(item);
     names.met
 }
 
@@ -824,6 +811,7 @@ pub(crate) fn read_beside(
         path: path.into(),
         base: base as u32,
         text: text.into(),
+        lines: LineIndex::new(text),
         at: Span::default(),
     };
     for file in &mut parsed.model.files {
@@ -883,7 +871,7 @@ pub(crate) fn rename_as_in(module: &str, simple: &mut Model, model: &Model) -> V
 }
 
 /// Gives what an item declares the names that `place` gives them.
-pub(crate) fn declare_as(item: &mut ItemKind, place: &dyn Fn(&str) -> String) {
+fn declare_as(item: &mut ItemKind, place: &dyn Fn(&str) -> String) {
     if let ItemKind::Type {
         def: TypeDef::Union(variants),
         ..
@@ -1031,18 +1019,9 @@ struct Names<'n> {
     uses: Option<&'n mut Uses>,
     /// Names of modules in patterns, and whether they are matched.
     dotted: Vec<(Ident, bool)>,
-    /// What it meets of what is declared around it.
-    met: Met,
+    /// The declarations around it that it uses.
+    met: BTreeSet<String>,
     errors: Vec<Diagnostic>,
-}
-
-/// The names of declarations that something uses.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct Met {
-    pub names: BTreeSet<String>,
-    /// What it takes from an actor or a record, as in `p.waits`, and the
-    /// definitions of the actor around it.
-    pub parts: BTreeSet<String>,
 }
 
 impl<'n> Names<'n> {
@@ -1058,7 +1037,7 @@ impl<'n> Names<'n> {
             copy: None,
             uses: None,
             dotted: vec![],
-            met: Met::default(),
+            met: BTreeSet::new(),
             errors: vec![],
         }
     }
@@ -1089,7 +1068,7 @@ impl<'n> Names<'n> {
 
     /// The name in the model of what is not an actor's or monitor's own.
     fn outside(&mut self, n: &mut Ident) {
-        self.met.names.insert(n.name.clone());
+        self.met.insert(n.name.clone());
         self.renamed(n);
     }
 
@@ -1155,11 +1134,7 @@ impl<'n> Names<'n> {
     /// The name of a value.
     fn name(&mut self, n: &mut Ident) {
         // `_` is no name: any value will do.
-        if n.name == "me" || n.name == "_" {
-            return;
-        }
-        if self.owned(n) {
-            self.met.parts.insert(n.name.clone());
+        if n.name == "me" || n.name == "_" || self.owned(n) {
             return;
         }
         let local = self.local(n);
@@ -1184,7 +1159,6 @@ impl<'n> Names<'n> {
     /// The name of what is called.
     fn callee(&mut self, n: &mut Ident) {
         if self.own.get(&n.name) == Some(&Kind::Def) && !self.local(n) {
-            self.met.parts.insert(n.name.clone());
             return;
         }
         self.uses(|uses| {
@@ -1608,8 +1582,7 @@ impl<'n> Names<'n> {
                 }
                 self.event(rhs);
             }
-            ExprKind::Field { base, field } => {
-                self.met.parts.insert(field.name.clone());
+            ExprKind::Field { base, .. } => {
                 self.who(base);
                 self.join(e);
             }
@@ -1756,8 +1729,7 @@ impl<'n> Names<'n> {
     fn expr(&mut self, e: &mut Expr) {
         match &mut e.kind {
             ExprKind::Name(n) => self.name(n),
-            ExprKind::Field { base, field } => {
-                self.met.parts.insert(field.name.clone());
+            ExprKind::Field { base, .. } => {
                 self.expr(base);
                 self.join(e);
             }

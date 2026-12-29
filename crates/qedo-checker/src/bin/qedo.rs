@@ -367,8 +367,13 @@ fn check(rest: &[String]) -> ExitCode {
         }
         let checked = match &older {
             None => qedo_checker::check_with(&src, &opts).map(|reports| (reports, None)),
-            Some(older) => qedo_checker::check_older(&src, &opts, older)
-                .map(|(reports, asked)| (reports, Some(asked))),
+            Some(older) => match qedo_checker::check_older(&src, &opts, older) {
+                Ok((reports, asked)) => Ok((reports, Some(asked))),
+                Err(mistakes) if mistakes.in_older => {
+                    return older_mistakes(older, mistakes.list, json);
+                }
+                Err(mistakes) => Err(mistakes.list),
+            },
         };
         match checked {
             Ok((reports, asked)) => {
@@ -409,6 +414,30 @@ fn check(rest: &[String]) -> ExitCode {
         (false, true) => ExitCode::from(3),
         (false, false) => ExitCode::SUCCESS,
     }
+}
+
+/// Prints what is wrong with the file that `--rules-of` names.
+fn older_mistakes(
+    older: &qedo_checker::Older,
+    list: Vec<qedo_core::Diagnostic>,
+    json: bool,
+) -> ExitCode {
+    let (path, text) = (&older.path, &older.text);
+    if json {
+        let list = list.into_iter().map(|mut d| {
+            d.message = format!("{path}: {}", d.message);
+            d
+        });
+        print!(
+            "{}",
+            qedo_checker::json::errors(text, &list.collect::<Vec<_>>())
+        );
+        return ExitCode::from(2);
+    }
+    for d in list {
+        eprintln!("{path}:\n{}\n", d.render(text));
+    }
+    ExitCode::from(2)
 }
 
 fn print_documents(docs: &[String], batch: bool) {

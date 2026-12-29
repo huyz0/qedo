@@ -63,7 +63,7 @@ mod workers;
 pub use explore::{PropResult, Trace, Verdict};
 pub use report::{render, Report};
 
-use qedo_core::older::{Asked, Rule};
+use qedo_core::older::{Asked, Change, Rule};
 use qedo_core::Diagnostic;
 
 /// Parses, compiles and checks a model. A `check:` sweep gives one report per
@@ -90,38 +90,67 @@ pub fn check_older(
     src: &str,
     opts: &explore::Options,
     older: &Older,
-) -> Result<(Vec<Report>, Asked), Vec<Diagnostic>> {
+) -> Result<(Vec<Report>, Asked), Mistakes> {
+    let own = |list| Mistakes {
+        in_older: false,
+        list,
+    };
     let load = opts.load.as_deref().map(|load| load as _);
-    let old = (older.text.as_str(), Some(&*older.load as _));
-    let mut asked = qedo_core::older::compare((src, load), &older.path, old)?;
+    let load_older = Some(&*older.load as _);
+    let parsed = qedo_core::refine::parse(&older.text, load_older);
+    let compiled = match parsed.has_errors() {
+        true => Err(parsed.diagnostics),
+        false => compile::compile(&older.text, &parsed.model),
+    };
+    compiled.map_err(|list| Mistakes {
+        in_older: true,
+        list,
+    })?;
+    let old = (older.text.as_str(), load_older);
+    let mut asked = qedo_core::older::compare((src, load), &older.path, old).map_err(own)?;
     if opts.made {
         // Nobody has seen the lines of the model.
-        for premise in asked.premises.iter_mut().filter(|p| p.added) {
-            premise.piece.place = None;
+        for premise in &mut asked.premises {
+            if premise.now == Change::Added {
+                premise.piece.place = None;
+            }
         }
     }
-    // Mistakes in the model itself.
-    compile::compile(src, &asked.model(|_| false))?;
+    compile::compile(src, &asked.model(|_| false)).map_err(own)?;
     let fits = |r: &Rule| r.why_not.is_none();
-    if compile::compile(src, &asked.model(fits)).is_err() {
-        let whys = asked.rules.iter().map(|r| match &r.why_not {
-            Some(why) => Some(why.clone()),
-            None => {
-                let alone = asked.model(|other| std::ptr::eq(other, r));
-                let errors = compile::compile(src, &alone).err()?;
-                Some(errors.into_iter().next()?.message)
-            }
-        });
-        let whys = whys.collect::<Vec<_>>();
-        for (rule, why) in asked.rules.iter_mut().zip(whys) {
-            rule.why_not = why;
-        }
+    let open = (0..asked.rules.len()).filter(|i| fits(&asked.rules[*i]));
+    for (i, why) in misfits(src, &asked, &open.collect::<Vec<_>>()) {
+        asked.rules[i].why_not = Some(why);
     }
     let reports = match asked.rules.iter().any(fits) {
-        true => check_model(src, &asked.model(fits), opts)?,
+        true => check_model(src, &asked.model(fits), opts).map_err(own)?,
         false => vec![],
     };
     Ok((reports, asked))
+}
+
+/// The rules of `these` that do not fit the model, each with what is wrong.
+fn misfits(src: &str, asked: &Asked, these: &[usize]) -> Vec<(usize, String)> {
+    let picked: Vec<_> = these.iter().map(|i| &asked.rules[*i]).collect();
+    let model = asked.model(|rule| picked.iter().any(|r| std::ptr::eq(*r, rule)));
+    let Err(errors) = compile::compile(src, &model) else {
+        return vec![];
+    };
+    if let [one] = these {
+        let first = errors.into_iter().next();
+        return vec![(*one, first.map_or(String::new(), |e| e.message))];
+    }
+    let (some, others) = these.split_at(these.len() / 2);
+    let mut found = misfits(src, asked, some);
+    found.extend(misfits(src, asked, others));
+    found
+}
+
+/// Mistakes in one of the two versions, placed in its text.
+#[derive(Debug)]
+pub struct Mistakes {
+    pub in_older: bool,
+    pub list: Vec<Diagnostic>,
 }
 
 /// An older version of a model.
