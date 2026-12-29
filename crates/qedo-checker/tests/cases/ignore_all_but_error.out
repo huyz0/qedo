@@ -1,0 +1,10 @@
+Checking "No value"
+  ✓ "small" holds
+  ✗ no runtime errors fails after 2 steps:
+    0. initial state: x = 3
+    1. Down: x = 2
+    2. Down: x = 1
+    Down tried a step and hit an error: division by zero, in `ignore all but`
+  ✓ no deadlock
+3 reachable states, 2 steps, longest shortest path 2.
+Note: `ignore all but`: a step or rule reads `x`, and it is not plain to see that its whole value is kept. If not, states that it treats as the same may behave differently, and treating them as the same, as every check but `engine simulate` does, can hide or invent failures.

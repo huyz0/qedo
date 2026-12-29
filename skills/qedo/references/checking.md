@@ -115,6 +115,7 @@ check:
 | `skip orders on` / `skip orders off` | when steps have nothing to do with each other, follow them in one order only (partial-order reduction). Verdicts stay the same, but fewer states are counted and a counterexample may not be the shortest. Helps when copies take several steps on their own variables or pass messages down a line; saves little when every step touches shared state. A note says when it cannot be used: with temporal rules, patterns, `always possible`, rules with `was`, `last step is` or `enabled`, monitors, `ignore`, `max depth`, random runs, or in Studio, which shows the whole graph | `off` |
 | `engine explore` / `engine simulate` | visit every state, or follow `runs N` random runs from `seed N`; `pick … weighted` makes some choices more frequent there | `explore` |
 | `ignore x` | leave a variable out of what tells states apart (one that only records); `engine simulate` still tells them apart by it | none |
+| `ignore all but (x, y mod 2)` | of all `var`s, also those of actors (`map p in P: p.n`), only this value tells states apart (TLC `VIEW`); messages, timers, positions of processes and monitors still do. Sound only if steps and rules cannot tell apart what it treats as the same; a note names variables that they read if it is not plain to see that all of the value is kept. Not together with `ignore x` | none |
 | `memory`, `strategy` | accepted, no effect yet (a note says so) | |
 
 `qedo verify` and `qedo tests` use the first combination of a sweep.

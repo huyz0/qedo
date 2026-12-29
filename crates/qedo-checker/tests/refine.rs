@@ -74,7 +74,13 @@ fn every_model_has_its_own_progress() {
     let mut rules = 0;
     for file in files {
         // A search that ignores a variable that matters misses steps.
-        let ignores = ["ignore.qed", "ignore_all.qed", "ignore_and_runs.qed"];
+        let ignores = [
+            "ignore.qed",
+            "ignore_all.qed",
+            "ignore_and_runs.qed",
+            "ignore_all_but.qed",
+            "ignore_all_but_kept.qed",
+        ];
         if ignores.iter().any(|name| file.ends_with(name)) {
             continue;
         }

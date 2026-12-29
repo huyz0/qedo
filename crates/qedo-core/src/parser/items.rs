@@ -697,19 +697,32 @@ impl<'a> Parser<'a> {
         }
         // The setting's name is one or more words; whatever follows the last
         // word is its value: `max depth 40`, `max depth N + 1`, `symmetry auto`,
-        // `explore only where P`.
+        // `explore only where P`, `ignore all but P`.
         if !self.at_name_like() {
             return Err(self.unexpected("a setting such as `max depth 40` or `N in 2..4`"));
         }
         let mut words = vec![self.name_like("a setting")?];
         while self.at_name_like() && words.last().is_some_and(|w| w.name != "where") {
+            if let [ignore, all, but] = &words[..] {
+                if [&ignore.name, &all.name, &but.name] == ["ignore", "all", "but"] {
+                    break;
+                }
+            }
             let next_starts_value = self.nth(1) == T::Ident
                 || self.nth(1).is_keyword()
                 || matches!(
                     self.nth(1),
                     T::Int | T::Str | T::LParen | T::LBracket | T::LBrace | T::Minus
                 );
-            if !next_starts_value && self.at_expr_start() {
+            // A value may be missing, or a variable be named `but`.
+            let all_but = match &words[..] {
+                [ignore] => ignore.name == "ignore" && self.at(T::All),
+                [ignore, all] => {
+                    ignore.name == "ignore" && all.name == "all" && self.at_word("but")
+                }
+                _ => false,
+            };
+            if !all_but && !next_starts_value && self.at_expr_start() {
                 break;
             }
             words.push(self.name_like("a setting")?);

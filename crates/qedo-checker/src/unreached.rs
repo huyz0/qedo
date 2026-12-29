@@ -32,7 +32,7 @@ pub(crate) fn complete(m: &Model, ex: &Exploration) -> bool {
     !ex.limits.any()
         && ex.runtime_error.is_none()
         && !ex.skipped_orders
-        && m.settings.ignored().is_empty()
+        && !m.settings.ignores()
         && (1..=STATES).contains(&ex.graph.states.len())
 }
 

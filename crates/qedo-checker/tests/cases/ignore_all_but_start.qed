@@ -1,0 +1,6 @@
+# The first state has no value of the expression.
+var x: 0..3 = 0
+action Up:
+    x = 1
+check:
+    ignore all but 6 / x
