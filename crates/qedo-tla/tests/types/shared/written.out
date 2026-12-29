@@ -570,7 +570,7 @@ def f(i: int, j: int) = (
     (10 * j if i == 1 else f(i - 1, j) + i) if i in 1..3 and j in 1..2 else no_value
 )
 
-(LET f[p \in (1..3) \X (1..2)] == IF p[1] = 1 THEN 10 * p[2] ELSE f[<<p[1] - 1, p[2]>>] + p[1] IN <<f[<<3, 2>>], f[<<2, 1>>]>>)
+(LET f[p \in (1..3) \X (1..2)] == IF p[1] = 1 THEN 10 * p[2] ELSE f[p[1] - 1, p[2]] + p[1] IN <<f[<<3, 2>>], f[<<2, 1>>]>>)
 const N = 3
 var x79: (int, int) = (f((3, 2)), f((2, 1)))
 # ends the run with a mistake
@@ -580,4 +580,11 @@ def f(p: (int, int)) = (
     if p[0] in 1..3 and p[1] in 1..2
     else no_value
 )
+
+(LET r == First("a", 2) IN <<r[3] = "b", r[1] = "b">>)
+const N = 3
+type Names = a | b | c
+var x80: (bool, bool) = [(r[2] == b, r[0] == b) for r in [First(a, 2)]][0]
+def First(v: Names, n: int) = [] if n == 0 else Then(v, n)
+def Then(v: Names, n: int) = [v, c] + First(b, n - 1)
 

@@ -2,7 +2,7 @@
 
 use super::code::*;
 use super::expr::{Arg, Bound, Env, Writer, Written};
-use super::form::{form, is_never, is_same, never_equal, stops, Function};
+use super::form::{form, is_same, never_equal, stops, Function};
 use super::uses::{row_of_sets, Sets};
 use crate::flat::FlatBody;
 use crate::names::{Names as Binder, *};
@@ -94,12 +94,15 @@ impl<'a> Writer<'a> {
         }
         let both = self.find.kinds.join(value.of, member);
         let sets = self.find.kinds.set(both);
-        let of = value.of;
+        let names = self.find.kinds.get(value.of).names.clone();
         let value = self.to(value, both, at, env)?;
         let mut set = self.to(set, sets, at, env)?;
         if let Node::Set(items) = &*set {
+            // Qedo does not compare with a name that this never is, as in `x \in DOMAIN r`.
+            let is_never =
+                |item: &Code| matches!(&**item, Node::Name(name) if !names.contains(name));
             let mut items = items.clone();
-            items.retain(|item| !is_never(&self.find.kinds, item, of));
+            items.retain(|item| !is_never(item));
             if items.is_empty() {
                 return Ok(truth(false));
             }

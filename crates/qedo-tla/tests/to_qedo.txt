@@ -2155,3 +2155,17 @@ Next == x' = x
 \* cfg
 INIT Init
 NEXT Next
+=====
+EXTENDS Integers, TLC
+VARIABLES x
+Init == x = {<<y \in DOMAIN [a |-> 1, b |-> 2],
+               y \in DOMAIN [a |-> 1, b |-> 2, c |-> 3],
+               y \in DOMAIN [b |-> 2],
+               y \in {"b"} \cup {"a"},
+               z \in IF TRUE THEN {<<1, "b">>, <<1, "a">>, <<2, "a">>} ELSE {},
+               z \in (IF TRUE THEN {<<1, "b">>, <<1, "a">>} ELSE {})>> :
+             y \in {"a", "c"}, z \in {<<1, "a">>, <<2, "c">>}}
+Next == UNCHANGED x
+\* cfg
+INIT Init
+NEXT Next

@@ -179,7 +179,7 @@ fn loops() {
 /// Values that TLC computes once, or not at all.
 #[test]
 fn shared() {
-    compare("types/shared", 79);
+    compare("types/shared", 80);
 }
 
 /// Strings and names that the import would like to give loops and helpers.
@@ -275,6 +275,35 @@ fn lines() {
     golden(&folder("lines.out"), &out);
 }
 
+/// The last number of definitions without end inside of each other that works, and the first one that
+/// does not.
+#[test]
+fn levels() {
+    let all = |count: usize| {
+        let next = |i: usize| format!("S{} == S{i} \\cup {{-{i}}}\n", i + 1);
+        let defs = (0..count).map(next).collect::<String>();
+        start_with(&format!("S0 == Nat\n{defs}"), &format!("5 \\in S{count}"))
+    };
+    let text = all(39);
+    assert!(text.contains("5 >= 0"), "{text}");
+    let text = all(40);
+    let message = "this needs too many definitions inside of others";
+    assert!(text.contains(message), "{text}");
+    // A set that is an argument is written out inside of the definition that gets it.
+    let all = |count: usize| {
+        let next = |i: usize| format!("F{}(S) == F{i}(S \\cup {{-{i}}})\n", i + 1);
+        let defs = (0..count).map(next).collect::<String>();
+        start_with(
+            &format!("F0(S) == 5 \\in S\n{defs}"),
+            &format!("F{count}(Nat)"),
+        )
+    };
+    let text = all(19);
+    assert!(text.contains("5 >= 0"), "{text}");
+    let text = all(20);
+    assert!(text.contains(message), "{text}");
+}
+
 /// Everything that could take the square of the time, use up the stack, or never end.
 #[test]
 fn time() {
@@ -352,6 +381,33 @@ fn time() {
             ),
             "D25({y \\in Nat : E25(y, Nat)})".to_string(),
             long,
+        ),
+        (
+            "values that would be too long in one place",
+            format!(
+                "RECURSIVE R(_)\nR(n) == IF n = 0 THEN 1 ELSE LET h == R(n - 1)  b == <<{}>> IN h * b[1]",
+                list(&|i| format!("h + {i}"), 500, ", ")
+            ),
+            "R(2)".to_string(),
+            "def R(n: int) = 1 if n == 0 else H(n) * b(n)[0]\n",
+        ),
+        (
+            "values that take too long to look at",
+            {
+                let next = |i| format!("b{} == b{i} + b{}", i + 2, i + 1);
+                let chain = list(&next, 89, "  ");
+                let long = |i| {
+                    format!(
+                        "RECURSIVE R{i}(_)\nR{i}(n) == IF n = 0 THEN {i} ELSE \
+                         LET b0 == R{i}(n - 1)  b1 == b0 + 1  {chain} IN b90"
+                    )
+                };
+                let short = "RECURSIVE Q(_)\n\
+                             Q(n) == IF n = 0 THEN 1 ELSE LET q == Q(n - 1) IN q * q\n";
+                short.to_string() + &list(&long, 8, "\n")
+            },
+            format!("{} + Q(2)", list(&|i| format!("R{i}(2)"), 8, " + ")),
+            "def Q(n: int) = 1 if n == 0 else q(n) * q(n)\n",
         ),
         (
             "operators inside of operators",

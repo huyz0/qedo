@@ -286,6 +286,9 @@ State of x79:
 State of x8:
 /\ x8 = TRUE
 
+State of x80:
+/\ x80 = <<TRUE, FALSE>>
+
 State of x9:
 /\ x9 = 524289
 

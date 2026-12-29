@@ -19,8 +19,9 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
-/// How many parts of expressions are looked at for one text. After that it stays as it is.
-const MAX_WORK: usize = 3_000_000;
+/// How many parts of expressions are looked at for all texts together. After that they stay as they
+/// are. The model of a person needs far less than a tenth of this.
+const MAX_WORK: usize = 1_000_000;
 
 /// Texts do not get longer than this, as Qedo has a limit. Then they stay as they are too.
 const MAX_SIZE: usize = 1200;
@@ -134,7 +135,6 @@ impl Share<'_, '_> {
         if !self.has_open(code) {
             return code.clone();
         }
-        self.work.set(0);
         let own = self.put(code, &HashMap::new());
         let found = self.share(&own, &Vec::new());
         let is_too_long = size(&found) > MAX_SIZE.max(size(code));
@@ -144,8 +144,14 @@ impl Share<'_, '_> {
         self.readable(&found, &HashMap::new())
     }
 
+    /// Counts one part more. Once there are too many, nothing that is found counts any more, as it may
+    /// not be complete.
     fn is_too_much(&self) -> bool {
-        self.work.set(self.work.get() + 1);
+        self.are_too_many(1)
+    }
+
+    fn are_too_many(&self, parts: usize) -> bool {
+        self.work.set(self.work.get() + parts);
         self.work.get() > MAX_WORK
     }
 
@@ -220,11 +226,8 @@ impl Share<'_, '_> {
             false => index(local(&name), int(0)),
         };
         let mut all = known.clone();
-        all.push((call.clone(), own.clone()));
+        all.push((call.clone(), own));
         let code = self.share(code, &all);
-        if code.uses_of(&name) < 2 {
-            return replace(&code, &own, &value);
-        }
         let value = match is_certain {
             true => value,
             false => {
@@ -367,6 +370,9 @@ impl Share<'_, '_> {
         let mut all = Vec::new();
         for (inner, _) in self.counts_of(call) {
             for own in self.below(&inner).iter().chain([&inner]) {
+                if self.are_too_many(all.len()) {
+                    break;
+                }
                 if !all.contains(own) {
                     all.push(own.clone());
                 }
@@ -662,13 +668,6 @@ fn with_first_set(code: &Code, set: Code) -> Code {
         loops[0].set = set;
     }
     Rc::new(code)
-}
-
-fn replace(code: &Code, old: &Code, new: &Code) -> Code {
-    if code == old {
-        return new.clone();
-    }
-    Rc::new(code.with(&mut |inner| replace(inner, old, new)))
 }
 
 fn size(code: &Code) -> usize {
@@ -984,8 +983,6 @@ mod tests {
         let [p, q] = ["p", "q"].map(name);
         assert_eq!(size(&p), 1);
         assert_eq!(size(&if_then(&p, &q, &both_ways(Op::And, &p, &q))), 6);
-        let and = both_ways(Op::And, &p, &q);
-        assert_eq!(replace(&and, &p, &q), both_ways(Op::And, &q, &q));
 
         // Only the depth of a loop counts, not its names.
         let some = |names: &[&str], body: Code| {

@@ -522,19 +522,3 @@ pub fn never_equal(kinds: &Kinds, a: TypeId, b: TypeId) -> bool {
     let functions = one.function.as_ref().zip(other.function.as_ref());
     !is_same_plain && functions.is_none_or(|(one, other)| differ(one, other))
 }
-
-/// Whether a value that is written out is never one of the type `of`, as [`never_equal`].
-pub fn is_never(kinds: &Kinds, code: &Code, of: TypeId) -> bool {
-    let kind = kinds.get(of);
-    match &**code {
-        Node::Name(name) => !kind.names.contains(name),
-        Node::Tuple(items) => {
-            let parts = kind.function.as_ref().and_then(|of| of.tuple.as_ref());
-            parts.is_some_and(|parts| {
-                let mut both = items.iter().zip(parts.iter());
-                items.len() != parts.len() || both.any(|(item, of)| is_never(kinds, item, *of))
-            })
-        }
-        _ => false,
-    }
-}

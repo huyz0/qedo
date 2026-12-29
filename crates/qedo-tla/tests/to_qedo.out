@@ -5803,3 +5803,37 @@ def R = A_b { a: true, b: false }
 check:
     int in -2147483648..2147483647
 =====
+EXTENDS Integers, TLC
+VARIABLES x
+Init == x = {<<y \in DOMAIN [a |-> 1, b |-> 2],
+               y \in DOMAIN [a |-> 1, b |-> 2, c |-> 3],
+               y \in DOMAIN [b |-> 2],
+               y \in {"b"} \cup {"a"},
+               z \in IF TRUE THEN {<<1, "b">>, <<1, "a">>, <<2, "a">>} ELSE {},
+               z \in (IF TRUE THEN {<<1, "b">>, <<1, "a">>} ELSE {})>> :
+             y \in {"a", "c"}, z \in {<<1, "a">>, <<2, "c">>}}
+Next == UNCHANGED x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+type Names = a | c | b
+
+var x: set of (bool, bool, bool, bool, bool, bool) = {
+    (
+        y == a,
+        y in {a, c},
+        false,
+        y in {b} | {a},
+        z in ({(1, b), (1, a), (2, a)} if true else {}),
+        z in ({(1, b), (1, a)} if true else {})
+    )
+    for y in {a, c}
+    for z in {(1, a), (2, c)}
+}
+
+check:
+    int in -2147483648..2147483647
+=====
