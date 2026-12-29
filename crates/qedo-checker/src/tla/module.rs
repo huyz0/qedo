@@ -304,12 +304,9 @@ pub(super) fn write(
         out += &format!("\nSpec == Init /\\ [][{steps}]_vars\n");
     }
     let mut config = String::from("SPECIFICATION Spec\nCONSTANT none = none\n");
-    let both = |all: &[X]| match all {
-        [one] => one.s.clone(),
-        _ => {
-            let all: Vec<String> = all.iter().map(|x| x.at(NOT)).collect();
-            all.join(" /\\ ")
-        }
+    let both = |all: &[X]| {
+        let all: Vec<String> = all.iter().map(|x| x.at(NOT)).collect();
+        all.join(" /\\ ")
     };
     if !explored.is_empty() {
         out += &format!("\nExplored == {}\n", both(&explored));

@@ -671,6 +671,10 @@ fn limits_on_steps() {
     ] {
         assert_eq!(limited(&up("", both)).0, 2, "{both}");
     }
+    // A definition with values, which says something about both.
+    let named = "def slow(n: 0..3) = was x + 1 == x and x < n\n";
+    let limit = "    explore only where slow(2)\n";
+    assert_eq!(limited(&up(named, limit)), (3, vec![], true));
     let states = "    explore only where x < 2\n    explore only where x < 1\n";
     assert_eq!(limited(&up("", states)).0, 2);
 }

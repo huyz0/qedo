@@ -1204,6 +1204,13 @@ mod tests {
         Layout::new(n, 0, &[])
     }
 
+    /// Without marks, no two states can be alike, so nobody has to look.
+    #[test]
+    fn only_marks_make_states_alike() {
+        assert!(!Layout::new(3, 0, &[1]).marked());
+        assert!(Layout::new(3, 1, &[1]).marked());
+    }
+
     /// Every way of changing a few slots of `sample()`, encoded from the
     /// parent's bytes, gives the encoding of the changed state.
     #[test]
