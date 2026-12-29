@@ -18,6 +18,7 @@ pub mod ops;
 mod parser;
 mod proof;
 pub mod time;
+pub mod to_qedo;
 pub mod types;
 mod write_out;
 

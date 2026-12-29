@@ -1,0 +1,77 @@
+State of x1:
+/\ x1 = TRUE
+
+State of x10:
+/\ x10 = [x |-> "g", r |-> "r"]
+
+State of x11:
+/\ x11 = [k |-> 1, m |-> 1, g |-> 2]
+
+State of x12:
+/\ x12 = FALSE
+
+State of x13:
+/\ x13 = {"a", "x", "r", "k", "i", "v", "l", "t", "m", "f", "g", "no_value"}
+
+State of x14:
+/\ x14 = { <<"a", "a">>,
+  <<"x", "a">>,
+  <<"r", "a">>,
+  <<"k", "a">>,
+  <<"i", "a">>,
+  <<"v", "a">>,
+  <<"l", "a">>,
+  <<"t", "a">>,
+  <<"m", "a">>,
+  <<"f", "a">>,
+  <<"g", "a">>,
+  <<"no_value", "a">> }
+
+State of x15:
+/\ x15 = TRUE
+
+State of x16:
+/\ x16 = TRUE
+
+State of x17:
+/\ x17 = TRUE
+
+State of x18:
+/\ x18 = (<<"t", "m">> :> "t")
+
+State of x19:
+/\ x19 = "no_value"
+
+State of x2:
+/\ x2 = TRUE
+
+State of x20:
+/\ x20 = {<<"t", "t">>}
+
+State of x21:
+/\ x21 = <<"l">>
+
+State of x22:
+/\ x22 = <<"l", "i", "x">>
+
+State of x3:
+/\ x3 = TRUE
+
+State of x4:
+/\ x4 = <<"m", "i">>
+
+State of x5:
+/\ x5 = <<"t", "m", "l", "i">>
+
+State of x6:
+/\ x6 = {<<"l", "i">>, <<"t", "m">>}
+
+State of x7:
+/\ x7 = <<"l">>
+
+State of x8:
+/\ x8 = <<"f", "i">>
+
+State of x9:
+/\ x9 = [k |-> 2, m |-> 1]
+

@@ -1,0 +1,167 @@
+([k \in {"x", "r"} |-> 1] = [x |-> 1, r |-> 1])
+const N = 3
+type Names = x | r
+type R_x = { r: int, x: int }
+var x1: bool = (
+    [R_x { r: r_2[r], x: r_2[x] } for r_2 in [{k_2: 1 for k_2 in {x, r}}]][0]
+    == R_x { r: 1, x: 1 }
+)
+
+([{"x", "k"} -> {1}] = {[x |-> 1, k |-> 1]})
+const N = 3
+type Names = x | k
+type K_x = { k: int, x: int }
+var x2: bool = (
+    {K_x { k: x_2[k], x: x_2[x] } for x_2 in maps({x, k}, {1})} == {K_x { k: 1, x: 1 }}
+)
+
+(<<"t", "l">> = [i \in 1..2 |-> IF i = 1 THEN "t" ELSE "l"])
+const N = 3
+type Names = t | l
+var x3: bool = {1: t, 2: l} == {i_2: t if i_2 == 1 else l for i_2 in 1..2}
+
+Append(<<"m">>, "i")
+const N = 3
+type X4_value = m | i
+var x4: list of X4_value = [m, i]
+
+(pair \o list)
+const N = 3
+type X5_value = t | l | m | i
+var x5: list of X5_value = [[t_2[0], t_2[1]] for t_2 in [pair]][0] + list_
+def pair = (t, m)
+def list_ = [l, i] if N > 2 else []
+
+{pair, list}
+const N = 3
+type X6_value = t | l | m | i
+var x6: set of list of X6_value = {[[t_2[0], t_2[1]] for t_2 in [pair]][0], list_}
+def pair = (t, m)
+def list_ = [l, i] if N > 2 else []
+
+SubSeq(list, 1, 1)
+const N = 3
+type X7_value = l | i
+var x7: list of X7_value = [[l_2[i_2] for i_2 in range(0, 1)] for l_2 in [list_]][0]
+def list_ = [l, i] if N > 2 else []
+
+([list EXCEPT ![1] = "f"])
+const N = 3
+type X8_value = l | i | f
+var x8: list of X8_value = (
+    [[f if i_2 == 0 else f_2[i_2] for i_2 in range(0, len(f_2))] for f_2 in [list_]][0]
+)
+def list_ = [l, i] if N > 2 else []
+
+([map EXCEPT !["k"] = @ + 1])
+const N = 3
+type Names = k | m
+type K_m = { k: int, m: int }
+var x9: map Names to int = (
+    [{k_2: f_2[k] + 1 if k_2 == k else f_2[k_2] for k_2 in keys(f_2)} for f_2 in [map_]][0]
+)
+def map_ = {w: 1 for w in {k, m}}
+
+([rec EXCEPT !.r = "r"])
+const N = 3
+type Names = r | f
+const X10_value = {g}
+type R_x = { r: Names, x: X10_value }
+var x10: R_x = R_x { r: r, x: rec.x }
+def rec = R_x { r: f, x: g }
+
+(map @@ ("g" :> 2))
+const N = 3
+type Names_2 = k | m
+type G = { g: int }
+type G_k_m = { g: int, k: int, m: int }
+var x11: G_k_m = [G_k_m { g: G { g: 2 }.g, k: f_2[k], m: f_2[m] } for f_2 in [map_]][0]
+def map_ = {w: 1 for w in {k, m}}
+
+(rec = [k \in {"x", "r"} |-> "f"])
+const N = 3
+type Names = x | r
+type Names_2 = f | g
+type R_x = { r: Names_2, x: Names_2 }
+var x12: bool = (
+    rec == [R_x { r: r_2[r], x: r_2[x] } for r_2 in [{k_2: f for k_2 in {x, r}}]][0]
+)
+def rec = R_x { r: f, x: g }
+
+(UNION {{w, "x"} : w \in Words})
+const N = 3
+type X13_value = x | r | k | t | l | m | i | f | g | a | no_value | v
+var x13: set of X13_value = {x_2 for w in Words for x_2 in {w, x}}
+def Words = {x, r, t, i, k, m, l, f, g, v, a, no_value}
+
+(Words \X {"a"})
+const N = 3
+type X14_value = x | r | k | t | l | m | i | f | g | a | no_value | v
+var x14: set of (X14_value, X14_value) = {(a_3, a_4) for a_3 in Words for a_4 in {a}}
+def Words = {x, r, t, i, k, m, l, f, g, v, a, no_value}
+
+(pair \in Seq(STRING))
+const N = 3
+var x15: bool = true
+
+(rec \in [x : STRING, r : {"f"}])
+const N = 3
+const Names = {f}
+const Names_2 = {g}
+type R_x = { r: Names, x: Names_2 }
+var x16: bool = all v_2 in {rec}: v_2.r == f
+def rec = R_x { r: f, x: g }
+
+(map \in [{"k", "m"} -> Nat])
+const N = 3
+type Names = k | m
+var x17: bool = all v_2 in {map_}: all k_2 in keys(v_2): v_2[k_2] >= 0
+def map_ = {w: 1 for w in {k, m}}
+
+[<<v, w>> \in {pair} |-> v]
+const N = 3
+const Keys = {(t, m)}
+type X18_value = t | m
+var x18: map Keys to X18_value = {vw: vw[0] for vw in {pair}}
+def pair = (t, m)
+
+(CASE "x" = "r" -> "a" [] N = 3 -> "no_value")
+const N = 3
+type X19_value = a | no_value
+var x19: X19_value = a if false else no_value if N == 3 else no_value_2
+# ends the run with a mistake
+def no_value_2 = first([])
+
+{<<k, i>> \in Words \X {"t"} : k = i}
+const N = 3
+type X20_value = x | r | k | t | l | m | i | f | g | a | no_value | v
+var x20: set of (X20_value, X20_value) = {
+    ki
+    for ki in {(a_3, a_4) for a_3 in Words for a_4 in {t}}
+    if ki[0] == ki[1]
+}
+def Words = {x, r, t, i, k, m, l, f, g, v, a, no_value}
+
+SelectSeq(list, LAMBDA l : l = "l")
+const N = 3
+type X21_value = l | i
+var x21: list of X21_value = [x_2 for x_2 in list_ if x_2 == l]
+def list_ = [l, i] if N > 2 else []
+
+(list @@ <<"x", "x", "x">>)
+const N = 3
+type X22_value = x | l | i
+var x22: list of X22_value = [
+    [m_2[i_2] for i_2 in 1..len(m_2)]
+    for m_2 in [
+        [
+            {
+                k_2: f_2[k_2] if k_2 in f_2 else {1: x, 2: x, 3: x}[k_2]
+                for k_2 in keys(f_2) | keys({1: x, 2: x, 3: x})
+            }
+            for f_2 in [[{i_2: l_2[i_2 - 1] for i_2 in 1..len(l_2)} for l_2 in [list_]][0]]
+        ][0]
+    ]
+][0]
+def list_ = [l, i] if N > 2 else []
+

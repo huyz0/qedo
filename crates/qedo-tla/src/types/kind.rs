@@ -95,6 +95,8 @@ pub struct FunctionOf {
     pub tuple: Option<Rc<[TypeId]>>,
     /// If the domain is always a known set of strings: each such set, with the types of the values.
     pub shapes: Option<Rc<Shapes>>,
+    /// Whether some of them are written as records, and not as `[x \in S |-> …]`.
+    pub is_record: bool,
 }
 
 pub type Shapes = BTreeMap<Rc<[Rc<str>]>, Rc<[TypeId]>>;
@@ -106,6 +108,8 @@ pub struct Kinds {
     depths: Vec<usize>,
     ids: HashMap<Rc<Type>, TypeId>,
     joined: HashMap<(TypeId, TypeId), TypeId>,
+    /// Whether something in them is written as a record.
+    with_records: HashMap<TypeId, bool>,
     /// The results of operators, for each list of arguments.
     pub(super) results: HashMap<Box<str>, HashMap<Vec<TypeId>, TypeId>>,
     /// Whether a type was too deep. Something else stands for it.
@@ -120,6 +124,7 @@ impl Default for Kinds {
             depths: vec![0],
             ids: HashMap::from([(nothing, NOTHING)]),
             joined: HashMap::new(),
+            with_records: HashMap::new(),
             results: HashMap::new(),
             is_too_deep: false,
         }
@@ -213,6 +218,35 @@ impl Kinds {
         })
     }
 
+    /// Always this set, where the type of the terms for its members may know that they are records.
+    pub fn exact_like(&mut self, members: BTreeSet<Constant>, like: TypeId) -> TypeId {
+        let is_empty = members.is_empty();
+        let found = self.exact(members);
+        match self.get(found).set.clone() {
+            Some(own) if !is_empty && own.of != like && self.has_records(like) => {
+                self.set_of(SetOf { of: like, ..own })
+            }
+            _ => found,
+        }
+    }
+
+    /// Whether something in it is written as a record.
+    fn has_records(&mut self, id: TypeId) -> bool {
+        if let Some(found) = self.with_records.get(&id) {
+            return *found;
+        }
+        let kind = self.get(id).clone();
+        let mut inside: Vec<_> = kind.set.iter().map(|set| set.of).collect();
+        let mut found = false;
+        if let Some(function) = &kind.function {
+            found = function.is_record;
+            inside.extend([function.key, function.value]);
+        }
+        let found = found || inside.into_iter().any(|id| self.has_records(id));
+        self.with_records.insert(id, found);
+        found
+    }
+
     pub fn function_of(&mut self, function: FunctionOf) -> TypeId {
         self.id(Type {
             function: Some(function),
@@ -237,6 +271,7 @@ impl Kinds {
             is_list: from.is_from_one,
             tuple: None,
             shapes,
+            is_record: false,
         })
     }
 
@@ -249,6 +284,7 @@ impl Kinds {
             is_list: true,
             tuple: None,
             shapes: None,
+            is_record: false,
         })
     }
 
@@ -272,6 +308,7 @@ impl Kinds {
             is_list: true,
             tuple: Some(parts.into()),
             shapes,
+            is_record: false,
         })
     }
 
@@ -293,6 +330,7 @@ impl Kinds {
             is_list: false,
             tuple: None,
             shapes: Some(Rc::new(Shapes::from([(names, values)]))),
+            is_record: true,
         })
     }
 
@@ -310,16 +348,31 @@ impl Kinds {
                 if is_from_one(&keys) {
                     return self.tuple(&values);
                 }
-                if let Some(names) = strings(&keys) {
+                let value = self.all(&values);
+                // Nothing says how it is written, but only a record has values of several kinds.
+                if let (Some(names), false) = (strings(&keys), self.is_plain(value)) {
                     let fields = names.iter().cloned().zip(values);
                     return self.record(&fields.collect());
                 }
-                let value = self.all(&values);
                 let from = self.exact(keys);
                 let from = self.get(from).set.clone().expect("it is a set");
                 self.function(&from, value)
             }
         }
+    }
+
+    /// Whether all its values are of one kind.
+    fn is_plain(&self, id: TypeId) -> bool {
+        let kind = self.get(id);
+        let kinds = [
+            kind.bool != Plain::No,
+            kind.int != Plain::No,
+            !kind.names.is_empty(),
+            kind.set.is_some(),
+            kind.function.is_some(),
+            kind.is_unknown,
+        ];
+        kinds.into_iter().filter(|is_there| *is_there).count() <= 1
     }
 
     /// The value, if this is always the same one.
@@ -453,6 +506,7 @@ impl Kinds {
             is_list: a.is_list && b.is_list,
             tuple,
             shapes,
+            is_record: a.is_record || b.is_record,
         }
     }
 

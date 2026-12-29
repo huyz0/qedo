@@ -1,0 +1,1645 @@
+EXTENDS Naturals, Sequences
+CONSTANTS Node, None, Max
+ASSUME MaxIsLarge == Max > 1
+ASSUME None \notin Node
+VARIABLES inbox, state, leader, clock
+Message == [type : {"ask"}, from : Node] \cup [type : {"yes", "no"}, from : Node]
+TypeOK ==
+  /\ inbox \in [Node -> SUBSET Message]
+  /\ state \in [Node -> {"idle", "waiting", "done"}]
+  /\ leader \in Node \cup {None}
+  /\ clock \in 0..Max
+Alone == \A m, n \in Node : state[m] = "done" /\ state[n] = "done" => m = n
+Init ==
+  /\ inbox = [n \in Node |-> {}]
+  /\ state = [n \in Node |-> "idle"]
+  /\ leader = None
+  /\ clock = 0
+Next == \E n \in Node :
+  /\ inbox' = [inbox EXCEPT ![n] = @ \cup {[type |-> "ask", from |-> n], [type |-> "no", from |-> n]}]
+  /\ state' = [state EXCEPT ![n] = "waiting"]
+  /\ leader' = n
+  /\ clock' = clock + 1
+\* cfg
+CONSTANTS
+  Node = {n1, n2, n3}
+  None = None
+  Max = 3
+INIT Init
+NEXT Next
+INVARIANTS TypeOK Alone
+-----
+model "M"
+
+const Node = {n1, n2, n3}
+const Max = 3
+type Inbox_value = ask | no | yes
+type Leader_value = n1 | n2 | n3 | None
+type State_value = idle | waiting | done
+type From_type = { from_: Leader_value, type_: Inbox_value }
+
+var inbox: map Node to set of From_type = {n: {} for n in Node}
+var state: map Node to State_value = {n: idle for n in Node}
+var leader: Leader_value = None
+var clock: int = 0
+
+expect "MaxIsLarge": Max > 1
+
+expect "assumption": true
+
+expect "TypeOK": always (
+    (
+        all k in keys(inbox): all x in inbox[k]: (
+            (x.type_ == ask and x.from_ in Node) or (x.type_ == no and x.from_ in Node)
+        )
+    )
+    and state in maps(Node, {idle, waiting, done})
+    and leader in Node | {None}
+    and clock in 0..Max
+)
+
+expect "Alone": always all m, n in Node: false and false implies m == n
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Naturals, Sequences
+VARIABLES log, last, pair
+Init ==
+  /\ log = <<[term |-> 1, value |-> "a"]>>
+  /\ last = [term |-> 0, value |-> "b"]
+  /\ pair = <<[term |-> {}, value |-> 1], 5>>
+Next ==
+  /\ log' = Append(log, last)
+  /\ last' = [last EXCEPT !.term = @ + 1]
+  /\ pair' = <<[term |-> {2}, value |-> 2], 6>>
+Good == \A i \in DOMAIN log : log[i].term >= 0 /\ log[i].value \in {"a", "b", "none"}
+\* cfg
+INIT Init
+NEXT Next
+INVARIANT Good
+-----
+model "M"
+
+type Log_value = a | b | none_
+type Term_value = { term: int, value: Log_value }
+type Term_value_2 = { term: set of int, value: int }
+
+var log: list of Term_value = [Term_value { term: 1, value: a }]
+var last_: Term_value = Term_value { term: 0, value: b }
+var pair: (Term_value_2, int) = (Term_value_2 { term: {}, value: 1 }, 5)
+
+expect "Good": always (
+    all i in 1..len(log): log[i - 1].term >= 0 and log[i - 1].value in {a, b}
+)
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+VARIABLES x
+Init == x = (1)
+Next == x' = x
+Good == 
+  LET sum[n \in 0..5] == IF n = 0 THEN 0 ELSE n + sum[n - 1]
+      RECURSIVE Count(_)
+      Count(S) == IF S = {} THEN 0 ELSE LET one == CHOOSE s \in S : TRUE IN 1 + Count(S \ {one})
+      twice(op(_), y) == op(op(y))
+  IN  sum[x] >= 0 /\ Count({x}) = 1 /\ twice(LAMBDA z : z + x, 3) > 3
+\* cfg
+INIT Init
+NEXT Next
+INVARIANT Good
+-----
+model "M"
+
+var x: int = 1
+
+# ends the run with a mistake
+def no_value = first([])
+
+def sum(n: int) = (0 if n == 0 else n + sum(n - 1)) if n in 0..5 else no_value
+
+def Count(S: set of int) = 0 if S == {} else 1 + Count(S - {one(S)})
+
+def one(S: set of int) = choose s in S: true
+
+def twice(y: int) = y + x + x
+
+expect "Good": always sum(x) >= 0 and Count({x}) == 1 and twice(3) > 3
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Even[n \in 0..5] == IF n = 0 THEN TRUE ELSE ~Even[n - 1]
+Odd[n \in 0..5] == ~Even[n]
+VARIABLES x
+Init == x = (1)
+Next == x' = x
+Good == Even[x] \/ Odd[x]
+\* cfg
+INIT Init
+NEXT Next
+INVARIANT Good
+-----
+model "M"
+
+var x: int = 1
+
+# ends the run with a mistake
+def no_value = first([])
+
+def Even(n: int) = (true if n == 0 else not Even(n - 1)) if n in 0..5 else no_value
+
+def Odd = {n: not Even(n) for n in 0..5}
+
+expect "Good": always Even(x) or Odd[x]
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Naturals
+VARIABLES a, b
+Max == 7
+A == INSTANCE Lamp WITH on <- a
+B(limit) == INSTANCE Lamp WITH on <- b, Max <- limit
+Init == a = 1 /\ b = 2
+Next == a' = b /\ b' = a
+Good == A!Fine /\ B(3)!Fine /\ B(4)!Below(2)
+\* Lamp
+EXTENDS Naturals
+CONSTANT Max
+VARIABLE on
+Fine == on <= Max
+Below(n) == on - n <= Max
+\* cfg
+INIT Init
+NEXT Next
+INVARIANT Good
+-----
+model "M"
+
+var a: int = 1
+var b: int = 2
+
+def Fine = a <= Max
+
+def Max = 7
+
+def Fine_2(limit: int) = b <= limit
+
+def Below(limit: int, n: int) = b - n <= limit
+
+expect "Good": always Fine and Fine_2(3) and Below(4, 2)
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+model == 1
+init == 2
+always == 3
+Name(def) == IF def = "init" THEN "x" ELSE def
+VARIABLES x
+Init == x = (1)
+Next == x' = x
+Good == /\ \A len \in {1}, first \in {2} : len < first
+        /\ \E x_1 \in {1}, X \in {2} : x_1 < X
+        /\ model + init + always > 0 /\ Name("model") # "x"
+\* cfg
+INIT Init
+NEXT Next
+INVARIANT Good
+-----
+model "M"
+
+type Names = model_ | x_2
+
+var x: int = 1
+
+def Model_ = 1
+
+def Init = 2
+
+def always_ = 3
+
+def Name(def_: Names) = x_2 if false else def_
+
+expect "Good": always (
+    (all len_ in {1}: all first_ in {2}: len_ < first_)
+    and (some x_1 in {1}: some X in {2}: x_1 < X)
+    and Model_ + Init + always_ > 0
+    and Name(model_) != x_2
+)
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Same(S, y) == \A z \in S : z = y \/ z # y
+VARIABLES x
+Init == x = (1)
+Next == x' = x
+Good == Same({1}, 1) /\ Same({"a"}, "a") /\ Same({{1}}, {})
+\* cfg
+INIT Init
+NEXT Next
+INVARIANT Good
+-----
+model "M"
+
+const Names = {a}
+
+var x: int = 1
+
+def Same(S: set of int, y: int) = all z in S: z == y or z != y
+
+def Same_2(S: set of Names, y: Names) = all z in S: z == y or z != y
+
+def Same_3(S: set of set of int, y: set of int) = all z in S: z == y or z != y
+
+expect "Good": always Same({1}, 1) and Same_2({a}, a) and Same_3({{1}}, {})
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Some_quite_long_name_0 == 0
+Some_quite_long_name_1 == 1
+Some_quite_long_name_2 == 2
+VARIABLES x
+Init == x = (1)
+Next == x' = x
+Good == 
+  /\ Some_quite_long_name_0 \in 1..3 => \/ x = 0
+                                \/ \A n \in 1..10, m \in 1..10 : n + m > x
+  /\ Some_quite_long_name_1 \in 1..3 => \/ x = 1
+                                \/ \A n \in 1..10, m \in 1..10 : n + m > x
+  /\ Some_quite_long_name_2 \in 1..3 => \/ x = 2
+                                \/ \A n \in 1..10, m \in 1..10 : n + m > x
+\* cfg
+INIT Init
+NEXT Next
+INVARIANT Good
+-----
+model "M"
+
+var x: int = 1
+
+def Some_quite_long_name_0 = 0
+
+def Some_quite_long_name_1 = 1
+
+def Some_quite_long_name_2 = 2
+
+expect "Good": always (
+    (Some_quite_long_name_0 in 1..3 implies x == 0 or (all n, m in 1..10: n + m > x))
+    and (Some_quite_long_name_1 in 1..3 implies x == 1 or (all n, m in 1..10: n + m > x))
+    and (Some_quite_long_name_2 in 1..3 implies x == 2 or (all n, m in 1..10: n + m > x))
+)
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+VARIABLES x
+Init == x = (1)
+Next == x' = x
+Good == IF x = 1 THEN \A n \in {"a_very_long_name_of_a_state", "another_long_name_of_a_state", "a_third_long_name_of_a_state"} : n # "b" ELSE CASE x = 2 -> x < 5 [] x = 3 -> x < 7 [] OTHER -> x > 100000000
+\* cfg
+INIT Init
+NEXT Next
+INVARIANT Good
+-----
+model "M"
+
+type Names = a_very_long_name_of_a_state | another_long_name_of_a_state | a_third_long_name_of_a_state
+
+var x: int = 1
+
+expect "Good": always (
+    (
+        all n in {a_very_long_name_of_a_state, another_long_name_of_a_state, a_third_long_name_of_a_state}: true
+    )
+    if x == 1
+    else x < 5 if x == 2 else x < 7 if x == 3 else x > 100000000
+)
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+VARIABLES x
+Init == x = ([a |-> [b |-> <<1, {2}>>], c |-> {<<TRUE, "d">>}])
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+const X_value = {d}
+type A_c = { a: B, c: set of (bool, X_value) }
+type B = { b: (int, set of int) }
+
+var x: A_c = A_c { a: B { b: (1, {2}) }, c: {(true, d)} }
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+VARIABLES x
+Init == x = ({})
+Next == x' = x \cup {[n |-> 1]}
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+type N = { n: int }
+
+var x: set of N = {}
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+VARIABLES x
+Init == x = ({})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: set of int = {}
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+VARIABLES x
+Init == x = (<<{}, <<>>, [k \in {} |-> 1]>>)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: (set of int, list of int, list of int) = ({}, [], [])
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+CONSTANT S
+VARIABLES x
+Init == x = (S)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+CONSTANT S = {1, 2, {3}}
+-----
+M.tla: error: Qedo has no type for values of several kinds yet
+ --> 4:11
+  |
+4 | VARIABLES x
+  |           ^
+  = help: a variable can only hold one kind of value for now, such as numbers or names
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+CONSTANT S
+VARIABLES x
+Init == x = (S)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+CONSTANT S = {{1, 2}, {3}}
+-----
+model "M"
+
+const S = {{1, 2}, {3}}
+
+var x: set of set of int = S
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+CONSTANT F(_)
+G(n) == n * 2
+VARIABLES x
+Init == x = (F(2))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+CONSTANT F <- G
+-----
+model "M"
+
+var x: int = G(2)
+
+def G(n: int) = n * 2
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+CONSTANT N
+ASSUME N \in Nat
+ASSUME \A n \in 1..N : n > 0
+VARIABLES x
+Init == x = (1)
+Next == x' = x
+Good == N > 1
+\* cfg
+INIT Init
+NEXT Next
+INVARIANT Good
+CONSTANT N = 2
+-----
+model "M"
+
+const N = 2
+
+var x: int = 1
+
+expect "assumption": N >= 0
+
+expect "assumption 2": all n in 1..N: n > 0
+
+expect "Good": always N > 1
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Good2 == TRUE
+VARIABLES x
+Init == x = (1)
+Next == x' = x
+Good == Good2 /\ x > 0 /\ TRUE
+\* cfg
+INIT Init
+NEXT Next
+INVARIANT Good
+-----
+model "M"
+
+var x: int = 1
+
+def Good2 = true
+
+expect "Good": always Good2 and x > 0
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (1 + "a")
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this never has a value
+ --> 5:14
+  |
+5 | Init == x = (1 + "a")
+  |              ^^^^^^^
+  = help: it cannot be computed from what the modules say, so TLC most likely stops here
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (Nat)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this set has no end
+ --> 5:14
+  |
+5 | Init == x = (Nat)
+  |              ^^^
+  = help: Qedo can only ask what is in it, with `\in` or `\subseteq`. The `.cfg` file can put a smaller set in its place, as in `Nat <- MCNat`
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ({Nat})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this set has no end
+ --> 5:15
+  |
+5 | Init == x = ({Nat})
+  |               ^^^
+  = help: Qedo can only ask what is in it, with `\in` or `\subseteq`. The `.cfg` file can put a smaller set in its place, as in `Nat <- MCNat`
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (<<Nat, 1>>)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this set has no end
+ --> 5:16
+  |
+5 | Init == x = (<<Nat, 1>>)
+  |                ^^^
+  = help: Qedo can only ask what is in it, with `\in` or `\subseteq`. The `.cfg` file can put a smaller set in its place, as in `Nat <- MCNat`
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (SUBSET Nat)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this set has no end
+ --> 5:21
+  |
+5 | Init == x = (SUBSET Nat)
+  |                     ^^^
+  = help: Qedo can only ask what is in it, with `\in` or `\subseteq`. The `.cfg` file can put a smaller set in its place, as in `Nat <- MCNat`
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ([Nat -> 1..2])
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this set has no end
+ --> 5:15
+  |
+5 | Init == x = ([Nat -> 1..2])
+  |               ^^^
+  = help: Qedo can only ask what is in it, with `\in` or `\subseteq`. The `.cfg` file can put a smaller set in its place, as in `Nat <- MCNat`
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (Seq(1..2))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this set has no end
+ --> 5:14
+  |
+5 | Init == x = (Seq(1..2))
+  |              ^^^^^^^^^
+  = help: Qedo can only ask what is in it, with `\in` or `\subseteq`. The `.cfg` file can put a smaller set in its place, as in `Nat <- MCNat`
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (STRING)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this set has no end
+ --> 5:14
+  |
+5 | Init == x = (STRING)
+  |              ^^^^^^
+  = help: Qedo can only ask what is in it, with `\in` or `\subseteq`. The `.cfg` file can put a smaller set in its place, as in `Nat <- MCNat`
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (Int)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this set has no end
+ --> 5:14
+  |
+5 | Init == x = (Int)
+  |              ^^^
+  = help: Qedo can only ask what is in it, with `\in` or `\subseteq`. The `.cfg` file can put a smaller set in its place, as in `Nat <- MCNat`
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (Cardinality(Nat))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this set has no end
+ --> 5:26
+  |
+5 | Init == x = (Cardinality(Nat))
+  |                          ^^^
+  = help: Qedo can only ask what is in it, with `\in` or `\subseteq`. The `.cfg` file can put a smaller set in its place, as in `Nat <- MCNat`
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (\E n \in Nat : n = 3)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this set has no end
+ --> 5:23
+  |
+5 | Init == x = (\E n \in Nat : n = 3)
+  |                       ^^^
+  = help: Qedo can only ask what is in it, with `\in` or `\subseteq`. The `.cfg` file can put a smaller set in its place, as in `Nat <- MCNat`
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ({n \in Nat : n < 3})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this set has no end
+ --> 5:21
+  |
+5 | Init == x = ({n \in Nat : n < 3})
+  |                     ^^^
+  = help: Qedo can only ask what is in it, with `\in` or `\subseteq`. The `.cfg` file can put a smaller set in its place, as in `Nat <- MCNat`
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (CHOOSE n \in Nat : n = 3)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this set has no end
+ --> 5:27
+  |
+5 | Init == x = (CHOOSE n \in Nat : n = 3)
+  |                           ^^^
+  = help: Qedo can only ask what is in it, with `\in` or `\subseteq`. The `.cfg` file can put a smaller set in its place, as in `Nat <- MCNat`
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (CHOOSE n : n = 3)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this goes through all values
+ --> 5:14
+  |
+5 | Init == x = (CHOOSE n : n = 3)
+  |              ^^^^^^^^^^^^^^^^
+  = help: write a set after the name, as in `x \in S`. TLC cannot compute this either
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ([n \in Nat |-> n])
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this set has no end
+ --> 5:21
+  |
+5 | Init == x = ([n \in Nat |-> n])
+  |                     ^^^
+  = help: Qedo can only ask what is in it, with `\in` or `\subseteq`. The `.cfg` file can put a smaller set in its place, as in `Nat <- MCNat`
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ([n \in Nat |-> n][3])
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this set has no end
+ --> 5:21
+  |
+5 | Init == x = ([n \in Nat |-> n][3])
+  |                     ^^^
+  = help: Qedo can only ask what is in it, with `\in` or `\subseteq`. The `.cfg` file can put a smaller set in its place, as in `Nat <- MCNat`
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ("ab" \o "c")
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: Qedo has no values for what this may be
+ --> 5:14
+  |
+5 | Init == x = ("ab" \o "c")
+  |              ^^^^^^^^^^^
+  = help: text that is put together, `ToString`, `TLCGet` and the like cannot be imported
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (Head("ab"))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this takes a text apart
+ --> 5:14
+  |
+5 | Init == x = (Head("ab"))
+  |              ^^^^^^^^^^
+  = help: Qedo has no text, only names that stand for themselves
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (SubSeq("abc", 1, 2))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this takes a text apart
+ --> 5:14
+  |
+5 | Init == x = (SubSeq("abc", 1, 2))
+  |              ^^^^^^^^^^^^^^^^^^^
+  = help: Qedo has no text, only names that stand for themselves
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (ToString(1))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: Qedo cannot import `ToString` yet
+ --> 5:14
+  |
+5 | Init == x = (ToString(1))
+  |              ^^^^^^^^^^^
+  = help: write what it means in another way
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (TLCGet(1))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: Qedo cannot import `TLCGet` yet
+ --> 5:14
+  |
+5 | Init == x = (TLCGet(1))
+  |              ^^^^^^^^^
+  = help: write what it means in another way
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (JavaTime + 1)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: Qedo cannot import `JavaTime` yet
+ --> 5:14
+  |
+5 | Init == x = (JavaTime + 1)
+  |              ^^^^^^^^
+  = help: write what it means in another way
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (RandomElement(1..2))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: Qedo cannot import `RandomElement` yet
+ --> 5:14
+  |
+5 | Init == x = (RandomElement(1..2))
+  |              ^^^^^^^^^^^^^^^^^^^
+  = help: write what it means in another way
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (Permutations({1}))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: Qedo cannot import `Permutations` yet
+ --> 5:14
+  |
+5 | Init == x = (Permutations({1}))
+  |              ^^^^^^^^^^^^^^^^^
+  = help: write what it means in another way
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (SortSeq(<<2, 1>>, LAMBDA p, q : p < q))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: Qedo cannot import `SortSeq` yet
+ --> 5:14
+  |
+5 | Init == x = (SortSeq(<<2, 1>>, LAMBDA p, q : p < q))
+  |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  = help: write what it means in another way
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (Any)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: Qedo cannot import `Any` yet
+ --> 5:14
+  |
+5 | Init == x = (Any)
+  |              ^^^
+  = help: write what it means in another way
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (1.5)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: Qedo cannot read this number
+ --> 5:14
+  |
+5 | Init == x = (1.5)
+  |              ^^^
+  = help: Qedo has whole numbers only, as TLC
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (99999999999999999999)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: Qedo cannot read this number
+ --> 5:14
+  |
+5 | Init == x = (99999999999999999999)
+  |              ^^^^^^^^^^^^^^^^^^^^
+  = help: Qedo has whole numbers only, as TLC
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (-9223372036854775808)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: Qedo cannot read this number
+ --> 5:15
+  |
+5 | Init == x = (-9223372036854775808)
+  |               ^^^^^^^^^^^^^^^^^^^
+  = help: Qedo has whole numbers only, as TLC
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ({1, "a"})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: Qedo has no type for values of several kinds yet
+ --> 4:11
+  |
+4 | VARIABLES x
+  |           ^
+  = help: a variable can only hold one kind of value for now, such as numbers or names
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (IF TRUE THEN 1 ELSE {})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: Qedo has no type for values of several kinds yet
+ --> 4:11
+  |
+4 | VARIABLES x
+  |           ^
+  = help: a variable can only hold one kind of value for now, such as numbers or names
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (IF TRUE THEN {} ELSE <<>>)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this may be a set or a function
+ --> 5:27
+  |
+5 | Init == x = (IF TRUE THEN {} ELSE <<>>)
+  |                           ^^
+  = help: Qedo takes the empty set and the empty map as the same value, and TLA+ does not
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ([a |-> 1, b |-> 2]["c"])
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this never has a value
+ --> 5:14
+  |
+5 | Init == x = ([a |-> 1, b |-> 2]["c"])
+  |              ^^^^^^^^^^^^^^^^^^^^^^^
+  = help: it cannot be computed from what the modules say, so TLC most likely stops here
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (<<1, 2>>[3])
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this never has a value
+ --> 5:14
+  |
+5 | Init == x = (<<1, 2>>[3])
+  |              ^^^^^^^^^^^
+  = help: it cannot be computed from what the modules say, so TLC most likely stops here
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ({[a |-> 1], [b |-> 1]})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: Qedo has no type for values of several kinds yet
+ --> 4:11
+  |
+4 | VARIABLES x
+  |           ^
+  = help: a variable can only hold one kind of value for now, such as numbers or names
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ({[a |-> 1], <<>>})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this may be a record or an empty list
+ --> 5:15
+  |
+5 | Init == x = ({[a |-> 1], <<>>})
+  |               ^^^^^^^^^
+  = help: Qedo has no value that is both
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (ENABLED (x = 1))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this is no value
+ --> 5:14
+  |
+5 | Init == x = (ENABLED (x = 1))
+  |              ^^^^^^^^^^^^^^^
+  = help: only a step or a rule about time can have it
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (UNION Nat)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this set has no end
+ --> 5:20
+  |
+5 | Init == x = (UNION Nat)
+  |                    ^^^
+  = help: Qedo can only ask what is in it, with `\in` or `\subseteq`. The `.cfg` file can put a smaller set in its place, as in `Nat <- MCNat`
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (LET f[n \in Nat] == IF n = 0 THEN 0 ELSE f[n - 1] IN f)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this set has no end
+ --> 5:26
+  |
+5 | Init == x = (LET f[n \in Nat] == IF n = 0 THEN 0 ELSE f[n - 1] IN f)
+  |                          ^^^
+  = help: Qedo can only ask what is in it, with `\in` or `\subseteq`. The `.cfg` file can put a smaller set in its place, as in `Nat <- MCNat`
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (LET f[n \in 1..3] == IF n = 1 THEN {f} ELSE {} IN 1)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: int = 1
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (LET f[n \in 1..3] == IF n = 1 THEN 1 ELSE LET g == f IN g[n - 1] IN f[2])
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this uses a function as a whole inside of its own definition
+ --> 5:65
+  |
+5 | Init == x = (LET f[n \in 1..3] == IF n = 1 THEN 1 ELSE LET g == f IN g[n - 1] IN f[2])
+  |                                                                 ^
+  = help: Qedo can only take one of its values here, as in `f[x]`
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (LET Id(S) == S IN {n \in Id(Nat) : n < 3})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this set has no end
+ --> 5:27
+  |
+5 | Init == x = (LET Id(S) == S IN {n \in Id(Nat) : n < 3})
+  |                           ^
+  = help: Qedo can only ask what is in it, with `\in` or `\subseteq`. The `.cfg` file can put a smaller set in its place, as in `Nat <- MCNat`
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (LET Big == {n \in Nat : n > 2} IN 3 \in Big /\ {3} \subseteq Big)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: bool = 3 >= 0 and 3 > 2 and (all x_2 in {3}: x_2 >= 0 and x_2 > 2)
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (\A S \in SUBSET Nat : S = {})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this set has no end
+ --> 5:30
+  |
+5 | Init == x = (\A S \in SUBSET Nat : S = {})
+  |                              ^^^
+  = help: Qedo can only ask what is in it, with `\in` or `\subseteq`. The `.cfg` file can put a smaller set in its place, as in `Nat <- MCNat`
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (5 \in [Nat -> Nat])
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: the value that may be in this set can be of several kinds
+ --> 5:20
+  |
+5 | Init == x = (5 \in [Nat -> Nat])
+  |                    ^^^^^^^^^^^^
+  = help: Qedo can only look into it if all its values are of one kind
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (<<1, 2>> \in Nat)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: the value that may be in this set can be of several kinds
+ --> 5:27
+  |
+5 | Init == x = (<<1, 2>> \in Nat)
+  |                           ^^^
+  = help: Qedo can only look into it if all its values are of one kind
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ({1} \in SUBSET {{1}})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: bool = {1} subset of {{1}}
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ({<<1, 2>>} \subseteq Nat \X Nat)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: bool = all x_2 in {(1, 2)}: x_2[0] >= 0 and x_2[1] >= 0
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (Nat = Int)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this set has no end
+ --> 5:14
+  |
+5 | Init == x = (Nat = Int)
+  |              ^^^
+  = help: Qedo can only ask what is in it, with `\in` or `\subseteq`. The `.cfg` file can put a smaller set in its place, as in `Nat <- MCNat`
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (Nat \subseteq Int)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this set has no end
+ --> 5:14
+  |
+5 | Init == x = (Nat \subseteq Int)
+  |              ^^^
+  = help: Qedo can only ask what is in it, with `\in` or `\subseteq`. The `.cfg` file can put a smaller set in its place, as in `Nat <- MCNat`
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (Nat = {})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this set has no end
+ --> 5:14
+  |
+5 | Init == x = (Nat = {})
+  |              ^^^
+  = help: Qedo can only ask what is in it, with `\in` or `\subseteq`. The `.cfg` file can put a smaller set in its place, as in `Nat <- MCNat`
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (Nat \cap Int)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this set has no end
+ --> 5:14
+  |
+5 | Init == x = (Nat \cap Int)
+  |              ^^^
+  = help: Qedo can only ask what is in it, with `\in` or `\subseteq`. The `.cfg` file can put a smaller set in its place, as in `Nat <- MCNat`
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (Nat \ Int = {})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this set has no end
+ --> 5:14
+  |
+5 | Init == x = (Nat \ Int = {})
+  |              ^^^
+  = help: Qedo can only ask what is in it, with `\in` or `\subseteq`. The `.cfg` file can put a smaller set in its place, as in `Nat <- MCNat`
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (1 \in UNION {Nat, Int})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this set has no end
+ --> 5:27
+  |
+5 | Init == x = (1 \in UNION {Nat, Int})
+  |                           ^^^
+  = help: Qedo can only ask what is in it, with `\in` or `\subseteq`. The `.cfg` file can put a smaller set in its place, as in `Nat <- MCNat`
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = ([n \in 1..2 |-> n] \in [1..2 -> Nat \ {0}])
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: bool = all v in {{n: n for n in 1..2}}: all k in keys(v): v[k] >= 0 and v[k] != 0
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+Lazy(S) == 1 \in S
+VARIABLES x
+Init == x = (Lazy(Nat))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: bool = 1 >= 0
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+RECURSIVE R(_, _)
+R(S, n) == IF n = 0 THEN 1 \in S ELSE R(S, n - 1)
+VARIABLES x
+Init == x = (R(Nat, 2))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this gives a set without end to a definition that uses itself
+ --> 6:14
+  |
+6 | Init == x = (R(Nat, 2))
+  |              ^^^^^^^^^
+  = help: Qedo cannot write that out
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+RECURSIVE R(_, _)
+R(S, n) == IF n = 0 THEN 1 \in S ELSE R(S, n - 1)
+VARIABLES x
+Init == x = (R({1}, 2))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: bool = R({1}, 2)
+
+def R(S: set of int, n: int) = 1 in S if n == 0 else R(S, n - 1)
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Reals
+VARIABLES x
+Init == x = ((3 \in Real))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this set has no end
+ --> 4:21
+  |
+4 | Init == x = ((3 \in Real))
+  |                     ^^^^
+  = help: Qedo can only ask what is in it, with `\in` or `\subseteq`. The `.cfg` file can put a smaller set in its place, as in `Nat <- MCNat`
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+VARIABLES x
+Init == x = (((((((((((((((((((((((((((((((((((((((((1)))))))))))))))))))))))))))))))))))))))))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: int = 1
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+VARIABLES x
+Init == x = (1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 )
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: int = (
+    1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+    + 1
+)
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+VARIABLES x
+Init == x = ({{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{1}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}})
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: Qedo finds values inside of values here, without an end
+ --> 4:9
+  |
+4 | Init == x = ({{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{1}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}})
+  |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  = help: maybe a value holds an older one, as in `x' = {x}`. Qedo does not look at tests such as `m.type = "a"`, so it can help to name the fields of each kind of record differently
+=====
+EXTENDS Integers, Sequences, FiniteSets, TLC
+VARIABLES x
+Init == x = (IF 0 = 1 THEN 0 ELSE IF 1 = 1 THEN 1 ELSE IF 2 = 1 THEN 2 ELSE IF 3 = 1 THEN 3 ELSE IF 4 = 1 THEN 4 ELSE IF 5 = 1 THEN 5 ELSE IF 6 = 1 THEN 6 ELSE IF 7 = 1 THEN 7 ELSE IF 8 = 1 THEN 8 ELSE IF 9 = 1 THEN 9 ELSE IF 10 = 1 THEN 10 ELSE IF 11 = 1 THEN 11 ELSE IF 12 = 1 THEN 12 ELSE IF 13 = 1 THEN 13 ELSE IF 14 = 1 THEN 14 ELSE IF 15 = 1 THEN 15 ELSE IF 16 = 1 THEN 16 ELSE IF 17 = 1 THEN 17 ELSE IF 18 = 1 THEN 18 ELSE IF 19 = 1 THEN 19 ELSE IF 20 = 1 THEN 20 ELSE IF 21 = 1 THEN 21 ELSE IF 22 = 1 THEN 22 ELSE IF 23 = 1 THEN 23 ELSE IF 24 = 1 THEN 24 ELSE IF 25 = 1 THEN 25 ELSE IF 26 = 1 THEN 26 ELSE IF 27 = 1 THEN 27 ELSE IF 28 = 1 THEN 28 ELSE IF 29 = 1 THEN 29 ELSE IF 30 = 1 THEN 30 ELSE IF 31 = 1 THEN 31 ELSE IF 32 = 1 THEN 32 ELSE IF 33 = 1 THEN 33 ELSE IF 34 = 1 THEN 34 ELSE IF 35 = 1 THEN 35 ELSE IF 36 = 1 THEN 36 ELSE IF 37 = 1 THEN 37 ELSE IF 38 = 1 THEN 38 ELSE IF 39 = 1 THEN 39 ELSE IF 40 = 1 THEN 40 ELSE IF 41 = 1 THEN 41 ELSE IF 42 = 1 THEN 42 ELSE IF 43 = 1 THEN 43 ELSE IF 44 = 1 THEN 44 ELSE 0)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: int = (
+    0 if 0 == 1
+    else 1 if 1 == 1
+    else 2 if 2 == 1
+    else 3 if 3 == 1
+    else 4 if 4 == 1
+    else 5 if 5 == 1
+    else 6 if 6 == 1
+    else 7 if 7 == 1
+    else 8 if 8 == 1
+    else 9 if 9 == 1
+    else 10 if 10 == 1
+    else 11 if 11 == 1
+    else 12 if 12 == 1
+    else 13 if 13 == 1
+    else 14 if 14 == 1
+    else 15 if 15 == 1
+    else 16 if 16 == 1
+    else 17 if 17 == 1
+    else 18 if 18 == 1
+    else 19 if 19 == 1
+    else 20 if 20 == 1
+    else 21 if 21 == 1
+    else 22 if 22 == 1
+    else 23 if 23 == 1
+    else 24 if 24 == 1
+    else 25 if 25 == 1
+    else 26 if 26 == 1
+    else 27 if 27 == 1
+    else 28 if 28 == 1
+    else 29 if 29 == 1
+    else 30 if 30 == 1
+    else 31 if 31 == 1
+    else 32 if 32 == 1
+    else 33 if 33 == 1
+    else 34 if 34 == 1
+    else 35 if 35 == 1
+    else 36 if 36 == 1
+    else 37 if 37 == 1
+    else 38 if 38 == 1
+    else 39 if 39 == 1
+    else 40 if 40 == 1
+    else 41 if 41 == 1 else 42 if 42 == 1 else 43 if 43 == 1 else 44 if 44 == 1 else 0
+)
+
+check:
+    int in -2147483648..2147483647
+=====

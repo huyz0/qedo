@@ -1,0 +1,487 @@
+//! `x \in S` and `S \subseteq T`, where the right side may be a set without end.
+
+use super::code::*;
+use super::expr::{Arg, Bound, Env, Writer, Written};
+use super::form::{is_never, never_equal, Function};
+use super::uses::{row_of_sets, Sets};
+use crate::flat::FlatBody;
+use crate::names::{Names as Binder, *};
+use crate::types::find::Out;
+use crate::types::{Plain, TypeId, NOTHING};
+use std::rc::Rc;
+
+impl<'a> Writer<'a> {
+    /// `left \in right` and the like.
+    pub fn about_sets(
+        &mut self,
+        name: &str,
+        left: Written,
+        right: &'a Term,
+        at: &'a Term,
+        env: &Env<'a>,
+    ) -> Out<Written> {
+        let code = match name {
+            "\\in" => self.member(left, right, at, env)?,
+            "\\notin" => not(&self.member(left, right, at, env)?),
+            _ if self.is_like(Sets::Large, right, env) => {
+                let Some(_) = self.find.kinds.set_in(left.of) else {
+                    return Ok(self.no_value(NOTHING));
+                };
+                self.each_member(left, at, env, |writer, value, env| {
+                    writer.member(value, right, at, env)
+                })?
+            }
+            _ => {
+                let right = self.write(right, env)?;
+                return self.between_sets(name, left, right, at, env);
+            }
+        };
+        Ok(self.truth(code))
+    }
+
+    /// The same, if both sides have a value.
+    pub fn between_sets(
+        &mut self,
+        name: &str,
+        left: Written,
+        right: Written,
+        at: &Term,
+        env: &Env,
+    ) -> Out<Written> {
+        let kinds = &self.find.kinds;
+        let is_set = |of| kinds.set_in(of).is_some();
+        if !is_set(right.of) || (name == "\\subseteq" && !is_set(left.of)) {
+            return Ok(self.no_value(NOTHING));
+        }
+        let code = match name {
+            "\\subseteq" => {
+                let both = self.set_of_both(left.of, right.of);
+                let left = self.to(left, both, at, env)?;
+                row(Op::Subset, left, self.to(right, both, at, env)?)
+            }
+            _ => {
+                let found = self.is_in(left, right, at, env)?;
+                if name == "\\in" {
+                    found
+                } else {
+                    not(&found)
+                }
+            }
+        };
+        Ok(self.truth(code))
+    }
+
+    /// Sets with the members of both.
+    pub fn set_of_both(&mut self, a: TypeId, b: TypeId) -> TypeId {
+        let kinds = &mut self.find.kinds;
+        let (a, b) = (kinds.member(a), kinds.member(b));
+        let both = kinds.join(a, b);
+        kinds.set(both)
+    }
+
+    /// `value in set`
+    fn is_in(&mut self, value: Written, set: Written, at: &Term, env: &Env) -> Out<Code> {
+        let member = self.find.kinds.member(set.of);
+        if member == NOTHING {
+            // The empty set, but the value may still be a mistake.
+            return Ok(row(Op::In, value.code, set.code));
+        }
+        match super::form::are_apart(&self.find.kinds, value.of, member) {
+            Some(true) => return Ok(truth(false)),
+            Some(false) => return Ok(self.no_value(NOTHING).code),
+            None => {}
+        }
+        let both = self.find.kinds.join(value.of, member);
+        let sets = self.find.kinds.set(both);
+        let of = value.of;
+        let value = self.to(value, both, at, env)?;
+        let mut set = self.to(set, sets, at, env)?;
+        if let Node::Set(items) = &*set {
+            let mut items = items.clone();
+            items.retain(|item| !is_never(&self.find.kinds, item, of));
+            if items.is_empty() {
+                return Ok(truth(false));
+            }
+            if let [one] = &items[..] {
+                return Ok(row(Op::Equal, value, one.clone()));
+            }
+            set = Rc::new(Node::Set(items));
+        } else if never_equal(&self.find.kinds, of, member) {
+            return Ok(truth(false));
+        }
+        let is_bools = *set == Node::Set(vec![truth(false), truth(true)]);
+        if is_bools && is_short(&value) {
+            return Ok(truth(true));
+        }
+        if let Node::Call("powerset", args) = &*set {
+            return Ok(row(Op::Subset, value, args[0].clone()));
+        }
+        Ok(row(Op::In, value, set))
+    }
+
+    /// `all x in set: test(x)`
+    fn each_member(
+        &mut self,
+        set: Written,
+        at: &'a Term,
+        env: &Env<'a>,
+        test: impl FnOnce(&mut Self, Written, &Env<'a>) -> Out<Code>,
+    ) -> Out<Code> {
+        let of = self.find.kinds.member(set.of);
+        if of == NOTHING {
+            // The empty set.
+            return Ok(truth(true));
+        }
+        self.all_in("x", set.code, of, at, env, test)
+    }
+
+    /// The two sides of `S \cap Nat` or `S \ Nat`, if only the second is a set without end.
+    pub fn with_endless(&self, term: &'a Term, env: &Env<'a>) -> Option<(&'a Term, &'a Term)> {
+        let TermKind::Op(op, args) = &*term.kind else {
+            return None;
+        };
+        let [a, b] = &args[..] else {
+            return None;
+        };
+        let is_endless = |set| self.is_endless(set, env);
+        match op.name {
+            "\\cap" | "\\" if is_endless(b) && !is_endless(a) => Some((a, b)),
+            "\\cap" if is_endless(a) && !is_endless(b) => Some((b, a)),
+            _ => None,
+        }
+    }
+
+    /// The members of `set` that are in `other`, or those that are not.
+    pub fn filtered(
+        &mut self,
+        set: Written,
+        other: &'a Term,
+        is_in: bool,
+        at: &'a Term,
+        env: &Env<'a>,
+    ) -> Out<Written> {
+        let own = self.find.kinds.member(set.of);
+        if self.find.kinds.set_in(set.of).is_none() {
+            return Ok(self.no_value(NOTHING));
+        }
+        if own == NOTHING {
+            return Ok(set);
+        }
+        self.form(own, at, env)?;
+        let name = self.local("x", env);
+        let value = Written {
+            code: local(&name),
+            of: own,
+        };
+        let inner = env.with(LocalId(u32::MAX), Bound::Value(value.clone()));
+        let test = self.member(value, other, at, &inner)?;
+        let test = if is_in { test } else { not(&test) };
+        let mut loops = vec![over(&name, set.code)];
+        if *test != Node::Bool(true) {
+            loops[0].test = Some(test);
+        }
+        let code = each(Group::Set, None, local(&name), loops);
+        Ok(Written { code, of: set.of })
+    }
+
+    fn all_in(
+        &mut self,
+        word: &str,
+        set: Code,
+        of: TypeId,
+        at: &'a Term,
+        env: &Env<'a>,
+        test: impl FnOnce(&mut Self, Written, &Env<'a>) -> Out<Code>,
+    ) -> Out<Code> {
+        self.form(of, at, env)?;
+        let name = self.local(word, env);
+        let code = local(&name);
+        let value = Written { code, of };
+        let mut inner = env.clone();
+        inner
+            .names
+            .push((LocalId(u32::MAX), Bound::Value(value.clone())));
+        let test = test(self, value, &inner)?;
+        Ok(match &*test {
+            Node::Bool(true) => test,
+            _ => find("all", vec![over(&name, set)], test),
+        })
+    }
+
+    /// `value \in set`
+    pub fn member(
+        &mut self,
+        value: Written,
+        set: &'a Term,
+        at: &'a Term,
+        env: &Env<'a>,
+    ) -> Out<Code> {
+        let is_endless = self.is_endless(set, env);
+        if value.of == NOTHING {
+            return Ok(value.code);
+        }
+        if !self.is_like(Sets::WithParts, set, env) {
+            let set = self.write(set, env)?;
+            return match self.find.kinds.set_in(set.of) {
+                Some(_) => self.is_in(value, set, at, env),
+                None => Ok(self.no_value(NOTHING).code),
+            };
+        }
+        if !is_short(&value.code) {
+            // A name for the value, which is needed in several places.
+            let of = value.of;
+            let one = std::rc::Rc::new(Node::Set(vec![value.code]));
+            return self.all_in("v", one, of, at, env, |writer, value, env| {
+                writer.member(value, set, at, env)
+            });
+        }
+        let kind = self.find.kinds.get(value.of).clone();
+        let mut only = kind.as_ref().clone();
+        match &*set.kind {
+            TermKind::Local(id, _) => {
+                let Some(Bound::Endless(outer, _)) = env.get(*id).cloned() else {
+                    unreachable!("only such a set has no end");
+                };
+                self.member(value, outer.term, at, &with_all(&outer.env, env))
+            }
+            TermKind::Use { def, args, .. } => {
+                let flat = &self.spec.defs[def.at()];
+                let body = match &flat.body {
+                    FlatBody::Term(body) => body,
+                    _ => match &*flat.name {
+                        "Seq" => return self.is_list_of(value, &args[0], at, env),
+                        "Nat" | "Int" => {
+                            only.int = Plain::No;
+                            if !self.is_nothing(only) {
+                                return Err(self.mixed(set, env));
+                            }
+                            return Ok(match (kind.int, &*flat.name) {
+                                (Plain::No, _) => self.no_value(NOTHING).code,
+                                (_, "Nat") => row(Op::AtLeast, value.code, int(0)),
+                                _ => truth(true),
+                            });
+                        }
+                        _ => return Err(self.endless(set, env)),
+                    },
+                };
+                let args = args.iter().map(Arg::Term).collect();
+                let inner = self.inside(set, *def, args, env)?;
+                self.member(value, body, at, &inner)
+            }
+            TermKind::Word("STRING") => {
+                only.names = Default::default();
+                let is_string =
+                    |name: &crate::types::Name| matches!(name, crate::types::Name::String(_));
+                if !self.is_nothing(only) || !kind.names.iter().all(is_string) {
+                    return Err(self.mixed(set, env));
+                }
+                Ok(truth(true))
+            }
+            TermKind::Op(op, args) if op.name == "SUBSET" => {
+                only.set = None;
+                if !self.is_nothing(only) {
+                    return Err(self.mixed(set, env));
+                }
+                if kind.set.is_none() {
+                    return Ok(self.no_value(NOTHING).code);
+                }
+                self.each_member(value, at, env, |writer, value, env| {
+                    writer.member(value, &args[0], at, env)
+                })
+            }
+            TermKind::Op(..) => {
+                let (first, rest) = row_of_sets(set);
+                let mut code = self.member(value.clone(), first, at, env)?;
+                for (name, set) in rest {
+                    let next = self.member(value.clone(), set, at, env)?;
+                    code = match name {
+                        "\\cup" => join(Op::Or, vec![code, next]),
+                        "\\cap" => join(Op::And, vec![code, next]),
+                        _ => join(Op::And, vec![code, not(&next)]),
+                    };
+                }
+                Ok(code)
+            }
+            TermKind::Filter { names, set, test } => {
+                let first = self.member(value.clone(), set, at, env)?;
+                let mut inner = env.clone();
+                match names {
+                    Binder::Each(names) => {
+                        inner.names.push((names[0], Bound::Value(value)));
+                    }
+                    Binder::Tuple(names) => {
+                        for (id, place) in names.iter().zip(1..) {
+                            let part = self.part(value.clone(), place, at, env)?;
+                            inner.names.push((*id, Bound::Value(part)));
+                        }
+                    }
+                }
+                let test = self.condition(test, &inner)?;
+                Ok(join(Op::And, vec![first, test]))
+            }
+            TermKind::If([test, yes, no]) => {
+                let test = self.condition(test, env)?;
+                let yes = self.member(value.clone(), yes, at, env)?;
+                Ok(choice(test, yes, self.member(value, no, at, env)?))
+            }
+            TermKind::Let { body, .. } => self.member(value, body, at, env),
+            TermKind::Product(sets) => {
+                let is_tuple = |of: &crate::types::FunctionOf| {
+                    of.tuple
+                        .as_ref()
+                        .is_some_and(|parts| parts.len() == sets.len())
+                };
+                only.function = None;
+                if !self.is_nothing(only) || !kind.function.as_ref().is_some_and(is_tuple) {
+                    return self.whole(value, set, is_endless, at, env);
+                }
+                let mut tests = Vec::new();
+                for (set, place) in sets.iter().zip(1..) {
+                    let part = self.part(value.clone(), place, at, env)?;
+                    tests.push(self.member(part, set, at, env)?);
+                }
+                Ok(join(Op::And, tests))
+            }
+            TermKind::Records(fields) => {
+                only.function = None;
+                let shapes = kind.function.as_ref().filter(|of| of.is_record);
+                let shapes = shapes.and_then(|of| of.shapes.clone());
+                let (true, Some(shapes)) = (self.is_nothing(only), shapes) else {
+                    return self.whole(value, set, is_endless, at, env);
+                };
+                let mut names: Vec<_> = fields.iter().map(|(name, _)| name.clone()).collect();
+                names.sort();
+                if !shapes.contains_key(&names[..]) {
+                    return Ok(truth(false));
+                }
+                if shapes.len() > 1 {
+                    return self.whole(value, set, is_endless, at, env);
+                }
+                let mut tests = Vec::new();
+                for (name, set) in fields {
+                    let key = self.name(crate::types::Name::String(name.clone()));
+                    let part = self.index(value.clone(), key, at, env)?;
+                    tests.push(self.member(part, set, at, env)?);
+                }
+                Ok(join(Op::And, tests))
+            }
+            TermKind::Functions(from, into) => {
+                only.function = None;
+                let (true, Some(of)) = (self.is_nothing(only), kind.function.clone()) else {
+                    return self.whole(value, set, is_endless, at, env);
+                };
+                let mut tests = Vec::new();
+                let domain = self.domain(value.clone(), at, env)?;
+                if self.is_endless(from, env) {
+                    // No function in Qedo has so many keys.
+                    return Ok(truth(false));
+                }
+                let from = self.set(from, env)?;
+                let known = self.find.kinds.set_in(from.of).and_then(|set| set.exact);
+                if known.is_none() || known != of.keys {
+                    tests.push(self.equal(domain.clone(), from, at, env)?);
+                }
+                let key = self.find.kinds.member(domain.of);
+                tests.push(
+                    self.all_in("k", domain.code, key, at, env, |writer, key, env| {
+                        let part = writer.index(value, key, at, env)?;
+                        writer.member(part, into, at, env)
+                    })?,
+                );
+                Ok(join(Op::And, tests))
+            }
+            _ => Err(self.endless(set, env)),
+        }
+    }
+
+    fn is_nothing(&mut self, kind: crate::types::Type) -> bool {
+        kind == crate::types::Type::default()
+    }
+
+    /// The part of a tuple at a place, from 1.
+    fn part(&mut self, value: Written, place: i64, at: &Term, env: &Env) -> Out<Written> {
+        let key = Written {
+            code: int(place),
+            of: self.find.kinds.int(Plain::One(place)),
+        };
+        self.index(value, key, at, env)
+    }
+
+    fn whole(
+        &mut self,
+        value: Written,
+        set: &'a Term,
+        is_endless: bool,
+        at: &'a Term,
+        env: &Env<'a>,
+    ) -> Out<Code> {
+        if is_endless {
+            return Err(self.mixed(set, env));
+        }
+        let set = self.set(set, env)?;
+        self.is_in(value, set, at, env)
+    }
+
+    fn mixed(&self, set: &Term, env: &Env) -> Box<Problem> {
+        let message = "the value that may be in this set can be of several kinds";
+        let help = "Qedo can only look into it if all its values are of one kind";
+        self.problem(set, env, message, help)
+    }
+
+    /// `value \in Seq(S)`
+    fn is_list_of(
+        &mut self,
+        value: Written,
+        set: &'a Term,
+        at: &'a Term,
+        env: &Env<'a>,
+    ) -> Out<Code> {
+        let mut only = self.find.kinds.get(value.of).as_ref().clone();
+        let Some(of) = only.function.take() else {
+            return Ok(self.no_value(NOTHING).code);
+        };
+        if !self.is_nothing(only) {
+            return Err(self.mixed(at, env));
+        }
+        let own = self.form(value.of, at, env)?;
+        let mut tests = Vec::new();
+        let items = match own.function.as_deref() {
+            Some(Function::Records(_)) => return Ok(truth(false)),
+            Some(Function::Map(..)) => {
+                if !of.is_list {
+                    let keys = self.domain(value.clone(), at, env)?;
+                    let len = call("len", vec![value.code.clone()]);
+                    let number = self.find.kinds.number();
+                    let places = Written {
+                        code: range(int(1), len),
+                        of: self.find.kinds.set(number),
+                    };
+                    tests.push(self.equal(keys, places, at, env)?);
+                }
+                call("values", vec![value.code])
+            }
+            _ => {
+                let list = self.find.kinds.list(of.value);
+                self.to(value, list, at, env)?
+            }
+        };
+        tests.push(
+            self.all_in("x", items, of.value, at, env, |writer, value, env| {
+                writer.member(value, set, at, env)
+            })?,
+        );
+        Ok(join(Op::And, tests))
+    }
+}
+
+/// The names of `own`. Those of `env` cannot be used, but they may stand in the code, so that new
+/// ones have to be others.
+fn with_all<'a>(own: &Env<'a>, env: &Env<'a>) -> Env<'a> {
+    let hidden = env.names.iter();
+    let hidden = hidden.map(|(_, bound)| (LocalId(u32::MAX), bound.clone()));
+    Env {
+        level: own.level.max(env.level),
+        names: hidden.chain(own.names.iter().cloned()).collect(),
+        ..own.clone()
+    }
+}

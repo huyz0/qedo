@@ -4,7 +4,7 @@
 //! function in TLA+: lists, tuples, records and maps. A type here holds every value that TLC can
 //! find, and maybe more.
 
-mod find;
+pub(crate) mod find;
 mod kind;
 mod operators;
 mod scope;
@@ -14,6 +14,7 @@ pub use kind::*;
 use crate::cfg::Value;
 use crate::flat::Spec;
 use crate::names::{Names as Binder, *};
+use find::Find;
 use qedo_core::diagnostic::Diagnostic;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -34,10 +35,19 @@ pub struct Types {
 
 /// `starts` and `steps` are formulas that say which values the variables get.
 pub fn find(spec: &Spec, starts: &[Part], steps: &[Part]) -> std::result::Result<Types, Problem> {
-    let mut find = find::Find::new(spec);
+    let mut find = Find::new(spec);
     find.run(starts, steps).map_err(|problem| *problem)?;
     Ok(Types {
         kinds: find.kinds,
         variables: find.variables,
     })
+}
+
+/// What a value in a `.cfg` file is.
+pub(crate) fn constant(value: &Value) -> Constant {
+    find::constant(value)
+}
+
+pub(crate) fn number(text: &str) -> Option<i64> {
+    find::number(text)
 }
