@@ -118,27 +118,8 @@ fn line(text: &str, offset: usize) -> usize {
 }
 
 /// The command line reports byte offsets in the model. People count lines.
-/// Other messages quote names from the repository, which can say anything.
 fn with_lines(message: &str, source: &str) -> String {
-    let before = [
-        "no matching source for @location ",
-        "conflicting @location and @bind file ",
-        "ambiguous @bind file ",
-        "@action ",
-    ];
-    let Some((before, rest)) = before.iter().find_map(|text| {
-        let rest = message.strip_prefix(text)?;
-        Some((text, rest.strip_prefix("at byte ")?))
-    }) else {
-        return message.into();
-    };
-    let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
-    let offset = rest[..digits].parse::<usize>().unwrap_or_default();
-    format!(
-        "{before}on line {}{}",
-        line(source, offset),
-        &rest[digits..]
-    )
+    native::with_lines(message, |offset| line(source, offset))
 }
 
 #[cfg(test)]

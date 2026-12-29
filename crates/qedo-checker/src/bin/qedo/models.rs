@@ -3,7 +3,10 @@ use super::{parse_args, usage, Args, ExitCode};
 use qedo_checker::conform::project::Catalog;
 use qedo_core::ast::ItemKind;
 use serde_json::json;
-use std::path::{Path, PathBuf};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+};
 
 struct Entry {
     name: String,
@@ -11,35 +14,158 @@ struct Entry {
     line: usize,
     default: bool,
     catalog: usize,
-    standalone: Option<String>,
+    /// The text of a model in a `.qed` file, and its first line there.
+    standalone: Option<(String, usize)>,
+}
+
+/// The most lines of an annotation above a model after a mistake.
+const MOST_LINES: usize = 50;
+
+/// A model in a file that can have several.
+pub(super) struct Section {
+    pub name: String,
+    /// Where its `model` line is.
+    pub header: usize,
+    pub range: std::ops::Range<usize>,
+}
+
+/// The models of a `.qed` file. None if no line names one. A mistake in one of
+/// them hides none after it.
+pub(super) fn sections(src: &str) -> Vec<Section> {
+    let parsed = qedo_core::parse(src);
+    let mut headers = BTreeMap::new();
+    for item in &parsed.model.items {
+        if let ItemKind::Model(name) = &item.kind {
+            // Its annotations stand above it.
+            let tags = parsed.model.annotations_for(item.span).iter();
+            let start = tags.map(|tag| tag.span.start).min();
+            let header = item.span.start;
+            let start = start.unwrap_or(header).min(header) as usize;
+            headers.insert(header as usize, (start, name.value.clone()));
+        }
+    }
+    if parsed.has_errors() {
+        // After a bracket without its end, the parser finds no more of them.
+        for (at, line) in lines(src) {
+            let name = line.strip_prefix("model").map(str::trim_start);
+            if let Some(name) = name.and_then(|name| name.strip_prefix('"')) {
+                let name = name.split('"').next().unwrap_or("").to_owned();
+                headers.entry(at).or_insert((at, name));
+            }
+        }
+    }
+    let mut sections: Vec<Section> = vec![];
+    for (header, (start, name)) in headers {
+        // The first model has all that stands before it, and a later one the
+        // comments and annotations above it.
+        let start = match sections.last_mut() {
+            None => 0,
+            Some(before) => {
+                let start = above(src, start);
+                before.range.end = start;
+                start
+            }
+        };
+        let range = start..src.len();
+        sections.push(Section {
+            name,
+            header,
+            range,
+        });
+    }
+    sections
+}
+
+/// The lines of a text, each with where it starts.
+fn lines(src: &str) -> impl Iterator<Item = (usize, &str)> {
+    let mut at = 0;
+    src.split_inclusive('\n').map(move |line| {
+        at += line.len();
+        (at - line.len(), line)
+    })
+}
+
+/// The lines before `end`, from the last one, each with where it starts.
+fn lines_before(src: &str, end: usize) -> impl Iterator<Item = (usize, &str)> {
+    let mut end = end;
+    std::iter::from_fn(move || {
+        let start = src[..end.checked_sub(1)?]
+            .rfind('\n')
+            .map_or(0, |at| at + 1);
+        let line = &src[start..end];
+        end = start;
+        Some((start, line))
+    })
+}
+
+/// Where the comments and annotations start that end at `end`.
+fn above(src: &str, end: usize) -> usize {
+    let (mut start, mut from, mut apart) = (end, end, false);
+    while let Some((at, line)) = lines_before(src, from).next() {
+        from = at;
+        let line = line.trim();
+        if line.is_empty() {
+            apart = true;
+            continue;
+        }
+        if !line.starts_with('#') {
+            match annotation(src, at + src[at..].find(line).unwrap_or(0) + line.len()) {
+                Some(first) => from = first,
+                // One without its end is a mistake of the model that it touches.
+                None if line.starts_with('@') && !apart => (),
+                None => break,
+            }
+        }
+        start = from;
+    }
+    start
+}
+
+/// Where the annotation starts that ends at `end`. It can have several lines.
+fn annotation(src: &str, end: usize) -> Option<usize> {
+    let mut lines = lines_before(src, end).take(MOST_LINES);
+    let (start, _) = lines.find(|(_, line)| line.trim_start().starts_with('@'))?;
+    let (mut open, mut quoted, mut escaped) = (0, false, false);
+    let text = src[start..end].trim();
+    for (at, c) in text.char_indices() {
+        match c {
+            _ if escaped => escaped = false,
+            '\\' if quoted => escaped = true,
+            '"' => quoted = !quoted,
+            '(' if !quoted => open += 1,
+            ')' if !quoted => {
+                open -= 1;
+                if open == 0 {
+                    return (at + 1 == text.len()).then_some(start);
+                }
+            }
+            '\n' if open == 0 => return None,
+            _ => (),
+        }
+    }
+    (open == 0).then_some(start)
 }
 
 fn standalone(path: &Path) -> Result<Vec<Entry>, String> {
     let src = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let parsed = qedo_core::parse(&src);
-    let headers: Vec<_> = parsed
-        .model
-        .items
-        .iter()
-        .filter_map(|item| match &item.kind {
-            ItemKind::Model(n) => Some((item.span.start as usize, n.value.clone())),
-            _ => None,
-        })
-        .collect();
-    let mut result = vec![];
-    for (i, (offset, name)) in headers.iter().enumerate() {
-        let start = if i == 0 { 0 } else { *offset };
-        let end = headers.get(i + 1).map_or(src.len(), |h| h.0);
-        result.push(Entry {
-            name: name.clone(),
-            path: path.into(),
-            line: src[..*offset].lines().count() + 1,
-            default: false,
-            catalog: 0,
-            standalone: Some(src[start..end].into()),
-        });
-    }
-    Ok(result)
+    let entries = sections(&src).into_iter().map(|section| Entry {
+        name: section.name,
+        path: path.into(),
+        line: line_of(&src, section.header),
+        default: false,
+        catalog: 0,
+        standalone: Some((
+            src[section.range.clone()].into(),
+            line_of(&src, section.range.start),
+        )),
+    });
+    Ok(entries.collect())
+}
+
+/// The number of the line with the byte at `offset`.
+pub(super) fn line_of(text: &str, offset: usize) -> usize {
+    let before = &text.as_bytes()[..offset.min(text.len())];
+    before.iter().filter(|b| **b == b'\n').count() + 1
 }
 
 pub fn exact(path: &str, name: &str) -> Result<String, ExitCode> {
@@ -48,7 +174,7 @@ pub fn exact(path: &str, name: &str) -> Result<String, ExitCode> {
         .into_iter()
         .filter(|e| e.name == name);
     match (selected.next(), selected.next()) {
-        (Some(entry), None) => Ok(entry.standalone.unwrap()),
+        (Some(entry), None) => Ok(entry.standalone.unwrap().0),
         _ => Err(failure(format!("{path}: expected one model named {name}"))),
     }
 }
@@ -137,17 +263,17 @@ pub fn sources(args: &Args) -> Result<Vec<Source>, ExitCode> {
     let (catalogs, entries) = select(args).map_err(failure)?;
     let mut result = vec![];
     for e in entries {
-        let text = match e.standalone {
-            Some(s) => s,
+        // The lines in messages count from there.
+        let (text, first) = match e.standalone {
+            Some((text, 1)) => (text, e.line),
+            Some(later) => later,
             None => {
-                catalogs[e.catalog]
-                    .load(Some(&e.name))
-                    .map_err(failure)?
-                    .model
+                let loaded = catalogs[e.catalog].load(Some(&e.name));
+                (loaded.map_err(failure)?.model, e.line)
             }
         };
         let path = e.path.display().to_string();
-        let label = format!("{path}:{} ({})", e.line, e.name);
+        let label = format!("{path}:{first} ({})", e.name);
         result.push(Source { label, path, text });
     }
     Ok(result)

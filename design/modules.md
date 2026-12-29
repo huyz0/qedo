@@ -99,6 +99,8 @@ calls `min` and your model declares its own `min`, Qedo asks for another name.
 
 ## Limits
 
+- The name of a module, after `as`, has at most 100 letters. A model can have at
+  most 1,000 modules, and modules can use each other at most 20 levels deep.
 - The simpler model of [`refines`](refinement.md) cannot have a `use`.
 - A module can have a `refines` itself. It is checked as if the whole model said
   it, with `with` and `is` as meanings: `with held = taken` is `held means
