@@ -46,7 +46,7 @@ const TS: [(&str, &str); 2] = [
     ),
 ];
 
-fn output(cmd: &mut Command) -> Result<String, String> {
+pub(super) fn output(cmd: &mut Command) -> Result<String, String> {
     let name = cmd.get_program().to_string_lossy().into_owned();
     let out = cmd.output().map_err(|e| format!("{name}: {e}"))?;
     if !out.status.success() {
@@ -56,8 +56,8 @@ fn output(cmd: &mut Command) -> Result<String, String> {
     String::from_utf8(out.stdout).map_err(|e| format!("{name}: {e}"))
 }
 
-/// Where helpers built on first use are kept.
-fn cache() -> Result<PathBuf, String> {
+/// Where programs that Qedo builds or downloads on first use are kept.
+pub(super) fn cache() -> Result<PathBuf, String> {
     if let Some(dir) = env::var_os("QEDO_CACHE") {
         return Ok(dir.into());
     }
@@ -268,8 +268,15 @@ pub(super) fn run(args: &Args) -> ExitCode {
         }
     }
     println!("{ty} {key} from compiler output, using {solver}");
+    let program = match super::solver::find(solver) {
+        Ok(program) => program,
+        Err(e) => {
+            eprintln!("ERROR {solver}: {e}");
+            return err;
+        }
+    };
     for query in &plan.queries {
-        let (answer, details) = match solve(solver, ms, &query.smt, &query.symbols) {
+        let (answer, details) = match solve(solver, &program, ms, &query.smt, &query.symbols) {
             Ok(x) => x,
             Err(e) => {
                 eprintln!("ERROR {solver}: {e}");

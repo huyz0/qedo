@@ -96,6 +96,18 @@ jobs:
           (cd .. && npm ci)
           "$QEDO" tests --negative examples/bank.ts -o "$RUNNER_TEMP/bank.json" \
             -- npx vitest run examples -t "generated tests on the safe bank"
+      # Not on ARM, where Z3 needs a newer system than this one.
+      - name: The command downloads Z3 and proves a model with it
+        if: ${{ !matrix.untested && matrix.target != 'linux-arm64' }}
+        env:
+          QEDO_CACHE: ${{ runner.temp }}/qedo
+        run: |
+          qedo=../../target/${{ matrix.rust }}/release/qedo
+          "$qedo" induct ../../examples/lock.qed
+          ls "$QEDO_CACHE"/z3_solver-*/z3*
+          # The second time it takes the one that it has.
+          "$qedo" induct ../../examples/lock.qed 2>&1 | tee "$RUNNER_TEMP/again"
+          if grep downloading "$RUNNER_TEMP/again"; then exit 1; fi
       - name: Package
         run: |
           command=../../target/${{ matrix.rust }}/release/qedo

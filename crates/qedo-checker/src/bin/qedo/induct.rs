@@ -100,7 +100,6 @@ pub(super) fn run(rest: &[String]) -> ExitCode {
         Ok(src) => src,
         Err(code) => return code,
     };
-    let begun = Instant::now();
     let err = ExitCode::from(2);
     // The checker finds mistakes in the model with better messages.
     let parsed = qedo_core::refine::parse(&src, Some(&loader(path)));
@@ -127,10 +126,16 @@ pub(super) fn run(rest: &[String]) -> ExitCode {
         suggest: suggest.then_some(time.as_secs()),
         helped: suggest::helped(&models),
     };
+    let program = super::solver::find("z3");
+    // A download does not count.
+    let begun = Instant::now();
     let mut sent = 0;
     let mut ask_for = |scripts: &[String], ms: u32, time: Duration| {
+        let program = program.as_ref();
         let z3 = Z3 {
-            program: "z3".into(),
+            program: program
+                .map_err(|e| std::io::Error::other(format!("z3: {e}")))?
+                .clone(),
             timeout: ms,
         };
         if let Some(dir) = args.value("--smt-out") {

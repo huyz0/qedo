@@ -17,16 +17,13 @@ cargo install --git https://github.com/huyz0/qedo qedo-checker
 qedo --version
 ```
 
-`qedo induct` and `qedo prove` also need [Z3](https://github.com/Z3Prover/z3), a program that solves logic problems. Install it in one of these ways:
+`qedo induct` and `qedo prove` also use [Z3](https://github.com/Z3Prover/z3), a program that solves logic problems. You don’t have to install it. The first proof downloads the version that Qedo is tested with, 20 to 50 MB from Z3’s own releases, checks that it is the right file, and keeps it for later.
 
-```sh
-brew install z3            # macOS
-pip install z3-solver      # anywhere with Python
-```
-
-Qedo is tested with the latest Z3. An older one, such as the one from `apt` on Debian and Ubuntu, works too, but may miss a proof or an example.
-
-If `z3 --version` prints a version, it is ready.
+- If the `z3` on your `PATH` has that same version, Qedo uses it and downloads nothing.
+- To choose another Z3, set `QEDO_Z3` to its path. `QEDO_Z3=z3` means the one on your `PATH`. Then Qedo never downloads one. An older Z3 may miss a proof or an example.
+- Without a connection, Qedo uses the `z3` on your `PATH`, whatever its version, and says so.
+- Downloads are in the folder `qedo` of your user’s cache, such as `~/.cache/qedo`. `QEDO_CACHE` names another folder.
+- On Linux with an ARM processor, the download needs a recent system, such as Ubuntu 24.04. On an older one, install Z3 yourself.
 
 ## Which command do I need?
 

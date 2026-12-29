@@ -2,16 +2,18 @@ use super::{parse_args, usage, ExitCode};
 use qedo_checker::conform::proof;
 use std::{
     io::{BufRead, BufReader, Write},
+    path::Path,
     process::{Command, Stdio},
 };
 
 pub(super) fn solve(
     solver: &str,
+    program: &Path,
     ms: u32,
     query: &str,
     symbols: &[String],
 ) -> std::io::Result<(String, String)> {
-    let mut cmd = Command::new(solver);
+    let mut cmd = Command::new(program);
     if solver == "z3" {
         cmd.args(["-in", "-smt2", &format!("-t:{ms}")]);
     } else {
@@ -154,6 +156,13 @@ pub(super) fn run(rest: &[String]) -> ExitCode {
         }
     }
     report.add(key, &plan.sites);
+    let program = match super::solver::find(solver) {
+        Ok(program) => program,
+        Err(e) => {
+            eprintln!("ERROR {solver}: {e}");
+            return err;
+        }
+    };
     let finish = |report: &super::studio::Report,
                   status: &str,
                   label: &str,
@@ -169,7 +178,7 @@ pub(super) fn run(rest: &[String]) -> ExitCode {
     };
     for query in &plan.queries {
         let label = query.label;
-        let (answer, details) = match solve(solver, ms, &query.smt, &query.symbols) {
+        let (answer, details) = match solve(solver, &program, ms, &query.smt, &query.symbols) {
             Ok(x) => x,
             Err(e) => {
                 eprintln!("ERROR {solver}: {e}");

@@ -118,7 +118,7 @@ pub(super) fn list() -> Value {
             "prove",
             "Prove rules for every size",
             "Tries to prove the rules of a model for any number of actors, not only the number that it \
-             names. Needs the solver z3. NOT PROVED does not mean that a rule is wrong: it shows a \
+             names. Downloads the solver Z3 the first time. NOT PROVED does not mean that a rule is wrong: it shows a \
              state that needs another rule to exclude it.",
             &["path"],
             json!({

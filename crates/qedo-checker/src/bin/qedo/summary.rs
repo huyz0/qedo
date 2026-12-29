@@ -497,7 +497,7 @@ pub(super) fn nothing(asked: &Asked) -> String {
 pub(super) fn failed(error: &std::io::Error) -> String {
     let error = error.to_string();
     let solver = match error.starts_with("z3: ") {
-        true => " `qedo induct` needs the solver Z3. Check it with `z3 --version`.",
+        true => " `qedo induct` needs the solver Z3. Install it, or set `QEDO_Z3` to the program.",
         false => "",
     };
     format!(
@@ -985,7 +985,8 @@ mod tests {
         let text = |why: &str| failed(&std::io::Error::other(why));
         let want = "The command stopped early, so nothing is known about the rules.";
         assert_eq!(text("no file"), format!("ERROR no file\n{want}"));
-        let solver = " `qedo induct` needs the solver Z3. Check it with `z3 --version`.";
+        let solver =
+            " `qedo induct` needs the solver Z3. Install it, or set `QEDO_Z3` to the program.";
         assert_eq!(text("z3: gone"), format!("ERROR z3: gone\n{want}{solver}"));
     }
 
