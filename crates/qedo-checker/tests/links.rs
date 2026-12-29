@@ -1,5 +1,6 @@
 //! `qedo links`: which code belongs to each model of a folder.
 use serde_json::Value;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::{fs, path::PathBuf, process::Command};
 
 const CODE: &str = "package jar\n\ntype Jar struct {\n\tcookies int\n}\n\nfunc (j *Jar) Take() bool {\n\tj.cookies--\n\treturn true\n}\n";
@@ -9,7 +10,10 @@ struct Folder(PathBuf);
 
 impl Folder {
     fn new(name: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("qedo-links-{name}-{}", std::process::id()));
+        // Tests that run at the same time may use the same name.
+        static COUNT: AtomicUsize = AtomicUsize::new(0);
+        let (id, count) = (std::process::id(), COUNT.fetch_add(1, Ordering::Relaxed));
+        let dir = std::env::temp_dir().join(format!("qedo-links-{name}-{id}-{count}"));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("in")).unwrap();
         Self(dir)
