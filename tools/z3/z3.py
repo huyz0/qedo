@@ -10,6 +10,7 @@ file that differs between the two is refused.
 """
 
 import hashlib
+import http.client
 import io
 import json
 import os
@@ -44,7 +45,8 @@ def get(url):
         try:
             with urllib.request.urlopen(url, timeout=120) as answer:
                 return answer.read()
-        except OSError as error:
+        # The second kind is an answer that was cut off.
+        except (OSError, http.client.HTTPException) as error:
             if wait is None:
                 sys.exit(f"{url}: {error}")
             time.sleep(wait)
@@ -83,23 +85,23 @@ def install(folder):
 def update():
     newest = json.loads(get("https://pypi.org/pypi/z3-solver/json"))
     version = ".".join(newest["info"]["version"].split(".")[:3])
-    if version == read()[0]:
-        print(f"{version} is the newest version of Z3")
-        return
     lines = [HEAD, f"version {version}\n"]
     for system, end in SYSTEMS.items():
         found = [u for u in newest["urls"] if re.search(end + "$", u["filename"])]
         if len(found) != 1:
             sys.exit(f"Z3 {version} has {len(found)} files for {system}")
         lines.append(f"{system} {found[0]['filename']} {found[0]['digests']['sha256']}\n")
+    # Not only the version: the files of one can be built again.
+    if LIST.exists() and LIST.read_text() == "".join(lines):
+        print(f"{version} is the newest version of Z3")
+        return
     LIST.write_text("".join(lines))
     print(f"{LIST.name} now names Z3 {version}")
 
 
-match sys.argv[1:]:
-    case ["install", folder]:
-        install(pathlib.Path(folder))
-    case ["update"]:
-        update()
-    case _:
-        sys.exit(__doc__)
+if len(sys.argv) == 3 and sys.argv[1] == "install":
+    install(pathlib.Path(sys.argv[2]))
+elif sys.argv[1:] == ["update"]:
+    update()
+else:
+    sys.exit(__doc__)
