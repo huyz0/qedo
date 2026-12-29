@@ -3,7 +3,10 @@ use super::{parse_args, usage, Args, ExitCode};
 use qedo_checker::conform::project::Catalog;
 use qedo_core::ast::ItemKind;
 use serde_json::json;
-use std::path::{Path, PathBuf};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+};
 
 struct Entry {
     name: String,
@@ -17,41 +20,84 @@ struct Entry {
 /// A model in a file that can have several.
 pub(super) struct Section {
     pub name: String,
-    /// Where its name is. Everything before the first model belongs to that.
+    /// Where its `model` line is.
     pub header: usize,
     pub range: std::ops::Range<usize>,
 }
 
-/// The models of a `.qed` file. None if no line names one.
+/// The models of a `.qed` file. None if no line names one. A mistake in one of
+/// them hides none after it.
 pub(super) fn sections(src: &str) -> Vec<Section> {
-    let model = qedo_core::parse(src).model;
-    let headers: Vec<_> = model
-        .items
-        .iter()
-        .filter_map(|item| {
-            let ItemKind::Model(name) = &item.kind else {
-                return None;
-            };
+    let parsed = qedo_core::parse(src);
+    let mut headers = BTreeMap::new();
+    for item in &parsed.model.items {
+        if let ItemKind::Model(name) = &item.kind {
             // Its annotations stand above it.
-            let tags = model.annotations_for(item.span).iter();
+            let tags = parsed.model.annotations_for(item.span).iter();
             let start = tags.map(|tag| tag.span.start).min();
-            let header = item.span.start as usize;
-            Some((
-                start.map_or(header, |start| start as usize),
-                header,
-                name.value.clone(),
-            ))
+            let header = item.span.start;
+            let start = start.unwrap_or(header).min(header) as usize;
+            headers.insert(header as usize, (start, name.value.clone()));
+        }
+    }
+    if parsed.has_errors() {
+        // After a bracket without its end, the parser finds no more of them.
+        for (at, line) in lines(src) {
+            let name = line.strip_prefix("model").map(str::trim_start);
+            if let Some(name) = name.and_then(|name| name.strip_prefix('"')) {
+                let name = name.split('"').next().unwrap_or("").to_owned();
+                headers.entry(at).or_insert((at, name));
+            }
+        }
+    }
+    let mut sections: Vec<Section> = vec![];
+    for (header, (start, name)) in headers {
+        // The first model has all that stands before it, and a later one the
+        // comments and annotations above it.
+        let start = match sections.last_mut() {
+            None => 0,
+            Some(before) => {
+                let start = above(src, start);
+                before.range.end = start;
+                start
+            }
+        };
+        let range = start..src.len();
+        sections.push(Section {
+            name,
+            header,
+            range,
+        });
+    }
+    sections
+}
+
+/// The lines of a text, each with where it starts.
+fn lines(src: &str) -> impl DoubleEndedIterator<Item = (usize, &str)> {
+    let mut at = 0;
+    let lines: Vec<_> = src
+        .split_inclusive('\n')
+        .map(|line| {
+            at += line.len();
+            (at - line.len(), line)
         })
         .collect();
-    let end = |i: usize| headers.get(i + 1).map_or(src.len(), |next| next.0);
-    let models = headers.iter().enumerate();
-    models
-        .map(|(i, (start, header, name))| Section {
-            name: name.clone(),
-            header: *header,
-            range: if i == 0 { 0 } else { *start }..end(i),
-        })
-        .collect()
+    lines.into_iter()
+}
+
+/// Where the comments and annotations start that end at `end`. An annotation
+/// stands directly above its model.
+fn above(src: &str, end: usize) -> usize {
+    let (mut start, mut apart) = (end, false);
+    for (at, line) in lines(&src[..end]).rev() {
+        match line.trim_start().chars().next() {
+            None => apart = true,
+            Some('@') if apart => break,
+            Some('#' | '@') => start = at,
+            Some(_) => break,
+        }
+    }
+    start
 }
 
 fn standalone(path: &Path) -> Result<Vec<Entry>, String> {

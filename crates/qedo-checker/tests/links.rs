@@ -106,7 +106,8 @@ fn mistakes_hide_no_other_model() {
     let files: Vec<_> = models.iter().map(|m| m["file"].as_str().unwrap()).collect();
     assert_eq!(files, ["a.qed", "b.qed", "c.qed", "d.qed", "e.qed"]);
     assert!(texts(&models[0]["errors"])[0].starts_with("line 2: "));
-    assert!(texts(&models[1]["errors"])[0].contains("no type named `Foo`"));
+    // `qedo check` looks for other mistakes. The code still belongs to it.
+    assert!(models[1]["actions"][0]["code"].is_object());
     assert!(texts(&models[2]["errors"])[0].contains("gone.go"));
     assert!(models[3]["actions"][0]["code"].is_object());
     assert_eq!(models[4]["name"], Value::Null);
@@ -144,6 +145,95 @@ fn several_models_in_one_file() {
 }
 
 #[test]
+fn an_open_bracket_hides_no_later_model() {
+    let dir = Folder::new("bracket");
+    dir.write("in/jar.go", CODE);
+    for open in [
+        "var x: (0..1 = 0",
+        "type T = {",
+        "def f(x",
+        "@location(\"a.go\"",
+    ] {
+        let text = format!("model \"A\"\n{open}\n\n# About jars.\n{MODEL}");
+        dir.write("in/two.qed", &text);
+        let report = dir.links(&["two.qed"]);
+        let models = report["models"].as_array().unwrap();
+        assert_eq!(models.len(), 2, "{open}");
+        assert_eq!(models[0]["name"], "A");
+        assert_ne!(models[0]["errors"], serde_json::json!([]));
+        assert_eq!(models[1]["name"], "Jar");
+        assert_eq!(models[1]["line"], 6);
+        assert_eq!(models[1]["errors"], serde_json::json!([]));
+        assert_eq!(models[1]["actions"][0]["code"]["method"], "Take");
+    }
+}
+
+#[test]
+fn a_model_below_changes_nothing_above() {
+    let dir = Folder::new("below");
+    dir.write("in/jar.go", CODE);
+    let alone = dir.model(MODEL);
+    let mapping = "# @qedo.attach\n# source: jar.go\n# @qedo.end\n";
+    let more = format!("{MODEL}\n# About B\n{mapping}\nmodel \"B\"\nvar x: 0..1 = 0\n");
+    dir.write("in/two.qed", &more);
+    let report = dir.links(&["two.qed"]);
+    let (first, second) = (&report["models"][0], &report["models"][1]);
+    assert_eq!(first["digest"], alone["digest"]);
+    assert_eq!(first["actions"], alone["actions"]);
+    // Its comments and its mapping are its own.
+    assert!(second["text"].as_str().unwrap().starts_with("# About B\n"));
+    assert_eq!(second["link"], "mapping");
+}
+
+#[test]
+fn a_model_that_reads_too_much() {
+    let dir = Folder::new("much");
+    dir.write("in/jar.go", CODE)
+        .write("in/m0.qed", "model \"M\"\ndef v = 1\n");
+    // Each of them reads the one before twice.
+    for i in 1..20 {
+        let uses = ["A", "B"].map(|name| format!("use \"m{}.qed\" as {name}\n", i - 1));
+        let text = format!("model \"M\"\n{}def v = 1\n", uses.concat());
+        dir.write(&format!("in/m{i}.qed"), &text);
+    }
+    dir.write("in/long.qed", &"#".repeat((1 << 20) + 1))
+        .write("in/many.qed", "model \"M\"\nactor K count 1000000000:\n    var x: 0..1 = 0\ncheck:\n    N in 1..100000000\n")
+        .write("in/ok.qed", MODEL);
+    let report = dir.links(&["m2.qed", "m19.qed", "many.qed", "ok.qed", "long.qed"]);
+    let models = report["models"].as_array().unwrap();
+    assert_eq!(models[0]["errors"], serde_json::json!([]));
+    assert!(texts(&models[1]["errors"])[0].contains("reads too many files"));
+    assert_eq!(models[2]["errors"], serde_json::json!([]));
+    assert!(models[3]["actions"][0]["code"].is_object());
+    assert_eq!(report["errors"][0]["message"], "it is longer than 1 MB");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_folder_that_cannot_be_read() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = Folder::new("locked");
+    dir.write("in/jar.go", CODE)
+        .write("in/m.qed", MODEL)
+        .write("in/locked/n.qed", MODEL);
+    let locked = dir.0.join("in/locked");
+    let allow = |mode| fs::set_permissions(&locked, fs::Permissions::from_mode(mode)).unwrap();
+    allow(0);
+    // The administrator can read it all the same.
+    let all = fs::read_dir(&locked).is_ok();
+    let report = dir.links(&["."]);
+    allow(0o700);
+    assert_eq!(
+        report["models"][0]["file"],
+        if all { "locked/n.qed" } else { "m.qed" }
+    );
+    if !all {
+        assert_eq!(report["errors"][0]["file"], "locked");
+        assert_eq!(report["errors"][0]["message"], "this folder cannot be read");
+    }
+}
+
+#[test]
 fn what_links_a_model() {
     let dir = Folder::new("kind");
     dir.write("in/jar.go", CODE);
@@ -176,6 +266,14 @@ fn the_digest_follows_what_the_model_reads() {
     assert_eq!(dir.model(text)["digest"], first["digest"]);
     dir.write("in/lib/deep.qed", "model \"Deep\"\ndef one = 3\n");
     assert_ne!(dir.model(text)["digest"], first["digest"]);
+    // Two modules that swap their texts are other modules.
+    let both = "use \"one.qed\" as A\nuse \"two.qed\" as B\nmodel \"M\"\nvar x: 0..A.v = 0\n";
+    let (one, two) = ("model \"T\"\ndef v = 1\n", "model \"T\"\ndef v = 2\n");
+    let digest = |a: &str, b: &str| {
+        dir.write("in/one.qed", a).write("in/two.qed", b);
+        dir.model(both)["digest"].clone()
+    };
+    assert_ne!(digest(one, two), digest(two, one));
     // A simpler model too.
     dir.write(
         "in/simple.qed",
@@ -200,7 +298,7 @@ fn nothing_outside_is_read() {
     assert!(!report.to_string().contains("hunter2"));
     let models = report["models"].as_array().unwrap();
     assert_eq!(models.len(), 2);
-    let why = "cannot read ../secret.txt: it is outside of the folder of `--within`";
+    let why = "cannot read ../secret.txt: it is not in the folder of `--within`";
     assert_eq!(texts(&models[0]["errors"]), [why]);
     assert_eq!(models[0]["reads"], serde_json::json!([]));
     assert_eq!(models[1]["errors"].as_array().unwrap().len(), 1);
@@ -235,6 +333,14 @@ fn links_to_the_outside_are_not_followed() {
     }
     // By the name of the link, which tells nothing of where it leads.
     assert_eq!(report["errors"][0]["file"], "text.qed");
+    // Nor is a folder listed, by whatever way it is outside.
+    dir.write("far/private.qed", MODEL);
+    for outside in ["far", "..", "../far"] {
+        let report = dir.links(&["--within", ".", outside, "b.qed"]);
+        assert!(!report.to_string().contains("private"));
+        assert_eq!(report["errors"][0]["file"], outside);
+        assert_eq!(report["models"].as_array().unwrap().len(), 1);
+    }
 }
 
 #[test]

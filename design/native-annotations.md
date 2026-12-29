@@ -393,10 +393,10 @@ It takes files and folders, and prints one line of JSON. For the jar above, that
 
 ```json
 {"version":1,"errors":[],"models":[
-  {"name":"Jar","file":"party/jar.qed","line":2,"digest":"9f87f2293a25ffdf","reads":[],
+  {"name":"Jar","file":"party/jar.qed","line":2,"digest":"d6544c15c0f0756e","reads":[],
    "link":"annotations","fields":{"cookies":"cookies"},"ignored":[],"errors":[],
    "actions":[{"name":"Kid.take","line":7,
-     "code":{"file":"party/src/kitchen.go","line":7,"type":"Jar","method":"Take"}}]}]}
+     "code":{"file":"party/src/kitchen.go","line":6,"type":"Jar","method":"Take"}}]}]}
 ```
 
 | Part | What it says |
@@ -412,9 +412,10 @@ It takes files and folders, and prints one line of JSON. For the jar above, that
 
 - One mistake does not hide the rest: the command exits 0 and reports it in `errors` or `error`. It exits 2 only if it cannot start, for example without a file.
 - `actions` is filled only for a model with annotations. Mapping files beside a model and models in the comments of code are not in the list yet.
-- It does not look for all mistakes in a model. Use `qedo check` for that.
+- It does not look for all mistakes in a model. Use `qedo check` for that. If a model has `errors`, its `reads` and `digest` can leave out files.
+- A model whose files are longer than 1 MB together, or that reads more than 256, is an error.
 - Paths start at the folder where you run it, or at that of `--within`.
-- `--within DIR` is for a repository that you do not trust. The command then reads nothing outside of `DIR`, whatever a model names, also not through a link.
+- `--within DIR` is for a repository that you do not trust. The command then reads nothing outside of `DIR`, whatever a model names, also not through a link. It does not follow a link to code inside of `DIR` either. A model or its code can still be made so that the command takes long, so give it a time limit.
 
 ## Discovery
 

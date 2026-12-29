@@ -22,7 +22,7 @@ type Methods = BTreeMap<String, Vec<usize>>;
 /// What the files say, so that a plan with many actions parses each file once.
 /// Files that cannot be read or parsed count too.
 #[derive(Default)]
-struct Seen {
+pub struct Seen {
     packages: BTreeMap<(PathBuf, String), Result<bool, String>>,
     hosts: BTreeMap<(PathBuf, String), Result<Option<Methods>, String>>,
 }
@@ -149,12 +149,20 @@ fn resolve_in(at: &dyn Sources, key: &str, t: &mut Target, seen: &mut Seen) -> R
 impl Bindings {
     /// Finds the method of every action, and says why for those without one.
     pub fn resolve_each(&mut self, at: &dyn Sources) -> Vec<(String, Result<(), String>)> {
+        self.resolve_after(at, &mut Seen::default())
+    }
+
+    /// [`Bindings::resolve_each`] for one of several models of the same code.
+    pub fn resolve_after(
+        &mut self,
+        at: &dyn Sources,
+        seen: &mut Seen,
+    ) -> Vec<(String, Result<(), String>)> {
         let mut used = BTreeMap::new();
-        let mut seen = Seen::default();
         self.actions
             .iter_mut()
             .map(|(key, t)| {
-                let result = resolve_in(at, key, t, &mut seen).and_then(|()| {
+                let result = resolve_in(at, key, t, seen).and_then(|()| {
                     let place = (t.files[0].clone(), t.definition);
                     match used.insert(place, key) {
                         None => Ok(()),
