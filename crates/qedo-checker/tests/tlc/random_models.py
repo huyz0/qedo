@@ -9,6 +9,9 @@ model. `export_check.py` compares what Qedo and TLC say.
 import random
 import re
 
+# How many of 100 models have a limit on steps.
+STEP_LIMITS = 8
+
 
 class Ty:
     """A type: `text` as written, `kind`, and what it is made of."""
@@ -1109,6 +1112,11 @@ class Model:
             self.line(1, "deadlock off")
         if not self.live and self.often(6):
             self.line(1, f"explore only where {self.bool(scope, 1)}")
+        if self.often(STEP_LIMITS):
+            parts = [self.about_step(scope) for _ in range(self.one([1, 1, 2]))]
+            if self.often(20):
+                parts.append(self.bool(scope, 1))
+            self.line(1, f"explore only where {' and '.join(parts)}")
         if self.live and self.actions and self.often(40):
             self.fair(scope)
         self.out += self.shared_defs

@@ -1072,6 +1072,13 @@ mod tests {
         }
     }
     #[test]
+    fn limits_look_at_states_and_steps() {
+        let base = "var x: 0..1 = 0\naction Go:\n    x = 1\ncheck:\n    explore only where ";
+        for part in ["", "was ", "x == was "] {
+            assert!(has(&query(&format!("{base}{part}")), "x"), "{part}");
+        }
+    }
+    #[test]
     fn context_and_suppression() {
         assert_eq!(query("").context, "top");
         // A member, at the start of a statement and as a value.

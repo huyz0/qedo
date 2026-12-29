@@ -256,10 +256,10 @@ def compare(tlc, folder, module, check, left_out):
         return "ok", "goes wrong in both" + ("" if length else ", at a place TLC does not say")
     if ends != stuck:
         return "deadlock", f"deadlock: Qedo {stuck}\n{gist(out)}"
-    # Runs that leave the explored part are cut in different ways: in TLC, a
-    # fair step out of it rules the run out.
+    # Runs that leave the range of `int` or a list are cut in different ways: in
+    # TLC, a fair step out of it rules the run out.
     dropped = ""
-    if check["incomplete"]:
+    if set(check["incomplete"]) - {"constraint"}:
         dropped = ", rules about runs not compared" if runs else ""
         verdicts = {r: v for r, v in verdicts.items()
                     if not any(f"PROPERTY {n}" in runs for n in names.get(r, ()))}

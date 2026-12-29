@@ -266,14 +266,15 @@ fn mark(path: &Path, covered: &mut HashSet<(u32, u32, Taken)>) {
 
 /// All paths, or the first `max` and one more.
 fn cover_states(calls: &Calls, real: &Real, max: usize) -> Vec<Run> {
+    let alike = calls.g.alike();
     let mut covered: HashSet<u32> = HashSet::new();
     let mut runs = Vec::new();
     for s in deepest_first(calls.g) {
-        if covered.contains(&s) {
+        if covered.contains(&alike[s as usize]) {
             continue;
         }
         let run = real.run_to(s);
-        covered.extend(run.path.iter().map(|(x, _)| *x));
+        covered.extend(run.path.iter().map(|(x, _)| alike[*x as usize]));
         runs.push(run);
         if runs.len() > max {
             break;
