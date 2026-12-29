@@ -477,6 +477,9 @@ fn explore(job: &Job) -> Outcome {
         out.push_str(&format!("\nOnly `check` can judge: \"{names}\"\n"));
     }
     if choices.is_empty() {
+        if passed(&m, &run[..steps.len()]) {
+            out.push_str("\n`check` does not follow this run to its end (`explore only where`), so it gets here only if another one leads here.\n");
+        }
         out.push_str(match explore::legit_end(&m, state) {
             true => "\nThe run ends here, in a finished state.\n",
             false if !m.settings.deadlock => "\nNo step is possible. The model allows this.\n",
@@ -494,7 +497,7 @@ fn explore(job: &Job) -> Outcome {
         }
         return Ok(out);
     }
-    if let Some(limit) = beyond(&m, state, steps.len()) {
+    if let Some(limit) = beyond(&m, &run) {
         out.push_str(&format!("\n{limit}\n"));
     }
     out.push_str("\nPossible next steps:\n");
@@ -540,14 +543,29 @@ fn pick(job: &Job, models: Vec<Model>) -> Result<Vec<Model>, String> {
 }
 
 /// What to say if a setting may keep a check from going past a state.
-fn beyond(m: &Model, state: &explore::State, depth: usize) -> Option<&'static str> {
-    if m.settings.max_depth.is_some_and(|most| depth >= most) {
+fn beyond(m: &Model, run: &[walk::Taken]) -> Option<&'static str> {
+    if m.settings.max_depth.is_some_and(|most| run.len() > most) {
         return Some("This run is as long as `max depth`, so `check` goes on only if a shorter one leads here.");
     }
-    let constraint = m.settings.constraint.as_ref()?;
-    let within = explore::holds(m, constraint, 0, state, &state[..], &[], false);
-    (!matches!(within, Ok(true)))
-        .then_some("`check` does not go on from here (`explore only where`).")
+    if !run
+        .last()
+        .is_some_and(|last| explore::explored(m, &last.state))
+    {
+        return Some("`check` does not go on from here (`explore only where`).");
+    }
+    passed(m, run).then_some(
+        "`check` does not go on after a step of this run (`explore only where`), so it goes on only if another one leads here.",
+    )
+}
+
+/// Whether `check` stops before the end of this run or at it, because of
+/// `explore only where`.
+fn passed(m: &Model, run: &[walk::Taken]) -> bool {
+    let followed = |pair: &[walk::Taken]| {
+        let (from, to) = (&pair[0], &pair[1]);
+        explore::followed_to(m, &from.state, &to.state, &to.events, to.progress)
+    };
+    !run.iter().all(|at| explore::explored(m, &at.state)) || !run.windows(2).all(followed)
 }
 
 fn after(changes: &[String]) -> String {

@@ -312,11 +312,11 @@ pub(crate) fn key(m: &Model, state: St) -> Option<Value> {
     m.settings.view()?;
     // The step to a state without a value is an error, so nobody asks.
     let kept = kept(m, state)?.unwrap_or(Value::None);
-    Some(match &m.settings.constraint {
-        None => kept,
-        Some(c) => {
-            let inside = crate::explore::holds(m, c, 0, state.base, state, &[], false);
-            Value::Tuple(vec![kept, Value::Bool(matches!(inside, Ok(true)))].into())
+    Some(match m.settings.constraint.is_empty() {
+        true => kept,
+        false => {
+            let inside = crate::explore::explored(m, state);
+            Value::Tuple(vec![kept, Value::Bool(inside)].into())
         }
     })
 }

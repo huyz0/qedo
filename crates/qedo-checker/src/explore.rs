@@ -109,6 +109,25 @@ impl Graph {
         self.states.get(i)
     }
 
+    /// For each state, the first one that is the same for the model. That is
+    /// another one if both a step within `explore only where` and one past it
+    /// lead there.
+    pub fn alike(&self) -> Vec<u32> {
+        let all = 0..self.states.len() as u32;
+        let layout = self.states.layout();
+        if !layout.marked() {
+            return all.collect();
+        }
+        let mut first = FxHashMap::default();
+        let identity = |s| {
+            let bytes = self.states.bytes(s);
+            let key = bytes.len() - layout.slots_of(bytes).len();
+            (&bytes[..key], layout.identity(&self.state(s)))
+        };
+        all.map(|s| *first.entry(identity(s)).or_insert(s))
+            .collect()
+    }
+
     /// Memory held by the graph, in bytes (for statistics).
     pub fn memory(&self) -> usize {
         self.states.memory()
@@ -677,6 +696,51 @@ pub fn holds<'a>(
     let mut f = vec![Value::None; frame];
     let v = eval(&env, e, &mut f)?;
     as_bool(&env, &v, e.span)
+}
+
+/// Whether `explore only where` lets steps from this state count.
+pub fn explored<'a>(m: &'a Model, state: impl Into<eval::St<'a>>) -> bool {
+    let state = state.into();
+    let holds = |e: &E| matches!(holds(m, e, 0, state.base, state, &[], false), Ok(true));
+    m.settings.constraint.iter().all(holds)
+}
+
+/// Whether `explore only where` lets a run go on after a step from `before` with
+/// these `changes`. A step that changes nothing does not go past a limit. What
+/// `ignore` names does not count, or it would matter which of its values the
+/// search met first.
+pub fn followed(
+    m: &Model,
+    before: &[Value],
+    changes: &[(u32, Value)],
+    events: &[Event],
+    progress: bool,
+) -> bool {
+    let after = eval::St {
+        base: before,
+        over: changes,
+    };
+    let limits = &m.settings.step_limits;
+    let holds = |e: &E| matches!(holds(m, e, 0, before, after, events, progress), Ok(true));
+    let same =
+        |(slot, v): &(u32, Value)| before[*slot as usize] == *v || m.settings.ignore.contains(slot);
+    let kept = |state| crate::ignored::kept(m, state).and_then(Result::ok);
+    let nothing = || changes.iter().all(same) && kept(before.into()) == kept(after);
+    limits.iter().all(holds) || nothing()
+}
+
+/// [`followed`] for a step that leads to the state `after`.
+pub fn followed_to(
+    m: &Model,
+    before: &[Value],
+    after: &[Value],
+    events: &[Event],
+    progress: bool,
+) -> bool {
+    m.settings.step_limits.is_empty() || {
+        let changes: Vec<_> = (0..).zip(after.iter().cloned()).collect();
+        followed(m, before, &changes, events, progress)
+    }
 }
 
 /// Whether an expression looks at the step (`was`, `last step is`), itself or
@@ -1345,12 +1409,9 @@ fn expand_state(
         x.expand = Expand::Depth;
         return x;
     }
-    if let Some(c) = &m.settings.constraint {
-        // Constraint locals grow on first binding via set_local.
-        if !matches!(holds(m, c, 0, s, s, &[], false), Ok(true)) {
-            x.expand = Expand::Constraint;
-            return x;
-        }
+    if s.get(m.slots.len()).is_some_and(|past| *past == PAST) || !explored(m, s) {
+        x.expand = Expand::Constraint;
+        return x;
     }
     debug_assert!(outs.is_empty());
     let out_of_time = || cx.out_of_time();
@@ -1436,6 +1497,14 @@ fn expand_state(
     x
 }
 
+/// With limits on steps, stored states have one more value at the end. In those
+/// after a step past a limit it is this one, so they are other states than the
+/// same ones after a step within it, and are looked at but not followed.
+const PAST: Value = Value::Bool(true);
+
+/// The last value of the other states.
+const WITHIN: Value = Value::Bool(false);
+
 /// Adds step `o` of unit `u` from state `s` to what the worker found. Returns
 /// the number of the state it leads to, if that is stored already.
 fn add_step(
@@ -1469,6 +1538,10 @@ fn add_step(
             watch_hit(m, &cx.watches[w], s, after, events.as_slice(), progress).map(|h| (w, h))
         })
         .collect();
+    if !m.settings.step_limits.is_empty() && !followed(m, s, &changes, events.as_slice(), progress)
+    {
+        changes.push((m.slots.len() as u32, PAST));
+    }
     let start = b.bytes.len();
     let view = match &m.symmetry {
         Some(sym) => {
@@ -1476,8 +1549,11 @@ fn add_step(
             for (slot, v) in changes.drain(..) {
                 full[slot as usize] = v;
             }
-            let full = sym.canon(m, full);
+            // Only the search knows the mark, so it is no part of the state.
+            let mark = full.split_off(m.slots.len());
+            let mut full = sym.canon(m, full);
             let key = put_key(key(m, (&full).into()).as_ref(), &mut b.bytes);
+            full.extend(mark);
             let view = key + parent.encode_next(&full, &mut b.bytes);
             crate::exec::pool::give(full);
             view
@@ -1632,7 +1708,8 @@ impl<'m> Builder<'m> {
                 });
             }
         }
-        let layout = crate::store::Layout::new(m.slots.len(), m.settings.ignored())
+        let marks = usize::from(!m.settings.step_limits.is_empty());
+        let layout = crate::store::Layout::new(m.slots.len(), marks, m.settings.ignored())
             .with_key(m.settings.view().is_some());
         let keep_steps = needs_steps(m, &init);
         let mut b = Builder {
@@ -1677,10 +1754,11 @@ impl<'m> Builder<'m> {
         assert_eq!(stay, STAY_EVENTS);
         let mut buf = Vec::new();
         for s in init {
-            let s = match &m.symmetry {
+            let mut s = match &m.symmetry {
                 Some(sym) => sym.canon(m, s),
                 None => s,
             };
+            s.extend((0..marks).map(|_| WITHIN));
             buf.clear();
             let key = put_key(key(m, (&s).into()).as_ref(), &mut buf);
             let view = key + crate::store::encode(&s, b.g.states.layout(), &mut buf);
@@ -2474,6 +2552,7 @@ fn walk(m: &Model, init: &[State], cx: &Ctx, seed: u64, r: usize, depth: usize) 
     if let Some(sym) = &m.symmetry {
         s = sym.canon(m, s);
     }
+    s.resize(cx.layout.slots(), WITHIN);
     let mut out = Vec::new();
     for d in 0..=depth {
         let mut bytes = Vec::new();

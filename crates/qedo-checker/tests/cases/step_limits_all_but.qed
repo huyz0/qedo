@@ -1,0 +1,31 @@
+# Two states that only `eaten` tells apart are one, also for a limit on steps.
+model "Shop"
+
+var jar: 0..4 = 0
+var eaten: 0..9 = 0
+var open: bool = true
+
+action Bake(n: 1..2):
+    when open and jar + n <= 4
+    jar += n
+
+action Eat:
+    when jar > 0 and eaten < 9
+    jar -= 1
+    eaten += 1
+
+action Lose:
+    when jar > 0
+    eaten = 0
+
+action Close:
+    open = false
+
+expect "two at once are seen": possible (jar == 2 and open)
+expect "the jar gets full": possible jar == 4
+expect "nothing is baked behind closed doors": always (last step is Bake implies open)
+
+check:
+    ignore all but (jar, open)
+    explore only where jar <= was jar + 1 and eaten == was eaten or last step is Eat
+    deadlock off

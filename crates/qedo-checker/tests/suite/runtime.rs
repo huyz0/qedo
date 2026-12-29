@@ -630,3 +630,254 @@ fn a_question_about_no_copy() {
                action Go:\n    when enabled l[0].Take\n    x = 1\n";
     expect_error(src, "position 0 is outside a list of length 0");
 }
+
+/// The number of states, the rules that fail and whether a limit was met.
+fn limited(src: &str) -> (usize, Vec<String>, bool) {
+    let report = qedo_checker::check(src).unwrap().remove(0);
+    let fails =
+        |r: &&qedo_checker::PropResult| matches!(r.verdict, qedo_checker::Verdict::Fails(_));
+    let failed = report.results.iter().filter(fails);
+    let failed = failed.map(|r| r.name.clone()).collect();
+    (report.states, failed, report.limits.constraint)
+}
+
+const UP: &str = "var x: 0..3 = 0\naction Up:\n    when x < 3\n    x += 1\n";
+
+/// A limit on steps is about each step; what it leads to counts, but not what
+/// comes after it.
+#[test]
+fn limits_on_steps() {
+    let up = |rules: &str, limits: &str| format!("{UP}{rules}check:\n{limits}");
+    // The step to 2 is the last one.
+    let limit = "    explore only where not (was x == 1 and x == 2)\n";
+    let rules = "expect \"a\": always x < 2\nexpect \"b\": always x < 3\n";
+    assert_eq!(limited(&up(rules, limit)), (3, vec!["a".into()], true));
+    // It is no deadlock where that is the only step.
+    assert_eq!(limited(&up("", limit)), (3, vec![], true));
+    // An error in the limit is like false.
+    let error = "    explore only where 1 / (1 - was x) > 0\n";
+    assert_eq!(limited(&up("", error)).0, 3);
+    // No step leads to the start.
+    let start = "    explore only where was x != x\n";
+    assert_eq!(
+        limited(&up("", start)),
+        (4, vec!["no deadlock".into()], false)
+    );
+    // Several lines count together, and so do the parts of one.
+    for both in [
+        "    explore only where x < 2\n    explore only where not (was x == 0 and x == 1)\n",
+        "    explore only where not (was x == 0 and x == 1)\n    explore only where x < 2\n",
+        "    explore only where x < 2 and not (was x == 0 and x == 1)\n",
+    ] {
+        assert_eq!(limited(&up("", both)).0, 2, "{both}");
+    }
+    // A definition with values, which says something about both.
+    let named = "def slow(n: 0..3) = was x + 1 == x and x < n\n";
+    let limit = "    explore only where slow(2)\n";
+    assert_eq!(limited(&up(named, limit)), (3, vec![], true));
+    let states = "    explore only where x < 2\n    explore only where x < 1\n";
+    assert_eq!(limited(&up("", states)).0, 2);
+}
+
+/// A state is the same whether a step within the limits or one past them leads
+/// to it, but only the first is followed.
+#[test]
+fn a_state_on_both_sides_of_a_limit() {
+    let src = |first: &str, second: &str| {
+        format!(
+            "var x: 0..3 = 0\n{first}{second}action End:\n    when x == 2\n    x = 3\n\
+             expect \"r\": always x < 3\ncheck:\n    deadlock off\n    \
+             explore only where not (last step is Far)\n"
+        )
+    };
+    let near = "action Near:\n    when x == 0\n    x = 2\n";
+    let far = "action Far:\n    when x == 0\n    x = 2\n";
+    // 0, 2 twice and 3.
+    for (a, b) in [(near, far), (far, near)] {
+        assert_eq!(limited(&src(a, b)), (4, vec!["r".into()], true));
+    }
+    assert_eq!(limited(&src(far, "")), (2, vec![], true));
+}
+
+/// A run may stay where it is with a step that changes nothing, whatever the
+/// limit says. The step is taken, so nothing else is owed.
+#[test]
+fn a_step_that_changes_nothing_is_within_every_limit() {
+    let src = |fair: &str| {
+        format!(
+            "var x: 0..1 = 0\naction Up ({fair}):\n    x = 1\naction Idle:\n    x = x\n\
+             expect \"later\": eventually x == 1\ncheck:\n    \
+             explore only where x != was x\n    deadlock off\n"
+        )
+    };
+    assert_eq!(limited(&src("unfair")), (2, vec!["later".into()], false));
+    assert_eq!(limited(&src("fair")), (2, vec![], false));
+}
+
+/// States that differ only in what is ignored are one, on each side of a limit.
+#[test]
+fn limits_on_steps_with_ignored_variables() {
+    let src = "var x: 0..2 = 0\nvar n: 0..9 = 0\naction Near:\n    when x < 2\n    x += 1\n\
+               action Far:\n    when x < 2 and n < 9\n    x += 1\n    n += 1\n\
+               check:\n    ignore n\n    deadlock off\n    explore only where n == was n\n";
+    // 0, and 1 and 2 on both sides.
+    assert_eq!(limited(src), (5, vec![], true));
+}
+
+/// The same with `ignore all but`: a step changes something if it changes what
+/// that keeps, or anything else that is no variable.
+#[test]
+fn limits_on_steps_with_what_counts() {
+    let src = |keeps: &str, more: &str| {
+        let within = if more.is_empty() {
+            ""
+        } else {
+            " or last step is One"
+        };
+        format!(
+            "var x: 0..5 = 0\naction Two:\n    when x < 4\n    x += 2\n{more}\
+             check:\n    ignore all but {keeps}\n    deadlock off\n    \
+             explore only where x == was x{within}\n"
+        )
+    };
+    let one = "action One:\n    when x < 5\n    x += 1\n";
+    assert_eq!(limited(&src("x mod 2", "")), (1, vec![], false));
+    assert_eq!(limited(&src("x mod 2", one)), (2, vec![], false));
+    // 0 to 5, and 2 to 5 again past the limit.
+    assert_eq!(limited(&src("x", one)), (10, vec![], true));
+    assert_eq!(limited(&src("x", "")), (2, vec![], true));
+}
+
+/// Random runs stop at a limit on steps too.
+#[test]
+fn a_simulation_stops_at_a_limit_on_steps() {
+    let limit = "check:\n    engine simulate\n    runs 20\n    \
+                 explore only where not (was x == 1 and x == 2)\n";
+    let rules = "expect \"a\": always x < 2\nexpect \"b\": always x < 3\n";
+    let found = limited(&format!("{UP}{rules}{limit}"));
+    assert_eq!(found, (3, vec!["a".into()], true));
+}
+
+/// Copies that behave alike are still one, also after a step past a limit.
+#[test]
+fn limits_on_steps_of_copies() {
+    let src = |symmetry: &str| {
+        format!(
+            "actor W count 3:\n    var n: 0..3 = 0\n    action Up:\n        when n < 3\n        \
+             n += 1\nexpect \"r\": always (sum w in W: w.n) < 4\ncheck:\n    \
+             symmetry {symmetry}\n    \
+             explore only where (sum w in W: w.n) <= 2 or (sum w in W: was w.n) != 2\n"
+        )
+    };
+    // Sums of 0, 1, 2 and, past the limit, 3.
+    let all = 1 + 3 + 6 + 10;
+    assert_eq!(limited(&src("off")), (all, vec![], true));
+    assert_eq!(limited(&src("auto")), (1 + 1 + 2 + 3, vec![], true));
+}
+
+/// A definition that is used twice in a limit counts like one written out.
+#[test]
+fn limits_with_a_definition_twice() {
+    for limit in ["lim", "lim and lim", "one and two"] {
+        let src = format!(
+            "{UP}def lim = x < 2 and was x < 3\ndef one = lim\ndef two = lim\n\
+             check:\n    deadlock off\n    explore only where {limit}\n"
+        );
+        // Only the state 2 is past the limit, however it is reached.
+        assert_eq!(limited(&src).0, 3, "{limit}");
+        let src = src.replace("= 0\n", "= any of 0..3\n");
+        assert_eq!(limited(&src).0, 4, "{limit}");
+    }
+}
+
+/// The graph of a small model shows a state once, also if one step to it is
+/// within a limit and another one is past it.
+#[test]
+fn the_graph_with_limits_on_steps() {
+    let src = "var x: 0..2 = 0\naction Far:\n    when x < 2\n    x += 1\n\
+               action Near:\n    when x < 2\n    x += 1\n\
+               check:\n    deadlock off\n    explore only where not (last step is Far)\n";
+    // What is ignored does not tell states apart.
+    let ignored = src.replace(
+        "Far:\n    when x < 2\n",
+        "Far:\n    when x < 2\n    n += 1\n",
+    );
+    for setting in ["ignore n", "ignore all but x"] {
+        let ignored = format!("var n: 0..9 = 0\n{ignored}    {setting}\n");
+        let report = qedo_checker::check(&ignored).unwrap().remove(0);
+        assert_eq!((report.states, report.graph.unwrap().states.len()), (5, 3));
+    }
+    let report = qedo_checker::check(src).unwrap().remove(0);
+    assert_eq!(report.states, 5);
+    let graph = report.graph.unwrap();
+    assert_eq!(graph.states.len(), 3);
+    assert_eq!(graph.init, [0]);
+    let mut edges = graph.edges;
+    edges.sort_unstable();
+    assert_eq!(edges, [(0, 1, 0), (0, 1, 1), (1, 2, 0), (1, 2, 1)]);
+
+    // A run says where the graph has its states, not where the search did.
+    let rule = "expect \"r\": possible x == 2\n";
+    let report = qedo_checker::check(&format!("{src}{rule}")).unwrap();
+    let text = qedo_checker::json::editor_document(src, &report);
+    let places = text.split("\"at\":").skip(1);
+    let places: Vec<_> = places.map(|t| t.split('}').next().unwrap()).collect();
+    assert_eq!(places, ["0", "1", "2"], "{text}");
+}
+
+/// The run that is shown with symmetric copies stays within the limit until its
+/// last step, also if a step past it leads to the same state.
+#[test]
+fn shown_runs_of_copies_stay_within_limits() {
+    let src = |end: &str, rule: &str| {
+        format!(
+            "actor W count 2:\n    var n: 0..3 = 0\n    action Far:\n        when n == 0\n        n = 1\n    \
+             action Near:\n        when n == 0\n        n = 1\n    action End:\n        when n == 1\n        {end}\n\
+             {rule}check:\n    explore only where not (some w in W: last step is w.Far)\n"
+        )
+    };
+    let runs = [
+        ("n = 2", "expect \"r\": always all w in W: w.n < 2\n"),
+        ("n = 2", "expect \"r\": possible some w in W: w.n == 2\n"),
+        ("fail \"r\"", "check:\n    deadlock off\n"),
+        ("n = 2", ""),
+    ];
+    for (end, rule) in runs {
+        let src = src(end, rule);
+        for src in [&src, &format!("{src}    engine simulate\n    runs 100\n")] {
+            let report = qedo_checker::check(src).unwrap().remove(0);
+            let out = qedo_checker::render(&report);
+            let taken = |name: &str| {
+                [1, 2]
+                    .iter()
+                    .any(|c| out.contains(&format!(". W[{c}].{name}")))
+            };
+            assert!(taken("Near") && !taken("Far"), "{src}{out}");
+        }
+    }
+    // The last step can be the one past the limit.
+    let rule = "expect \"r\": always not (some w in W: last step is w.Far)\n";
+    let report = qedo_checker::check(&src("n = 2", rule)).unwrap().remove(0);
+    let out = qedo_checker::render(&report);
+    assert!(out.contains("1. W[1].Far"), "{out}");
+}
+
+/// A step that changes only what is ignored changes nothing, whichever value
+/// the search met first.
+#[test]
+fn limits_with_ignored_variables() {
+    let first = "action First:\n    when n == 0\n    n = 1\n";
+    let a = "action A:\n    when n == 0\n    x = 3\n    n = 1\n";
+    for (one, two) in [(first, a), (a, first)] {
+        for start in ["First", "A"] {
+            for engine in ["", "    engine simulate\n    runs 200\n"] {
+                let src = format!(
+                    "var x: 0..9 = 5\nvar n: 0..3 = 0\n{one}{two}action Far:\n    when n == 1\n    x = 5\n\
+                     action B:\n    when n == 1\n    n = 2\nexpect \"r\": never {start} then Far then B\n\
+                     check:\n    deadlock off\n    ignore x\n    explore only where not (last step is Far)\n{engine}"
+                );
+                assert_eq!(limited(&src).1, ["r"], "{src}");
+            }
+        }
+    }
+}

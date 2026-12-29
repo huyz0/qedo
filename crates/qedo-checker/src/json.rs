@@ -11,7 +11,7 @@
 
 use crate::explore::{State, Trace, Verdict};
 use crate::ir::*;
-use crate::report::{describe_step, Report};
+use crate::report::{describe_step, Report, StateGraph};
 use crate::ty::Beyond;
 use crate::value::{Names, Value};
 use qedo_core::ast::{Expr, ExprKind, ItemKind, ViewItem};
@@ -782,7 +782,7 @@ fn check(w: &mut W, src: &str, lines: &LineIndex, m: &Model, roles: &[Role], r: 
         }
         w.key("trace");
         match trace {
-            Some(t) => self::trace(w, m, roles, t, r.graph.is_some()),
+            Some(t) => self::trace(w, m, roles, t, r.graph.as_ref()),
             None => w.raw("null"),
         }
         w.close('}');
@@ -827,7 +827,7 @@ fn check(w: &mut W, src: &str, lines: &LineIndex, m: &Model, roles: &[Role], r: 
     w.close('}');
 }
 
-fn trace(w: &mut W, m: &Model, roles: &[Role], t: &Trace, graph: bool) {
+fn trace(w: &mut W, m: &Model, roles: &[Role], t: &Trace, graph: Option<&StateGraph>) {
     w.open('{');
     w.key("loop_start");
     match t.loop_start {
@@ -867,9 +867,9 @@ fn trace(w: &mut W, m: &Model, roles: &[Role], t: &Trace, graph: bool) {
         state(w, m, roles, &step.state);
         // The graph can show it with other names or ignored values, and more
         // than one state that looks the same: a loop's counter is not shown.
-        if let Some(at) = step.at.filter(|_| graph) {
+        if let Some((graph, at)) = graph.zip(step.at) {
             w.key("at");
-            w.num(at);
+            w.num(graph.places[at as usize]);
         }
         w.close('}');
     }

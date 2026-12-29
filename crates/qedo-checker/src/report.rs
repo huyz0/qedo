@@ -40,6 +40,8 @@ pub struct StateGraph {
     pub init: Vec<u32>,
     /// From, to and the unit that took the step.
     pub edges: Vec<(u32, u32, u32)>,
+    /// Where each state of the search is in `states`.
+    pub places: Vec<u32>,
 }
 
 /// Inline JSON budget. Interactive clients can request the original compact
@@ -51,18 +53,29 @@ fn small_graph(g: &explore::Graph) -> Option<StateGraph> {
     if g.states.len() > MAX_GRAPH_STATES {
         return None;
     }
+    // A state is shown once, also if it is stored twice.
+    let alike = g.alike();
+    let shown: Vec<u32> = (0..)
+        .zip(&alike)
+        .filter(|(s, a)| s == *a)
+        .map(|(s, _)| s)
+        .collect();
+    let place = |a: &u32| shown.partition_point(|t| t < a) as u32;
+    let places: Vec<u32> = alike.iter().map(place).collect();
+    let place = |s: u32| places[s as usize];
     let mut edges = Vec::new();
     for s in 0..g.states.len() as u32 {
         for e in g.out(s) {
             if e.unit != explore::STUTTER {
-                edges.push((s, e.to, e.unit));
+                edges.push((place(s), place(e.to), e.unit));
             }
         }
     }
     Some(StateGraph {
-        states: (0..g.states.len() as u32).map(|s| g.state(s)).collect(),
-        init: g.init.clone(),
+        states: shown.iter().map(|&s| g.state(s)).collect(),
+        init: g.init.iter().map(|&s| place(s)).collect(),
         edges,
+        places,
     })
 }
 

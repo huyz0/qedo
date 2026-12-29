@@ -2347,8 +2347,7 @@ impl<'a> Compiler<'a> {
                                 let mut cx = Cx::new(None);
                                 cx.property = true;
                                 let c = self.expr(&mut cx, v);
-                                self.state_only(&c, "`explore only where`");
-                                self.m.settings.constraint = Some(c);
+                                self.limit(&c, &mut HashSet::new());
                             } else if key == ["ignore", "all", "but"] {
                                 self.all_but(v);
                             } else if key == ["ignore"] {
@@ -2443,6 +2442,27 @@ impl<'a> Compiler<'a> {
                 e.span,
                 format!("{place} is about one state, so it cannot use `was` or `last step is`"),
             );
+        }
+    }
+
+    /// Adds a condition of `explore only where`: each part of it is about the
+    /// states or about the steps.
+    fn limit(&mut self, e: &E, seen: &mut HashSet<u32>) {
+        if !crate::explore::step_sensitive(&self.m.defs, e) {
+            self.m.settings.constraint.push(e.clone());
+            return;
+        }
+        match &e.k {
+            K::Binary(BinaryOp::And, a, b) => {
+                self.limit(a, seen);
+                self.limit(b, seen);
+            }
+            K::Call(def, args) if args.is_empty() && seen.insert(*def) => {
+                let body = self.m.defs[*def as usize].body.clone();
+                self.limit(&body, seen);
+                seen.remove(def);
+            }
+            _ => self.m.settings.step_limits.push(e.clone()),
         }
     }
 

@@ -248,7 +248,7 @@ is an error.
 The search covers rules about the states of a run and about its first state. It
 does not yet cover `was`, `conserved`, `possible`, deadlocks and runtime errors
 in steps. A run ends where a step has an error. Unlike the proof, the search
-respects `explore only where`. It ignores `max depth`, since `--steps` says how
+respects `explore only where`, if it is not about steps (`was`). It ignores `max depth`, since `--steps` says how
 far to look.
 
 ## What it covers
