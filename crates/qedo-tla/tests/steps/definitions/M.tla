@@ -15,6 +15,8 @@ Up(n) == IF n = 0 THEN x ELSE Down(n) + 1
 Down(n) == Up(n - 1) + y
 Inner == LET a == x b(n) == a + n + y IN b(a) + Use(b, 1)
 Mixed(v) == LET old == x IN v + old'
+Sums(q) == x + y + q
+More(q) == Sums(q) + 1
 I(k) == INSTANCE A WITH z <- x + k
 
 Init == x = 0 /\ y = 1
@@ -28,5 +30,9 @@ Next == \/ Is(1) /\ Sum' < 5 /\ Far' # Far
         \/ Is(0) /\ I(y)!Big' /\ I(1)!Twice' > 0
         \/ Is(1) /\ \E n \in {Sum', 1} : n = x' /\ {m \in {1, 2} : m > Add(m)'} = {}
         \/ Is(1) /\ (LET s == Sum' t(n) == n + Sum IN t(s)) > 2 /\ (LET s == Sum IN s)' > 1
+        \/ Is(2) /\ Sums(Sums(1))' < 9 /\ Sums(More(1))' # 1 /\ Use(LAMBDA q : Sums(q) + 1, Sums(1))' > 0
+        \/ \E n \in {1, 2} : x' = n /\ y' = (IF LET A == x' = n IN ENABLED (A /\ UNCHANGED y) THEN 1 ELSE 0)
+        \/ Is(1) /\ \A n \in {1, 2} : LET own(q) == Sums(q) + n IN own(own(1))' > (LET E == ENABLED (x' = n) IN 3)
+        \/ \E n \in {1, 2} : x' = n /\ y' = (IF LET A == x' = n  E == ENABLED (A /\ UNCHANGED y) IN E THEN 2 ELSE 0)
 Limits == x < 4 /\ y < 3
 ====

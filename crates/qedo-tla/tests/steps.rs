@@ -36,6 +36,12 @@ Loop(n) == IF n = 0 THEN x' = 1 ELSE Loop(n - 1)
 Same(n) == x
 Two == <<x, y>>
 Set(n) == x' = n
+New == x'
+New2 == New
+Me == x
+Is(a, b) == a = b
+Sets[n \\in 1..2] == x' = n
+First(a, b) == IF a THEN b ELSE 0
 RECURSIVE Self
 Self == Self
 ";
@@ -49,12 +55,13 @@ fn read(defs: &str, next: &str) -> Result<(Spec, Vec<Plain>), String> {
     Ok((spec, branches))
 }
 
-fn read_start(defs: &str, start: &str) -> Result<Vec<Plain>, String> {
+fn read_start(defs: &str, start: &str) -> Result<(Spec, Vec<Plain>), String> {
     let text =
         format!("{HEAD}{defs}Start == {start}\nNext == TRUE\n\\* cfg\nINIT Start\nNEXT Next");
     let mut spec = model(&text)?;
     let time = time::read(&mut spec).map_err(|problem| problem.render())?;
-    starts(&mut spec, &time.init).map_err(|problem| problem.render())
+    let branches = starts(&mut spec, &time.init).map_err(|problem| problem.render())?;
+    Ok((spec, branches))
 }
 
 /// Each branch in a line: `E` for `\E`, `new_x` for one that gives `x` its value, `.` for a
@@ -254,11 +261,19 @@ fn shapes() {
             "x' < 1 /\\ x' = 0 /\\ y' = 0",
             "! `x'` has no value here yet",
         ),
+        // TLC looks through names for what gets a value.
+        ("New = 1 /\\ New2 \\in {New} /\\ y' = 0", "new_x . x y"),
+        ("(LET n == Me' IN n = 1) /\\ y' = 0", "x y"),
+        ("Is(Me', 1) /\\ y' = 0", "x y"),
+        ("~(x' = 1) /\\ y' = 0", "! `x'` has no value here yet"),
         (
-            "Up(1)' = 0 /\\ x' = 0 /\\ y' = 0",
+            "~(x' = 1 /\\ x = 0) /\\ y' = 0",
             "! `x'` has no value here yet",
         ),
-        ("~(x' = 1) /\\ y' = 0", "! `x'` has no value here yet"),
+        (
+            "~(\n  /\\ x' = 1\n  /\\ x = 0) /\\ y' = 0",
+            "! `x'` has no value here yet",
+        ),
         (
             "y' = 0 /\\ CASE x = 0 -> x' = 1 [] x = 1 -> x' = 2",
             "y [x / [x / ! none of the conditions of this `CASE` is true]]",
@@ -269,7 +284,7 @@ fn shapes() {
         ),
         // After a mistake, nothing is left over for the next branch.
         (
-            "(IF x = 0 THEN x' = 1 ELSE x = 1) /\\ y' = Ap(Add, y)'",
+            "(IF x = 0 THEN x' = 1 ELSE x = 1) /\\ y' = (Same(1) + y)'",
             ". ! `y'` has no value here yet | . . ! `x'` has no value here yet",
         ),
     ] {
@@ -279,6 +294,90 @@ fn shapes() {
         }
     }
     assert!(wrong.is_empty(), "\n{wrong}");
+}
+
+const MAYBE: &str = "TLC may not need it here";
+
+/// The start gives a value with `x = 1`.
+#[test]
+fn start_shapes() {
+    let mut wrong = String::new();
+    for (start, expected) in [
+        ("x = 1 /\\ y = x", "new_x x y"),
+        ("x \\in {1, 2} /\\ y \\in {0}", "new_x? new_y x y"),
+        ("(x = 1 \\/ x = 2) /\\ y = 0", "x y | x y"),
+        ("(\\E n \\in {1, 2} : x = n) /\\ y = 0", "E x y"),
+        (
+            "y = 0 /\\ IF y = 0 THEN x = 1 ELSE x \\in {1, 2}",
+            "new_y . y x | new_y . new_x? y x",
+        ),
+        (
+            "y = 0 /\\ (y = 0 => x = 1)",
+            "new_y . y x | new_y . ! the start does not say what `x` is",
+        ),
+        ("x = 1 /\\ x < 2 /\\ y = 0", "new_x . x y"),
+        ("Me = 1 /\\ y = 0", "x y"),
+        ("x < 2 /\\ x = 1 /\\ y = 0", "! `x` has no value here yet"),
+        ("x = 1", "! the start does not say what `y` is"),
+    ] {
+        let found = read_start("", start).unwrap_or_else(|message| panic!("{message}"));
+        let (spec, branches) = found;
+        let lines = branches.iter().map(|branch| body(&spec, &branch.body));
+        let found = lines.collect::<Vec<_>>().join(" | ");
+        if found != expected {
+            wrong += &format!("{start}\n  {found}\n  {expected}\n");
+        }
+    }
+    assert!(wrong.is_empty(), "\n{wrong}");
+    let maybe = "x = 1 /\\ y = (IF x = 1 THEN 1 ELSE y)";
+    let Err(message) = read_start("", maybe) else {
+        panic!("it is refused");
+    };
+    assert!(message.contains(MAYBE), "{message}");
+}
+
+/// A mistake in a definition of another file.
+#[test]
+fn places() {
+    let a = format!(
+        "---- MODULE A ----\nEXTENDS Naturals\n{}VARIABLE y\nP == y' > 0\nQ(a) == a > 0\nR == y > 0\n====",
+        "\n".repeat(399)
+    );
+    for (next, expected) in [
+        ("P", "A.tla 403"),
+        ("Q(y' + 1)", "M.tla 5"),
+        ("Q(y')", "A.tla 404"),
+        // All of `R` is about the new state, so its use says it.
+        ("R'", "M.tla 5"),
+        (
+            "(\\A i \\in {1} : P)",
+            "A.tla: error: `y'` has no value here yet\n   --> 403:6",
+        ),
+    ] {
+        let module = format!(
+            "---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\nINSTANCE A\nNext == x' = 1 /\\ {next} /\\ y' = 1\n\
+             Init == x = 0 /\\ y = 0\n===="
+        );
+        let find = |name: &str| match name {
+            "M" => Some(module.clone()),
+            "A" => Some(a.clone()),
+            _ => None,
+        };
+        let mut spec = flatten_text(&find, "INIT Init\nNEXT Next").unwrap();
+        let action = time::read(&mut spec).unwrap().next.unwrap().action;
+        let found = match plain(&mut spec, &action) {
+            Err(problem) => problem.render(),
+            Ok(branches) => {
+                let Some(Item::Fail(place, _)) = branches[0].body.items.last() else {
+                    panic!("{next}");
+                };
+                let file = &spec.files[place.file.at()];
+                let before = &file.text[..place.span.start as usize];
+                format!("{}.tla {}", file.name, before.lines().count())
+            }
+        };
+        assert!(found.starts_with(expected), "{next}: {found}");
+    }
 }
 
 /// What Qedo cannot take.
@@ -299,8 +398,23 @@ fn messages() {
         ),
         (
             "(\\A i \\in {1} : x' = i) /\\ y' = 0",
-            "`x'` has no value here yet",
+            "help: write it with `/\\`, `\\/`, `\\E` and `IF`",
         ),
+        // Maybe TLC needs no value here.
+        ("Up(1)' = 0 /\\ x' = 0 /\\ y' = 0", MAYBE),
+        ("y' = (IF x = 0 THEN 1 ELSE x') /\\ x' = 0", MAYBE),
+        ("y' = (CASE x = 0 -> 1 [] x' = 0 -> 2) /\\ x' = 0", MAYBE),
+        ("~(x = 0 /\\ x' = 2) /\\ x' = 0 /\\ y' = 0", MAYBE),
+        (
+            "~(\n  /\\ x = 0\n  /\\ x' = 2) /\\ x' = 0 /\\ y' = 0",
+            MAYBE,
+        ),
+        ("y' = First(x = 1, x') /\\ x' = 0", MAYBE),
+        ("y' = [n \\in {} |-> x'] /\\ x' = 0", MAYBE),
+        ("y' = {n \\in {} : n = x'} /\\ x' = 0", MAYBE),
+        ("y' = {x' : n \\in {}} /\\ x' = 0", MAYBE),
+        ("~(\\E n \\in {} : n = x') /\\ x' = 0 /\\ y' = 0", MAYBE),
+        ("(\\E n \\in {1} : Sets[n]) /\\ y' = 0", MAYBE),
     ] {
         match read("", next) {
             Ok(_) => panic!("{next}"),
@@ -312,6 +426,12 @@ fn messages() {
 /// Long and deep steps end soon with a message or a result.
 #[test]
 fn time() {
+    // Without optimization, each term needs much more stack.
+    let run = std::thread::Builder::new().stack_size(16 << 20);
+    run.spawn(ends_soon).unwrap().join().unwrap();
+}
+
+fn ends_soon() {
     let check = |defs: &str, next: &str, expected: Result<usize, &str>| {
         let start = Instant::now();
         let about: String = next.chars().take(60).collect();
@@ -402,6 +522,29 @@ fn time() {
         text
     };
     check(&chain(40), &format!("{done}\n  /\\ D39' > 0"), Ok(1));
+    let around = |step: &str| format!("LET k == 1 IN{step}");
+    check(
+        &chain(40),
+        &around(&format!("{done}\n  /\\ D39' > k")),
+        Ok(1),
+    );
+    // Many that are not inside of each other.
+    let many: String = (0..60).map(|i| format!("D{i} == x\n")).collect();
+    let uses: String = (0..60).map(|i| format!(" + D{i}'")).collect();
+    check(&many, &format!("{done}\n  /\\ 0{uses} > 0"), Ok(1));
+    // Definitions with `'` inside of each other.
+    let primed = |count: usize, brackets: usize| {
+        let mut text = "D0 == x'\n".to_string();
+        let (open, close) = ("{".repeat(brackets), "}".repeat(brackets));
+        for i in 1..count {
+            text += &format!("D{i} == {open}D{}{close}\n", i - 1);
+        }
+        text
+    };
+    let deep = Err("too many definitions inside");
+    check(&primed(50, 1), &format!("{done}\n  /\\ D49 # 1"), Ok(1));
+    check(&primed(3000, 1), &format!("{done}\n  /\\ D2999 # 1"), deep);
+    check(&primed(40, 50), &format!("{done}\n  /\\ D39 # 1"), deep);
     // Long rows in each of them, which are no deeper for the stack.
     for more in [" \\cup x", "[1]", ".a"] {
         let mut text = "D0 == x\n".to_string();
@@ -420,7 +563,7 @@ fn time() {
         format!("y' = 0 /\\ CASE {}", arms.collect::<Vec<_>>().join(" [] "))
     };
     check("", &cases(50), Ok(1));
-    check("", &cases(51), Err("too many `IF`s and `\\/`s in a row"));
+    check("", &cases(51), Err("too many choices in a row"));
 }
 
 /// Long starts take no longer than long steps.
@@ -454,7 +597,7 @@ fn starts_in_time() {
     ] {
         let about: String = text.chars().take(60).collect();
         assert_eq!(
-            read_start("", &text).map(|all| all.len()),
+            read_start("", &text).map(|(_, all)| all.len()),
             Ok(count),
             "{about}"
         );
@@ -468,10 +611,10 @@ fn starts_in_time() {
             .map(|v| lines(&format!("(FALSE \\/ {v} = 0)"), 1));
         let each: String = each.collect();
         let defs = format!("VARIABLES {}\n", names.join(", "));
-        read_start(&defs, &(lines(values, 1) + &each)).map(|all| all.len())
+        read_start(&defs, &(lines(values, 1) + &each)).map(|(_, all)| all.len())
     };
     assert_eq!(choices(50), Ok(1));
     let message = choices(51).expect_err("it has a limit");
-    let expected = "too many `IF`s and `\\/`s in a row";
+    let expected = "too many choices in a row";
     assert!(message.contains(expected), "{message}");
 }

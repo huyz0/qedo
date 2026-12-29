@@ -18,7 +18,7 @@ use crate::branches::{self, Call};
 use crate::flat::{Flat, FlatBody, Level, Source, Spec};
 use crate::names::*;
 use crate::ops::OPS;
-use crate::write_out::{Bounds, Goal, Part, Writer};
+use crate::write_out::{problem, Bounds, Goal, Part, Uses, Writer};
 use qedo_core::span::Span;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
@@ -28,6 +28,9 @@ const MAX_BRANCHES: usize = 1000;
 
 /// How many choices, such as `IF` and `\/`, may stand in a row or inside each other.
 const MAX_DEPTH: usize = 50;
+
+/// How deep the terms and the definitions in them may be. Each of these needs some stack.
+const MAX_NESTED: usize = 500;
 
 /// One thing that can happen in a step.
 #[derive(Clone, Debug)]
@@ -157,8 +160,15 @@ const NO_CASE: &str = "none of the conditions of this `CASE` is true";
 /// Why a term has no value.
 enum Stop {
     /// TLC stops here with a mistake.
-    Fail(Span, String),
+    Fail(Fail),
     Problem(Box<Problem>),
+}
+
+struct Fail {
+    place: Place,
+    message: String,
+    /// Whether TLC may skip this, as an arm of an `IF`.
+    is_maybe: bool,
 }
 
 impl From<Box<Problem>> for Stop {
@@ -200,12 +210,20 @@ struct Steps<'a> {
     reads: Vec<Option<bool>>,
     /// The definitions in which variables have the values of `known`.
     copies: HashMap<DefId, DefId>,
-    /// The copies around a copy that it uses.
-    outer: HashMap<DefId, BTreeSet<DefId>>,
-    /// The copies that are being read, from the outside in.
-    open: Vec<DefId>,
-    /// Copies that are arguments themselves. The term around must name them.
-    arguments: Vec<DefId>,
+    /// For each finished copy that stands around a whole part: when it was finished, and which others
+    /// of these it uses.
+    needs: HashMap<DefId, (usize, BTreeSet<DefId>)>,
+    /// The copies that the part uses, and then those that each copy uses that is being read.
+    used: Vec<BTreeSet<DefId>>,
+    /// The `LET`s inside of the part that are open. The copies of their definitions belong there.
+    scopes: Vec<Vec<DefId>>,
+    /// The place in `scopes` for each of these definitions.
+    homes: HashMap<DefId, usize>,
+    /// Whether TLC may skip what is read now.
+    is_maybe: bool,
+    /// How many terms and how many definitions are open.
+    nested: usize,
+    open_defs: usize,
     depth: usize,
     /// Where the branch is.
     end: Place,
@@ -224,9 +242,13 @@ impl<'a> Steps<'a> {
             is_new: false,
             reads: Vec::new(),
             copies: HashMap::new(),
-            outer: HashMap::new(),
-            open: Vec::new(),
-            arguments: Vec::new(),
+            needs: HashMap::new(),
+            used: Vec::new(),
+            scopes: Vec::new(),
+            homes: HashMap::new(),
+            is_maybe: false,
+            nested: 0,
+            open_defs: 0,
             depth: 0,
             end: Place {
                 file: FileId(0),
@@ -237,12 +259,17 @@ impl<'a> Steps<'a> {
 
     fn know(&mut self, known: Known) {
         self.known = known;
-        self.copies.clear();
+        self.forget();
     }
 
     fn give(&mut self, id: SymbolId, value: Value) {
         self.known.insert(id, value);
+        self.forget();
+    }
+
+    fn forget(&mut self) {
         self.copies.clear();
+        self.needs.clear();
     }
 
     /// Whether there are not too many branches.
@@ -456,8 +483,11 @@ impl<'a> Steps<'a> {
 
     fn deeper(&mut self, place: Place) -> Result<()> {
         if self.depth == MAX_DEPTH {
-            let help = "make it simpler";
-            let message = "this has too many `IF`s and `\\/`s in a row";
+            let help = "an `IF` or `CASE` as the value of a variable does not count, as in \
+                        `x' = CASE …`";
+            let message =
+                "this has too many choices in a row, such as `IF`, `\\/` and the arms of \
+                           a `CASE`";
             return self.writer.problem(place.span, message, help);
         }
         self.depth += 1;
@@ -737,9 +767,8 @@ impl<'a> Steps<'a> {
                 ("/\\", args) => Ok(self.more(args.iter().cloned())),
                 ("=" | "\\in", [left, right]) => {
                     let id = match &*left.kind {
-                        TermKind::Op(own, args) if own.name == "'" => self.variable(&args[0]),
                         _ if self.is_start => self.variable(left),
-                        _ => None,
+                        _ => self.new_variable(left),
                     };
                     match id {
                         Some(id) if !self.known.contains_key(&id) => {
@@ -833,10 +862,12 @@ impl<'a> Steps<'a> {
 
     fn stopped(&self, stop: Stop) -> Result<Kind> {
         match stop {
-            Stop::Fail(span, message) => {
-                let place = self.writer.place(span);
-                Ok(Kind::Items(vec![Item::Fail(place, message)]))
+            Stop::Fail(fail) if fail.is_maybe => {
+                let help = "TLC may not need it here, but Qedo cannot tell. Give the variable its \
+                            value further to the left";
+                problem(self.writer.spec, fail.place, fail.message, help)
             }
+            Stop::Fail(fail) => Ok(Kind::Items(vec![Item::Fail(fail.place, fail.message)])),
             Stop::Problem(problem) => Err(problem),
         }
     }
@@ -898,22 +929,29 @@ impl<'a> Steps<'a> {
 
     /// The variable that `term` is, maybe through names.
     fn variable(&self, term: &Term) -> Option<SymbolId> {
-        let mut term = term;
-        loop {
-            match &*term.kind {
-                TermKind::Symbol(id, _) => return self.variables.contains(id).then_some(*id),
-                TermKind::Use { def, .. } => {
-                    let flat = &self.writer.spec.defs[def.at()];
-                    match &flat.body {
-                        FlatBody::Term(body) if flat.params.is_empty() && !flat.recursive => {
-                            term = body;
-                        }
-                        _ => return None,
-                    }
-                }
-                _ => return None,
+        match &*self.behind_names(term).kind {
+            TermKind::Symbol(id, _) => self.variables.contains(id).then_some(*id),
+            _ => None,
+        }
+    }
+
+    /// The variable whose new value `term` is, maybe through names.
+    fn new_variable(&self, term: &Term) -> Option<SymbolId> {
+        match &*self.behind_names(term).kind {
+            TermKind::Op(own, args) if own.name == "'" => self.variable(&args[0]),
+            _ => None,
+        }
+    }
+
+    fn behind_names<'b>(&'b self, mut term: &'b Term) -> &'b Term {
+        while let TermKind::Use { def, .. } = &*term.kind {
+            let flat = &self.writer.spec.defs[def.at()];
+            match &flat.body {
+                FlatBody::Term(body) if flat.params.is_empty() && !flat.recursive => term = body,
+                _ => break,
             }
         }
+        term
     }
 
     /// Whether this can be written out.
@@ -946,7 +984,7 @@ impl<'a> Steps<'a> {
     fn is_condition(&mut self, term: &Term) -> Result<bool> {
         match self.part(term) {
             Ok(_) => Ok(true),
-            Err(Stop::Fail(..)) => Ok(false),
+            Err(Stop::Fail(_)) => Ok(false),
             Err(Stop::Problem(problem)) => Err(problem),
         }
     }
@@ -960,7 +998,7 @@ impl<'a> Steps<'a> {
         match self.part(term) {
             Ok(part) => Ok(Kind::Items(vec![Item::When(part)])),
             // TLC looks for a new value in these.
-            Err(Stop::Fail(span, message)) => match &*term.kind {
+            Err(Stop::Fail(fail)) => match &*term.kind {
                 TermKind::Op(own, sides) if own.name == "\\/" => self.or(sides),
                 TermKind::List { and: false, items } => self.or(items),
                 TermKind::Action {
@@ -996,11 +1034,11 @@ impl<'a> Steps<'a> {
                         self.todo(inner),
                     ]))
                 }
-                _ if self.is_simple(term) => self.stopped(Stop::Fail(span, message)),
+                _ if self.is_simple(term) => self.stopped(Stop::Fail(fail)),
                 _ => {
                     let help = "write it with `/\\`, `\\/`, `\\E` and `IF`, so that it is clear \
                                 which value a variable gets";
-                    self.writer.problem(span, message, help)
+                    problem(self.writer.spec, fail.place, fail.message, help)
                 }
             },
             Err(stop) => self.stopped(stop),
@@ -1023,31 +1061,71 @@ impl<'a> Steps<'a> {
 
     /// `term` without anything about steps, and with the `LET`s that it needs.
     fn part(&mut self, term: &Term) -> Read<Part> {
-        // A term without a value may have left some, and copies that are not finished.
-        self.arguments.clear();
-        let term = self.term(term).inspect_err(|_| self.copies.clear())?;
-        let term = self.with_arguments(term);
+        // A term without a value may have left some.
+        self.used = vec![BTreeSet::new()];
+        self.scopes.clear();
+        self.homes.clear();
+        self.is_maybe = false;
+        (self.nested, self.open_defs) = (0, 0);
+        let term = self.term(term).inspect_err(|_| self.forget())?;
+        // One `LET` for all copies, as they can use each other.
+        let mut waiting: Vec<_> = self.used.remove(0).into_iter().collect();
+        let mut copies = BTreeMap::new();
+        while let Some(copy) = waiting.pop() {
+            let (finished, needs) = &self.needs[&copy];
+            if copies.insert(*finished, copy).is_none() {
+                self.writer.spend(needs.len(), term.span)?;
+                waiting.extend(needs);
+            }
+        }
+        let term = let_in(copies.into_values().collect(), term);
         Ok(self.writer.part(&term)?)
     }
 
-    /// The copies that are arguments in `term` get their `LET` here.
-    fn with_arguments(&mut self, term: Term) -> Term {
-        let copies = std::mem::take(&mut self.arguments);
-        self.with_copies(term, copies)
+    /// `read` with a place for the copies of `defs`, which stand in a `LET` around it.
+    fn with_scope<T>(
+        &mut self,
+        defs: impl IntoIterator<Item = DefId>,
+        read: impl FnOnce(&mut Self) -> Read<T>,
+    ) -> Read<(T, Vec<DefId>)> {
+        let at = self.scopes.len();
+        self.homes.extend(defs.into_iter().map(|def| (def, at)));
+        self.scopes.push(Vec::new());
+        let found = read(self)?;
+        let copies = self.scopes.pop().expect("it was added");
+        // They have no meaning anywhere else.
+        self.copies.retain(|_, copy| !copies.contains(copy));
+        Ok((found, copies))
     }
 
-    /// A `LET` with these copies. A copy that is open has its `LET` further out.
-    fn with_copies(&mut self, term: Term, copies: Vec<DefId>) -> Term {
-        let (open, copies): (BTreeSet<_>, BTreeSet<_>) = copies
-            .into_iter()
-            .partition(|copy| self.open.contains(copy));
-        if let Some(last) = self.open.last() {
-            let inner = copies.iter().filter_map(|copy| self.outer.get(copy));
-            let mut needs: BTreeSet<_> = inner.flatten().copied().chain(open).collect();
-            needs.remove(last);
-            self.outer.entry(*last).or_default().extend(needs);
+    /// `read` for what TLC may skip.
+    fn maybe<T>(&mut self, is_maybe: bool, read: impl FnOnce(&mut Self) -> Read<T>) -> Read<T> {
+        let before = self.is_maybe;
+        self.is_maybe |= is_maybe;
+        let found = read(self)?;
+        self.is_maybe = before;
+        Ok(found)
+    }
+
+    /// Those of `defs` that `body` and `copies` can need. What speaks of steps is written out, but not
+    /// in `ENABLED`.
+    fn still_used(&mut self, defs: &[DefId], body: &Term, copies: &[DefId]) -> Result<Vec<DefId>> {
+        let mut left: Vec<_> = defs.to_vec();
+        left.retain(|def| self.writer.is_marked_def(*def));
+        if left.is_empty() {
+            return Ok(defs.to_vec());
         }
-        let_in(copies.into_iter().collect(), term)
+        let mut uses = Uses::default();
+        self.writer.uses(body, &mut uses)?;
+        let others = defs.iter().filter(|def| !left.contains(def));
+        for def in others.chain(copies) {
+            self.writer.uses_of(*def, &mut uses)?;
+        }
+        while let Some(at) = left.iter().position(|def| uses.has(*def)) {
+            self.writer.uses_of(left.remove(at), &mut uses)?;
+        }
+        let is_used = |def: &DefId| !left.contains(def);
+        Ok(defs.iter().copied().filter(is_used).collect())
     }
 
     fn special(&mut self, term: &Term) -> Read<Option<Term>> {
@@ -1079,6 +1157,22 @@ impl<'a> Steps<'a> {
     }
 
     fn other(&mut self, term: &Term) -> Read<Term> {
+        if self.nested == MAX_NESTED {
+            return Ok(self.too_deep(term.span)?);
+        }
+        self.nested += 1;
+        let found = self.one(term)?;
+        self.nested -= 1;
+        Ok(found)
+    }
+
+    fn too_deep<T>(&self, span: Span) -> Result<T> {
+        let message = "this uses too many definitions inside of each other";
+        self.writer.problem(span, message, "make the step simpler")
+    }
+
+    /// A term that is no row.
+    fn one(&mut self, term: &Term) -> Read<Term> {
         if let Some(found) = self.special(term)? {
             return Ok(found);
         }
@@ -1095,7 +1189,11 @@ impl<'a> Steps<'a> {
                         let name = &self.writer.spec.symbols[id.at()].name;
                         let dash = if self.is_start { "" } else { "'" };
                         let message = format!("`{name}{dash}` has no value here yet");
-                        return Err(Stop::Fail(term.span, message));
+                        return Err(Stop::Fail(Fail {
+                            place: self.writer.place(term.span),
+                            message,
+                            is_maybe: self.is_maybe,
+                        }));
                     }
                 }
             }
@@ -1103,28 +1201,41 @@ impl<'a> Steps<'a> {
             TermKind::Op(..) => return self.enabled(term),
             TermKind::Free { .. } => return self.enabled(term),
             TermKind::Use { def, args, .. } => return self.call(term, *def, args),
-            TermKind::Local(..) => {
-                let outer = std::mem::take(&mut self.arguments);
-                let found = Term::new(term.kind.map(self)?, term.span);
-                let found = self.with_arguments(found);
-                self.arguments = outer;
-                return Ok(found);
-            }
             TermKind::Lambda(_, body) => {
                 if self.writer.is_marked(body)? {
                     let help = "write what it does in the place where it is used";
                     let message = "Qedo cannot import a `LAMBDA` about a step";
                     return Ok(self.writer.problem(term.span, message, help)?);
                 }
-                term.kind.map(self)?
+                self.maybe(true, |steps| term.kind.map(steps))?
             }
             TermKind::Let { defs, body, .. } => {
-                let body = self.term(body)?;
-                // What speaks of steps is written out.
-                let defs = defs.iter().copied();
-                let defs = defs.filter(|def| !self.writer.is_marked_def(*def));
-                return Ok(let_in(defs.collect(), body));
+                let own = defs.iter().copied();
+                let (body, copies) = self.with_scope(own, |steps| steps.term(body))?;
+                let mut defs = self.still_used(defs, &body, &copies)?;
+                defs.extend(copies);
+                return Ok(let_in(defs, body));
             }
+            TermKind::List { and, items } => {
+                let items = items.iter().enumerate();
+                let items = items.map(|(at, item)| self.maybe(at > 0, |steps| steps.term(item)));
+                TermKind::List {
+                    and: *and,
+                    items: items.collect::<Read<_>>()?,
+                }
+            }
+            TermKind::If([test, then, other]) => {
+                let test = self.term(test)?;
+                let arms = |steps: &mut Self| Ok((steps.term(then)?, steps.term(other)?));
+                let (then, other) = self.maybe(true, arms)?;
+                TermKind::If([test, then, other])
+            }
+            TermKind::Case { .. }
+            | TermKind::Quantified { .. }
+            | TermKind::Choose { .. }
+            | TermKind::Filter { .. }
+            | TermKind::Each { .. }
+            | TermKind::Function { .. } => self.maybe(true, |steps| term.kind.map(steps))?,
             kind => kind.map(self)?,
         };
         Ok(Term::new(kind, term.span))
@@ -1160,29 +1271,27 @@ impl<'a> Steps<'a> {
             }
             return self.written_out(term, def, args);
         }
-        let copy = match self.is_new && self.reads(def) {
-            true => Some(self.copy(def, term.span)?),
-            false => None,
+        let def = match self.is_new && self.reads(def) {
+            true => self.copy(def, term.span)?,
+            false => def,
         };
-        let outer = std::mem::take(&mut self.arguments);
-        let args = args.iter().map(|arg| self.term(arg));
-        let args: Vec<_> = args.collect::<Read<_>>()?;
-        let mut copies = std::mem::replace(&mut self.arguments, outer);
-        let kind = TermKind::Use {
-            path: Vec::new(),
-            def: copy.unwrap_or(def),
-            args,
-        };
-        let found = Term::new(kind, term.span);
-        if let Some(copy) = copy {
-            let is_argument = !self.writer.spec.defs[def.at()].params.is_empty()
-                && matches!(&*found.kind, TermKind::Use { args, .. } if args.is_empty());
-            match is_argument {
-                true => self.arguments.push(copy),
-                false => copies.push(copy),
-            }
+        // An operator of TLA+ needs its arguments, and a definition may not use them.
+        let is_own = !matches!(self.writer.spec.defs[def.at()].body, FlatBody::Standard(_));
+        let args = self.maybe(is_own, |steps| {
+            args.iter().map(|arg| steps.term(arg)).collect::<Read<_>>()
+        })?;
+        Ok(name_of(def, args, term.span))
+    }
+
+    /// Counts the definitions that are inside of each other.
+    fn in_def<T>(&mut self, span: Span, read: impl FnOnce(&mut Self) -> Read<T>) -> Read<T> {
+        if self.open_defs == MAX_DEPTH {
+            return Ok(self.too_deep(span)?);
         }
-        Ok(self.with_copies(found, copies))
+        self.open_defs += 1;
+        let found = read(self)?;
+        self.open_defs -= 1;
+        Ok(found)
     }
 
     /// A definition with something about a step, with its arguments in it.
@@ -1190,12 +1299,12 @@ impl<'a> Steps<'a> {
         let file = self.writer.file;
         let around = self.writer.lets.len();
         let name = self.writer.spec.defs[def.at()].name.clone();
-        self.inside(def, args, term.span, |steps, body| {
-            let found = steps.term(body)?;
-            let found = steps.with_arguments(found);
+        let read = |steps: &mut Self, body: &Term| {
             let inner = steps.writer.lets.split_off(around);
+            let own: Vec<_> = inner.iter().flat_map(|defs| defs.iter().copied()).collect();
+            let (found, copies) = steps.with_scope(own, |steps| steps.term(body))?;
             let outer = std::mem::replace(&mut steps.writer.lets, inner);
-            let found = steps.writer.part(&found);
+            let found = steps.writer.part(&let_in(copies, found));
             steps.writer.lets = outer;
             let found = found?;
             if found.file == file {
@@ -1212,52 +1321,59 @@ impl<'a> Steps<'a> {
                 source: Source::Copy(steps.writer.origin(def)),
             });
             Ok(let_in(vec![def], name_of(def, Vec::new(), term.span)))
-        })
+        };
+        self.in_def(term.span, |steps| steps.inside(def, args, term.span, read))
     }
 
     /// The definition in which each variable has its new value.
     fn copy(&mut self, def: DefId, span: Span) -> Read<DefId> {
-        let copy = match self.copies.get(&def) {
-            Some(copy) => *copy,
-            None => {
-                let copy = self.writer.copy(def, span)?;
-                self.copies.insert(def, copy);
-                self.copies.insert(copy, copy);
-                self.reads.resize(self.writer.spec.defs.len(), None);
-                self.reads[copy.at()] = Some(true);
-                let flat = &self.writer.spec.defs[copy.at()];
-                let (FlatBody::Term(body), Some(place)) = (&flat.body, flat.place) else {
-                    unreachable!("only a term reads variables");
-                };
-                let body = body.clone();
-                if self.open.len() == MAX_DEPTH {
-                    let message = "this uses too many definitions inside of each other";
-                    let help = "make the step simpler";
-                    return Ok(self.writer.problem(span, message, help)?);
-                }
-                let file = std::mem::replace(&mut self.writer.file, place.file);
-                let outer = std::mem::take(&mut self.arguments);
-                self.open.push(copy);
-                let found = self.term(&body);
-                let found = found.map(|found| self.with_arguments(found));
-                self.open.pop();
-                // What uses this copy only makes sense inside of it.
-                let around = &self.outer;
-                let is_free =
-                    |other: &DefId| !around.get(other).is_some_and(|all| all.contains(&copy));
-                self.copies.retain(|_, other| is_free(other));
-                self.arguments = outer;
-                self.writer.file = file;
-                let found = found.map_err(|stop| match stop {
-                    // It is in another place, so the use is what the message shows.
-                    Stop::Fail(_, message) => Stop::Fail(span, message),
-                    stop => stop,
-                })?;
-                self.writer.spec.defs[copy.at()].body = FlatBody::Term(found);
-                copy
+        let home = self.homes.get(&def).copied();
+        if let Some(copy) = self.copies.get(&def).copied() {
+            if home.is_none() {
+                self.last_used().insert(copy);
             }
+            return Ok(copy);
+        }
+        let copy = self.writer.copy(def, span)?;
+        self.copies.insert(def, copy);
+        self.copies.insert(copy, copy);
+        self.homes.extend(home.map(|home| (copy, home)));
+        self.reads.resize(self.writer.spec.defs.len(), None);
+        self.reads[copy.at()] = Some(true);
+        let flat = &self.writer.spec.defs[copy.at()];
+        let (FlatBody::Term(body), Some(place)) = (&flat.body, flat.place) else {
+            unreachable!("only a term reads variables");
         };
+        let body = body.clone();
+        self.used.push(BTreeSet::new());
+        let file = std::mem::replace(&mut self.writer.file, place.file);
+        let found = self.in_def(span, |steps| steps.term(&body));
+        self.writer.file = file;
+        let found = found.map_err(|stop| match stop {
+            // It is in another place, so the use is what the message shows.
+            Stop::Fail(fail) => Stop::Fail(Fail {
+                place: self.writer.place(span),
+                ..fail
+            }),
+            stop => stop,
+        })?;
+        self.writer.spec.defs[copy.at()].body = FlatBody::Term(found);
+        let used = self.used.pop().expect("it was added");
+        match home {
+            Some(home) => {
+                self.scopes[home].push(copy);
+                self.last_used().extend(used);
+            }
+            None => {
+                self.needs.insert(copy, (self.needs.len(), used));
+                self.last_used().insert(copy);
+            }
+        }
         Ok(copy)
+    }
+
+    fn last_used(&mut self) -> &mut BTreeSet<DefId> {
+        self.used.last_mut().expect("the part has one")
     }
 
     /// Whether `def` reads variables, maybe through others. Each definition is looked at once.
@@ -1308,8 +1424,15 @@ impl Change for Steps<'_> {
         // The others need more than their operands.
         let is_plain = |op: &str| !["'", "UNCHANGED", "ENABLED"].contains(&op);
         let mut done: Vec<Term> = Vec::new();
-        for part in term.row_with(&is_plain).into_iter().rev() {
+        let row = term.row_with(&is_plain);
+        // Of `a /\ b`, TLC may need only the first.
+        let is_choice = row.iter().any(|part| {
+            matches!(&*part.kind, TermKind::Op(op, _) if ["/\\", "\\/", "=>"].contains(&op.name))
+        });
+        let first = row.len() - 1;
+        for (at, part) in row.into_iter().enumerate().rev() {
             self.writer.spend(1, term.span)?;
+            let is_maybe = is_choice && at < first;
             let kind = match &*part.kind {
                 TermKind::Op(op, operands) if is_plain(op.name) => {
                     let operands = done.split_off(done.len() - operands.len());
@@ -1317,15 +1440,17 @@ impl Change for Steps<'_> {
                 }
                 TermKind::Index(_, args) => {
                     let base = done.pop().expect("a row has the base first");
-                    let args = args.iter().map(|arg| self.term(arg));
-                    TermKind::Index(base, args.collect::<Read<_>>()?)
+                    let args = self.maybe(is_maybe, |steps| {
+                        args.iter().map(|arg| steps.term(arg)).collect::<Read<_>>()
+                    })?;
+                    TermKind::Index(base, args)
                 }
                 TermKind::Field(_, name) => {
                     let base = done.pop().expect("a row has the base first");
                     TermKind::Field(base, name.clone())
                 }
                 _ => {
-                    done.push(self.other(part)?);
+                    done.push(self.maybe(is_maybe, |steps| steps.other(part))?);
                     continue;
                 }
             };
