@@ -1,0 +1,25 @@
+var x: 0..1 = 0
+actor P:
+    process:
+        x = 1
+        then mid
+        x = 0
+    action Go(k: 0..1):
+        x = k
+fair: P.mid
+=====
+var x: 0..1 = 0
+actor P:
+    process:
+        x = 1
+        then mid
+        x = 0
+    action Go(k: 0..1):
+        x = k
+refines "simple.qed" (progress)
+=====
+error: simple.qed, line 9: `mid` is not declared
+ --> 9:9
+  |
+9 | refines "simple.qed" (progress)
+  |         ^^^^^^^^^^^^

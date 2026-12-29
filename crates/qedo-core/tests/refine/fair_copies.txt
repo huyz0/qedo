@@ -1,0 +1,43 @@
+var last: P or none = none
+actor P count 2:
+    var c: 0..1 = 0
+    action Go(q: P):
+        when q != me
+        c = 1
+        last = q
+    action Back:
+        c = 0
+    action Stay:
+        c = c
+fair for each p in P: (p.Go or P[1].Back) when last == p
+strongly fair: some p in P where p != P[1]: P.Go(p)
+-----
+var last: set of P = {}
+actor P in {1, 2}:
+    var c: 0..1 = 0
+    action Go(q: set of P, r: set of 1..2):
+        when q != last
+        last = q
+fair for each p in P: P[1].Go({p}, {p.id}) when P[1].c == 0
+=====
+var last: P or none = none
+actor P count 2:
+    var c: 0..1 = 0
+refines "simple.qed" (progress)
+=====
+var last: P or none = none
+actor P count 2:
+  var c: 0..1 = 0
+expect "starts like simple.qed": (and (== (if true last none) none) (all [me'2 in P] (== ([] (map-of [c'1 in P] (. c'1 c)) me'2) 0)))
+expect "each step is a step of simple.qed": (always (or (or (and (== last (was last)) (== (map-of [c'1 in P] (. c'1 c)) (was (map-of [c'1 in P] (. c'1 c))))) (some [me'3 in P] (some [q'4 in P] (and (!= q'4 me'3) (and (in me'3 P) (and (in 1 (.. 0 1)) (and (or (== (if true q'4 none) none) (in q'4 P)) (and (== last q'4) (== (map-of [c'1 in P] (. c'1 c)) (map-of [k'5 in P] (if (== k'5 me'3) 1 ([] (was (map-of [c'1 in P] (. c'1 c))) k'5)))))))))))) (or (some [me'3 in P] (and (in me'3 P) (and (in 0 (.. 0 1)) (and (== last (was last)) (== (map-of [c'1 in P] (. c'1 c)) (map-of [k'6 in P] (if (== k'6 me'3) 0 ([] (was (map-of [c'1 in P] (. c'1 c))) k'6)))))))) (some [me'3 in P] (and (in me'3 P) (and (in ([] (was (map-of [c'1 in P] (. c'1 c))) me'3) (.. 0 1)) (and (== last (was last)) (== (map-of [c'1 in P] (. c'1 c)) (map-of [k'7 in P] (if (== k'7 me'3) ([] (was (map-of [c'1 in P] (. c'1 c))) me'3) ([] (was (map-of [c'1 in P] (. c'1 c))) k'7)))))))))))
+expect "P.Stay happens as in simple.qed": (for-each [me'23 in P] (always (eventually (or (not (and (in me'23 P) (and (in ([] (map-of [c'1 in P] (. c'1 c)) me'23) (.. 0 1)) true))) (and (in me'23 P) (and (in ([] (was (map-of [c'1 in P] (. c'1 c))) me'23) (.. 0 1)) (and (== last (was last)) (== (map-of [c'1 in P] (. c'1 c)) (map-of [k'25 in P] (if (== k'25 me'23) ([] (was (map-of [c'1 in P] (. c'1 c))) me'23) ([] (was (map-of [c'1 in P] (. c'1 c))) k'25)))))))))))
+expect "`fair` in line 12 happens as in simple.qed": (for-each [p'8 in P] (always (eventually (or (not (or (and (in p'8 P) (some [q'9 in P] (and (!= q'9 p'8) (and (in p'8 P) (and (in 1 (.. 0 1)) (and (or (== (if true q'9 none) none) (in q'9 P)) (and (not (and (== last q'9) (== (map-of [c'1 in P] (. c'1 c)) (map-of [k'10 in P] (if (== k'10 p'8) 1 ([] (map-of [c'1 in P] (. c'1 c)) k'10)))))) (== last p'8)))))))) (and (in ([] P 1) P) (and (in ([] P 1) P) (and (in 0 (.. 0 1)) (and (not (and (== last last) (== (map-of [c'1 in P] (. c'1 c)) (map-of [k'11 in P] (if (== k'11 ([] P 1)) 0 ([] (map-of [c'1 in P] (. c'1 c)) k'11)))))) (== last p'8))))))) (or (and (in p'8 P) (some [q'12 in P] (and (!= q'12 p'8) (and (in p'8 P) (and (in 1 (.. 0 1)) (and (or (== (if true q'12 none) none) (in q'12 P)) (and (and (and (== last q'12) (== (map-of [c'1 in P] (. c'1 c)) (map-of [k'13 in P] (if (== k'13 p'8) 1 ([] (was (map-of [c'1 in P] (. c'1 c))) k'13))))) (not (and (== last (was last)) (== (map-of [c'1 in P] (. c'1 c)) (was (map-of [c'1 in P] (. c'1 c))))))) (== (was last) p'8)))))))) (and (in ([] P 1) P) (and (in ([] P 1) P) (and (in 0 (.. 0 1)) (and (and (and (== last (was last)) (== (map-of [c'1 in P] (. c'1 c)) (map-of [k'14 in P] (if (== k'14 ([] P 1)) 0 ([] (was (map-of [c'1 in P] (. c'1 c))) k'14))))) (not (and (== last (was last)) (== (map-of [c'1 in P] (. c'1 c)) (was (map-of [c'1 in P] (. c'1 c))))))) (== (was last) p'8))))))))))
+expect "`fair` in line 13 happens as in simple.qed": (or (eventually (always (not (some [p'15 in P] (and (!= p'15 ([] P 1)) (some [me'16 in P] (some [q'17 in P] (and (== q'17 p'15) (and (!= q'17 me'16) (and (in me'16 P) (and (in 1 (.. 0 1)) (and (or (== (if true q'17 none) none) (in q'17 P)) (not (and (== last q'17) (== (map-of [c'1 in P] (. c'1 c)) (map-of [k'18 in P] (if (== k'18 me'16) 1 ([] (map-of [c'1 in P] (. c'1 c)) k'18)))))))))))))))))) (always (eventually (some [p'19 in P] (and (!= p'19 ([] P 1)) (some [me'20 in P] (some [q'21 in P] (and (== q'21 p'19) (and (!= q'21 me'20) (and (in me'20 P) (and (in 1 (.. 0 1)) (and (or (== (if true q'21 none) none) (in q'21 P)) (and (and (== last q'21) (== (map-of [c'1 in P] (. c'1 c)) (map-of [k'22 in P] (if (== k'22 me'20) 1 ([] (was (map-of [c'1 in P] (. c'1 c))) k'22))))) (not (and (== last (was last)) (== (map-of [c'1 in P] (. c'1 c)) (was (map-of [c'1 in P] (. c'1 c)))))))))))))))))))
+-----
+var last: P or none = none
+actor P count 2:
+  var c: 0..1 = 0
+expect "starts like simple.qed": (and (== last {}) (all [me'2 in P] (== ([] (map-of [c'1 in P] (. c'1 c)) me'2) 0)))
+expect "each step is a step of simple.qed": (always (or (and (== last (was last)) (== (map-of [c'1 in P] (. c'1 c)) (was (map-of [c'1 in P] (. c'1 c))))) (some [me'3 in P] (some [q'4 in (call powerset P)] (some [r'5 in (call powerset (.. 1 2))] (and (!= q'4 (was last)) (and (all [x'6 in q'4] (or (some [one'7 in P] (== x'6 one'7)) (in x'6 P))) (and (== last q'4) (== (map-of [c'1 in P] (. c'1 c)) (was (map-of [c'1 in P] (. c'1 c))))))))))))
+expect "`fair` in line 7 happens as in simple.qed": (for-each [p'8 in P] (always (eventually (or (not (and (or (some [one'9 in P] (== ([] P 1) one'9)) (in ([] P 1) P)) (some [q'10 in (call powerset P)] (and (== q'10 (set p'8)) (some [r'11 in (call powerset (.. 1 2))] (and (== r'11 (set (. p'8 id))) (and (!= q'10 last) (and (all [x'12 in q'10] (or (some [one'13 in P] (== x'12 one'13)) (in x'12 P))) (and (not (and (== last q'10) (== (map-of [c'1 in P] (. c'1 c)) (map-of [c'1 in P] (. c'1 c))))) (== ([] (map-of [c'1 in P] (. c'1 c)) ([] P 1)) 0)))))))))) (and (or (some [one'14 in P] (== ([] P 1) one'14)) (in ([] P 1) P)) (some [q'15 in (call powerset P)] (and (== q'15 (set p'8)) (some [r'16 in (call powerset (.. 1 2))] (and (== r'16 (set (. p'8 id))) (and (!= q'15 (was last)) (and (all [x'17 in q'15] (or (some [one'18 in P] (== x'17 one'18)) (in x'17 P))) (and (and (and (== last q'15) (== (map-of [c'1 in P] (. c'1 c)) (was (map-of [c'1 in P] (. c'1 c))))) (not (and (== last (was last)) (== (map-of [c'1 in P] (. c'1 c)) (was (map-of [c'1 in P] (. c'1 c))))))) (== ([] (was (map-of [c'1 in P] (. c'1 c))) ([] P 1)) 0)))))))))))))
+looks at the kinds of values 18 times

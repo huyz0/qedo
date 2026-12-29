@@ -7,6 +7,14 @@ use crate::Span;
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 
+/// What else a `fair` line asks of a path.
+pub(super) struct Asks<'e> {
+    /// What has to be true at the end, given what the path leaves behind.
+    pub end: &'e dyn Fn(&Simple<'_>, &Env) -> Expr,
+    /// The conditions after `when`, about the state before the step.
+    pub when: &'e [Expr],
+}
+
 impl Simple<'_> {
     /// `enabled event`
     pub(super) fn possible(&mut self, event: &Expr, env: &Env) -> Res<Expr> {
@@ -43,17 +51,17 @@ impl Simple<'_> {
             return self.unsupported(event.span, "a step that asks if it is possible itself");
         }
         self.busy.push(shown);
-        let ways = self.deeper(NAME, event.span, |s| s.ways(actor, name, args, &here, path));
+        let ways = self.deeper(NAME, event.span, |s| {
+            s.ways(actor.as_deref(), name, args, &here, path, None)
+        });
         self.busy.pop();
-        let any = ways?.into_iter();
-        let any = any.reduce(|a, b| self.binary(BinaryOp::Or, a, b));
-        let any = any.unwrap_or_else(|| self.mk(ExprKind::Bool(false)));
+        let any = self.any_of(ways?);
         self.small(&any, event.span)?;
         Ok(any)
     }
 
     /// The actor that a step is of. Its copy becomes the one of the path.
-    fn whose(&mut self, copy: &Expr, env: &Env, path: &mut Path) -> Res<String> {
+    pub(super) fn whose(&mut self, copy: &Expr, env: &Env, path: &mut Path) -> Res<String> {
         // `enabled Client.Take`: any copy.
         if let Some((actor, _)) = self.all_copies(copy, env) {
             let actor = actor.name.clone();
@@ -66,7 +74,7 @@ impl Simple<'_> {
         let ty = self.ty_of(copy, env).and_then(|ty| self.present(&ty));
         let actor = match ty.map(|ty| ty.kind) {
             Some(TypeKind::Named(n)) if self.actors.contains_key(&n.name) => n.name,
-            _ => return self.unsupported(copy.span, "`enabled` here: its actor is not clear"),
+            _ => return self.unsupported(copy.span, "a step here: its actor is not clear"),
         };
         let copy = self.expr(copy, env)?;
         // It can be `none`, and that has no steps.
@@ -83,19 +91,23 @@ impl Simple<'_> {
         Ok(actor)
     }
 
-    /// The conditions of all steps of this name.
-    fn ways(
+    /// The conditions of all steps of this name, with these values. `enabled`
+    /// works the values out in every state. A `fair` line does so only where the
+    /// action is possible, after its conditions, so there those that can be an
+    /// error come last.
+    pub(super) fn ways(
         &mut self,
-        actor: Option<String>,
+        actor: Option<&str>,
         name: &Ident,
         args: Option<&[Arg]>,
         env: &Env,
         path: Path,
+        line: Option<Asks<'_>>,
     ) -> Res<Vec<Expr>> {
         let units = self.units.clone();
         let mut ways = vec![];
         let mut known = false;
-        for unit in units.get(&actor).into_iter().flatten() {
+        for unit in units.get(&actor.map(str::to_owned)).into_iter().flatten() {
             match unit {
                 ActorItem::Action(a) if a.name.name == name.name => {
                     if args.is_some_and(|args| args.len() != a.params.len()) {
@@ -107,22 +119,42 @@ impl Simple<'_> {
                         .flat_map(|args| *args)
                         .find_map(|a| a.name.as_ref())
                     {
-                        return self.stop(name.span, "the values after `enabled` have no names");
+                        return self.stop(name.span, "the values for a step have no names here");
                     }
                     known = true;
                     let mut path = path.clone();
+                    let mut given = vec![];
                     for (i, p) in a.params.iter().enumerate() {
                         let domain = self.values(&p.ty)?;
                         self.choose(&mut path, &p.name.name, domain, p.ty.clone().into());
                         if let Some(arg) = args.map(|args| &args[i].value).filter(|e| !any(e)) {
-                            self.given_value(arg, p, env, &mut path)?;
+                            let own = path.env.locals.last().expect("the parameter");
+                            let own = own.value.clone();
+                            let same = match line {
+                                Some(_) => self.equal_value(own, arg, p, env)?,
+                                None => self.given_value(own, arg, p, env)?,
+                            };
+                            if line.is_some() && !self.always_known(arg, env) {
+                                given.push(same);
+                            } else {
+                                // Few values are left for what comes next.
+                                path.parts.push(Part::Holds(same));
+                            }
                         }
                     }
                     let paths = self.block(&a.body, vec![path])?;
-                    ways.extend(paths.into_iter().map(|p| self.explains(p, false)));
+                    ways.extend(paths.into_iter().map(|p| {
+                        let mut last = vec![];
+                        if let Some(line) = &line {
+                            last.push((line.end)(self, &p.env));
+                            last.extend(line.when.iter().chain(&given).cloned());
+                        }
+                        let last = self.all_of(last);
+                        self.holds(p.parts, last)
+                    }));
                 }
-                ActorItem::Process { .. } => {
-                    let actor = actor.as_deref().expect("a process is of an actor");
+                ActorItem::Process { .. } if line.is_none() => {
+                    let actor = actor.expect("a process is of an actor");
                     let labels = &self.actors[actor]
                         .process
                         .as_ref()
@@ -144,37 +176,60 @@ impl Simple<'_> {
         }
     }
 
-    /// The last parameter of the path has this value.
-    fn given_value(&mut self, arg: &Expr, p: &Param, env: &Env, path: &mut Path) -> Res<()> {
-        let value = self.expr(arg, env)?;
-        let own = path.env.locals.last().expect("the parameter");
-        let own = own.value.clone();
+    /// The parameter, which is `own`, has the value of `arg`, as a variable
+    /// would take it.
+    fn given_value(&mut self, own: Expr, arg: &Expr, p: &Param, env: &Env) -> Res<Expr> {
         let kind = self.kind(arg, env);
         let kinds = [self.kind_of(&Of::from(p.ty.clone())), kind.clone()];
-        let (own, value) = self.comparable(own, value);
-        let same = match self.copies_inside(&kinds, arg.span)? {
-            // Also inside a collection, a copy is its id, as in a variable.
-            Some(Ids::Field) => {
-                // The export needs the ids themselves where they are clear.
-                let ids = match &kind {
-                    Some(kind) if !self.own.mixed(kind) => self.stored(&p.ty, Some(kind), &value),
-                    _ => None,
-                };
-                self.settled(own, ids.unwrap_or(value))
-            }
-            Some(_) => self.looked(self.eq(own, value)),
-            None => {
-                let odd = self.odd_kinds(false, kinds, arg.span)?;
-                let same = self.eq(own, value);
-                if odd {
-                    same
-                } else {
-                    self.looked(same)
-                }
-            }
+        let Some(ids) = self.copies_inside(&kinds, arg.span)? else {
+            return self.equal_value(own, arg, p, env);
         };
-        path.parts.push(Part::Holds(same));
-        Ok(())
+        let value = self.expr(arg, env)?;
+        let (own, value) = self.comparable(own, value);
+        if !matches!(ids, Ids::Field) {
+            return Ok(self.looked(self.eq(own, value)));
+        }
+        // Also inside a collection, a copy is its id, as in a variable. The
+        // export needs the ids themselves where they are clear.
+        let ids = match &kind {
+            Some(kind) if !self.own.mixed(kind) => self.stored(&p.ty, Some(kind), &value),
+            _ => None,
+        };
+        Ok(self.settled(own, ids.unwrap_or(value)))
+    }
+
+    /// Whether this value of a `fair` line is never an error.
+    fn always_known(&self, e: &Expr, env: &Env) -> bool {
+        let known = |e: &Expr| self.always_known(e, env);
+        match &e.kind {
+            ExprKind::Int(_) | ExprKind::Bool(_) | ExprKind::None => true,
+            ExprKind::Name(n) => {
+                env.locals.iter().any(|l| l.name == n.name) || self.def(&n.name, env).is_none()
+            }
+            ExprKind::Set(all) | ExprKind::List(all) | ExprKind::Tuple(all) => {
+                all.iter().all(known)
+            }
+            ExprKind::MapLit(all) => all.iter().all(|(k, v)| known(k) && known(v)),
+            ExprKind::Record { fields, .. } => fields.iter().all(|(_, e)| known(e)),
+            // The id of a copy.
+            ExprKind::Field { base, .. } => {
+                let ty = self.ty_of(base, env).map(|ty| ty.kind);
+                let copy = |n: &Ident| self.actors.contains_key(&n.name);
+                known(base) && matches!(ty, Some(TypeKind::Named(n)) if copy(&n))
+            }
+            _ => false,
+        }
+    }
+
+    /// The same as `==`, which finds no copy equal to its id inside a
+    /// collection. So do the `fair` lines of a model.
+    fn equal_value(&mut self, own: Expr, arg: &Expr, p: &Param, env: &Env) -> Res<Expr> {
+        let value = self.expr(arg, env)?;
+        let (own, value) = self.comparable(own, value);
+        let kinds = [self.kind_of(&Of::from(p.ty.clone())), self.kind(arg, env)];
+        let odd = self.odd_kinds(false, kinds, arg.span)?;
+        let same = self.eq(own, value);
+        Ok(if odd { same } else { self.looked(same) })
     }
 
     /// Refuses values of these kinds that may be equal in only one of the two
@@ -238,8 +293,7 @@ impl Simple<'_> {
             (_, true) => Ok(Some(Ids::Own)),
             (true, false) if field && !self.strict => Ok(Some(Ids::Field)),
             _ => {
-                let what =
-                    "`enabled` with copies of an actor inside a value, for this detailed model";
+                let what = "copies of an actor inside a value for a step, with this detailed model";
                 self.unsupported(span, what)
             }
         }

@@ -5,7 +5,7 @@ mod runs;
 
 use qedo_induct::{prove, Answer, Example, Limits, Named, Report, Together, Verdict, Z3};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 fn z3() -> Z3 {
     let program = match std::env::var_os("QEDO_TEST_SOLVER") {
@@ -465,6 +465,38 @@ fn a_solver_can_misbehave() {
     assert_eq!(fake("own").unwrap(), answers);
     let wrong = fake("wrong").unwrap_err().to_string();
     assert_eq!(wrong, "z3: (error \"no\")\nsat");
+}
+
+#[test]
+#[cfg(unix)]
+fn the_lowest_limit_counts() {
+    let z3 = |timeout| Z3 {
+        program: models().with_file_name("solvers").join("limit"),
+        timeout,
+    };
+    let own = "(set-option :timeout 300)\n(exit)";
+    for (timeout, script, want) in [(100, own, 100), (1000, own, 300), (1000, "(exit)", 1000)] {
+        let answers = z3(timeout).ask(&[script.into()]).unwrap();
+        assert_eq!(answers, [Answer::Sat(format!("-t:{want}\n(exit)"))]);
+    }
+    // One that is only a try leaves most of the time that is left.
+    let left = Duration::from_millis(1000);
+    let answers = z3(1000).ask_within(&[own.into(), "(exit)".into()], left);
+    let limits = answers.unwrap().into_iter().map(|answer| match answer {
+        Answer::Sat(text) => text[3..].split('\n').next().unwrap().parse().unwrap(),
+        _ => 0,
+    });
+    let limits: Vec<u32> = limits.collect();
+    assert!((1..=100).contains(&limits[0]), "{limits:?}");
+    assert!((101..=1000).contains(&limits[1]), "{limits:?}");
+    // A solver that does not stop is stopped soon after the lower limit.
+    let hangs = Z3 {
+        program: models().with_file_name("solvers").join("hang"),
+        timeout: 60_000,
+    };
+    let begun = Instant::now();
+    hangs.ask(&[own.into()]).unwrap();
+    assert!(begun.elapsed() < Duration::from_secs(20));
 }
 
 #[test]
@@ -3386,4 +3418,185 @@ fn starts_that_read_copies() {
     assert_eq!(of(turn, "x == 1"), "true true true");
     let id = "var a: bool = some k in Kid: k.id == me.id\n    var b: bool = a";
     assert_eq!(of(id, "all k in Kid: k.b"), "true true true");
+}
+
+/// The scripts that ask about a model, if none of them has an answer.
+fn scripts(src: &str) -> Vec<String> {
+    let mut all = vec![];
+    let mut ask = |scripts: &[String]| {
+        // The first question is whether there is an initial state.
+        let answer = match all.is_empty() {
+            true => Answer::Sat(String::new()),
+            false => Answer::Unknown("no answer".into()),
+        };
+        all.extend(scripts.iter().cloned());
+        Ok(vec![answer; scripts.len()])
+    };
+    let model = qedo_core::parse(src).model;
+    let limits = at_most(1);
+    let report = prove(src, &model, limits, &mut ask, &mut |_, _| true).unwrap();
+    assert!(report.is_ok());
+    all
+}
+
+/// The formulas say `mod!` and `div!` where a divisor is not known, and only
+/// facts give them a meaning. With the real ones in their place, each fact is
+/// true for every number and divisor.
+#[test]
+fn facts_about_divisions_are_true() {
+    let scripts = scripts(&model("divisions.qed"));
+    let script = scripts.iter().find(|s| s.contains("(mod! ")).unwrap();
+    let facts = script.lines().skip_while(|l| !l.contains("div! (Int"));
+    let facts: Vec<_> = facts
+        .skip(1)
+        .take_while(|l| l.contains(" (b Int))"))
+        .collect();
+    assert_eq!(facts.len(), 4);
+    let mut questions = vec![];
+    for fact in facts {
+        let fact = fact
+            .strip_prefix("(assert ")
+            .unwrap()
+            .strip_suffix(')')
+            .unwrap();
+        // The solver knows all about a division by a literal number.
+        for divisor in ["(- 2)", "(- 1)", "0", "1", "2", "3", "7"] {
+            let fact = fact.replace(" (b Int))", ")");
+            questions.push(format!(
+                "(define-fun b () Int {divisor})\n\
+                 (define-fun mod! ((x Int) (y Int)) Int (mod x y))\n\
+                 (define-fun div! ((x Int) (y Int)) Int (div x y))\n\
+                 (assert (not {fact}))\n(check-sat)\n"
+            ));
+        }
+    }
+    let answers = z3().ask(&questions).unwrap();
+    for (question, answer) in questions.iter().zip(answers) {
+        assert_eq!(answer, Answer::Unsat, "{question}");
+    }
+}
+
+/// What the solver is asked about a proof, in this order, if it answers like
+/// this. `x` is the question itself with little time, `X` with all of it, and `f`
+/// the one with facts. The answer also depends on how many came before. A
+/// question has this many milliseconds.
+fn asked_with_facts(
+    question: u64,
+    more: &str,
+    answer: impl Fn(usize, char) -> Answer,
+) -> (String, Verdict) {
+    let src = &format!(
+        "const K = 3\nassume K >= 1\nvar x: int = 0\naction Go:\n    x += K\n{more}\
+         expect \"e\": always x mod K == 0\ncheck:\n    K in 1..2\n    deadlock off\n"
+    );
+    let mut asked = String::new();
+    let mut ask = |scripts: &[String]| {
+        let answers = scripts.iter().map(|script| {
+            // A search for an example, or for an initial state.
+            if script.contains(":smt.ematching false") {
+                return Answer::Sat(String::new());
+            }
+            let kind = match script.contains("(mod! ") {
+                true => 'f',
+                false if script.starts_with("(set-option :timeout 300)\n") => 'x',
+                false => 'X',
+            };
+            asked.push(kind);
+            answer(asked.len() - 1, kind)
+        });
+        Ok(answers.collect())
+    };
+    let model = qedo_core::parse(src).model;
+    let limits = Limits {
+        question: Duration::from_millis(question),
+        ..at_most(1)
+    };
+    let report = prove(src, &model, limits, &mut ask, &mut |_, _| true).unwrap();
+    let rule = report.unwrap().rules.remove(0);
+    (asked, rule.verdict)
+}
+
+/// The questions are about the start and the step.
+#[test]
+fn facts_about_divisions_come_after_the_question() {
+    let only = |proves: &'static str| {
+        let answer = |_, kind| match proves.contains(kind) {
+            true => Answer::Unsat,
+            false => Answer::Unknown("no answer".into()),
+        };
+        asked_with_facts(301, "", answer)
+    };
+    for (proves, want) in [("x", "xx"), ("f", "xfxf"), ("X", "xfXxfX")] {
+        assert_eq!(only(proves), (want.into(), Verdict::Proved), "{proves}");
+    }
+    assert_ne!(only("").1, Verdict::Proved);
+    // What the facts allow says nothing.
+    let sat = |kinds: &'static str| {
+        asked_with_facts(301, "", move |_, kind| match kinds.contains(kind) {
+            true => Answer::Sat(String::new()),
+            false => Answer::Unknown("no answer".into()),
+        })
+    };
+    let (asked, open) = sat("f");
+    assert_eq!(asked, "xfX");
+    assert_ne!(open, Verdict::Proved);
+    // Where the rule may break, no more questions follow.
+    assert_eq!(sat("x").0, "x");
+    assert_eq!(sat("X").0, "xfX");
+    // Nor about a rule that another step may break.
+    let back = "action Back:\n    x -= K\n";
+    let (asked, _) = asked_with_facts(301, back, |n, _| match n {
+        0 => Answer::Unsat,
+        1 => Answer::Sat(String::new()),
+        _ => Answer::Unknown("no answer".into()),
+    });
+    assert_eq!(asked, "xxx");
+    // With so little time a first try is the same as the question itself.
+    let (asked, open) = asked_with_facts(300, "", |_, kind| match kind {
+        'f' => Answer::Unsat,
+        _ => Answer::Unknown("no answer".into()),
+    });
+    assert_eq!((asked.as_str(), open), ("XfXf", Verdict::Proved));
+    let (asked, _) = asked_with_facts(300, "", |_, _| Answer::Unknown("no answer".into()));
+    assert_eq!(asked, "Xf");
+}
+
+/// More questions than the solver gets at once. Each answer belongs to its own.
+#[test]
+fn facts_about_many_divisions() {
+    let mut src = "const K = 3\nassume K >= 1\n".to_owned();
+    for i in 0..40 {
+        src += &format!("var x{i}: int = 0\n");
+        src += &format!("expect \"e{i}\": always x{i} mod K == {i} or x{i} == {i}\n");
+        src += &format!("expect \"n{i}\": always x{i} * x{i} == {i}\n");
+    }
+    src += "check:\n    K in 1..2\n    deadlock off\n";
+    let model = qedo_core::parse(&src).model;
+    // Only one in three has a proof, and only with the facts. There are none for
+    // the rules between them.
+    let provable = |script: &str| {
+        let goal = script.rfind("(mod").unwrap();
+        let name = script[goal..].split(' ').nth(1).unwrap();
+        let digits: String = name.chars().filter(char::is_ascii_digit).collect();
+        digits.parse::<usize>().unwrap() % 3 == 0
+    };
+    let mut ask = |scripts: &[String]| {
+        let answers = scripts.iter().map(|script| {
+            if script.contains(":smt.ematching false") {
+                return Answer::Sat(String::new());
+            }
+            match script.contains("(mod! ") && provable(script) {
+                true => Answer::Unsat,
+                false => Answer::Unknown("no answer".into()),
+            }
+        });
+        Ok(answers.collect())
+    };
+    let report = prove(&src, &model, at_most(1), &mut ask, &mut |_, _| true).unwrap();
+    for (i, rules) in report.unwrap().rules[..80].chunks(2).enumerate() {
+        let (rule, other) = (&rules[0], &rules[1]);
+        assert_eq!(rule.name, format!("e{i}"));
+        assert_eq!(rule.verdict == Verdict::Proved, i % 3 == 0, "e{i}");
+        assert_ne!(other.verdict, Verdict::Proved, "n{i}");
+    }
 }

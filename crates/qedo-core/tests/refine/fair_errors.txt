@@ -1,0 +1,76 @@
+var x: 0..1 = 0
+actor P:
+    action Go(k: 0..1):
+        x = k
+fair: P.Go(1, 0)
+-----
+var x: 0..1 = 0
+actor P:
+    action Go(k: 0..1):
+        x = k
+fair: P.Go(k: 1)
+-----
+var x: 0..1 = 0
+actor P:
+    action Go(k: 0..1):
+        x = k
+fair: some a in 0..1: for each b in 0..1: P.Go(b)
+-----
+var x: 0..1 = 0
+actor P:
+    action Go(k: 0..1):
+        x = k
+fair: P.Gone
+-----
+var x: 0..1 = 0
+actor P:
+    action Go(k: 0..1):
+        x = k
+fair: x.Go
+-----
+var x: 0..1 = 0
+actor P (may crash):
+    action Go(k: 0..1):
+        x = k
+fair: P.Go
+=====
+var x: 0..1 = 0
+actor P:
+    var n: 0..1 = 0
+refines "simple.qed" (progress)
+=====
+error: simple.qed, line 5: the wrong number of values for `Go`
+ --> 4:9
+  |
+4 | refines "simple.qed" (progress)
+  |         ^^^^^^^^^^^^
+-----
+error: simple.qed, line 5: the values for a step have no names here
+ --> 4:9
+  |
+4 | refines "simple.qed" (progress)
+  |         ^^^^^^^^^^^^
+-----
+error: simple.qed, line 5: `refines` does not support `for each` after another part of a `fair` line
+ --> 4:9
+  |
+4 | refines "simple.qed" (progress)
+  |         ^^^^^^^^^^^^
+-----
+error: simple.qed, line 5: `Gone` is not declared
+ --> 4:9
+  |
+4 | refines "simple.qed" (progress)
+  |         ^^^^^^^^^^^^
+-----
+error: simple.qed, line 5: `refines` does not support a step here: its actor is not clear
+ --> 4:9
+  |
+4 | refines "simple.qed" (progress)
+  |         ^^^^^^^^^^^^
+-----
+error: simple.qed, line 2: `refines` does not support progress of an actor that can crash
+ --> 4:9
+  |
+4 | refines "simple.qed" (progress)
+  |         ^^^^^^^^^^^^

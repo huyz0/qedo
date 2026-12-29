@@ -143,8 +143,14 @@ $ qedo check ticket_lock.qed
 The third rule says that a client which can take a step of the simpler model
 takes one at some point. It fails if the lock can leave a client out. With
 `(strongly fair)` in the simpler model, being able to again and again is enough.
-An `(unfair)` action, or an actor that `may pause`, gives no rule. A simpler
-model with a `fair` line is refused.
+An `(unfair)` action, or an actor that `may pause`, gives no rule.
+
+Each `fair` line of the simpler model gives one rule too, and an action that it
+names has no rule of its own. For the line `fair: Take or Give` in line 12, the
+rule is `` "`fair` in line 12 happens as in simple.qed" ``. Only steps that change
+a variable of the simpler model count, as everywhere in these lines. Here that
+includes the variables that the simpler model's `ignore` names, because `refines`
+does not read its `check:` block.
 
 The rules of the simpler model about what happens later, such as `eventually`
 and `leads to`, then appear too, except those with `next`, `was` or
@@ -210,5 +216,7 @@ becomes one `fold`, which finds all ways that the loop can end. `enabled` is the
 condition for the action without the values after it. The step
 that a process is at becomes one more variable, a number for each copy. With
 `(progress)`, the rule for an action is `always eventually (not possible or
-taken)`, where both come from the same conditions. The tests check that every
+taken)`, where both come from the same conditions. For a `fair` line, both also
+say that a variable of the simpler model changes, and `for each` stays around
+the rule. The tests check that every
 model in this repository that these rules cover refines itself, with progress.

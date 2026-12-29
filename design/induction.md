@@ -290,6 +290,27 @@ It does not cover:
 
 The command names the line for anything else that it cannot translate.
 
+## Division by a number that is not known
+
+Solvers often have no answer about `x mod N` or `x / N` when `N` stands for any
+number. So a question of a proof with such a division has only 0.3 seconds at
+first. If that gives no answer, the command asks another one, for at most three
+seconds. In it `mod` and `/` are functions without a meaning, with a few facts
+about them:
+
+- what they are for a number from `-N` to `2 * N - 1`, for example that
+  `x mod N` is `x - N` from `N` on
+- how they change from one number to another that is less than about `N` away,
+  such as `x + 1`
+
+The facts are true for every divisor above 0. So if the solver finds a proof
+with them, it is one for the real division too. Any other answer to that
+question says nothing, and an example for `NOT PROVED` never comes from it.
+Then the question itself has all of the time (`--timeout-ms`).
+
+Models such as a ticket lock, a buffer that starts again at 0, or a ring of
+actors need this. A product of two numbers that are not known has no such help.
+
 ## What to trust
 
 A proof relies on the translation of the model to formulas and on Z3. The tests

@@ -1,0 +1,41 @@
+# Places that start again after a number of steps that is not known. Every rule
+# is about what `mod` and `/` are for the number after or before.
+model "Divisions"
+const K = 3
+assume K >= 1
+var items: int = 0
+var place: 0..K - 1 = 0
+var pages: int = 0
+var moved: int = 0
+var at: 0..K - 1 = 0
+var boxes: int = 0
+var filled: int = 0
+
+action Add:
+    items += 1
+    place = (place + 1) mod K
+    if place == 0:
+        pages += 1
+
+action Right:
+    at = (at + 1) mod K
+    moved += 1
+
+action Left:
+    at = (at + K - 1) mod K
+    moved -= 1
+
+action Box:
+    filled += K
+    boxes += 1
+
+expect "not negative": always items >= 0 and filled >= 0
+expect "the place": always place == items mod K
+expect "the pages": always pages == items / K
+expect "back and forth": always at == moved mod K
+expect "whole boxes": always filled mod K == 0 and boxes == filled / K
+expect "wrong place": always place == (items + 1) mod K
+expect "wrong pages": always pages == (items + 1) / K
+expect "wrong below 0": always moved / K <= moved
+check:
+    K in 1..3
