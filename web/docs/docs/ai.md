@@ -56,7 +56,7 @@ Other programs ask for a command and its arguments, often in a file like this:
 | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | `check`   | Checks a model and shows a run that breaks each rule. It explores for a minute unless the agent asks for longer.                                |
 | `explore` | Follows one run, step by step: the state, the rules it breaks, the steps that are possible next, and the value of any expression.               |
-| `prove`   | Tries to [prove the rules for any number of actors](generated/induction.md), like `qedo induct`. The agent can pass [helper rules](generated/induction.md#rules-of-your-own) to try, without a change to your file. The first time, it downloads [Z3](command-line.md#install). |
+| `prove`   | Tries to [prove the rules for any number of actors](generated/induction.md), like `qedo induct`. The agent can pass [helper rules](generated/helper-rules.md) to try, without a change to your file. The first time, it downloads [Z3](command-line.md#install). |
 | `verify`  | Compares [logs of real code](real-code.md) with a model.                                                                                        |
 | `guide`   | Gives pages about the language, with examples and patterns.                                                                                     |
 
@@ -71,6 +71,7 @@ The agent uses the skill when you mention Qedo. In Claude Code you can also type
 - "Model our checkout with Qedo. Two requests can arrive at the same time. Can a customer be charged twice?"
 - "Read `src/lock.go` and write a Qedo model of it. Check that two workers never hold the lock."
 - "`qedo check` fails on `orders.qed`. Explain the run step by step and suggest a fix to the design."
+- "Prove the rules of `lock.qed` for any number of workers. Find the helper rules that the proof needs, and add only those that are proved."
 - "Generate tests from `bank.qed` and connect them to our Java service."
 
 ## What the agent does
@@ -96,7 +97,7 @@ The checker makes sure that the model follows its rules. It cannot know whether 
 | Part                                                                     | For                                                                                                                                                                                                                                                                                           |
 | ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [SKILL.md](https://github.com/huyz0/qedo/blob/main/skills/qedo/SKILL.md) | How to work, the core syntax, and the mistakes that agents often make                                                                                                                                                                                                                         |
-| Reference pages                                                          | Short versions of the pages about the [language](language.md), the [rules](properties.md), the [messages](messaging.md), [checking](checking.md), [drawings](views.md) and [real code](real-code.md) |
+| Reference pages                                                          | Short versions of the pages about the [language](language.md), the [rules](properties.md), the [messages](messaging.md), [checking](checking.md), [drawings](views.md) and [real code](real-code.md), and one about [helper rules](generated/helper-rules.md) |
 | Examples                                                                 | Six complete models to copy from. One fails on purpose, to show how to read a run.                                                                                                                                                                                                            |
 
 The agent reads `SKILL.md` first and opens the other files only when it needs them. The example models are checked with every change to Qedo.
