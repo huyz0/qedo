@@ -2188,3 +2188,55 @@ check:
     int in -2147483648..2147483647
     deadlock off
 =====
+\* TLC: P yes, Q yes, R no
+EXTENDS Integers
+CONSTANT S
+VARIABLES x, held
+v == <<x, held>>
+Look(p, T) == T # {} /\ x' = p /\ UNCHANGED held
+Outer(p) == Look(p, {q \in held[p] : q # p /\ \E r \in S : r # q})
+Other(z) == \E q \in S : q # z /\ Outer(q)
+Fill(k) == held' = [held EXCEPT ![k] = S] /\ x' = 0
+Next == \E q \in S : Other(q) \/ Fill(q)
+Init == x = 0 /\ held = [p \in S |-> {}]
+Spec == /\ Init /\ [][Next]_v
+        /\ \A r \in S : SF_v(\E z \in S : r # z /\ Outer(r))
+        /\ \A k \in S : WF_v(Fill(k))
+P == []<>(x = 1)
+Q == []<>(x = 2)
+R == <>[](x = 0)
+\* cfg
+CONSTANT S = {1, 2}
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+-----
+const S = 1..2
+
+var x: int = 0
+var held: map S to set of int = {p: {} for p in S}
+
+def T(q: int) = {q_2 for q_2 in held[q] if q_2 != q and (some r in S: r != q_2)}
+
+action Look(q: S, q_2: S):
+    when q_2 != q
+    when T(q_2) != {}
+    x = q_2
+
+action Fill(q: S):
+    held[q] = S
+    x = 0
+
+strongly fair for each r in S: Look(_, r)
+
+fair for each k in S: Fill(k)
+
+expect "P": always eventually x == 1
+
+expect "Q": always eventually x == 2
+
+expect "R": eventually always x == 0
+
+check:
+    int in -2147483648..2147483647
+    deadlock off
+=====
