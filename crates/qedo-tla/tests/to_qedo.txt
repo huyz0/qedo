@@ -2223,3 +2223,40 @@ Next == UNCHANGED <<x, y>>
 \* cfg
 INIT Init
 NEXT Next
+=====
+EXTENDS Integers
+VARIABLES x, y, v1, v2, v3, v4
+A(i) == x > i
+Init == /\ x \in 0..3 /\ y \in 0..3 /\ x + y < 5
+        /\ (IF A(0) THEN v1 \in {0, 2} ELSE v1 = 1) /\ (IF A(1) THEN v2 \in {0, 2} ELSE v2 = 1)
+        /\ (IF A(2) THEN v3 \in {0, 2} ELSE v3 = 1) /\ (IF A(3) THEN v4 \in {0, 2} ELSE v4 = 1)
+Next == UNCHANGED <<x, y, v1, v2, v3, v4>>
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLES x, y
+Init == (x \in {} /\ x = 2) \/ (x = 1 /\ y = 1)
+Next == UNCHANGED <<x, y>>
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences
+VARIABLES x, a, b, c, d, e, f
+Init == /\ x \in {<<>>, <<1>>} /\ a = Len(x) /\ a > 0
+        /\ b = <<1, TRUE>> /\ c = {a, 2} /\ d = [n |-> 1, on |-> TRUE]
+        /\ e = [i \in 1..2 |-> i] /\ f \in [1..2 -> 0..1]
+Next == UNCHANGED <<x, a, b, c, d, e, f>>
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLE x
+Init == x = 1
+Next == x' = x
+Inv == [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> x]]]]]]]]]]]]]]]]]]]]]]]]]]]]]] # [a |-> 1]
+\* cfg
+INIT Init
+NEXT Next
+INVARIANT Inv

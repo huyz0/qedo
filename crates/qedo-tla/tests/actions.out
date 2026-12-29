@@ -353,13 +353,9 @@ NEXT Next
 type P = p | q
 
 var f: map P to int = any of {f_2 for f_2 in maps(P, 0..2) if Free(f_2)}
-var n: int = any of 0..3
-var m: bool = any of {false, true}
-var last_: P = any of {
-    last__2
-    for last__2 in P
-    if n == f[last__2] and m == (n > 0) and f[last__2] == 0
-}
+var last_: P = any of P
+var n: int = any of {n_2 for n_2 in 0..3 if n_2 == f[last_]}
+var m: bool = any of {m_2 for m_2 in {false, true} if m_2 == (n > 0) and f[last_] == 0}
 
 def Free(new_f: map P to int) = all p_2 in P: new_f[p_2] != 1
 
@@ -732,4 +728,196 @@ action Rings (unfair):
     pick n from {1, 2}
     g = B(2, n)
 
+=====
+\* TLC: 40 states
+EXTENDS Integers
+VARIABLES x, r
+Init == x = 1 /\ r = [n |-> 0, on |-> FALSE]
+Add(v) == (v + x) % 5
+RECURSIVE Up(_, _)
+Up(n, v) == IF n = 0 THEN v + x ELSE Up(n - 1, v)
+Next == \/ x' = r.n /\ r' = [r EXCEPT !.on = ~@, !.n = Add(@)]
+        \/ IF x = 1 THEN x' = 3 /\ r' = [r EXCEPT !.on = TRUE, !.n = Up(2, @) % 5] ELSE UNCHANGED <<x, r>>
+\* cfg
+INIT Init
+NEXT Next
+-----
+type N_on = { n: int, on_: bool }
+
+var x: int = 1
+var r: N_on = N_on { n: 0, on_: false }
+
+def Add(v: int) = (v + x) mod 5
+
+def Up(n: int, v: int) = v + x if n == 0 else Up(n - 1, v)
+
+action Next (unfair):
+    x = r.n
+    r = was N_on { n: Add(r.n), on_: not r.on_ }
+
+action Next_2 (unfair):
+    if x == 1:
+        r = N_on { n: Up(2, r.n) mod 5, on_: true }
+        x = 3
+
+=====
+\* TLC: 25 states
+EXTENDS Integers
+CONSTANTS A, N, P, Z
+VARIABLES x, y, f
+Init == f = [i \in {1, 2} |-> 0] /\ y = 0 /\ x = 0
+Next == \/ /\ y' = (y + 1) % 4
+           /\ IF y = 0 THEN x' \in {1, 2} /\ f' = [f EXCEPT ![x'] = 1]
+              ELSE x' \in {y, x} /\ f' = [f EXCEPT ![x'] = 2]
+        \/ \E x_1 \in 1..N : x' = x_1 /\ A = Z /\ UNCHANGED <<y, f>>
+        \/ \E p \in P : x' = p /\ UNCHANGED <<y, f>>
+\* cfg
+INIT Init
+NEXT Next
+CONSTANTS
+A = 3
+N = 0
+P = {}
+Z = 3
+-----
+const A = 3
+const N = 0
+const P = {}
+const Z = 3
+
+var x: int = 0
+var y: int = 0
+var f: map 1..2 to int = {i: 0 for i in {1, 2}}
+
+action Next (unfair):
+    if y == 0:
+        pick new_x from {1, 2}
+        x = new_x
+        f[new_x] = 1
+    else:
+        pick new_x from {y, x}
+        x = new_x
+        f = {k: 2 if k == new_x else f[k] for k in keys(f)}
+    y = (y + 1) mod 4
+
+action Next_2 (unfair):
+    pick x_1 from 1..N
+    when A == Z
+    x = x_1
+
+action Next_3(p: P) (unfair):
+    x = p
+
+=====
+\* TLC: 3 states
+EXTENDS Integers, Sequences
+VARIABLES h, n, q, z, y
+Init == /\ q \in {<<>>, <<4>>, <<5, 6>>} /\ n = Len(q) /\ n > 0 /\ h = Head(q)
+        /\ z \in 0..n /\ y = 6 /\ y > z /\ z # 0
+Next == UNCHANGED <<h, n, q, z, y>>
+\* cfg
+INIT Init
+NEXT Next
+-----
+var q: list of int = any of {[], [4], [5, 6]}
+var n: int = len(q)
+var z: int = any of {z_2 for z_2 in 0..n if n > 0}
+var y: int = 6
+var h: int = any of {first(q)} if y > z and z != 0 else {}
+
+action Next (unfair):
+    when true
+
+=====
+\* TLC: 2 states
+EXTENDS Integers
+CONSTANTS a, b
+VARIABLES x, s, t
+Init == x \in {a, b} /\ s = {} /\ t = [on |-> {}] /\ x \notin s
+Next == x' \in {a, b} /\ (IF x \in s \/ x \in t.on THEN s' = {} ELSE s' = s) /\ t' = t
+\* cfg
+INIT Init
+NEXT Next
+CONSTANTS
+a = a
+b = b
+-----
+type X_value = a | b
+type On_ = { on_: set of int }
+
+var x: X_value = any of {x_2 for x_2 in {a, b} if x_2 not in {}}
+var s: set of int = {}
+var t: On_ = On_ { on_: {} }
+
+action Next (unfair):
+    pick new_x from {a, b}
+    if x in {} or x in {}:
+        s = {}
+    x = new_x
+
+=====
+\* TLC: 1 states
+EXTENDS Integers, TLC
+VARIABLES x, y
+Init == x \in {1, 2} /\ y \in {i \in {1} : x = 1} /\ Assert(x = 1, "bad")
+Next == UNCHANGED <<x, y>>
+\* cfg
+INIT Init
+NEXT Next
+-----
+var x: int = any of {1, 2}
+var y: int = any of {
+    y_2
+    for y_2 in {i for i in {1} if x == 1}
+    if (true if x == 1 else no_value)
+}
+
+# ends the run with a mistake
+def no_value = first([])
+
+action Next (unfair):
+    when true
+
+=====
+\* TLC: 48 states
+\* The loops that change a part may not hide the names of its keys.
+EXTENDS Integers, Sequences, TLC
+CONSTANTS A, B
+VARIABLES f, q
+Init == /\ f = [p \in {A, B} |-> [r \in {A, B} |-> 0]]
+        /\ q = <<<<1, 2, 3>>, <<4>>>>
+Next == \/ \E k, x \in {A, B} : k # x /\ f' = [f EXCEPT ![k] = [@ EXCEPT ![x] = 1]] /\ q' = q
+        \/ \E k \in {A, B} : f[k][k] = 0 /\ f' = [f EXCEPT ![k] = [@ EXCEPT ![k] = 2]] /\ q' = q
+        \/ \E i \in 1..2 : Len(q[i]) > 1 /\ q' = [q EXCEPT ![i] = SubSeq(@, 1, Len(@) - 1)] /\ f' = f
+Own == \A p, r \in {A, B} : f[p][r] = 1 => p # r
+\* cfg
+CONSTANTS A = A B = B
+INIT Init
+NEXT Next
+INVARIANTS Own
+CHECK_DEADLOCK FALSE
+-----
+type Names = A | B
+
+var f: map Names to map Names to int = {p: {r: 0 for r in {A, B}} for p in {A, B}}
+var q: (list of int, list of int) = ([1, 2, 3], [4])
+
+action Next (unfair):
+    pick k from {A, B}
+    pick x from {A, B}
+    when k != x
+    f[k] = {k_2: 1 if k_2 == x else f[k][k_2] for k_2 in keys(f[k])}
+
+action Next_2 (unfair):
+    pick k from {A, B}
+    when f[k][k] == 0
+    f[k] = {k_2: 2 if k_2 == k else f[k][k_2] for k_2 in keys(f[k])}
+
+action Next_3(i: 1..2) (unfair):
+    when len(q[i - 1]) > 1
+    q[i - 1] = [q[i - 1][i_2] for i_2 in range(0, len(q[i - 1]) - 1)]
+
+expect "Own": always all p, r in {A, B}: f[p][r] == 1 implies p != r
+
+    deadlock off
 =====

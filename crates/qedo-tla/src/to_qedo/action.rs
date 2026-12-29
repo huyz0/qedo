@@ -7,7 +7,8 @@
 use super::code::*;
 use super::expr::{Bound, Env, Writer, Written};
 use super::names::{short, Taken, Text};
-use crate::flat::FlatBody;
+use crate::cfg::Value;
+use crate::flat::{FlatBody, Given};
 use crate::names::{Bound as TlaBound, Names as Binder, *};
 use crate::steps::{Body, If, Item, New, Plain};
 use crate::types::find::{Location, Out};
@@ -198,9 +199,8 @@ impl<'a> Writer<'a> {
                 },
                 case: None,
             };
-            let mut known = Known::new();
-            let mut lines = self.lines(&step.body, env, &mut known)?;
-            let is_param = |line: &Line| matches!(line, Line::Pick(_, set) if self.is_named(set));
+            let mut lines = self.lines(&step.body, env, Known::new())?;
+            let is_param = |line: &Line| matches!(line, Line::Pick(_, set) if self.is_param(set));
             let count = lines.iter().take_while(|line| is_param(line)).count();
             let params = lines.drain(..count).map(|line| match line {
                 Line::Pick(name, set) => (name, set),
@@ -256,17 +256,17 @@ impl<'a> Writer<'a> {
         Ok(lines)
     }
 
-    fn lines(&mut self, body: &'a Body, mut env: Env<'a>, known: &mut Known) -> Out<Vec<Line>> {
-        let mut lines = self.items(body, &mut env, known)?;
+    fn lines(&mut self, body: &'a Body, mut env: Env<'a>, mut known: Known) -> Out<Vec<Line>> {
+        let mut lines = self.items(body, &mut env, &mut known)?;
         let mut changes = Vec::new();
         for change in &body.changes {
             match change {
                 New::Value(id, part) => {
                     env.place.file = part.file;
-                    self.change(*id, &part.term, &env, known, &mut changes)?;
+                    self.change(*id, &part.term, &env, &known, &mut changes)?;
                 }
                 New::If(one) => {
-                    let choice = self.choice(one, &env, known)?;
+                    let choice = self.choice(one, &env, &known)?;
                     if !matches!(&choice.line, Line::If(_, then, other) if then.is_empty() && other.is_empty())
                     {
                         changes.push(choice);
@@ -279,7 +279,7 @@ impl<'a> Writer<'a> {
     }
 
     /// `Assert(test, "message")`
-    fn assertion(&self, term: &'a Term) -> Option<(&'a Term, String)> {
+    pub fn assertion(&self, term: &'a Term) -> Option<(&'a Term, String)> {
         let TermKind::Use { def, args, .. } = &*term.kind else {
             return None;
         };
@@ -317,6 +317,7 @@ impl<'a> Writer<'a> {
                         return Ok(());
                     }
                     let local_name = self.local(&self.name_of(*name), env);
+                    known.remove(&local_name);
                     lines.push(Line::Let(local_name.clone(), value.code));
                     let code = local(&local_name);
                     env.names
@@ -335,9 +336,11 @@ impl<'a> Writer<'a> {
             let (loops, _) = self.members(&bound.names, &set, &bound.set, env)?;
             for own in loops {
                 for name in own.names {
-                    if let Some(exact) = &exact {
-                        known.insert(name.clone(), exact.clone());
-                    }
+                    // The name may have had other values before.
+                    match &exact {
+                        Some(exact) => known.insert(name.clone(), exact.clone()),
+                        None => known.remove(&name),
+                    };
                     lines.push(Line::Pick(name, own.set.clone()));
                 }
             }
@@ -345,12 +348,12 @@ impl<'a> Writer<'a> {
         Ok(())
     }
 
-    fn choice(&mut self, one: &'a If, env: &Env<'a>, known: &mut Known) -> Out<Change> {
+    fn choice(&mut self, one: &'a If, env: &Env<'a>, known: &Known) -> Out<Change> {
         let mut env = env.clone();
         env.place.file = one.test.file;
         let test = self.condition(&one.test.term, &env)?;
-        let then = self.lines(&one.then, env.clone(), known)?;
-        let other = self.lines(&one.other, env, known)?;
+        let then = self.lines(&one.then, env.clone(), known.clone())?;
+        let other = self.lines(&one.other, env, known.clone())?;
         let line = match then.is_empty() && !other.is_empty() {
             true => Line::If(not(&test), other, then),
             false => Line::If(test, then, other),
@@ -388,16 +391,25 @@ impl<'a> Writer<'a> {
         }
     }
 
-    /// Whether a parameter can have this as its values: a range or a constant.
-    fn is_named(&self, set: &Code) -> bool {
-        let is_constant = |code: &Code| match &**code {
+    /// Whether a parameter can have this as its values: a constant, or a range with members.
+    fn is_param(&self, set: &Code) -> bool {
+        let number = |code: &Code| match &**code {
+            Node::Int(number) => Some(*number),
+            Node::Symbol(id) => {
+                let mut constants = self.spec.constants.iter();
+                constants.find_map(|(own, given)| match &**given {
+                    Given::Value(Value::Int(number)) if own == id => Some(i64::from(*number)),
+                    _ => None,
+                })
+            }
+            _ => None,
+        };
+        match &**set {
+            Node::Row(Op::To, ends) => {
+                matches!((number(&ends[0]), number(&ends[1])), (Some(a), Some(b)) if a <= b)
+            }
             Node::Symbol(id) => !self.find.variables.contains_key(id),
             _ => false,
-        };
-        let is_plain = |code: &Code| matches!(&**code, Node::Int(_)) || is_constant(code);
-        match &**set {
-            Node::Row(Op::To, ends) => ends.iter().all(is_plain),
-            _ => is_constant(set),
         }
     }
 
@@ -453,8 +465,9 @@ impl<'a> Writer<'a> {
         }
     }
 
-    /// `x[key] = value` for `![key] = value`, if there surely is such a key. The second is whether it
-    /// reads nothing of `x` but `@`.
+    /// `x[key] = value` for `![key] = value`, if there surely is such a key. The second is whether this
+    /// may stand below other changes of `x`: it reads nothing of `x` but `@`, and that not together
+    /// with older values in one definition.
     fn key_change(
         &mut self,
         id: SymbolId,
@@ -491,13 +504,35 @@ impl<'a> Writer<'a> {
             code: local(&OLD.into()),
             of: place.of,
         };
+        // `@` becomes this place at the end, so a loop around it may not hide a name of its keys.
+        self.locals.keep_free(Some(place.code.clone()));
         let new = self.write(&change.value, &env.with(change.old, Bound::Value(old)))?;
         let new = self.to(new, place.of, &change.value, env)?;
         self.write_defs()?;
+        self.locals.keep_free(None);
         self.reads_of(&new, &mut reads);
+        let is_free = !reads.contains(&id) && !self.has_both(&new);
         let new = with_old(&new, &place.code);
         let line = self.set_line(place.code, new, place.of);
-        Ok(Some((line, !reads.contains(&id))))
+        Ok(Some((line, is_free)))
+    }
+
+    /// Whether a definition reads variables and has `@` in an argument. All of its text is about one
+    /// state, so `@` can't be the value that a change above left, and the rest be from before.
+    fn has_both(&self, code: &Code) -> bool {
+        let is_one = match &**code {
+            Node::Def(Callee::Def(def), args) => {
+                let mut reads = BTreeSet::new();
+                self.defs[*def]
+                    .body
+                    .iter()
+                    .for_each(|body| self.reads_of(body, &mut reads));
+                reads.iter().any(|id| self.find.variables.contains_key(id))
+                    && args.iter().any(|arg| arg.uses(OLD))
+            }
+            _ => false,
+        };
+        is_one || code.inside().into_iter().any(|inner| self.has_both(inner))
     }
 
     /// Whether all functions of a type have `key` in their domain.

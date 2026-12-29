@@ -273,3 +273,85 @@ CONSTANTS
   p2 = p2
 INIT Init
 NEXT Next
+=====
+\* TLC: 40 states
+EXTENDS Integers
+VARIABLES x, r
+Init == x = 1 /\ r = [n |-> 0, on |-> FALSE]
+Add(v) == (v + x) % 5
+RECURSIVE Up(_, _)
+Up(n, v) == IF n = 0 THEN v + x ELSE Up(n - 1, v)
+Next == \/ x' = r.n /\ r' = [r EXCEPT !.on = ~@, !.n = Add(@)]
+        \/ IF x = 1 THEN x' = 3 /\ r' = [r EXCEPT !.on = TRUE, !.n = Up(2, @) % 5] ELSE UNCHANGED <<x, r>>
+\* cfg
+INIT Init
+NEXT Next
+=====
+\* TLC: 25 states
+EXTENDS Integers
+CONSTANTS A, N, P, Z
+VARIABLES x, y, f
+Init == f = [i \in {1, 2} |-> 0] /\ y = 0 /\ x = 0
+Next == \/ /\ y' = (y + 1) % 4
+           /\ IF y = 0 THEN x' \in {1, 2} /\ f' = [f EXCEPT ![x'] = 1]
+              ELSE x' \in {y, x} /\ f' = [f EXCEPT ![x'] = 2]
+        \/ \E x_1 \in 1..N : x' = x_1 /\ A = Z /\ UNCHANGED <<y, f>>
+        \/ \E p \in P : x' = p /\ UNCHANGED <<y, f>>
+\* cfg
+INIT Init
+NEXT Next
+CONSTANTS
+A = 3
+N = 0
+P = {}
+Z = 3
+=====
+\* TLC: 3 states
+EXTENDS Integers, Sequences
+VARIABLES h, n, q, z, y
+Init == /\ q \in {<<>>, <<4>>, <<5, 6>>} /\ n = Len(q) /\ n > 0 /\ h = Head(q)
+        /\ z \in 0..n /\ y = 6 /\ y > z /\ z # 0
+Next == UNCHANGED <<h, n, q, z, y>>
+\* cfg
+INIT Init
+NEXT Next
+=====
+\* TLC: 2 states
+EXTENDS Integers
+CONSTANTS a, b
+VARIABLES x, s, t
+Init == x \in {a, b} /\ s = {} /\ t = [on |-> {}] /\ x \notin s
+Next == x' \in {a, b} /\ (IF x \in s \/ x \in t.on THEN s' = {} ELSE s' = s) /\ t' = t
+\* cfg
+INIT Init
+NEXT Next
+CONSTANTS
+a = a
+b = b
+=====
+\* TLC: 1 states
+EXTENDS Integers, TLC
+VARIABLES x, y
+Init == x \in {1, 2} /\ y \in {i \in {1} : x = 1} /\ Assert(x = 1, "bad")
+Next == UNCHANGED <<x, y>>
+\* cfg
+INIT Init
+NEXT Next
+=====
+\* TLC: 48 states
+\* The loops that change a part may not hide the names of its keys.
+EXTENDS Integers, Sequences, TLC
+CONSTANTS A, B
+VARIABLES f, q
+Init == /\ f = [p \in {A, B} |-> [r \in {A, B} |-> 0]]
+        /\ q = <<<<1, 2, 3>>, <<4>>>>
+Next == \/ \E k, x \in {A, B} : k # x /\ f' = [f EXCEPT ![k] = [@ EXCEPT ![x] = 1]] /\ q' = q
+        \/ \E k \in {A, B} : f[k][k] = 0 /\ f' = [f EXCEPT ![k] = [@ EXCEPT ![k] = 2]] /\ q' = q
+        \/ \E i \in 1..2 : Len(q[i]) > 1 /\ q' = [q EXCEPT ![i] = SubSeq(@, 1, Len(@) - 1)] /\ f' = f
+Own == \A p, r \in {A, B} : f[p][r] = 1 => p # r
+\* cfg
+CONSTANTS A = A B = B
+INIT Init
+NEXT Next
+INVARIANTS Own
+CHECK_DEADLOCK FALSE

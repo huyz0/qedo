@@ -99,7 +99,8 @@ fn written<'a>(
     writer.write_defs()?;
     // Mistakes that have no place of their own are said to be here.
     let place = starts.iter().map(|start| &start.whole);
-    let assumed = spec.assumes.iter().filter_map(|def| {
+    let invariants = spec.invariants.iter().map(|rule| &rule.def);
+    let assumed = spec.assumes.iter().chain(invariants).filter_map(|def| {
         let def = &spec.defs[def.at()];
         match (&def.body, def.place) {
             (FlatBody::Term(term), Some(place)) => Some((term, place.file)),
@@ -108,7 +109,7 @@ fn written<'a>(
     });
     let mut places = place.map(|part| (&part.term, part.file)).chain(assumed);
     let Some((at, file)) = places.next() else {
-        return Ok(String::new());
+        return Ok(format!("model \"{name}\"\n\ncheck:\n    deadlock off\n"));
     };
     writer.model(parts, at, &env(file))
 }

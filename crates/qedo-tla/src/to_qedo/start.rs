@@ -16,6 +16,9 @@ use crate::write_out::problem_at;
 use std::collections::BTreeSet;
 use std::rc::Rc;
 
+/// How many starts one definition has.
+const MAX_STARTS: usize = 10;
+
 /// The value of one variable.
 struct Value<'a> {
     id: SymbolId,
@@ -34,9 +37,8 @@ impl<'a> Writer<'a> {
             let Some(Item::Fail(place, message)) = start.body.items.last() else {
                 continue;
             };
-            // Else TLC only stops if the conditions hold.
-            let mut items = start.body.items.iter();
-            if starts.len() == 1 || !items.any(|item| matches!(item, Item::When(_))) {
+            // Else TLC only stops if the conditions hold and the sets have members.
+            if starts.len() == 1 || start.body.items.len() == 1 {
                 let help = "TLC stops here too; give each variable a value with `=` or `\\in`";
                 return Err(Box::new(problem_at(self.spec, *place, message, help)));
             }
@@ -56,7 +58,7 @@ impl<'a> Writer<'a> {
         if self.find.variables[&id] != NOTHING {
             return Ok(value);
         }
-        let help = "it cannot be computed from what the modules say, so TLC most likely stops here";
+        let help = "the modules give it none, so TLC stops here, or finds no first state";
         Err(self.problem(term, env, "this never has a value", help))
     }
 
@@ -144,12 +146,23 @@ impl<'a> Writer<'a> {
             });
         }
         let mut conditions = Vec::new();
+        // Those with a name that TLC takes before the condition.
+        let mut above = BTreeSet::new();
         for item in &body.items {
+            if let Item::Some(bounds) = item {
+                let own = |value: &&Value| matches!(&bounds.bounds[0].names, Binder::Each(names) if value.name == Some(names[0]));
+                above.extend(values.iter().find(own).map(|value| value.id));
+            }
             if let Item::When(part) = item {
                 env.place.file = part.file;
                 let code = self.condition(&part.term, &env)?;
                 if *code != Node::Bool(true) {
-                    conditions.push((part, code));
+                    let mut read = BTreeSet::new();
+                    if self.assertion(&part.term).is_some() {
+                        // It ends the run, but not if there is no value for one of those above.
+                        read.clone_from(&above);
+                    }
+                    conditions.push((part, code, read));
                 }
             }
         }
@@ -161,45 +174,54 @@ impl<'a> Writer<'a> {
             }
             reads
         });
-        let order = self.order(&values, reads.collect(), !conditions.is_empty());
-        let mut tests = vec![Vec::new(); values.len()];
-        // No condition moves in front of one that TLC asks before it.
-        let mut last = 0;
-        for (part, code) in conditions {
-            let mut reads = BTreeSet::new();
-            self.reads_of(&code, &mut reads);
-            let places = (0..order.len()).filter(|at| reads.contains(&values[order[*at]].id));
-            last = places.max().unwrap_or(0).max(last);
-            let Some(own) = order.get(last).copied() else {
-                parts.starts.push(code);
-                continue;
-            };
-            match (&firsts[own], values[own].name) {
-                (Any::Of(_, member, _), Some(name)) => {
+        let reads: Vec<_> = reads.collect();
+        let is_safe: Vec<_> = firsts.iter().map(Any::is_safe).collect();
+        let mut order = Order {
+            all: Vec::new(),
+            tests: vec![Vec::new(); values.len()],
+            fronts: vec![Vec::new(); values.len()],
+            waiting: Vec::new(),
+        };
+        // Each condition is asked as soon as what it reads has a value. A value below it may only
+        // exist if it holds.
+        for (part, code, mut read) in conditions {
+            self.reads_of(&code, &mut read);
+            self.take(&read, &values, &reads, &firsts, &is_safe, &mut order);
+            let last = order.all.last().copied();
+            match last.map(|own| (own, &firsts[own], values[own].name)) {
+                Some((own, Any::Of(_, member, _), Some(name))) => {
                     env.place.file = part.file;
                     let env = env.with(name, Bound::Value(member.clone()));
-                    tests[own].push(self.condition(&part.term, &env)?);
+                    order.tests[own].push(self.condition(&part.term, &env)?);
                 }
-                _ => {
-                    last = order.len();
-                    parts.starts.push(code);
-                }
+                _ => order.waiting.push(code),
             }
         }
-        for at in order {
+        let all = self.spec.variables.iter().copied().collect();
+        self.take(&all, &values, &reads, &firsts, &is_safe, &mut order);
+        parts.starts = order.waiting;
+        for at in order.all {
             let first = match &firsts[at] {
                 Any::One(code) => First::Value(code.clone()),
                 Any::Of(set, member, code) => {
-                    let test = std::mem::take(&mut tests[at]).into_iter();
-                    let test = test.reduce(|a, b| row(Op::And, a, b));
                     let Node::Local(name) = &*member.code else {
                         unreachable!("it is a name");
                     };
                     let one = Loop {
-                        test,
+                        test: all_of(&order.tests[at]),
                         ..over(name, set.clone())
                     };
                     First::Any(set_of(code.clone(), vec![one]))
+                }
+            };
+            let first = match (all_of(&order.fronts[at]), first) {
+                (None, first) => first,
+                (Some(test), First::Any(set)) => {
+                    First::Any(choice(test, set, Rc::new(Node::Set(Vec::new()))))
+                }
+                (Some(test), First::Value(code)) => {
+                    let one = Rc::new(Node::Set(vec![code]));
+                    First::Any(choice(test, one, Rc::new(Node::Set(Vec::new()))))
                 }
             };
             let id = values[at].id;
@@ -208,35 +230,30 @@ impl<'a> Writer<'a> {
         Ok(())
     }
 
-    /// The order of the module, but each value below those that it reads. If there are conditions,
-    /// the values that have names keep their order, as one of them may not exist if a condition does
-    /// not hold.
-    fn order(
+    /// Puts the variables in `ids` in the order, in that of the module, but each below those that its
+    /// value reads.
+    fn take(
         &self,
+        ids: &BTreeSet<SymbolId>,
         values: &[Value],
-        reads: Vec<BTreeSet<SymbolId>>,
-        has_conditions: bool,
-    ) -> Vec<usize> {
-        let mut left = Vec::new();
+        reads: &[BTreeSet<SymbolId>],
+        firsts: &[Any],
+        is_safe: &[bool],
+        order: &mut Order,
+    ) {
         for id in &self.spec.variables {
-            left.extend(values.iter().position(|value| value.id == *id));
-        }
-        let mut order: Vec<usize> = Vec::new();
-        while !left.is_empty() {
-            let is_free = |at: &usize| {
-                let needs = |other: &usize| {
-                    let is_before = has_conditions
-                        && values[*at].name.is_some()
-                        && values[*other].name.is_some()
-                        && other < at;
-                    is_before || other != at && reads[*at].contains(&values[*other].id)
-                };
-                !left.iter().any(needs)
+            let at = values.iter().position(|value| value.id == *id);
+            let Some(at) = at.filter(|at| ids.contains(id) && !order.all.contains(at)) else {
+                continue;
             };
-            let next = left.iter().position(is_free);
-            order.push(left.remove(next.expect("a value reads only earlier ones")));
+            self.take(&reads[at], values, reads, firsts, is_safe, order);
+            order.all.push(at);
+            match (is_safe[at], &firsts[at]) {
+                (true, Any::One(_)) => {}
+                (true, Any::Of(..)) => order.tests[at] = std::mem::take(&mut order.waiting),
+                (false, _) => order.fronts[at] = std::mem::take(&mut order.waiting),
+            }
         }
-        order
     }
 
     /// A definition with the values of all variables in each start.
@@ -262,22 +279,17 @@ impl<'a> Writer<'a> {
         if !plain.is_empty() {
             all.insert(0, Rc::new(Node::Set(plain)));
         }
-        let body = match &all[..] {
-            [one] => one.clone(),
-            _ => Rc::new(Node::Row(Op::Union, all)),
-        };
-        let def = self.defs.len();
-        self.defs.push(Def {
-            name: "starts".to_string(),
-            params: Vec::new(),
-            body: Some(body),
-            found: NOTHING,
-            same: None,
-            is_value: true,
-            is_inside: false,
-            place: Some(starts[0].place),
-        });
-        let set: Code = Rc::new(Node::Def(Callee::Def(def), Vec::new()));
+        let place = starts[0].place;
+        if all.chunks(MAX_STARTS).nth(1).is_some() {
+            // Qedo has a limit for the length of one definition.
+            let parts = all.chunks(MAX_STARTS);
+            let parts = parts.enumerate().map(|(at, part)| {
+                let name = format!("starts_{}", at + 1);
+                self.set_of_starts(&name, part.to_vec(), place)
+            });
+            all = parts.collect();
+        }
+        let set = self.set_of_starts("starts", all, place);
         let variables = &self.spec.variables;
         if let [id] = variables[..] {
             parts
@@ -302,6 +314,24 @@ impl<'a> Writer<'a> {
             parts.variables.push((*id, self.find.variables[id], first));
         }
         Ok(())
+    }
+
+    fn set_of_starts(&mut self, name: &str, all: Vec<Code>, place: Place) -> Code {
+        let body = match &all[..] {
+            [one] => one.clone(),
+            _ => Rc::new(Node::Row(Op::Union, all)),
+        };
+        self.defs.push(Def {
+            name: name.to_string(),
+            params: Vec::new(),
+            body: Some(body),
+            found: NOTHING,
+            same: None,
+            is_value: true,
+            is_inside: false,
+            place: Some(place),
+        });
+        Rc::new(Node::Def(Callee::Def(self.defs.len() - 1), Vec::new()))
     }
 
     /// A condition in front of everything, the names with their sets and conditions, and the values
@@ -357,11 +387,48 @@ impl<'a> Writer<'a> {
     }
 }
 
+/// The variables in the order of the text, with the conditions in between.
+struct Order {
+    all: Vec<usize>,
+    /// The conditions for each member of the set of a variable.
+    tests: Vec<Vec<Code>>,
+    /// Those that must hold before the value or the set of a variable is computed.
+    fronts: Vec<Vec<Code>>,
+    /// Those that are not asked yet.
+    waiting: Vec<Code>,
+}
+
 /// The first value of a variable, or a set with a name for its members and what they are as values of
 /// the variable.
 enum Any {
     One(Code),
     Of(Code, Written, Code),
+}
+
+impl Any {
+    /// Whether it surely has a value.
+    fn is_safe(&self) -> bool {
+        match self {
+            Any::One(code) | Any::Of(code, ..) => is_safe(code),
+        }
+    }
+}
+
+/// Whether this surely has a value, also where a condition does not hold.
+fn is_safe(code: &Code) -> bool {
+    let is_own = match &**code {
+        Node::Int(_) | Node::Bool(_) | Node::Name(_) | Node::Symbol(_) | Node::Local(_) => true,
+        Node::Tuple(_) | Node::List(_) | Node::Set(_) | Node::Record(..) => true,
+        Node::Row(op, _) => matches!(op, Op::To | Op::Plus | Op::Minus | Op::Union),
+        Node::Each(..) => true,
+        Node::Call(name, _) => *name == "maps",
+        _ => false,
+    };
+    is_own && code.inside().into_iter().all(is_safe)
+}
+
+fn all_of(tests: &[Code]) -> Option<Code> {
+    tests.iter().cloned().reduce(|a, b| row(Op::And, a, b))
 }
 
 fn set_of(value: Code, loops: Vec<Loop>) -> Code {

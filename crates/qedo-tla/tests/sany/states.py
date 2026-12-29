@@ -37,10 +37,13 @@ def result(jar, block):
         pathlib.Path(folder, "M.cfg").write_text(config)
         # The standard modules are written to a folder for temporary files, one for each run.
         java = ["java", "-XX:+UseSerialGC", f"-Djava.io.tmpdir={folder}", "-cp", jar]
-        # With `-continue` it finds all states after a deadlock too.
-        tlc = [*java, "tlc2.TLC", "-workers", "1", "-continue", "M"]
-        out = subprocess.run(tlc, cwd=folder, capture_output=True, text=True).stdout
-    deadlock = "Deadlock reached" in out
+        tlc = [*java, "tlc2.TLC", "-workers", "1"]
+        run = lambda more: subprocess.run(
+            [*tlc, *more, "M"], cwd=folder, capture_output=True, text=True
+        ).stdout
+        # A deadlock ends the search, so all states need a run without it.
+        deadlock = "Deadlock reached" in run([])
+        out = run(["-continue", "-deadlock"])
     states = re.findall(r"(\d+) distinct states found", out)
     problems = [line for line in out.splitlines() if line.startswith("Error: ")]
     if not states or any("Deadlock" not in p and "behavior up to" not in p for p in problems):

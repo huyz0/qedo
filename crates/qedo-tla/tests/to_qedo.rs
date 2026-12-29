@@ -239,6 +239,13 @@ fn assumptions() {
     let spec = split("EXTENDS Integers\nASSUME 1 + 1 = 2\n\\* cfg\n").unwrap();
     let text = write(&spec, "M", &[], &[]).unwrap_or_else(|one| panic!("{}", one.render()));
     assert!(text.contains("\"assumption\": 1 + 1 == 2"), "{text}");
+    let spec = split("N == 1\n\\* cfg\n").unwrap();
+    let text = write(&spec, "M", &[], &[]).unwrap_or_else(|one| panic!("{}", one.render()));
+    assert_eq!(text, "model \"M\"\n\ncheck:\n    deadlock off\n");
+    let spec = split("Inv == 1 = 2\n\\* cfg\nINVARIANT Inv\n").unwrap();
+    let text = write(&spec, "M", &[], &[]).unwrap_or_else(|one| panic!("{}", one.render()));
+    assert!(text.contains("expect \"Inv\": always 1 == 2"), "{text}");
+    assert!(qedo_checker::check(&text).is_ok());
 }
 
 /// The model with one variable that starts with `value`, or the message.

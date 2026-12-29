@@ -220,6 +220,10 @@ impl<'a> Writer<'a> {
         if let Some(form) = self.forms.get(&of) {
             return Ok(form.clone());
         }
+        if self.find.kinds.is_too_deep {
+            let help = "Qedo needs a type for them, so write it with fewer brackets";
+            return Err(self.problem(at, env, "this has too many values inside of values", help));
+        }
         let found = form(&self.find.kinds, of).map_err(|no| self.refused(at, env, no))?;
         self.forms.insert(of, found.clone());
         self.note(of);
