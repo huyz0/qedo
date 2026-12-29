@@ -1,0 +1,41 @@
+# A value that is written twice counts once, and a sum is not a count.
+model "Parts with few values"
+
+const N = 2
+const Listed = {7, 1, 3 - 2, 7}
+
+type One = Listed
+
+actor Voter count N:
+    action List(x: One):
+        when all m in listed: m[0] != x
+        listed = with(listed, (x, me))
+
+    action Score(x: 0..3):
+        when all m in scores: m[0] != me
+        scores = with(scores, (me, x))
+
+    action Choose(x: 0..1 or none):
+        when all m in choices: m[0] != x
+        choices = with(choices, (x, me))
+
+var listed: set of (One, Voter) = {}
+var scores: set of (Voter, 0..3) = {}
+var choices: set of (0..1 or none, Voter) = {}
+
+expect "listed once": always (all m, n in listed where m != n: m[0] != n[0])
+expect "at most two listed": always len(listed) <= 2
+expect "never one listed": always len(listed) != 1
+expect "never two listed": always len(listed) != 2
+
+expect "scored once": always (all m, n in scores where m != n: m[0] != n[0])
+expect "as many scores as voters": always len(scores) <= N
+expect "a small sum": always (sum m in scores: m[1]) <= N
+
+expect "chosen once": always (all m, n in choices where m != n: m[0] != n[0])
+expect "at most three choices": always len(choices) <= 3
+expect "at most two choices": always len(choices) <= 2
+
+check:
+    N in 1..3
+    deadlock off

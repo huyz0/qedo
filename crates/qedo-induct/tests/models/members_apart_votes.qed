@@ -1,0 +1,25 @@
+# The facts about other counts and parts must not hide those that matter.
+model "Many counts of the same votes"
+
+const N = 2
+
+type Vote = { a: bool, b: bool, c: bool, d: bool, e: bool, f: bool, by: Voter }
+
+actor Voter count N:
+    action Say(a: bool, b: bool):
+        when all v in votes: v.by != me
+        votes = with(votes, Vote { a: a, b: b, c: a, d: b, e: a, f: b, by: me })
+
+var votes: set of Vote = {}
+
+expect "voted once": always (all v, w in votes where v != w: v.by != w.by)
+expect "a": always (count v in votes: v.a) >= 0
+expect "b": always (count v in votes: v.b) >= 0
+expect "c": always (count v in votes: v.c and v.a) >= 0
+expect "d": always (count v in votes: v.d and v.a) >= 0
+expect "e": always (count v in votes: v.e and v.b) >= 0
+expect "as many votes as voters": always len(votes) <= N
+
+check:
+    N in 1..3
+    deadlock off

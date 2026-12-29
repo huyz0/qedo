@@ -83,6 +83,26 @@ This question has at most two seconds each time it is asked. A rule without a
 proof that the new one could not help before then gets another try, with all of
 its time (`--timeout-ms`).
 
+### Counts of tuples and records
+
+The solver does not know the count of a set of any size, only facts about it.
+Some rules need more of them: with one vote from each voter, there are at most
+as many votes as voters, and with as many votes as voters, each voter has voted.
+So if a question about a count of tuples or records has no proof, it is asked
+again with a fact for each part of a member that has a range or at most eight
+values: if no two members have the same value there, there are as many members as
+values that some member has. An optional value such as `Voter or none` counts
+only if it has at most eight values, not for any number of voters.
+
+The solver can take much longer with these facts. So they come last, for at most
+two seconds for each question, and a question has at most eight of them. If some
+rule compares two members by one of their parts, the facts are only about such
+parts. Otherwise they are only about the counts in the step and in the rule
+itself.
+
+The model needs a rule that says that no two members have the same value, such
+as `always (all v, w in votes where v != w: v.by != w.by)`.
+
 ### Messages
 
 A state that never occurs can also have messages that nobody sends. Rules can

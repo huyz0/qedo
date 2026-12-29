@@ -3774,3 +3774,80 @@ fn an_error_does_not_follow() {
     let proved = names(src, |v| *v == Verdict::Proved);
     assert_eq!(proved, ["n", "busy"]);
 }
+
+/// Whether a rule about a count is proved, and the last of its 70 steps that
+/// the solver is asked about, if it answers like this about a step, without and
+/// with more facts about the members.
+fn rule_about_members(answer: impl Fn(usize, bool) -> Answer) -> (bool, usize) {
+    let adds = |i| format!("action A{i}:\n    q = with(q, (1, {}))\n", 100 + i);
+    let actions: String = (0..70).map(adds).collect();
+    let src = format!(
+        "var q: set of (0..2, 0..999) = {{}}\n{actions}\
+         expect \"few\": always len(q) <= 3\ncheck:\n    deadlock off\n"
+    );
+    let mut last = 0;
+    let mut ask = |scripts: &[String]| {
+        let answers = scripts.iter().map(|script| {
+            if script.contains(":smt.ematching false") {
+                return Answer::Unknown("no example".into());
+            }
+            let step = (0..70).find(|i| script.contains(&format!("(tup2 1 {})", 100 + i)));
+            let facts = script.contains("other!");
+            let short = script.starts_with("(set-option :timeout 2000)\n");
+            assert!(short || !facts);
+            match step {
+                Some(step) => {
+                    last = last.max(step);
+                    answer(step, facts)
+                }
+                // Whether the other proved rules imply this one.
+                None if short => Answer::Unknown("no answer".into()),
+                None => Answer::Unsat,
+            }
+        });
+        Ok(answers.collect())
+    };
+    let model = qedo_core::parse(&src).model;
+    let report = prove(&src, &model, at_most(1), &mut ask, &mut |_, _| true).unwrap();
+    let rule = report.unwrap().rules.remove(0);
+    (rule.verdict == Verdict::Proved, last)
+}
+
+/// An example can be impossible for the real count. Then all the steps count,
+/// also those that were not asked about because of the example.
+#[test]
+fn examples_that_facts_about_members_exclude() {
+    let example = || Answer::Sat(String::new());
+    let unknown = || Answer::Unknown("no answer".into());
+    let first = |step, facts| match (step, facts) {
+        (0, false) => example(),
+        _ => Answer::Unsat,
+    };
+    assert_eq!(rule_about_members(first), (true, 69));
+    let still = |step, _: bool| match step {
+        0 => example(),
+        _ => Answer::Unsat,
+    };
+    assert_eq!(rule_about_members(still), (false, 31));
+    // One example that stays is enough, so the others are not asked about.
+    let asked = std::cell::Cell::new(0);
+    let all = |_, facts| {
+        asked.set(asked.get() + i32::from(facts));
+        example()
+    };
+    assert_eq!(rule_about_members(all), (false, 31));
+    assert_eq!(asked.get(), 1);
+    for late in [example, unknown] {
+        let excluded = |step, facts| match (step, facts) {
+            (0 | 5 | 39 | 69, false) => late(),
+            _ => Answer::Unsat,
+        };
+        assert_eq!(rule_about_members(excluded), (true, 69));
+        let remains = |step, facts| match (step, facts) {
+            (0 | 5 | 40, false) => example(),
+            (69, _) => late(),
+            _ => Answer::Unsat,
+        };
+        assert_eq!(rule_about_members(remains), (false, 69));
+    }
+}

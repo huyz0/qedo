@@ -1,0 +1,5 @@
+for every: N
+moved once: proved
+never two moved: not proved
+at most three moved: unknown: it may fail, but no example at a small size does
+no step fails: proved

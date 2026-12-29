@@ -47,7 +47,23 @@ pub struct Total {
     /// The bounds of the range it goes through.
     pub range: Option<(String, String)>,
     pub count: bool,
+    /// For a count of tuples or records, the terms of `var` for those of their
+    /// parts that have a known list or range of values.
+    pub parts: Vec<(String, Values)>,
+    /// The terms of `var` for all of its parts, if it is a tuple or record.
+    pub terms: Vec<String>,
 }
+
+/// The values that a type has.
+#[derive(Clone, Debug)]
+pub enum Values {
+    /// Different values, each written in the only way it has.
+    Each(Vec<String>),
+    Range(String, String),
+}
+
+/// A longer list of values is not worth a fact about each.
+const FEW: usize = 8;
 
 #[derive(Clone)]
 pub struct Env<'e> {
@@ -2215,6 +2231,12 @@ impl<'a> Cx<'a> {
         if let Some(known) = known {
             return Ok(Val::int(known.name.clone()));
         }
+        let terms = match count {
+            true => self.part_terms(&set.elem, &var),
+            false => vec![],
+        };
+        let known = |(term, ty): &(String, Ty)| Some((term.clone(), self.values_of(ty)?));
+        let parts = terms.iter().filter_map(known).collect();
         let name = format!("total!{}!", self.totals.len());
         self.totals.push(Total {
             name: name.clone(),
@@ -2223,8 +2245,55 @@ impl<'a> Cx<'a> {
             value,
             range: set.range.clone(),
             count,
+            parts,
+            terms: terms.into_iter().map(|(term, _)| term).collect(),
         });
         Ok(Val::int(name))
+    }
+
+    /// The parts of a tuple or record, with their types.
+    fn part_terms(&mut self, ty: &Ty, term: &str) -> Vec<(String, Ty)> {
+        match ty {
+            Ty::Tuple(ts) => {
+                let part =
+                    |(i, t): (usize, &Ty)| (format!("(at{i}of{} {term})", ts.len()), t.clone());
+                ts.iter().enumerate().map(part).collect()
+            }
+            Ty::Record(at) => {
+                let types = self.field_types(*at, 0).unwrap_or_default();
+                let part = |(i, t)| (format!("({} {term})", self.selector(*at, 0, i)), t);
+                types.into_iter().enumerate().map(part).collect()
+            }
+            _ => vec![],
+        }
+    }
+
+    /// The values of a type, if they are few or a range. What cannot be written
+    /// only leaves out facts that could help.
+    fn values_of(&mut self, ty: &Ty) -> Option<Values> {
+        let inner = match ty {
+            Ty::Opt(inner) => inner,
+            _ => ty,
+        };
+        if !matches!(
+            inner,
+            Ty::Bool | Ty::Range(..) | Ty::Actor(_) | Ty::OneOf { .. }
+        ) {
+            return None;
+        }
+        let duties = self.duties.len();
+        let set = self.all(ty);
+        // What an error in a type means is asked where the type is used.
+        self.duties.truncate(duties);
+        let set = set.ok()?;
+        if let Some(items) = set.items {
+            let items: BTreeSet<String> = items.into_iter().map(|(item, _)| item).collect();
+            let listed = items.len() <= FEW && items.iter().all(|item| smt::is_literal(item));
+            if listed {
+                return Some(Values::Each(items.into_iter().collect()));
+            }
+        }
+        set.range.map(|(lo, hi)| Values::Range(lo, hi))
     }
 
     /// Whether a name here is a local one or belongs to the actor, so that it
