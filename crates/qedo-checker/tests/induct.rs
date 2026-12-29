@@ -743,6 +743,40 @@ fn rules_of_the_model_that_a_run_breaks() {
     assert_eq!(code, Some(1), "{out}");
 }
 
+/// The examples of the page about finding helper rules.
+#[test]
+fn the_guide_for_helper_rules() {
+    let page = root().join("skills/qedo/references/proofs.md");
+    let page = std::fs::read_to_string(page).unwrap();
+    let mut seen = 0;
+    for block in page.split("\n```qedo\n").skip(1) {
+        // The rules are the next block, without a model of their own.
+        let (model, rest) = block.split_once("\n```\n").unwrap();
+        let (_, rules) = rest.split_once("\n```\n").unwrap();
+        let (rules, _) = rules.split_once("\n```\n").unwrap();
+        assert!(model.starts_with("model "), "{model}");
+        seen += 1;
+        let (code, out, err) = induct_text(&format!("guide-{seen}"), model, &[]);
+        assert_eq!((code, err.as_str()), (Some(2), ""), "{out}");
+        let rules: Vec<&str> = rules.lines().collect();
+        let (code, out, err) = try_text(&format!("guide-{seen}"), model, &rules);
+        assert_eq!((code, err.as_str()), (Some(0), ""), "{out}");
+        let tried = format!(
+            "Tried rules: {} proved, 0 without a proof, 0 left",
+            rules.len()
+        );
+        assert!(out.contains(&tried), "{out}");
+        // Each of them is needed.
+        for i in 0..rules.len() {
+            let mut fewer = rules.clone();
+            let without = fewer.remove(i);
+            let (code, out, _) = try_text(&format!("guide-{seen}"), model, &fewer);
+            assert_eq!(code, Some(2), "{without} {out}");
+        }
+    }
+    assert_eq!(seen, 6);
+}
+
 #[test]
 fn unusual_models_with_rules_to_try() {
     // Rules of the model that are called like results of the checker.

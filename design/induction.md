@@ -269,7 +269,9 @@ without the rest of the check. Smaller ranges are better.
 
 The summary counts how many of the tried rules are proved. Add those to the
 model. If a rule of the model is still `NOT PROVED`, look at the state that is
-shown now and try a rule that excludes it.
+shown now and try a rule that excludes it. The skill for assistants has a
+[page about finding such rules](../skills/qedo/references/proofs.md) with
+examples, which is useful for people too.
 
 The check may also find a run that breaks a rule of the model itself, or that
 ends in a runtime error or a deadlock. Then that rule, `no step fails` or `a step

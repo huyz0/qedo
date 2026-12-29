@@ -10,7 +10,7 @@ macro_rules! skill {
 const SCHEME: &str = "qedo://guide/";
 
 /// Name, what it is for, and the text.
-const PAGES: [(&str, &str, &str); 13] = [
+const PAGES: [(&str, &str, &str); 14] = [
     (
         "start",
         "The core syntax, the workflow and the mistakes that agents make. Read this first.",
@@ -35,6 +35,11 @@ const PAGES: [(&str, &str, &str); 13] = [
         "checking",
         "The `check:` block, limits, reading results, error messages",
         skill!("references/checking.md"),
+    ),
+    (
+        "proofs",
+        "Finding helper rules for a proof with `prove`: the loop, rules that often help, what is hard for the solver",
+        skill!("references/proofs.md"),
     ),
     (
         "views",
