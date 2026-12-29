@@ -87,19 +87,16 @@ impl Simple<'_> {
             return Ok(None);
         }
         let now = self.state(|_, meaning| meaning);
-        let before = self.state(|s, meaning| s.unary(UnaryOp::Was, meaning));
         let (copy, now) = match actor {
             Some(actor) => self.copy(actor, &now),
             None => (None, now),
         };
         let before = Env {
             me: now.me.clone(),
-            ..before
+            ..self.before()
         };
-        self.before = true;
-        let possible = self.any_way(actor, unit, now.into(), false);
-        self.before = false;
-        let possible = possible?;
+        let possible = self.any_way(actor, unit, now.starts().into(), false)?;
+        let before = before.starts();
         let step = self.any_way(actor, unit, before.into(), true)?;
         let not = self.unary(UnaryOp::Not, possible);
         let formula = match fair {
@@ -124,7 +121,7 @@ impl Simple<'_> {
         Ok(Some((name, formula)))
     }
 
-    fn any_way(
+    pub(super) fn any_way(
         &mut self,
         actor: Option<&str>,
         unit: &ActorItem,

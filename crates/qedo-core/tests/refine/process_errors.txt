@@ -191,7 +191,7 @@ error: `A` of simple.qed has several copies, but it means one copy of `A`
 7 | refines "simple.qed" (progress)
   |         ^^^^^^^^^^^^
 -----
-error: simple.qed, line 4: `refines` does not support this statement
+error: simple.qed, line 5: `refines` does not support `then` inside a `for`
  --> 7:9
   |
 7 | refines "simple.qed" (progress)

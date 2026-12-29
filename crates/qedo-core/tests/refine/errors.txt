@@ -183,11 +183,12 @@ error: simple.qed, line 3: `refines` does not support this expression
 5 | refines "simple.qed"
   |         ^^^^^^^^^^^^
 -----
-error: simple.qed, line 3: `refines` does not support this statement
- --> 5:9
-  |
-5 | refines "simple.qed"
-  |         ^^^^^^^^^^^^
+var x: 0..3 = 0
+var t: (0..1, 0..1) = (tuple 0 0)
+def own(i: int) = i
+type T = Dot(n: 0..1)
+expect "starts like simple.qed": (== x 0)
+expect "each step is a step of simple.qed": (always (or (== x (was x)) (some [l'4 in (fold all'1 (set (tuple false (was x))) [x'2 in (.. 0 1)] (joined (set-for (if (in x'2 (.. 0 3)) (set (tuple false x'2)) {}) [t'3 in all'1])))] (== x ([] l'4 1)))))
 -----
 error: simple.qed, line 2: `refines` does not support a choice from this type
  --> 5:9
@@ -251,11 +252,12 @@ error: simple.qed, line 2: `refines` does not support a `def` that uses itself
 5 | refines "simple.qed"
   |         ^^^^^^^^^^^^
 -----
-error: simple.qed, line 2: `refines` does not support a choice from this type
- --> 5:9
-  |
-5 | refines "simple.qed"
-  |         ^^^^^^^^^^^^
+var x: 0..3 = 0
+var t: (0..1, 0..1) = (tuple 0 0)
+def own(i: int) = i
+type T = Dot(n: 0..1)
+expect "starts like simple.qed": (== x 0)
+expect "each step is a step of simple.qed": (always (or (== x (was x)) (some [i'1 in (call powerset (set false true))] (and (in 1 (.. 0 3)) (== x 1)))))
 -----
 error: simple.qed, line 2: expected ':' after the action's name, found end of line
  --> 5:9
@@ -293,7 +295,7 @@ error: simple.qed, line 3: `refines` does not support this expression
 5 | refines "simple.qed"
   |         ^^^^^^^^^^^^
 -----
-error: simple.qed, line 4: `refines` does not support an assignment to this
+error: simple.qed, line 4: `refines` does not support a change to a part of a tuple without its number
  --> 5:9
   |
 5 | refines "simple.qed"
@@ -347,7 +349,7 @@ error: simple.qed, line 4: this model needs the same declaration of `Star`
 5 | refines "simple.qed"
   |         ^^^^^^^^^^^^
 -----
-error: simple.qed, line 3: `refines` does not support `enabled`
+error: simple.qed, line 3: `refines` does not support a step that asks if it is possible itself
  --> 5:9
   |
 5 | refines "simple.qed"

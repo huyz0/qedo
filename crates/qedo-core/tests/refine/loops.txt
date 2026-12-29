@@ -1,0 +1,49 @@
+const Name = {ana, bo}
+var x: 0..3 = 0
+var xs: list of 0..1 max 2 = [0, 1]
+var owes: map Name to 0..2 = {ana: 0, bo: 0}
+actor Kid in Name:
+    var c: 0..1 = 0
+    action Own:
+        for kid in Kid:
+            kid.c = 1
+            c = 0
+            stop
+action Nothing:
+    for i in xs:
+        when x > i
+        assert i < 3, "small"
+action Two:
+    for name, n in {(ana, 1), (bo, 2)}:
+        if n == 2:
+            stop
+        owes[name] = n
+        x = n
+    x = 0
+action Inside:
+    for i in 0..1:
+        let y = i + x
+        for j in 0..y:
+            pick k from {i, j}
+            x = k
+        owes[ana] = y
+action Fails:
+    for i in 0..1:
+        fail "no"
+=====
+const Name = {ana, bo}
+var x: 0..3 = 0
+var xs: list of 0..1 max 2 = [0, 1]
+var owes: map Name to 0..2 = {ana: 0, bo: 0}
+actor Kid in Name:
+    var c: 0..1 = 0
+refines "simple.qed"
+=====
+const Name = (set ana bo)
+var x: 0..3 = 0
+var xs: list of (0..1) max 2 = (list 0 1)
+var owes: map (Name) to (0..2) = (map ana: 0 bo: 0)
+actor Kid in Name:
+  var c: 0..1 = 0
+expect "starts like simple.qed": (and (and (and (== x 0) (== xs (list 0 1))) (== owes (map ana: 0 bo: 0))) (all [me'2 in Kid] (== ([] (map-of [c'1 in Kid] (. c'1 c)) me'2) 0)))
+expect "each step is a step of simple.qed": (always (or (or (or (or (or (or (or (and (and (and (== x (was x)) (== xs (was xs))) (== owes (was owes))) (== (map-of [c'1 in Kid] (. c'1 c)) (was (map-of [c'1 in Kid] (. c'1 c))))) (some [me'3 in Kid] (some [l'7 in (fold all'4 (set (tuple false (was (map-of [c'1 in Kid] (. c'1 c))))) [x'5 in Kid] (joined (set-for (if ([] t'6 0) (set t'6) (if (in x'5 Kid) (if (in 1 (.. 0 1)) (joined (set-for (if (in me'3 Kid) (if (in 0 (.. 0 1)) (joined (set-for (set (tuple true new'11)) [new'11 in (set (map-of [k'10 in Kid] (if (== k'10 me'3) 0 ([] new'9 k'10))))])) {}) {}) [new'9 in (set (map-of [k'8 in Kid] (if (== k'8 x'5) 1 ([] ([] t'6 1) k'8))))])) {}) {})) [t'6 in all'4])))] (and ([] l'7 0) (and (and (and (== x (was x)) (== xs (was xs))) (== owes (was owes))) (== (map-of [c'1 in Kid] (. c'1 c)) ([] l'7 1))))))) (some [me'3 in Kid] (some [l'7 in (fold all'4 (set (tuple false (was (map-of [c'1 in Kid] (. c'1 c))))) [x'5 in Kid] (joined (set-for (if ([] t'6 0) (set t'6) (if (in x'5 Kid) (if (in 1 (.. 0 1)) (joined (set-for (if (in me'3 Kid) (if (in 0 (.. 0 1)) (joined (set-for (set (tuple true new'11)) [new'11 in (set (map-of [k'10 in Kid] (if (== k'10 me'3) 0 ([] new'9 k'10))))])) {}) {}) [new'9 in (set (map-of [k'8 in Kid] (if (== k'8 x'5) 1 ([] ([] t'6 1) k'8))))])) {}) {})) [t'6 in all'4])))] (and (not ([] l'7 0)) (and (and (and (== x (was x)) (== xs (was xs))) (== owes (was owes))) (== (map-of [c'1 in Kid] (. c'1 c)) ([] l'7 1))))))) (some [l'15 in (fold all'12 (set (tuple false true)) [x'13 in (was xs)] (joined (set-for (if (> (was x) x'13) (if (< x'13 3) (set (tuple false true)) {}) {}) [t'14 in all'12])))] (and (and (and (== x (was x)) (== xs (was xs))) (== owes (was owes))) (== (map-of [c'1 in Kid] (. c'1 c)) (was (map-of [c'1 in Kid] (. c'1 c))))))) (some [l'19 in (fold all'16 (set (tuple false (was owes) (was x))) [x'17 in (set (tuple ana 1) (tuple bo 2))] (joined (set-for (if ([] t'18 0) (set t'18) (| (if (== ([] x'17 1) 2) (set (tuple true ([] t'18 1) ([] t'18 2))) {}) (if (not (== ([] x'17 1) 2)) (if (in ([] x'17 0) Name) (if (in ([] x'17 1) (.. 0 2)) (joined (set-for (if (in ([] x'17 1) (.. 0 3)) (set (tuple false new'21 ([] x'17 1))) {}) [new'21 in (set (map-of [k'20 in Name] (if (== k'20 ([] x'17 0)) ([] x'17 1) ([] ([] t'18 1) k'20))))])) {}) {}) {}))) [t'18 in all'16])))] (and ([] l'19 0) (and (and (and (== x ([] l'19 2)) (== xs (was xs))) (== owes ([] l'19 1))) (== (map-of [c'1 in Kid] (. c'1 c)) (was (map-of [c'1 in Kid] (. c'1 c)))))))) (some [l'19 in (fold all'16 (set (tuple false (was owes) (was x))) [x'17 in (set (tuple ana 1) (tuple bo 2))] (joined (set-for (if ([] t'18 0) (set t'18) (| (if (== ([] x'17 1) 2) (set (tuple true ([] t'18 1) ([] t'18 2))) {}) (if (not (== ([] x'17 1) 2)) (if (in ([] x'17 0) Name) (if (in ([] x'17 1) (.. 0 2)) (joined (set-for (if (in ([] x'17 1) (.. 0 3)) (set (tuple false new'21 ([] x'17 1))) {}) [new'21 in (set (map-of [k'20 in Name] (if (== k'20 ([] x'17 0)) ([] x'17 1) ([] ([] t'18 1) k'20))))])) {}) {}) {}))) [t'18 in all'16])))] (and (not ([] l'19 0)) (and (in 0 (.. 0 3)) (and (and (and (== x 0) (== xs (was xs))) (== owes ([] l'19 1))) (== (map-of [c'1 in Kid] (. c'1 c)) (was (map-of [c'1 in Kid] (. c'1 c))))))))) (some [l'25 in (fold all'22 (set (tuple false (was owes) (was x))) [x'23 in (.. 0 1)] (joined (set-for (joined (set-for (joined (set-for (if (in ana Name) (if (in let'26 (.. 0 2)) (joined (set-for (set (tuple false new'33 ([] l'30 1))) [new'33 in (set (map-of [k'32 in Name] (if (== k'32 ana) let'26 ([] ([] t'24 1) k'32))))])) {}) {}) [l'30 in (fold all'27 (set (tuple false ([] t'24 2))) [x'28 in (.. 0 let'26)] (joined (set-for (joined (set-for (if (in k'31 (.. 0 3)) (set (tuple false k'31)) {}) [k'31 in (set x'23 x'28)])) [t'29 in all'27])))])) [let'26 in (set (+ x'23 ([] t'24 2)))])) [t'24 in all'22])))] (and (and (and (== x ([] l'25 2)) (== xs (was xs))) (== owes ([] l'25 1))) (== (map-of [c'1 in Kid] (. c'1 c)) (was (map-of [c'1 in Kid] (. c'1 c))))))) (some [l'37 in (fold all'34 (set (tuple false true)) [x'35 in (.. 0 1)] (joined (set-for {} [t'36 in all'34])))] (and (and (and (== x (was x)) (== xs (was xs))) (== owes (was owes))) (== (map-of [c'1 in Kid] (. c'1 c)) (was (map-of [c'1 in Kid] (. c'1 c))))))))

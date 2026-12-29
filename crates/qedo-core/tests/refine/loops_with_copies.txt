@@ -1,0 +1,112 @@
+const Ids = 1..2
+var one: Ids = 1
+var g: set of Ids = {}
+actor Client in Ids:
+    var own: set of Ids = {}
+    action Go:
+        for i in 0..1:
+            g = {me}
+-----
+const Ids = 1..2
+var one: Ids = 1
+var g: set of Ids = {}
+actor Client in Ids:
+    var own: set of Ids = {}
+    action Go:
+        g = {me}
+        for i in 0..1:
+            g = {}
+        when g == {}
+-----
+const Ids = 1..2
+var one: Ids = 1
+var g: set of Ids = {}
+actor Client in Ids:
+    var own: set of Ids = {}
+    action Go:
+        g = {me}
+        for i in 0..1:
+            one = 2
+-----
+const Ids = 1..2
+var one: Ids = 1
+var g: set of Ids = {}
+actor Client in Ids:
+    var own: set of Ids = {}
+    action Go:
+        for c, n in {(me, 1)}:
+            when one == c.id and c == me
+            one = n
+=====
+const Ids = 1..2
+var one: Ids = 1
+var g: set of Ids = {}
+actor Client in {ana, ben}:
+    var own: set of Ids = {}
+refines "simple.qed"
+-----
+const Ids = 1..2
+var one: Ids = 1
+var g: set of Ids = {}
+actor Client in Ids:
+    var own: set of Ids = {}
+refines "simple.qed"
+=====
+error: simple.qed, line 7: `refines` does not support a `for` that gives a variable a copy of an actor
+ --> 6:9
+  |
+6 | refines "simple.qed"
+  |         ^^^^^^^^^^^^
+-----
+const Ids = (.. 1 2)
+var one: Ids = 1
+var g: set of (Ids) = {}
+actor Client in Ids:
+  var own: set of (Ids) = {}
+expect "starts like simple.qed": (and (and (== one 1) (== g {})) (all [me'2 in Client] (== ([] (map-of [c'1 in Client] (. c'1 own)) me'2) {})))
+expect "each step is a step of simple.qed": (always (or (and (and (== one (was one)) (== g (was g))) (== (map-of [c'1 in Client] (. c'1 own)) (was (map-of [c'1 in Client] (. c'1 own))))) (some [me'3 in Client] (some [l'7 in (fold all'4 (set (tuple false (was g))) [x'5 in (.. 0 1)] (joined (set-for (if (all [x'8 in (set me'3)] (in x'8 Ids)) (joined (set-for (set (tuple false new'10)) [new'10 in (set (set-for (. x'9 id) [x'9 in (set me'3)]))])) {}) [t'6 in all'4])))] (and (and (== one (was one)) (== g ([] l'7 1))) (== (map-of [c'1 in Client] (. c'1 own)) (was (map-of [c'1 in Client] (. c'1 own)))))))))
+-----
+error: simple.qed, line 10: `refines` does not support a variable that this step gave a copy of an actor before
+ --> 6:9
+  |
+6 | refines "simple.qed"
+  |         ^^^^^^^^^^^^
+-----
+const Ids = (.. 1 2)
+var one: Ids = 1
+var g: set of (Ids) = {}
+actor Client in Ids:
+  var own: set of (Ids) = {}
+expect "starts like simple.qed": (and (and (== one 1) (== g {})) (all [me'2 in Client] (== ([] (map-of [c'1 in Client] (. c'1 own)) me'2) {})))
+expect "each step is a step of simple.qed": (always (or (and (and (== one (was one)) (== g (was g))) (== (map-of [c'1 in Client] (. c'1 own)) (was (map-of [c'1 in Client] (. c'1 own))))) (some [me'3 in Client] (and (all [x'4 in (set me'3)] (in x'4 Ids)) (some [l'9 in (fold all'6 (set (tuple false (set-for (. x'5 id) [x'5 in (set me'3)]))) [x'7 in (.. 0 1)] (joined (set-for (if (all [x'10 in {}] (in x'10 Ids)) (set (tuple false {})) {}) [t'8 in all'6])))] (and (== ([] l'9 1) {}) (and (and (== one (was one)) (== g ([] l'9 1))) (== (map-of [c'1 in Client] (. c'1 own)) (was (map-of [c'1 in Client] (. c'1 own)))))))))))
+-----
+const Ids = (.. 1 2)
+var one: Ids = 1
+var g: set of (Ids) = {}
+actor Client in (set ana ben):
+  var own: set of (Ids) = {}
+expect "starts like simple.qed": (and (and (== one 1) (== g {})) (all [me'2 in Client] (== ([] (map-of [c'1 in Client] (. c'1 own)) me'2) {})))
+expect "each step is a step of simple.qed": (always (or (and (and (== one (was one)) (== g (was g))) (== (map-of [c'1 in Client] (. c'1 own)) (was (map-of [c'1 in Client] (. c'1 own))))) (some [me'3 in Client] (and (all [x'4 in (set me'3)] (in x'4 Ids)) (some [l'9 in (fold all'6 (set (tuple false (was one))) [x'7 in (.. 0 1)] (joined (set-for (if (in 2 Ids) (set (tuple false 2)) {}) [t'8 in all'6])))] (and (and (== one ([] l'9 1)) (== g (set me'3))) (== (map-of [c'1 in Client] (. c'1 own)) (was (map-of [c'1 in Client] (. c'1 own))))))))))
+looks at the kinds of values 5 times
+-----
+const Ids = (.. 1 2)
+var one: Ids = 1
+var g: set of (Ids) = {}
+actor Client in Ids:
+  var own: set of (Ids) = {}
+expect "starts like simple.qed": (and (and (== one 1) (== g {})) (all [me'2 in Client] (== ([] (map-of [c'1 in Client] (. c'1 own)) me'2) {})))
+expect "each step is a step of simple.qed": (always (or (and (and (== one (was one)) (== g (was g))) (== (map-of [c'1 in Client] (. c'1 own)) (was (map-of [c'1 in Client] (. c'1 own))))) (some [me'3 in Client] (and (all [x'4 in (set me'3)] (in x'4 Ids)) (some [l'9 in (fold all'6 (set (tuple false (was one))) [x'7 in (.. 0 1)] (joined (set-for (if (in 2 Ids) (set (tuple false 2)) {}) [t'8 in all'6])))] (and (and (== one ([] l'9 1)) (== g (set-for (. x'5 id) [x'5 in (set me'3)]))) (== (map-of [c'1 in Client] (. c'1 own)) (was (map-of [c'1 in Client] (. c'1 own))))))))))
+-----
+error: simple.qed, line 8: the ids of `Client` are numbers here, but names in the detailed model
+ --> 6:9
+  |
+6 | refines "simple.qed"
+  |         ^^^^^^^^^^^^
+-----
+const Ids = (.. 1 2)
+var one: Ids = 1
+var g: set of (Ids) = {}
+actor Client in Ids:
+  var own: set of (Ids) = {}
+expect "starts like simple.qed": (and (and (== one 1) (== g {})) (all [me'2 in Client] (== ([] (map-of [c'1 in Client] (. c'1 own)) me'2) {})))
+expect "each step is a step of simple.qed": (always (or (and (and (== one (was one)) (== g (was g))) (== (map-of [c'1 in Client] (. c'1 own)) (was (map-of [c'1 in Client] (. c'1 own))))) (some [me'3 in Client] (some [l'7 in (fold all'4 (set (tuple false (was one))) [x'5 in (set (tuple me'3 1))] (joined (set-for (if (and (== ([] t'6 1) (. ([] x'5 0) id)) (== ([] x'5 0) me'3)) (if (in ([] x'5 1) Ids) (set (tuple false ([] x'5 1))) {}) {}) [t'6 in all'4])))] (and (and (== one ([] l'7 1)) (== g (was g))) (== (map-of [c'1 in Client] (. c'1 own)) (was (map-of [c'1 in Client] (. c'1 own)))))))))

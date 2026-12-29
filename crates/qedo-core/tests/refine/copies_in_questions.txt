@@ -1,0 +1,437 @@
+const Ids = {ana, bo}
+var h: Ids = ana
+var o: set of Ids or none = none
+actor Kid in Ids:
+    action Take(z: set of Kid):
+        h = h
+actor Bo in Kid:
+    action Go:
+        when enabled Kid.Take({h})
+        h = ana
+-----
+const Ids = {ana, bo}
+var h: Ids = ana
+var o: set of Ids or none = none
+actor Kid in Ids:
+    action Take(z: set of Ids):
+        h = h
+actor Bo in Kid:
+    action Go:
+        when enabled Kid.Take({me.id.id})
+        h = ana
+-----
+const Ids = {ana, bo}
+var h: Ids = ana
+var o: set of Ids or none = none
+actor Kid in Ids:
+    action Take(z: set of Bo):
+        h = h
+actor Bo in Kid:
+    action Go:
+        when enabled Kid.Take({h})
+        h = ana
+-----
+const Ids = {ana, bo}
+var h: Ids = ana
+var o: set of Ids or none = none
+actor Kid in Ids:
+    action Take(z: (Bo, 0..1)):
+        h = h
+actor Bo in Kid:
+    action Go:
+        when enabled Kid.Take((h, 1))
+        h = ana
+-----
+const Ids = {ana, bo}
+var h: Ids = ana
+var o: set of Ids or none = none
+actor Kid in Ids:
+    action Take(z: map 0..1 to Bo):
+        h = h
+actor Bo in Kid:
+    action Go:
+        when enabled Kid.Take({0: h, 1: h})
+        h = ana
+-----
+const Ids = {ana, bo}
+var h: Ids = ana
+var o: set of Ids or none = none
+actor Kid in Ids:
+    action Take(z: map Bo to 0..1):
+        h = h
+actor Bo in Kid:
+    action Go:
+        when enabled Kid.Take({h: 1})
+        h = ana
+-----
+const Ids = {ana, bo}
+var h: Ids = ana
+var o: set of Ids or none = none
+actor Kid in Ids:
+    action Take(z: list of Bo max 1):
+        h = h
+actor Bo in Kid:
+    action Go:
+        when enabled Kid.Take([h])
+        h = ana
+-----
+const Ids = {ana, bo}
+var h: Ids = ana
+var o: set of Ids or none = none
+actor Kid in Ids:
+    action Take(z: set of Bo):
+        h = h
+actor Bo in Kid:
+    action Go:
+        when enabled Kid.Take({me})
+        h = ana
+-----
+const Ids = {ana, bo}
+var h: Ids = ana
+var o: set of Ids or none = none
+actor Kid in Ids:
+    action Take(z: set of Ids):
+        h = h
+actor Bo in Kid:
+    action Go:
+        when enabled Kid.Take(o)
+        h = ana
+-----
+const Ids = {ana, bo}
+var h: Ids = ana
+var o: set of Ids or none = none
+actor Kid in Ids:
+    action Take(z: set of Kid):
+        h = h
+actor Bo in Kid:
+    action Go:
+        when enabled Kid.Take(o)
+        h = ana
+-----
+const Ids = {ana, bo}
+var h: Ids = ana
+var o: set of Ids or none = none
+actor Kid in Ids:
+    action Take(z: set of Ids):
+        h = h
+actor Bo in Kid:
+    action Go:
+        when enabled Kid.Take({h, me.id})
+        h = ana
+-----
+const Ids = {ana, bo}
+var h: Ids = ana
+var o: set of Ids or none = none
+actor Kid in Ids:
+    action Take(z: Ids):
+        h = h
+actor Bo in Kid:
+    action Go:
+        when enabled Kid.Take(h)
+        h = ana
+-----
+const Ids = {ana, bo}
+var h: Ids = ana
+var o: set of Ids or none = none
+actor Kid in Ids:
+    action Take(z: set of (Kid or none)):
+        h = h
+actor Bo in Kid:
+    action Go:
+        when enabled Kid.Take({h, none})
+        h = ana
+-----
+const Ids = {ana, bo}
+var h: Ids = ana
+var o: set of Ids or none = none
+actor Kid in Ids:
+    action Take(z: (Kid, Bo)):
+        h = h
+actor Bo in Kid:
+    action Go:
+        when enabled Kid.Take((h, me))
+        h = ana
+-----
+const Ids = {ana, bo}
+var h: Ids = ana
+var o: set of Ids or none = none
+actor Kid in Ids:
+    action Take(z: set of Ids):
+        h = h
+actor Bo in Kid:
+    action Go:
+        when enabled Kid.Take({h})
+        h = ana
+=====
+const Ids = {ana, bo}
+var h: Ids = ana
+var o: set of Ids or none = none
+actor Kid in Ids:
+    var a: 0..1 = 0
+actor Bo in Kid:
+    var b: 0..1 = 0
+refines "simple.qed"
+-----
+const Ids = {ana, bo}
+var h: Ids = ana
+var o: set of Ids or none = none
+actor Kid in Ids:
+    var a: 0..1 = 0
+refines "simple.qed" where:
+    Bo means Kid
+=====
+const Ids = (set ana bo)
+var h: Ids = ana
+var o: set of (Ids or none) = none
+actor Kid in Ids:
+  var a: 0..1 = 0
+actor Bo in Kid:
+  var b: 0..1 = 0
+expect "starts like simple.qed": (and (== h ana) (== (if true o none) none))
+expect "each step is a step of simple.qed": (always (or (or (and (== h (was h)) (== o (was o))) (some [me'1 in Kid] (some [z'2 in (call powerset Kid)] (and (in (was h) Ids) (and (== h (was h)) (== o (was o))))))) (some [me'3 in Bo] (and (some [me'4 in Kid] (some [z'5 in (call powerset Kid)] (and (== z'5 (set (was h))) (and (in (was h) Ids) true)))) (and (in ana Ids) (and (== h ana) (== o (was o))))))))
+-----
+const Ids = (set ana bo)
+var h: Ids = ana
+var o: set of (Ids or none) = none
+actor Kid in Ids:
+  var a: 0..1 = 0
+expect "starts like simple.qed": (and (== h ana) (== (if true o none) none))
+expect "each step is a step of simple.qed": (always (or (or (and (== h (was h)) (== o (was o))) (some [me'1 in Kid] (some [z'2 in (call powerset Kid)] (and (in (was h) Ids) (and (== h (was h)) (== o (was o))))))) (some [me'3 in Kid] (and (some [me'4 in Kid] (some [z'5 in (call powerset Kid)] (and (== z'5 (set (was h))) (and (in (was h) Ids) true)))) (and (in ana Ids) (and (== h ana) (== o (was o))))))))
+-----
+const Ids = (set ana bo)
+var h: Ids = ana
+var o: set of (Ids or none) = none
+actor Kid in Ids:
+  var a: 0..1 = 0
+actor Bo in Kid:
+  var b: 0..1 = 0
+expect "starts like simple.qed": (and (== h ana) (== (if true o none) none))
+expect "each step is a step of simple.qed": (always (or (or (and (== h (was h)) (== o (was o))) (some [me'1 in Kid] (some [z'2 in (call powerset Ids)] (and (in (was h) Ids) (and (== h (was h)) (== o (was o))))))) (some [me'3 in Bo] (and (some [me'4 in Kid] (some [z'5 in (call powerset Ids)] (and (== z'5 (set (. (. me'3 id) id))) (and (in (was h) Ids) true)))) (and (in ana Ids) (and (== h ana) (== o (was o))))))))
+-----
+const Ids = (set ana bo)
+var h: Ids = ana
+var o: set of (Ids or none) = none
+actor Kid in Ids:
+  var a: 0..1 = 0
+expect "starts like simple.qed": (and (== h ana) (== (if true o none) none))
+expect "each step is a step of simple.qed": (always (or (or (and (== h (was h)) (== o (was o))) (some [me'1 in Kid] (some [z'2 in (call powerset Ids)] (and (in (was h) Ids) (and (== h (was h)) (== o (was o))))))) (some [me'3 in Kid] (and (some [me'4 in Kid] (some [z'5 in (call powerset Ids)] (and (== z'5 (set (. me'3 id))) (and (in (was h) Ids) true)))) (and (in ana Ids) (and (== h ana) (== o (was o))))))))
+-----
+const Ids = (set ana bo)
+var h: Ids = ana
+var o: set of (Ids or none) = none
+actor Kid in Ids:
+  var a: 0..1 = 0
+actor Bo in Kid:
+  var b: 0..1 = 0
+expect "starts like simple.qed": (and (== h ana) (== (if true o none) none))
+expect "each step is a step of simple.qed": (always (or (or (and (== h (was h)) (== o (was o))) (some [me'1 in Kid] (some [z'2 in (call powerset Bo)] (and (in (was h) Ids) (and (== h (was h)) (== o (was o))))))) (some [me'3 in Bo] (and (some [me'4 in Kid] (some [z'5 in (call powerset Bo)] (and (== z'5 (set (was h))) (and (in (was h) Ids) true)))) (and (in ana Ids) (and (== h ana) (== o (was o))))))))
+-----
+error: simple.qed, line 9: `refines` does not support a comparison of copies of an actor with ids that they do not equal
+ --> 6:9
+  |
+6 | refines "simple.qed" where:
+  |         ^^^^^^^^^^^^
+-----
+const Ids = (set ana bo)
+var h: Ids = ana
+var o: set of (Ids or none) = none
+actor Kid in Ids:
+  var a: 0..1 = 0
+actor Bo in Kid:
+  var b: 0..1 = 0
+expect "starts like simple.qed": (and (== h ana) (== (if true o none) none))
+expect "each step is a step of simple.qed": (always (or (or (and (== h (was h)) (== o (was o))) (some [me'1 in Kid] (some [z'4 in (joined (set-for (set-for (tuple t'2 t'3) [t'3 in (.. 0 1)]) [t'2 in Bo]))] (and (in (was h) Ids) (and (== h (was h)) (== o (was o))))))) (some [me'5 in Bo] (and (some [me'6 in Kid] (some [z'9 in (joined (set-for (set-for (tuple t'7 t'8) [t'8 in (.. 0 1)]) [t'7 in Bo]))] (and (== z'9 (tuple (was h) 1)) (and (in (was h) Ids) true)))) (and (in ana Ids) (and (== h ana) (== o (was o))))))))
+-----
+error: simple.qed, line 9: `refines` does not support a comparison of copies of an actor with ids that they do not equal
+ --> 6:9
+  |
+6 | refines "simple.qed" where:
+  |         ^^^^^^^^^^^^
+-----
+const Ids = (set ana bo)
+var h: Ids = ana
+var o: set of (Ids or none) = none
+actor Kid in Ids:
+  var a: 0..1 = 0
+actor Bo in Kid:
+  var b: 0..1 = 0
+expect "starts like simple.qed": (and (== h ana) (== (if true o none) none))
+expect "each step is a step of simple.qed": (always (or (or (and (== h (was h)) (== o (was o))) (some [me'1 in Kid] (some [z'2 in (call maps (.. 0 1) Bo)] (and (in (was h) Ids) (and (== h (was h)) (== o (was o))))))) (some [me'3 in Bo] (and (some [me'4 in Kid] (some [z'5 in (call maps (.. 0 1) Bo)] (and (== z'5 (map 0: (was h) 1: (was h))) (and (in (was h) Ids) true)))) (and (in ana Ids) (and (== h ana) (== o (was o))))))))
+-----
+error: simple.qed, line 9: `refines` does not support a comparison of copies of an actor with ids that they do not equal
+ --> 6:9
+  |
+6 | refines "simple.qed" where:
+  |         ^^^^^^^^^^^^
+-----
+const Ids = (set ana bo)
+var h: Ids = ana
+var o: set of (Ids or none) = none
+actor Kid in Ids:
+  var a: 0..1 = 0
+actor Bo in Kid:
+  var b: 0..1 = 0
+expect "starts like simple.qed": (and (== h ana) (== (if true o none) none))
+expect "each step is a step of simple.qed": (always (or (or (and (== h (was h)) (== o (was o))) (some [me'1 in Kid] (some [z'2 in (call maps Bo (.. 0 1))] (and (in (was h) Ids) (and (== h (was h)) (== o (was o))))))) (some [me'3 in Bo] (and (some [me'4 in Kid] (some [z'5 in (call maps Bo (.. 0 1))] (and (== z'5 (map (was h): 1)) (and (in (was h) Ids) true)))) (and (in ana Ids) (and (== h ana) (== o (was o))))))))
+-----
+error: simple.qed, line 9: `refines` does not support a comparison of copies of an actor with ids that they do not equal
+ --> 6:9
+  |
+6 | refines "simple.qed" where:
+  |         ^^^^^^^^^^^^
+-----
+const Ids = (set ana bo)
+var h: Ids = ana
+var o: set of (Ids or none) = none
+actor Kid in Ids:
+  var a: 0..1 = 0
+actor Bo in Kid:
+  var b: 0..1 = 0
+expect "starts like simple.qed": (and (== h ana) (== (if true o none) none))
+expect "each step is a step of simple.qed": (always (or (or (and (== h (was h)) (== o (was o))) (some [me'1 in Kid] (some [z'6 in (fold all'2 (set (list)) [i'3 in (.. 1 1)] (| all'2 (joined (set-for (set-for (call append list'4 x'5) [x'5 in Bo]) [list'4 in all'2]))))] (and (in (was h) Ids) (and (== h (was h)) (== o (was o))))))) (some [me'7 in Bo] (and (some [me'8 in Kid] (some [z'13 in (fold all'9 (set (list)) [i'10 in (.. 1 1)] (| all'9 (joined (set-for (set-for (call append list'11 x'12) [x'12 in Bo]) [list'11 in all'9]))))] (and (== z'13 (list (was h))) (and (in (was h) Ids) true)))) (and (in ana Ids) (and (== h ana) (== o (was o))))))))
+-----
+error: simple.qed, line 9: `refines` does not support a comparison of copies of an actor with ids that they do not equal
+ --> 6:9
+  |
+6 | refines "simple.qed" where:
+  |         ^^^^^^^^^^^^
+-----
+const Ids = (set ana bo)
+var h: Ids = ana
+var o: set of (Ids or none) = none
+actor Kid in Ids:
+  var a: 0..1 = 0
+actor Bo in Kid:
+  var b: 0..1 = 0
+expect "starts like simple.qed": (and (== h ana) (== (if true o none) none))
+expect "each step is a step of simple.qed": (always (or (or (and (== h (was h)) (== o (was o))) (some [me'1 in Kid] (some [z'2 in (call powerset Bo)] (and (in (was h) Ids) (and (== h (was h)) (== o (was o))))))) (some [me'3 in Bo] (and (some [me'4 in Kid] (some [z'5 in (call powerset Bo)] (and (== z'5 (set me'3)) (and (in (was h) Ids) true)))) (and (in ana Ids) (and (== h ana) (== o (was o))))))))
+-----
+const Ids = (set ana bo)
+var h: Ids = ana
+var o: set of (Ids or none) = none
+actor Kid in Ids:
+  var a: 0..1 = 0
+expect "starts like simple.qed": (and (== h ana) (== (if true o none) none))
+expect "each step is a step of simple.qed": (always (or (or (and (== h (was h)) (== o (was o))) (some [me'1 in Kid] (some [z'2 in (call powerset Kid)] (and (in (was h) Ids) (and (== h (was h)) (== o (was o))))))) (some [me'3 in Kid] (and (some [me'4 in Kid] (some [z'5 in (call powerset Kid)] (and (== z'5 (set me'3)) (and (in (was h) Ids) true)))) (and (in ana Ids) (and (== h ana) (== o (was o))))))))
+-----
+const Ids = (set ana bo)
+var h: Ids = ana
+var o: set of (Ids or none) = none
+actor Kid in Ids:
+  var a: 0..1 = 0
+actor Bo in Kid:
+  var b: 0..1 = 0
+expect "starts like simple.qed": (and (== h ana) (== (if true o none) none))
+expect "each step is a step of simple.qed": (always (or (or (and (== h (was h)) (== o (was o))) (some [me'1 in Kid] (some [z'2 in (call powerset Ids)] (and (in (was h) Ids) (and (== h (was h)) (== o (was o))))))) (some [me'3 in Bo] (and (some [me'4 in Kid] (some [z'5 in (call powerset Ids)] (and (== z'5 (was o)) (and (in (was h) Ids) true)))) (and (in ana Ids) (and (== h ana) (== o (was o))))))))
+-----
+const Ids = (set ana bo)
+var h: Ids = ana
+var o: set of (Ids or none) = none
+actor Kid in Ids:
+  var a: 0..1 = 0
+expect "starts like simple.qed": (and (== h ana) (== (if true o none) none))
+expect "each step is a step of simple.qed": (always (or (or (and (== h (was h)) (== o (was o))) (some [me'1 in Kid] (some [z'2 in (call powerset Ids)] (and (in (was h) Ids) (and (== h (was h)) (== o (was o))))))) (some [me'3 in Kid] (and (some [me'4 in Kid] (some [z'5 in (call powerset Ids)] (and (== z'5 (was o)) (and (in (was h) Ids) true)))) (and (in ana Ids) (and (== h ana) (== o (was o))))))))
+-----
+const Ids = (set ana bo)
+var h: Ids = ana
+var o: set of (Ids or none) = none
+actor Kid in Ids:
+  var a: 0..1 = 0
+actor Bo in Kid:
+  var b: 0..1 = 0
+expect "starts like simple.qed": (and (== h ana) (== (if true o none) none))
+expect "each step is a step of simple.qed": (always (or (or (and (== h (was h)) (== o (was o))) (some [me'1 in Kid] (some [z'2 in (call powerset Kid)] (and (in (was h) Ids) (and (== h (was h)) (== o (was o))))))) (some [me'3 in Bo] (and (some [me'4 in Kid] (some [z'5 in (call powerset Kid)] (and (== z'5 (was o)) (and (in (was h) Ids) true)))) (and (in ana Ids) (and (== h ana) (== o (was o))))))))
+-----
+const Ids = (set ana bo)
+var h: Ids = ana
+var o: set of (Ids or none) = none
+actor Kid in Ids:
+  var a: 0..1 = 0
+expect "starts like simple.qed": (and (== h ana) (== (if true o none) none))
+expect "each step is a step of simple.qed": (always (or (or (and (== h (was h)) (== o (was o))) (some [me'1 in Kid] (some [z'2 in (call powerset Kid)] (and (in (was h) Ids) (and (== h (was h)) (== o (was o))))))) (some [me'3 in Kid] (and (some [me'4 in Kid] (some [z'5 in (call powerset Kid)] (and (== z'5 (was o)) (and (in (was h) Ids) true)))) (and (in ana Ids) (and (== h ana) (== o (was o))))))))
+-----
+const Ids = (set ana bo)
+var h: Ids = ana
+var o: set of (Ids or none) = none
+actor Kid in Ids:
+  var a: 0..1 = 0
+actor Bo in Kid:
+  var b: 0..1 = 0
+expect "starts like simple.qed": (and (== h ana) (== (if true o none) none))
+expect "each step is a step of simple.qed": (always (or (or (and (== h (was h)) (== o (was o))) (some [me'1 in Kid] (some [z'2 in (call powerset Ids)] (and (in (was h) Ids) (and (== h (was h)) (== o (was o))))))) (some [me'3 in Bo] (and (some [me'4 in Kid] (some [z'5 in (call powerset Ids)] (and (== z'5 (set (was h) (. me'3 id))) (and (in (was h) Ids) true)))) (and (in ana Ids) (and (== h ana) (== o (was o))))))))
+-----
+error: simple.qed, line 9: `refines` does not support `enabled` with copies of an actor inside a value, for this detailed model
+ --> 6:9
+  |
+6 | refines "simple.qed" where:
+  |         ^^^^^^^^^^^^
+-----
+const Ids = (set ana bo)
+var h: Ids = ana
+var o: set of (Ids or none) = none
+actor Kid in Ids:
+  var a: 0..1 = 0
+actor Bo in Kid:
+  var b: 0..1 = 0
+expect "starts like simple.qed": (and (== h ana) (== (if true o none) none))
+expect "each step is a step of simple.qed": (always (or (or (and (== h (was h)) (== o (was o))) (some [me'1 in Kid] (some [z'2 in Ids] (and (in (was h) Ids) (and (== h (was h)) (== o (was o))))))) (some [me'3 in Bo] (and (some [me'4 in Kid] (some [z'5 in Ids] (and (== z'5 (was h)) (and (in (was h) Ids) true)))) (and (in ana Ids) (and (== h ana) (== o (was o))))))))
+-----
+const Ids = (set ana bo)
+var h: Ids = ana
+var o: set of (Ids or none) = none
+actor Kid in Ids:
+  var a: 0..1 = 0
+expect "starts like simple.qed": (and (== h ana) (== (if true o none) none))
+expect "each step is a step of simple.qed": (always (or (or (and (== h (was h)) (== o (was o))) (some [me'1 in Kid] (some [z'2 in Ids] (and (in (was h) Ids) (and (== h (was h)) (== o (was o))))))) (some [me'3 in Kid] (and (some [me'4 in Kid] (some [z'5 in Ids] (and (== z'5 (was h)) (and (in (was h) Ids) true)))) (and (in ana Ids) (and (== h ana) (== o (was o))))))))
+-----
+const Ids = (set ana bo)
+var h: Ids = ana
+var o: set of (Ids or none) = none
+actor Kid in Ids:
+  var a: 0..1 = 0
+actor Bo in Kid:
+  var b: 0..1 = 0
+expect "starts like simple.qed": (and (== h ana) (== (if true o none) none))
+expect "each step is a step of simple.qed": (always (or (or (and (== h (was h)) (== o (was o))) (some [me'1 in Kid] (some [z'2 in (call powerset (| Kid (set none)))] (and (in (was h) Ids) (and (== h (was h)) (== o (was o))))))) (some [me'3 in Bo] (and (some [me'4 in Kid] (some [z'5 in (call powerset (| Kid (set none)))] (and (== z'5 (set (was h) none)) (and (in (was h) Ids) true)))) (and (in ana Ids) (and (== h ana) (== o (was o))))))))
+-----
+const Ids = (set ana bo)
+var h: Ids = ana
+var o: set of (Ids or none) = none
+actor Kid in Ids:
+  var a: 0..1 = 0
+expect "starts like simple.qed": (and (== h ana) (== (if true o none) none))
+expect "each step is a step of simple.qed": (always (or (or (and (== h (was h)) (== o (was o))) (some [me'1 in Kid] (some [z'2 in (call powerset (| Kid (set none)))] (and (in (was h) Ids) (and (== h (was h)) (== o (was o))))))) (some [me'3 in Kid] (and (some [me'4 in Kid] (some [z'5 in (call powerset (| Kid (set none)))] (and (== z'5 (set (was h) none)) (and (in (was h) Ids) true)))) (and (in ana Ids) (and (== h ana) (== o (was o))))))))
+-----
+const Ids = (set ana bo)
+var h: Ids = ana
+var o: set of (Ids or none) = none
+actor Kid in Ids:
+  var a: 0..1 = 0
+actor Bo in Kid:
+  var b: 0..1 = 0
+expect "starts like simple.qed": (and (== h ana) (== (if true o none) none))
+expect "each step is a step of simple.qed": (always (or (or (and (== h (was h)) (== o (was o))) (some [me'1 in Kid] (some [z'4 in (joined (set-for (set-for (tuple t'2 t'3) [t'3 in Bo]) [t'2 in Kid]))] (and (in (was h) Ids) (and (== h (was h)) (== o (was o))))))) (some [me'5 in Bo] (and (some [me'6 in Kid] (some [z'9 in (joined (set-for (set-for (tuple t'7 t'8) [t'8 in Bo]) [t'7 in Kid]))] (and (== z'9 (tuple (was h) me'5)) (and (in (was h) Ids) true)))) (and (in ana Ids) (and (== h ana) (== o (was o))))))))
+-----
+error: simple.qed, line 9: `refines` does not support `enabled` with copies of an actor inside a value, for this detailed model
+ --> 6:9
+  |
+6 | refines "simple.qed" where:
+  |         ^^^^^^^^^^^^
+-----
+const Ids = (set ana bo)
+var h: Ids = ana
+var o: set of (Ids or none) = none
+actor Kid in Ids:
+  var a: 0..1 = 0
+actor Bo in Kid:
+  var b: 0..1 = 0
+expect "starts like simple.qed": (and (== h ana) (== (if true o none) none))
+expect "each step is a step of simple.qed": (always (or (or (and (== h (was h)) (== o (was o))) (some [me'1 in Kid] (some [z'2 in (call powerset Ids)] (and (in (was h) Ids) (and (== h (was h)) (== o (was o))))))) (some [me'3 in Bo] (and (some [me'4 in Kid] (some [z'5 in (call powerset Ids)] (and (== z'5 (set (was h))) (and (in (was h) Ids) true)))) (and (in ana Ids) (and (== h ana) (== o (was o))))))))
+-----
+const Ids = (set ana bo)
+var h: Ids = ana
+var o: set of (Ids or none) = none
+actor Kid in Ids:
+  var a: 0..1 = 0
+expect "starts like simple.qed": (and (== h ana) (== (if true o none) none))
+expect "each step is a step of simple.qed": (always (or (or (and (== h (was h)) (== o (was o))) (some [me'1 in Kid] (some [z'2 in (call powerset Ids)] (and (in (was h) Ids) (and (== h (was h)) (== o (was o))))))) (some [me'3 in Kid] (and (some [me'4 in Kid] (some [z'5 in (call powerset Ids)] (and (== z'5 (set (was h))) (and (in (was h) Ids) true)))) (and (in ana Ids) (and (== h ana) (== o (was o))))))))

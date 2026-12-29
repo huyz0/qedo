@@ -1,0 +1,40 @@
+type P = {n: 0..1, ok: bool}
+var xs: list of 0..3 max 2 = [0]
+var p: P or none = none
+var ps: list of P or none max 2 = []
+var m: map 0..1 to P or none = {0: none, 1: none}
+action A:
+    xs[len(xs) - 1] += 1
+action B:
+    p.ok = true
+action C:
+    ps[0].n = 1
+    m[1].ok = false
+-----
+const Pairs = {{0: 1}, {0: 2}}
+var xs: Pairs = any
+action A:
+    xs[0] = 2
+=====
+type P = {n: 0..1, ok: bool}
+const Pairs = {{0: 1}, {0: 2}}
+var xs: list of 0..3 max 2 = [0]
+var p: P or none = none
+var ps: list of P or none max 2 = []
+var m: map 0..1 to P or none = {0: none, 1: none}
+refines "simple.qed"
+=====
+type P = { n: 0..1, ok: bool }
+const Pairs = (set (map 0: 1) (map 0: 2))
+var xs: list of (0..3) max 2 = (list 0)
+var p: P or none = none
+var ps: list of (P or none) max 2 = (list)
+var m: map (0..1) to (P or none) = (map 0: none 1: none)
+expect "starts like simple.qed": (and (and (and (== xs (list 0)) (== (if true p none) none)) (== ps (list))) (== m (map 0: none 1: none)))
+expect "each step is a step of simple.qed": (always (or (or (or (and (and (and (== xs (was xs)) (== p (was p))) (== ps (was ps))) (== m (was m))) (and (in (- (call len (was xs)) 1) (.. 0 (- (call len (was xs)) 1))) (and (in (+ ([] (was xs) (- (call len (was xs)) 1)) 1) (.. 0 3)) (and (and (and (== xs (list-for (if (== i'1 (- (call len (was xs)) 1)) (+ ([] (was xs) (- (call len (was xs)) 1)) 1) ([] (was xs) i'1)) [i'1 in (.. 0 (- (call len (was xs)) 1))])) (== p (was p))) (== ps (was ps))) (== m (was m)))))) (and (not (== (if true (was p) none) none)) (and (and (and (== xs (was xs)) (== p (record P n: (. (was p) n) ok: true))) (== ps (was ps))) (== m (was m))))) (and (in 0 (.. 0 (- (call len (was ps)) 1))) (and (not (== (if true ([] (was ps) 0) none) none)) (and (in 1 (.. 0 1)) (and (in 1 (.. 0 1)) (and (not (== (if true ([] (was m) 1) none) none)) (and (and (and (== xs (was xs)) (== p (was p))) (== ps (list-for (if (== i'2 0) (record P n: 1 ok: (. ([] (was ps) 0) ok)) ([] (was ps) i'2)) [i'2 in (.. 0 (- (call len (was ps)) 1))]))) (== m (map-of [k'3 in (.. 0 1)] (if (== k'3 1) (record P n: (. ([] (was m) 1) n) ok: false) ([] (was m) k'3))))))))))))
+-----
+error: simple.qed, line 4: `refines` does not support an assignment to this
+ --> 7:9
+  |
+7 | refines "simple.qed"
+  |         ^^^^^^^^^^^^

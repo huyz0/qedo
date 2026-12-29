@@ -17,7 +17,7 @@ pub(super) struct Process {
     /// The positions where steps start, with their names.
     steps: BTreeMap<usize, Vec<String>>,
     /// All these names, also of the steps that no way leads to.
-    labels: BTreeSet<String>,
+    pub labels: BTreeSet<String>,
 }
 
 #[derive(Clone)]
@@ -519,15 +519,27 @@ impl Simple<'_> {
     }
 
     /// The conditions for a step of a process, one for each way through one.
-    pub(super) fn process(&mut self, actor: &str, path: &Path, step: bool) -> Res<Vec<Expr>> {
+    /// With `only`, the steps of this name.
+    pub(super) fn process(
+        &mut self,
+        actor: &str,
+        path: &Path,
+        step: bool,
+        only: Option<&str>,
+    ) -> Res<Vec<Expr>> {
         let copies = self.actors[actor].clone();
         let process = copies.process.as_ref().expect("an actor with a process");
         let me = path.env.me.as_ref().expect("a copy").copy.clone();
         let key = format!("{actor}@");
         let all = path.env.vars[&key].clone();
         let mut ends = vec![];
-        self.failed = 0;
-        for &at in process.steps.keys() {
+        // A step can ask about those of another process.
+        let failed = std::mem::take(&mut self.failed);
+        for (&at, names) in &process.steps {
+            // A step goes by its last name.
+            if only.is_some() && only != names.last().map(String::as_str) {
+                continue;
+            }
             let mut path = path.clone();
             let here = match copies.set {
                 Some(_) => self.index(all.clone(), me.clone()),
@@ -537,6 +549,7 @@ impl Simple<'_> {
             path.parts.push(Part::Holds(here));
             self.run(&process.code, at, path, vec![], &mut ends)?;
         }
+        self.failed = failed;
         let mut conditions = vec![];
         for (mut path, next) in ends {
             let next = self.position_number(next);
@@ -573,13 +586,20 @@ impl Simple<'_> {
                     let outside = scopes.pop().unwrap_or(0);
                     path.env.locals.truncate(outside);
                 }
-                Op::Do(s) => match self.statement(s, path)?.pop() {
-                    Some(next) => path = next,
-                    None => {
+                Op::Do(s) => {
+                    let ways = self.statement(s, path)?;
+                    if ways.is_empty() {
                         self.failed += 1;
-                        return Ok(());
                     }
-                },
+                    // A `stop` in a `for` ends the process.
+                    let (ends, mut goes): (Vec<_>, Vec<_>) =
+                        ways.into_iter().partition(|w| w.ended);
+                    out.extend(ends.into_iter().map(|way| (way, None)));
+                    match goes.pop() {
+                        Some(next) => path = next,
+                        None => return Ok(()),
+                    }
+                }
                 Op::Test(cond, otherwise) => {
                     let cond = self.expr(cond, &path.env)?;
                     let mut no = path.clone();
