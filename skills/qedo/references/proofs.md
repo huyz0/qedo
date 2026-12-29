@@ -81,7 +81,7 @@ check:
     deadlock off
 ```
 
-```qedo
+```
 expect "every seat is somewhere": always free + (sum s in Shop: s.stock) + (sum s in Shop: (sum m in to_shop[s]: (0 if m == Hello else m.n))) == Seats
 ```
 
@@ -126,7 +126,7 @@ check:
     deadlock off
 ```
 
-```qedo
+```
 expect "one permission": always (count c in Client: c is at critical) + (sum c in Client: len(granted[c])) + len(returned) == (1 if busy else 0)
 ```
 
@@ -158,7 +158,7 @@ check:
     N in 1..3
 ```
 
-```qedo
+```
 expect "owner": always (all w in Worker: (w is at critical) == (holder == w))
 ```
 
@@ -199,7 +199,7 @@ check:
     deadlock off
 ```
 
-```qedo
+```
 expect "copied rows are the same": always (all k in 1..K: k < next_row implies new[k] == old[k])
 ```
 
@@ -233,7 +233,7 @@ check:
     deadlock off
 ```
 
-```qedo
+```
 expect "one vote each": always (all v, w in votes where v != w: v.by != w.by)
 expect "votes are from voters who voted": always (all v in votes: v.by.voted)
 ```
@@ -269,7 +269,7 @@ check:
     deadlock off
 ```
 
-```qedo
+```
 expect "tickets differ": always (all a, b in Client where a != b: a.ticket != b.ticket or a.ticket == 0)
 expect "tickets were drawn": always (all a in Client: a.ticket <= last)
 ```
