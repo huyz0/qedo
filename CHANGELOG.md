@@ -116,6 +116,8 @@ If you used the repository before this release, these names, results and rules c
 - `qedo mcp` lets AI agents check models, walk through runs, prove rules, compare logs and read about the language, over the Model Context Protocol.
 - The extension for VS Code checks models, steps through runs, marks steps that never happen and draws diagrams. It has the `qedo` command in it.
 - `qedo lsp` gives editors an outline of a model.
+- `qedo links` prints which code belongs to each model of a folder, as JSON for other tools. With `--within DIR` it reads nothing outside of that folder.
+- In a file with several models, annotations above a later model belong to that model. They used to go to the one before it.
 - `qedo dap` steps through a run of a model in any editor that speaks the Debug Adapter Protocol: forwards, back, to breakpoints, or another way at any state.
 - `qedo tests … -o tests.json --bind binding_test.go -- go test ./...` takes a model to a passing or failing test in one command: it writes the cases and the adapter, then runs your tests in any language. It fails if a generated test did not run. With `--check` it fails if one of the files is old, for use in CI.
 - `qedo tests -o` refuses to replace a file that is not a file of test cases. It used to replace anything, even the model.

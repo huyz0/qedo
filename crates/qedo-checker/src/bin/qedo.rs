@@ -70,6 +70,9 @@ mod flow;
 #[path = "qedo/induct.rs"]
 mod induct;
 #[cfg(not(target_family = "wasm"))]
+#[path = "qedo/links.rs"]
+mod links;
+#[cfg(not(target_family = "wasm"))]
 #[path = "qedo/lsp.rs"]
 mod lsp;
 #[cfg(not(target_family = "wasm"))]
@@ -151,6 +154,7 @@ fn native_command(cmd: &str, rest: &[String]) -> ExitCode {
         "export" => export::run(rest),
         "patterns" => built_in("pattern", "patterns", &qedo_core::patterns::ALL, rest),
         "library" => built_in("library", "library", &qedo_core::library::ALL, rest),
+        "links" => links::run(rest),
         "locations" => attach::locations(rest),
         "lsp" if rest.is_empty() => lsp::run(),
         "dap" if rest.is_empty() => dap::run(),

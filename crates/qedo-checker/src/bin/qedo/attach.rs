@@ -121,7 +121,7 @@ pub(super) fn generated(args: &Args, discover: bool) -> Result<String, ExitCode>
     })
 }
 
-fn header(text: &str) -> Result<Option<String>, String> {
+pub(super) fn header(text: &str) -> Result<Option<String>, String> {
     let mut block = None;
     let mut inside = false;
     for line in text.lines().map(str::trim) {

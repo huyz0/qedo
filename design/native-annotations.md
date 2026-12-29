@@ -381,6 +381,41 @@ It prints JSON for programs, but you can read it too:
 Without `--resolve`, the command only reads the annotations. It then leaves out the methods that it would have to look for.
 Neither form runs your code.
 
+## Links for other tools
+
+A tool that works on a whole repository, such as one that reviews changes, can ask for all models at once:
+
+```sh
+qedo links party
+```
+
+It takes files and folders, and prints one line of JSON. For the jar above, that is:
+
+```json
+{"version":1,"errors":[],"models":[
+  {"name":"Jar","file":"party/jar.qed","line":2,"digest":"9f87f2293a25ffdf","reads":[],
+   "link":"annotations","fields":{"cookies":"cookies"},"ignored":[],"errors":[],
+   "actions":[{"name":"Kid.take","line":7,
+     "code":{"file":"party/src/kitchen.go","line":7,"type":"Jar","method":"Take"}}]}]}
+```
+
+| Part | What it says |
+| --- | --- |
+| `name` | the name of the model, or `null` if it has none |
+| `text` | the text of this model. Only there if its file has more than one. |
+| `digest` | changes when the text of the model changes, or that of a file that it reads. Compare digests of one version of Qedo only. |
+| `reads` | the files that the model takes in with `use` and `refines`, also through others |
+| `link` | how the model says which code belongs to it: `annotations`, `mapping` for [a mapping](attached-models.md) in the model file, `service` for [a service](#a-service), or `null` if it does not |
+| `actions` | each action with the method that belongs to it as `code`, or with an `error` that says why there is none |
+| `errors` in a model | mistakes that keep Qedo from reading the model or its links |
+| `errors` at the end | files that Qedo cannot read |
+
+- One mistake does not hide the rest: the command exits 0 and reports it in `errors` or `error`. It exits 2 only if it cannot start, for example without a file.
+- `actions` is filled only for a model with annotations. Mapping files beside a model and models in the comments of code are not in the list yet.
+- It does not look for all mistakes in a model. Use `qedo check` for that.
+- Paths start at the folder where you run it, or at that of `--within`.
+- `--within DIR` is for a repository that you do not trust. The command then reads nothing outside of `DIR`, whatever a model names, also not through a link.
+
 ## Discovery
 
 **Discovery** is how Qedo finds what you did not name:

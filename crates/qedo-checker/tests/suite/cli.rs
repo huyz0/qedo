@@ -71,6 +71,7 @@ fn usage_lists_all_commands() {
             "dap",
             "mcp",
             "bindings",
+            "links",
             "service",
             "verify",
             "tests",

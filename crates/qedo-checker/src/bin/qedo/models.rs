@@ -14,32 +14,63 @@ struct Entry {
     standalone: Option<String>,
 }
 
-fn standalone(path: &Path) -> Result<Vec<Entry>, String> {
-    let src = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let parsed = qedo_core::parse(&src);
-    let headers: Vec<_> = parsed
-        .model
+/// A model in a file that can have several.
+pub(super) struct Section {
+    pub name: String,
+    /// Where its name is. Everything before the first model belongs to that.
+    pub header: usize,
+    pub range: std::ops::Range<usize>,
+}
+
+/// The models of a `.qed` file. None if no line names one.
+pub(super) fn sections(src: &str) -> Vec<Section> {
+    let model = qedo_core::parse(src).model;
+    let headers: Vec<_> = model
         .items
         .iter()
-        .filter_map(|item| match &item.kind {
-            ItemKind::Model(n) => Some((item.span.start as usize, n.value.clone())),
-            _ => None,
+        .filter_map(|item| {
+            let ItemKind::Model(name) = &item.kind else {
+                return None;
+            };
+            // Its annotations stand above it.
+            let tags = model.annotations_for(item.span).iter();
+            let start = tags.map(|tag| tag.span.start).min();
+            let header = item.span.start as usize;
+            Some((
+                start.map_or(header, |start| start as usize),
+                header,
+                name.value.clone(),
+            ))
         })
         .collect();
-    let mut result = vec![];
-    for (i, (offset, name)) in headers.iter().enumerate() {
-        let start = if i == 0 { 0 } else { *offset };
-        let end = headers.get(i + 1).map_or(src.len(), |h| h.0);
-        result.push(Entry {
+    let end = |i: usize| headers.get(i + 1).map_or(src.len(), |next| next.0);
+    let models = headers.iter().enumerate();
+    models
+        .map(|(i, (start, header, name))| Section {
             name: name.clone(),
-            path: path.into(),
-            line: src[..*offset].lines().count() + 1,
-            default: false,
-            catalog: 0,
-            standalone: Some(src[start..end].into()),
-        });
-    }
-    Ok(result)
+            header: *header,
+            range: if i == 0 { 0 } else { *start }..end(i),
+        })
+        .collect()
+}
+
+fn standalone(path: &Path) -> Result<Vec<Entry>, String> {
+    let src = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let entries = sections(&src).into_iter().map(|section| Entry {
+        name: section.name,
+        path: path.into(),
+        line: line_of(&src, section.header),
+        default: false,
+        catalog: 0,
+        standalone: Some(src[section.range].into()),
+    });
+    Ok(entries.collect())
+}
+
+/// The number of the line with the byte at `offset`.
+pub(super) fn line_of(text: &str, offset: usize) -> usize {
+    let before = &text.as_bytes()[..offset.min(text.len())];
+    before.iter().filter(|b| **b == b'\n').count() + 1
 }
 
 pub fn exact(path: &str, name: &str) -> Result<String, ExitCode> {
