@@ -79,7 +79,7 @@ fn each_action_has_its_method() {
         assert!(model.get("text").is_none());
         let take = serde_json::json!([{
             "name": "Kid.take", "line": 7,
-            "code": {"file": "jar.go", "line": 7, "type": "Jar", "method": "Take"},
+            "code": {"file": "jar.go", "line": 7, "endLine": 10, "type": "Jar", "method": "Take"},
         }]);
         assert_eq!(model["actions"], take);
     }
@@ -475,6 +475,21 @@ fn links_to_the_outside_are_not_followed() {
         assert!(unlinked(model).contains("symlinks"), "{model}");
         assert_eq!(model["actions"], serde_json::json!([]));
     }
+    // Nor another file of the package of Go.
+    let (package, method) = CODE.split_once("\n\n").unwrap();
+    let (own, method) = method.split_once("\n\n").unwrap();
+    let method = format!("{package}\n{method}");
+    dir.write("in/apart/jar.go", &format!("{package}\n{own}\n"))
+        .write("in/apart/jar.qed", MODEL)
+        .write("far/take.go", &method);
+    link("far/take.go", "apart/take.go");
+    let take = |report: Value| report["models"][0]["actions"][0].clone();
+    let apart = take(dir.links(&["--within", ".", "apart"]));
+    assert_eq!(apart["error"], "missing method Jar.Take");
+    dir.write("in/apart/own.go", &method);
+    let apart = take(dir.links(&["--within", ".", "apart"]));
+    assert_eq!(apart["code"]["file"], "apart/own.go");
+    assert_eq!(apart["code"]["endLine"], 5);
     // By the name of the link, which tells nothing of where it leads.
     assert_eq!(report["errors"][0]["file"], "text.qed");
     // Nor is a folder listed, by whatever way it is outside.

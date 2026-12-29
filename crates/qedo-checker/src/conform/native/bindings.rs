@@ -11,7 +11,13 @@ pub struct Target {
     pub commit: Option<String>,
     pub files: Vec<PathBuf>,
     pub offset: u32,
+    /// Where the name of the method stands.
     pub definition: Option<usize>,
+    /// The file with the method, if that is not the one with the type: a package
+    /// of Go can declare them apart.
+    pub apart: Option<PathBuf>,
+    /// Where the method ends.
+    pub end: usize,
 }
 
 #[derive(Debug, Default)]
@@ -24,6 +30,11 @@ pub struct Bindings {
 }
 
 impl Target {
+    /// The file with the method, once it is resolved.
+    pub fn method_file(&self) -> &Path {
+        self.apart.as_ref().unwrap_or(&self.files[0])
+    }
+
     /// `withdraw`, or `Alt.withdraw` for one of another type.
     fn set_method(&mut self, value: String) {
         if let Some((host, method)) = value.rsplit_once('.') {
@@ -51,13 +62,14 @@ impl Bindings {
             .actions
             .iter()
             .map(|(k, t)| {
-                (
-                    k,
-                    json!({
+                let mut report = json!({
                         "host":t.host,"method":t.method,"reset":t.reset,"observe":t.observe,
                         "commit":t.commit,"files":t.files,"offset":t.offset,"definition":t.definition
-                    }),
-                )
+                });
+                if let Some(file) = &t.apart {
+                    report["definition_file"] = json!(file);
+                }
+                (k, report)
             })
             .collect::<BTreeMap<_, _>>();
         json!({"actions":actions,"fields":self.fields,"ignored":self.ignored})

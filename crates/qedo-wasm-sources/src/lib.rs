@@ -87,11 +87,11 @@ impl Repository {
                     "host": target.host,
                 });
                 let place = result.and_then(|()| {
-                    let text = self.files.read(&target.files[0])?;
+                    let text = self.files.read(target.method_file())?;
                     let at = target.definition.unwrap_or_default();
                     Ok(json!({
                         "method": target.method,
-                        "file": target.files[0],
+                        "file": target.method_file(),
                         "line": line(&text, at),
                     }))
                 });

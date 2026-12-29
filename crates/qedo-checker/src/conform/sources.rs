@@ -17,6 +17,14 @@ pub trait Sources {
     /// Source files and models anywhere in a folder. Build outputs,
     /// dependencies and links are left out.
     fn list(&self, dir: &Path) -> Result<Vec<PathBuf>, String>;
+    /// The source files in the same folder as a file, and that file, by name.
+    fn beside(&self, file: &Path) -> Result<Vec<PathBuf>, String> {
+        let folder = file.parent().unwrap_or(Path::new(""));
+        let mut files = self.list(folder)?;
+        files.retain(|other| other.parent() == Some(folder));
+        files.sort();
+        Ok(files)
+    }
     fn read(&self, path: &Path) -> Result<String, String>;
     /// Says that all of these are about to be read. Fails if some are not here
     /// yet, after noting which.
@@ -108,6 +116,19 @@ impl Sources for Disk {
             found.map(|file| out.push(file)).map_err(|(_, e)| e)
         })?;
         Ok(out)
+    }
+    /// Without a look at the folders below.
+    fn beside(&self, file: &Path) -> Result<Vec<PathBuf>, String> {
+        let folder = file.parent().filter(|dir| !dir.as_os_str().is_empty());
+        let folder = folder.unwrap_or(Path::new("."));
+        let entries = std::fs::read_dir(folder);
+        let entries = entries.map_err(|e| format!("{}: {e}", folder.display()))?;
+        let is_file =
+            |entry: &std::fs::DirEntry| entry.file_type().is_ok_and(|kind| kind.is_file());
+        let files = entries.flatten().filter(is_file).map(|entry| entry.path());
+        let mut files: Vec<_> = files.filter(|path| listed(path)).collect();
+        files.sort();
+        Ok(files)
     }
     fn read(&self, path: &Path) -> Result<String, String> {
         std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))

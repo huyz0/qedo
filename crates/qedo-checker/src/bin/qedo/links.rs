@@ -312,11 +312,13 @@ fn action(
 ) -> Value {
     let target = &plan.actions[&name];
     let mut report = json!({"name": name, "line": line(target.offset as usize)});
-    match (found, target.files.first(), target.definition) {
-        (Ok(()), Some(file), Some(offset)) => {
+    match (found, target.definition) {
+        (Ok(()), Some(offset)) => {
+            let file = target.method_file();
             let code = fs::read_to_string(file).unwrap_or_default();
             report["code"] = json!({
                 "file": places.show(file), "line": models::line_of(&code, offset),
+                "endLine": models::line_of(&code, target.end),
                 "type": target.host, "method": target.method,
             });
         }

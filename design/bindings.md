@@ -129,9 +129,9 @@ several things with this name. Naming the file and the method nearly always help
 
 These are the exact rules. Every action must be bound to a method. With annotations or a mapping file the command stops
 if it does not find that method. With comments in the code it stops if an action has no `@qedo.action` line.
-It looks for the type and its methods in one file: the one that you name, or the one
+It looks for the type in one file, and for its methods there too: the file that you name, or the one
 with the type that the annotations of the model lead to. In Go it reads every file of
-the package, but with annotations or a mapping file the methods must be in the file of the type. For a model in the [comments of several files](implementation-bindings.md#phase-9--project-discovery-and-multi-file-contracts)
+the package: first the one with the type, and then the others if that one does not have a method. For a model in the [comments of several files](implementation-bindings.md#phase-9--project-discovery-and-multi-file-contracts)
 it reads all of those. In Rust, a type that is not declared there is taken for a trait, so put the
 comments for a struct or enum in the file that declares it.
 

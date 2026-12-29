@@ -1,5 +1,5 @@
 use super::{
-    super::attach::{declarations, struct_methods},
+    super::attach::{declarations, methods_outside, struct_methods},
     *,
 };
 
@@ -16,8 +16,12 @@ fn conventional(explicit: Option<&str>, default: &str, go: bool) -> String {
     name
 }
 
+/// A method: in which file, if that is not the one with the type, where its name
+/// stands and where it ends.
+type Place = (Option<PathBuf>, std::ops::Range<usize>);
+
 /// Where a type declares each of its methods.
-type Methods = BTreeMap<String, Vec<usize>>;
+type Methods = BTreeMap<String, Vec<Place>>;
 
 /// What the files say, so that a plan with many actions parses each file once.
 /// Files that cannot be read or parsed count too.
@@ -25,6 +29,7 @@ type Methods = BTreeMap<String, Vec<usize>>;
 pub struct Seen {
     packages: BTreeMap<(PathBuf, String), Result<bool, String>>,
     hosts: BTreeMap<(PathBuf, String), Result<Option<Methods>, String>>,
+    others: BTreeMap<(PathBuf, String), Result<Others, String>>,
 }
 
 impl Seen {
@@ -48,6 +53,39 @@ impl Seen {
             .map(Option::as_ref)
             .map_err(Clone::clone)
     }
+
+    /// The method of a type that `file` declares. What stands there wins, as the
+    /// other files of a package can have the same method for each system.
+    fn method(
+        &mut self,
+        at: &dyn Sources,
+        file: &Path,
+        host: &str,
+        name: &str,
+    ) -> Result<Place, String> {
+        if let Some(own) = self.methods(at, file, host)? {
+            if let Some(place) = one(own, host, name)? {
+                return Ok(place.clone());
+            }
+        }
+        let missing = format!("missing method {host}.{name}");
+        if ext(file) != "go" {
+            return Err(missing);
+        }
+        let others = self
+            .others
+            .entry((file.to_owned(), host.to_owned()))
+            .or_insert_with(|| others(at, file, host))
+            .as_ref()
+            .map_err(Clone::clone)?;
+        match (one(&others.methods, host, name)?, others.unread.first()) {
+            (Some(place), _) => Ok(place.clone()),
+            (None, None) => Err(missing),
+            (None, Some(why)) => Err(format!(
+                "{missing}. A file of the package was not read: {why}"
+            )),
+        }
+    }
 }
 
 fn methods(at: &dyn Sources, file: &Path, host: &str) -> Result<Option<Methods>, String> {
@@ -63,13 +101,65 @@ fn methods(at: &dyn Sources, file: &Path, host: &str) -> Result<Option<Methods>,
             found => Ok(found),
         })
         .map_err(|e| format!("{}: {e}", file.display()))?;
-    Ok(found.map(|all| all.into_iter().map(|(k, v)| (k.to_owned(), v)).collect()))
+    let place = |range| (None, range);
+    let own = |(name, all): (&str, Vec<_>)| (name.to_owned(), all.into_iter().map(place).collect());
+    Ok(found.map(|all| all.into_iter().map(own).collect()))
 }
 
-fn require(methods: &Methods, host: &str, name: &str) -> Result<usize, String> {
+/// The methods of a Go type in the other files of its package.
+#[derive(Clone, Default)]
+struct Others {
+    methods: Methods,
+    /// Why some files could not be read.
+    unread: Vec<String>,
+}
+
+fn others(at: &dyn Sources, file: &Path, host: &str) -> Result<Others, String> {
+    let mut found = Others::default();
+    // The folder may only be open to those who know the name of a file.
+    let mut files = at.beside(file).unwrap_or_default();
+    files.retain(|other| ext(other) == "go" && other != file);
+    at.expect(&files)?;
+    let own = package(file, &at.read(file)?)?;
+    for other in files {
+        let added = (|| {
+            let text = at.read(&other)?;
+            // Parsing is slow.
+            if !has_receiver(&text, host) || package(&other, &text)? != own {
+                return Ok(());
+            }
+            let (declared, methods) = methods_outside("go", &text, host)?;
+            // A package declares a type once, so this one is of another program
+            // or for another system.
+            if declared {
+                return Ok(());
+            }
+            for (name, places) in methods {
+                let places = places.into_iter().map(|place| (Some(other.clone()), place));
+                let all = found.methods.entry(name.to_owned()).or_default();
+                all.extend(places);
+            }
+            Ok::<_, String>(())
+        })();
+        // The method may be in another one.
+        found.unread.extend(added.err());
+    }
+    Ok(found)
+}
+
+/// Whether the text may have a method of the type.
+fn has_receiver(text: &str, host: &str) -> bool {
+    let mut receivers = text.split("func").skip(1).filter_map(|rest| {
+        let rest = rest.trim_start().strip_prefix('(')?;
+        rest.split(')').next()
+    });
+    receivers.any(|receiver| receiver.contains(host))
+}
+
+fn one<'a>(methods: &'a Methods, host: &str, name: &str) -> Result<Option<&'a Place>, String> {
     match methods.get(name).map(Vec::as_slice) {
-        Some([offset]) => Ok(*offset),
-        None => Err(format!("missing method {host}.{name}")),
+        Some([place]) => Ok(Some(place)),
+        None => Ok(None),
         _ => Err(format!("ambiguous method {host}.{name}")),
     }
 }
@@ -101,9 +191,9 @@ fn resolve_in(at: &dyn Sources, key: &str, t: &mut Target, seen: &mut Seen) -> R
                 continue;
             }
         }
-        let Some(methods) = seen.methods(at, file, host)? else {
+        if seen.methods(at, file, host)?.is_none() {
             continue;
-        };
+        }
         if let Some((other, _)) = &matched {
             return Err(format!(
                 "ambiguous host {} in {} and {}",
@@ -115,33 +205,33 @@ fn resolve_in(at: &dyn Sources, key: &str, t: &mut Target, seen: &mut Seen) -> R
         let go = ext(file) == "go";
         let method = conventional(t.method.as_deref(), key.rsplit('.').next().unwrap(), go);
         let result = (|| {
-            let offset = require(methods, host, &method)?;
-            let api = |binding: &Option<String>, default: &str| -> Result<_, String> {
+            let place = seen.method(at, file, host, &method)?;
+            let mut api = |binding: &Option<String>, default: &str| -> Result<_, String> {
                 let name = conventional(binding.as_deref(), default, go);
-                // Several of the usual name are left alone.
-                let one = methods.get(name.as_str()).is_some_and(|all| all.len() == 1);
-                if binding.is_some() || one {
-                    require(methods, host, &name)?;
-                    Ok(Some(name))
-                } else {
-                    Ok(None)
+                if binding.is_some() {
+                    seen.method(at, file, host, &name)?;
+                    return Ok(Some(name));
                 }
+                // The usual name counts only beside the type, where it is there
+                // on every system. Several of them are left alone.
+                let own = seen.methods(at, file, host)?;
+                let found = own.and_then(|own| own.get(&name));
+                Ok(found.is_some_and(|all| all.len() == 1).then_some(name))
             };
-            Ok::<_, String>((
-                method,
-                offset,
-                api(&t.reset, "reset")?,
-                api(&t.observe, "observe")?,
-            ))
+            let reset = api(&t.reset, "reset")?;
+            let observe = api(&t.observe, "observe")?;
+            Ok::<_, String>((method, place, reset, observe))
         })();
         matched = Some((file.as_path(), result));
     }
     let (file, result) = matched.ok_or_else(|| format!("missing host {} for {key}", t.host))?;
-    let (method, offset, reset, observe) = result?;
+    let (method, (apart, range), reset, observe) = result?;
     t.reset = reset;
     t.observe = observe;
     t.method = Some(method);
-    t.definition = Some(offset);
+    t.definition = Some(range.start);
+    t.end = range.end;
+    t.apart = apart;
     t.files = vec![file.to_owned()];
     Ok(())
 }
@@ -163,7 +253,7 @@ impl Bindings {
             .iter_mut()
             .map(|(key, t)| {
                 let result = resolve_in(at, key, t, seen).and_then(|()| {
-                    let place = (t.files[0].clone(), t.definition);
+                    let place = (t.method_file().to_owned(), t.definition);
                     match used.insert(place, key) {
                         None => Ok(()),
                         Some(other) => Err(format!(
@@ -187,4 +277,28 @@ pub fn discover_bindings(
         result?;
     }
     Ok(plan)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::has_receiver;
+
+    #[test]
+    fn files_without_methods_of_the_type() {
+        for text in [
+            "func (j *Jar) Take() {}",
+            "var n = 1\nfunc (Jar) Take() {}",
+            "func(j Jar[T]) Take() {}",
+            "func (\n\tj *Jar,\n) Take() {}",
+        ] {
+            assert!(has_receiver(text, "Jar"), "{text}");
+        }
+        for text in [
+            "// Jar is in jar.go",
+            "func NewJar() *Jar { return &Jar{} }",
+            "func (l *Lid) On(j *Jar) {}",
+        ] {
+            assert!(!has_receiver(text, "Jar"), "{text}");
+        }
+    }
 }

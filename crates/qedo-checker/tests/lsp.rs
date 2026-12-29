@@ -203,6 +203,27 @@ actor Teller:
             .unwrap()
             .contains("symlinks"));
     }
+    // A method of Go in another file than its type.
+    let jar = root.join("jar");
+    fs::create_dir_all(&jar).unwrap();
+    fs::write(jar.join("jar.go"), "package jar\ntype Jar struct{}\n").unwrap();
+    fs::write(
+        jar.join("take.go"),
+        "package jar\n\nfunc (j *Jar) Take() {}\n",
+    )
+    .unwrap();
+    let uri = url(&jar.join("jar.qed"));
+    let model = "@location(\"jar.go\")\nmodel \"Jar\"\naction take:\n    when true\n";
+    let replies = session(
+        json!({"workspaceFolders":[{"name":"demo","uri":url(&root)}]}),
+        vec![open(&uri, model), request(&uri, 1, "definition", 2, 9)],
+    );
+    let found = &replies[1]["result"];
+    assert_eq!(found["uri"], url(&jar.join("take.go")), "{replies:?}");
+    assert_eq!(
+        found["range"],
+        json!({"start":{"line":2,"character":14},"end":{"line":2,"character":18}})
+    );
     fs::remove_dir_all(dir).unwrap();
 }
 
