@@ -50,6 +50,12 @@ impl Args {
             .map(|(_, v)| v.as_str())
     }
 
+    /// Every value of an option that can be there several times.
+    pub(super) fn all(&self, k: &str) -> Vec<&str> {
+        let values = self.values.iter().filter(|(x, _)| x == k);
+        values.map(|(_, v)| v.as_str()).collect()
+    }
+
     pub(super) fn number(&self, k: &str, default: usize) -> Option<usize> {
         match self.value(k) {
             None => Some(default),

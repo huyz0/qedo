@@ -1,0 +1,4 @@
+# TLC cannot compare a number with `true`.
+var seat: 0..3 or bool = 0
+action Sit:
+    seat = true

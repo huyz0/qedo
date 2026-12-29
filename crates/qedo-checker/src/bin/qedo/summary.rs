@@ -9,6 +9,8 @@ use qedo_core::ast;
 use qedo_induct::{Found, Outcome, Searched, Verdict, NO_FAILURE};
 use std::collections::BTreeSet;
 
+use super::tried::Tried;
+
 /// The usual time for one question in milliseconds, and for a search in seconds.
 pub(super) const TIMEOUT: u32 = 10_000;
 pub(super) const TIME: u64 = 60;
@@ -32,21 +34,28 @@ pub(super) fn first_built_in(outcomes: &[Outcome]) -> usize {
     first.unwrap_or(outcomes.len())
 }
 
-/// The places of the rules of the model without a proof that the search for
-/// helper rules saw to fail in a run.
-pub(super) fn failing(own: &[Outcome], helped: &Helped) -> Vec<usize> {
-    let Helped::Searched(found) = helped else {
-        return vec![];
+/// The places of the rules without a proof that the check for `--try` or the
+/// search for helper rules saw to fail in a run.
+pub(super) fn failing(asked: &Asked, rules: &[Outcome], helped: &Helped) -> Vec<usize> {
+    let seen = |name: &String| match (asked.tried, helped) {
+        (Some(tried), _) => tried.broken.contains_key(name),
+        (_, Helped::Searched(found)) => {
+            let given_up = &mut found.given_up.iter();
+            given_up.any(|(rule, why)| rule == name && *why == GivenUp::Broken)
+        }
+        _ => false,
     };
     let fails = |rule: &Outcome| {
-        let one = own.iter().filter(|other| other.name == rule.name).count() == 1;
-        let open = matches!(rule.verdict, Verdict::NotInductive(_) | Verdict::Unknown(_));
-        one && open
-            && found
-                .given_up
-                .contains(&(rule.name.clone(), GivenUp::Broken))
+        let same = rules.iter().filter(|other| other.name == rule.name);
+        let one = same.count() == 1;
+        let open = match rule.verdict {
+            Verdict::NotInductive(_) | Verdict::Unknown(_) => true,
+            Verdict::Skipped(_) => asked.tried.is_some(),
+            Verdict::Proved | Verdict::Broken(_) => false,
+        };
+        one && open && seen(&rule.name)
     };
-    (0..own.len()).filter(|&i| fails(&own[i])).collect()
+    (0..rules.len()).filter(|&i| fails(&rules[i])).collect()
 }
 
 /// The rules with one kind of result.
@@ -107,6 +116,10 @@ pub(super) struct Asked<'a> {
     pub suggest: Option<u64>,
     /// The rules that `--suggest` can help.
     pub helped: BTreeSet<String>,
+    /// What the check said about the rules of `--try`.
+    pub tried: Option<&'a Tried>,
+    /// Whether some rule of the model only has a proof without them.
+    pub disturbed: bool,
 }
 
 /// The sweeps of the `check:` block, such as `N in 1..3`.
@@ -175,10 +188,15 @@ fn quoted(path: &str) -> String {
 }
 
 impl Asked<'_> {
+    /// Whether this is no rule of `--try`.
+    pub(super) fn is_own(&self, rule: &str) -> bool {
+        self.tried.is_none_or(|tried| !tried.names.contains(rule))
+    }
+
     /// Whether a search for helper rules can help this rule of the model.
     pub(super) fn hopes(&self, rule: &Outcome) -> bool {
         let open = matches!(rule.verdict, Verdict::NotInductive(_) | Verdict::Unknown(_));
-        open && self.helped.contains(&rule.name)
+        open && self.is_own(&rule.name) && self.helped.contains(&rule.name)
     }
 
     /// A search for runs of at most `steps` steps that takes `time` seconds.
@@ -203,8 +221,12 @@ impl Asked<'_> {
     }
 
     fn proof(&self, max_size: Option<i64>, timeout: u32) -> String {
-        let options = max_size.map(|size| format!("--max-size {size} "));
-        self.induct(options.unwrap_or_default(), timeout)
+        let size = max_size.map(|size| format!("--max-size {size} "));
+        let mut options = size.unwrap_or_default();
+        if self.tried.is_some() {
+            options += "--try … ";
+        }
+        self.induct(options, timeout)
     }
 
     fn induct(&self, mut options: String, timeout: u32) -> String {
@@ -262,7 +284,7 @@ pub(super) fn proof(
     let [mut proved, mut broken, mut fails, mut unsure, mut left_out] =
         [(); 5].map(|_| Group::default());
     let first = first_built_in(outcomes);
-    let failing = failing(&outcomes[..first], helped);
+    let failing = failing(asked, outcomes, helped);
     let safe = outcomes
         .get(first)
         .is_none_or(|o| o.verdict == Verdict::Proved);
@@ -271,8 +293,8 @@ pub(super) fn proof(
         let group = match verdict {
             Verdict::Proved => &mut proved,
             Verdict::Broken(_) => &mut broken,
-            Verdict::Skipped(_) => &mut left_out,
             _ if failing.contains(&i) => &mut fails,
+            Verdict::Skipped(_) => &mut left_out,
             Verdict::NotInductive(example) => {
                 // Without a step, this error comes before the first one.
                 match example.step.is_none() && i == first {
@@ -310,6 +332,10 @@ pub(super) fn proof(
     }
     summary.extend(broken.line("Broken", ". The checker confirms the start that is shown."));
     let why = match fails.rules {
+        _ if asked.tried.is_some() && fails.len() == 1 => {
+            ". A run of the model breaks it, so no other rule can help."
+        }
+        _ if asked.tried.is_some() => ". Runs of the model break them, so no other rule can help.",
         1 => ". The search for helper rules came to a state where it is not true.",
         _ => ". The search for helper rules came to states where they are not true.",
     };
@@ -317,6 +343,34 @@ pub(super) fn proof(
     let why = ". There is no proof, but also no run that the checker confirms.";
     summary.extend(unsure.line("Not sure", why));
     summary.extend(left_out.line(NOT_COVERED, "."));
+    let (mut add, mut enough) = (false, false);
+    let is_own = |o: &Outcome| asked.is_own(&o.name);
+    if let Some(Tried {
+        names, left_out, ..
+    }) = asked.tried
+    {
+        let is_proved = |o: &&Outcome| o.verdict == Verdict::Proved;
+        let tried = outcomes.iter().filter(|o| names.contains(&o.name));
+        let good = tried.filter(is_proved).count();
+        let bad = names.len() - good;
+        add = good > 0;
+        // Nothing helps the others.
+        enough = !outcomes.iter().enumerate().any(|(i, o)| {
+            let open = matches!(o.verdict, Verdict::NotInductive(_) | Verdict::Unknown(_));
+            open && is_own(o) && !failing.contains(&i)
+        });
+        summary.push(format!(
+            "Tried rules: {good} proved, {bad} without a proof, {left_out} left out after the \
+             check. Only those that are proved count for the other proofs."
+        ));
+        if asked.disturbed {
+            summary.push(
+                "  With the tried rules, some rules of the model have no proof. They are proved \
+                 without them."
+                    .to_owned(),
+            );
+        }
+    }
     let hopes = (0..first).any(|i| !failing.contains(&i) && asked.hopes(&outcomes[i]));
     let mut late = false;
     match helped {
@@ -350,8 +404,19 @@ pub(super) fn proof(
     if matches!(helped, Helped::Searched(found) if !found.rules.is_empty()) {
         next.push("Add the helper rules to the model, so that later proofs have them.".to_owned());
     }
-    if !broken.is_empty() || !fails.is_empty() {
+    if add {
+        let what = match enough {
+            _ if asked.disturbed => "Do not add all of the tried rules: they make other proofs too hard. Try fewer or simpler ones.",
+            true => "Add the tried rules that are `PROVED` to the model, so that later proofs have them.",
+            false => "Keep the tried rules that are `PROVED`, and try more rules together with them.",
+        };
+        next.push(what.to_owned());
+    }
+    let starts = |o: &Outcome| matches!(o.verdict, Verdict::Broken(_));
+    if !fails.is_empty() || outcomes.iter().any(|o| starts(o) && is_own(o)) {
         next.push("Correct the model or the rule that is broken.".to_owned());
+    } else if !broken.is_empty() {
+        next.push("Correct or drop the tried rule that is broken.".to_owned());
     }
     if start {
         next.push("Look at the error before the first step, on the line that is shown.".to_owned());
@@ -520,6 +585,8 @@ mod tests {
             max_size: None,
             suggest: None,
             helped: ["a", "b", "c", "d"].map(str::to_owned).into(),
+            tried: None,
+            disturbed: false,
             within: false,
         }
     }
@@ -732,7 +799,7 @@ mod tests {
         for open in [open, all(unknown(), Verdict::Proved)] {
             let [first, ..] = &open;
             let unknown = matches!(first.verdict, Verdict::Unknown(_));
-            assert_eq!(failing(&open, &broken), [0]);
+            assert_eq!(failing(&asked(0, 0), &open, &broken), [0]);
             assert_eq!(text(&open, &broken), want.join("\n"), "{unknown}");
         }
         // Only the rules of the model count for the time.
@@ -783,8 +850,11 @@ mod tests {
         ];
         let broken = ["a", "b", "c"].map(|name| (name, GivenUp::Broken));
         let given_up = [&broken[..], &[("d", GivenUp::Hopeless)]].concat();
-        assert_eq!(failing(&all, &helped(0, &given_up, false)), [3]);
-        assert!(failing(&all, &Helped::NotAsked).is_empty());
+        assert_eq!(
+            failing(&asked(&[]), &all, &helped(0, &given_up, false)),
+            [3]
+        );
+        assert!(failing(&asked(&[]), &all, &Helped::NotAsked).is_empty());
     }
 
     /// The first words of each next step for these results.
@@ -814,6 +884,89 @@ mod tests {
         assert_eq!(one(NO_FAILURE, start.clone()), ["Look at the error", check]);
         assert_eq!(one(NO_DEADLOCK, start), [check, occur]);
         assert_eq!(one("a", Verdict::Proved), ["This proof is for"]);
+    }
+
+    /// Rules to try, `t` and `u`, next to a run that breaks some of the model.
+    fn tried(broken: &[&str]) -> Tried {
+        let run = |name: &&str| (name.to_string(), Default::default());
+        Tried {
+            text: String::new(),
+            names: ["t", "u"].map(str::to_owned).into(),
+            left_out: 4,
+            broken: broken.iter().map(run).collect(),
+            found: String::new(),
+        }
+    }
+
+    #[test]
+    fn rules_to_try() {
+        let told = |broken: &[&str], disturbed, verdicts: [Verdict; 4]| {
+            let names = ["a", "t", "u", NO_FAILURE];
+            let all = names.into_iter().zip(verdicts);
+            let all: Vec<_> = all.map(|(name, verdict)| outcome(name, verdict)).collect();
+            let asked = Asked {
+                tried: Some(&tried(broken)),
+                max_size: Some(5),
+                disturbed,
+                ..asked(&[])
+            };
+            proof_alone(&asked, &all, &[], None)
+        };
+        let next = |text: &str| -> Vec<String> {
+            let next = text.lines().filter_map(|line| line.strip_prefix("  - "));
+            next.map(|line| line.split(' ').take(4).collect::<Vec<_>>().join(" "))
+                .collect()
+        };
+        let yes = || Verdict::Proved;
+        let check = "`qedo check 'my models/a.qed'`";
+        let (add, keep) = ("Add the tried rules", "Keep the tried rules");
+        let correct = "Correct the model or";
+        let (occur, size) = ("The state that is", "If only a size");
+        let text = told(&[], false, [yes(), yes(), yes(), yes()]);
+        let line = "  Tried rules: 2 proved, 0 without a proof, 4 left out after the check. Only \
+                    those that are proved count for the other proofs.";
+        assert_eq!(lines(&text)[4], line);
+        assert_eq!(next(&text), [add]);
+        // Those that are not proved need no search. The command names the options.
+        let text = told(&[], false, [yes(), unknown(), skipped(), yes()]);
+        assert!(
+            text.contains("Tried rules: 0 proved, 2 without a proof"),
+            "{text}"
+        );
+        let time = "If `UNKNOWN` says that";
+        assert_eq!(next(&text), [check, time]);
+        let command = "`qedo induct --max-size 5 --try … --timeout-ms";
+        assert!(text.contains(command), "{text}");
+        let text = told(&[], false, [yes(), yes(), unknown(), yes()]);
+        assert_eq!(next(&text), [add, check, time]);
+        // Something of the model is open.
+        let text = told(&[], false, [step(), yes(), skipped(), yes()]);
+        let help = "`qedo induct --suggest 'my";
+        assert_eq!(next(&text), [keep, check, occur, help, size]);
+        let text = told(&[], false, [yes(), yes(), yes(), step()]);
+        assert_eq!(next(&text), [keep, check, occur, size]);
+        // No rule helps against a run.
+        let text = told(&["a", NO_FAILURE], false, [skipped(), yes(), yes(), step()]);
+        assert_eq!(next(&text), [add, correct, check]);
+        let broken = "  Broken: 1 rule and `no step fails`. Runs of the model break them, so no \
+                      other rule can help.";
+        assert_eq!(lines(&text)[5], broken);
+        let text = told(&["a"], false, [step(), yes(), yes(), yes()]);
+        let broken = "  Broken: 1 rule. A run of the model breaks it, so no other rule can help.";
+        assert_eq!(lines(&text)[4], broken);
+        // At a start.
+        let start = || Verdict::Broken(state());
+        let text = told(&[], false, [yes(), start(), skipped(), yes()]);
+        assert_eq!(next(&text), ["Correct or drop the", check]);
+        let text = told(&[], false, [start(), start(), yes(), yes()]);
+        assert_eq!(next(&text), [add, correct]);
+        // They can make a question too hard.
+        let text = told(&[], true, [yes(), yes(), yes(), yes()]);
+        let line =
+            "    With the tried rules, some rules of the model have no proof. They are proved \
+                    without them.";
+        assert_eq!(lines(&text)[5], line);
+        assert_eq!(next(&text), ["Do not add all"]);
     }
 
     #[test]

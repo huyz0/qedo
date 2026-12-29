@@ -1,0 +1,4 @@
+# With 0 in front, the list would be of neither type.
+var row: (list of 0..1 max 2) or (list of 3..4 max 2) = [3, 4]
+action Change:
+    row[0] = 0

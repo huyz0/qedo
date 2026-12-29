@@ -251,6 +251,7 @@ fn refines(
         failed: 0,
         changed: BTreeMap::new(),
         strict: false,
+        renamed: false,
         loose: false,
         unclear: false,
         lacks: false,
@@ -261,7 +262,8 @@ fn refines(
         return simple.stop(first.span, &first.message);
     }
     simple.declare(&parsed.model, means)?;
-    simple.strict = simple.other_kinds();
+    simple.renamed = simple.other_constants();
+    simple.strict = simple.renamed || simple.other_kinds();
     simple.loose = simple.other_copies();
     simple.copies_among_others()?;
     let start = simple.start(&parsed.model)?;
@@ -541,6 +543,8 @@ struct Simple<'a> {
     /// Something is of another kind in the detailed model, so a rule must not
     /// compare different kinds of values.
     strict: bool,
+    /// Some constant is of another kind there, so it may have copies.
+    renamed: bool,
     /// Copies of an actor may equal other values in the detailed model that
     /// they do not equal in the simpler one.
     loose: bool,
@@ -902,11 +906,16 @@ impl Simple<'_> {
             return Ok(true);
         };
         let (a, b) = (a.parts(), b.parts());
-        let mut fine = !a.is_empty() && !b.is_empty();
+        // `none` fits every kind, but the checker does not take it for one of
+        // several.
+        let only_none =
+            |a: &BTreeSet<Kind>, b: &BTreeSet<Kind>| a.contains(&Kind::Any) && b.len() > 1;
+        let unknown = a.iter().chain(&b).any(Kind::unknown);
+        let mut fine = !unknown && !only_none(&a, &b) && !only_none(&b, &a);
         // Whether a copy that equals its id does not in the detailed model.
         let mut lost = false;
-        for a in &a {
-            for b in &b {
+        for a in a.iter().filter(|kind| !kind.unknown()) {
+            for b in b.iter().filter(|kind| !kind.unknown()) {
                 // A copy of `actor A in S` equals its member of `S`.
                 let is = |of: &Detailed, a, b| of.stands_in(a, b) || !member && of.stands_in(b, a);
                 let there = [a, b].map(|kind| self.translated(kind.clone()));
@@ -942,9 +951,13 @@ impl Simple<'_> {
             self.strict && ids(a).fits(&ids(b))
                 || there(a).zip(there(b)).is_none_or(|(a, b)| a.fits(&b))
         };
+        // What nothing says the kind of is no copy if the simpler model has no
+        // actors, and its names mean the same in the detailed one.
+        let may_be_copy = !self.actors.is_empty() || !self.given.is_empty() || self.renamed;
         (self.strict || self.loose)
-            && Detailed::confuses(a, b, &|a, b| {
-                a.unknown() || b.unknown() || !a.fits(b) && equal(a, b)
+            && Detailed::confuses(a, b, &|a, b| match a.unknown() || b.unknown() {
+                true => may_be_copy,
+                false => !a.fits(b) && equal(a, b),
             })
     }
 
@@ -994,10 +1007,8 @@ impl Simple<'_> {
         self.apart(kinds, edges.span)
     }
 
-    /// Whether some constant or variable is of another kind in the detailed
-    /// model, or the ids of an actor are, or the copies of an `actor A in S` do
-    /// not equal their members of `S` there.
-    fn other_kinds(&self) -> bool {
+    /// Whether some constant is of another kind in the detailed model.
+    fn other_constants(&self) -> bool {
         let own = |kind: Option<Kind>| kind.and_then(|k| self.translated(k));
         let constant = |name: &String| {
             let given = self.given.get(name);
@@ -1020,6 +1031,12 @@ impl Simple<'_> {
             };
             given.is_some() || !same
         };
+        self.consts.keys().any(constant)
+    }
+
+    /// The same for a variable or the ids of an actor, or whether the copies of
+    /// an `actor A in S` do not equal their members of `S` there.
+    fn other_kinds(&self) -> bool {
         let var = |v: &Var| {
             let [own, there] = self.meant(v);
             !own.is_some_and(|own| there.is_some_and(|there| own.takes(&there)))
@@ -1035,9 +1052,7 @@ impl Simple<'_> {
                 Ids::Differ(_) => true,
             }
         };
-        self.consts.keys().any(constant)
-            || self.vars.iter().any(var)
-            || self.actors.iter().any(copies)
+        self.vars.iter().any(var) || self.actors.iter().any(copies)
     }
 
     /// What a variable of one copy holds in the detailed model: by its type, and
@@ -1410,7 +1425,8 @@ impl Simple<'_> {
         Err(Diagnostic::error(self.file.span, message))
     }
 
-    /// Reports a type with values of several others, as in `bool or 0..3`.
+    /// Reports a type with values of several others that has no set of all its
+    /// values here, as in `bool or set of 0..3`.
     fn one_kind(&self, ty: &TypeExpr) -> Res<()> {
         match &ty.kind {
             TypeKind::Named(_) | TypeKind::Range { .. } => Ok(()),
@@ -1422,9 +1438,50 @@ impl Simple<'_> {
                 self.one_kind(key)?;
                 self.one_kind(value)
             }
-            TypeKind::Either(_) => {
-                self.unsupported(ty.span, "a type like `A or B` in the simpler model yet")
+            TypeKind::Either(ts) => ts.iter().try_for_each(|t| self.of_listed(t)),
+        }
+    }
+
+    /// Reports a part of a type like `A or B` without a set of its values.
+    fn of_listed(&self, ty: &TypeExpr) -> Res<()> {
+        let (of, _) = self.resolve(ty);
+        match &of.kind {
+            TypeKind::Named(_) if self.endless(&of, &mut BTreeSet::new()) => self.unsupported(
+                ty.span,
+                "a type like `A or B` where a record or message has an `int` or a list without `max`, in the simpler model yet",
+            ),
+            TypeKind::Range { .. } => Ok(()),
+            TypeKind::Named(n) if n.name != "int" => Ok(()),
+            TypeKind::Either(ts) => ts.iter().try_for_each(|t| self.of_listed(t)),
+            TypeKind::Optional(t) => self.of_listed(t),
+            _ => self.unsupported(
+                ty.span,
+                "a type like `A or B` with sets, lists, maps, tuples or `int` in the simpler model yet",
+            ),
+        }
+    }
+
+    /// Whether a record or union has no end of values.
+    fn endless(&self, ty: &TypeExpr, seen: &mut BTreeSet<String>) -> bool {
+        let (of, def) = self.resolve(ty);
+        // One that contains itself is an error that the checker reports.
+        if matches!(&of.kind, TypeKind::Named(n) if !seen.insert(n.name.clone())) {
+            return false;
+        }
+        let mut any = |t: &TypeExpr| match &self.resolve(t).0.kind {
+            TypeKind::Named(n) if n.name == "int" => true,
+            TypeKind::List { max: None, .. } => true,
+            _ => self.endless(t, seen),
+        };
+        match (&of.kind, def) {
+            (_, Some(TypeDef::Record(fs))) => fs.iter().any(|f| any(&f.ty)),
+            (_, Some(TypeDef::Union(vs))) => vs.iter().flat_map(|v| &v.fields).any(|f| any(&f.ty)),
+            (TypeKind::Tuple(ts) | TypeKind::Either(ts), _) => ts.iter().any(any),
+            (TypeKind::Set(t) | TypeKind::Optional(t) | TypeKind::List { elem: t, .. }, _) => {
+                any(t)
             }
+            (TypeKind::Map { key, value }, _) => any(key) || any(value),
+            _ => false,
         }
     }
 
@@ -2790,7 +2847,51 @@ impl Simple<'_> {
                 let one = self.over(QuantKind::Choose, one, all, same);
                 Some(self.cond(known, value, one))
             }
+            TypeKind::Either(_) if to.as_ref().is_some_and(Kind::holds_others) => {
+                let new = self.member_of(&ty, kind, value);
+                let mut out = new.unwrap_or_else(|| value.clone());
+                // A set or tuple comes from a constant: it is one of its values.
+                for n in self.constants_in(&ty, &Kind::holds_others) {
+                    let all = self.known(&n, ty.span).ok()?;
+                    let one = self.new_name("one");
+                    let same = self.settled(self.name(&one.name), value.clone());
+                    let some = self.over(QuantKind::Some, one.clone(), all.clone(), same.clone());
+                    let one = self.over(QuantKind::Choose, one, all.clone(), same);
+                    let known = self.binary(BinaryOp::In, value.clone(), all);
+                    out = self.cond(some, one, out);
+                    out = self.cond(known, value.clone(), out);
+                }
+                Some(out)
+            }
             _ => self.member_of(&ty, kind, value),
+        }
+    }
+
+    /// Whether the copies of `actor` are values of one of the parts of a type.
+    fn has_copies(&self, ty: &TypeExpr, actor: &str) -> bool {
+        match &self.resolve(ty).0.kind {
+            TypeKind::Named(n) => n.name == actor,
+            TypeKind::Either(ts) => ts.iter().any(|t| self.has_copies(t, actor)),
+            TypeKind::Optional(t) => self.has_copies(t, actor),
+            _ => false,
+        }
+    }
+
+    /// The constants among the parts of a type that have a value of such a kind.
+    fn constants_in(&self, ty: &TypeExpr, has: &dyn Fn(&Kind) -> bool) -> Vec<Ident> {
+        let (ty, def) = self.resolve(ty);
+        match &ty.kind {
+            TypeKind::Either(ts) => {
+                let all = ts.iter().flat_map(|t| self.constants_in(t, has));
+                all.collect()
+            }
+            TypeKind::Optional(t) => self.constants_in(t, has),
+            TypeKind::Named(n) if def.is_none() && !self.actors.contains_key(&n.name) => {
+                let kind = self.own.typed(&ty);
+                let some = kind.is_some_and(|kind| kind.parts().iter().any(has));
+                some.then(|| n.clone()).into_iter().collect()
+            }
+            _ => vec![],
         }
     }
 
@@ -2806,14 +2907,16 @@ impl Simple<'_> {
             }
             Some(_) => false,
         };
-        let actors: Vec<_> = self.own.members.keys().filter(|a| may_be(a)).collect();
+        // A copy stays one if a part of the type has all copies of its actor.
+        let actors = self.own.members.keys().filter(|a| may_be(a));
+        let actors: Vec<_> = actors.filter(|a| !self.has_copies(ty, a)).collect();
         let sure = matches!(kind, Some(Kind::Copy(_)));
         let mut new = None;
         for actor in actors {
             let copies = &self.actors[actor];
             match (&copies.ids, &copies.set) {
                 (Ids::Own, _) => {}
-                (Ids::Field, Some(_)) if sure => return Some(id),
+                (Ids::Field, Some(_)) if sure => new = Some(id.clone()),
                 (Ids::Field, Some(set)) => {
                     let is = self.binary(BinaryOp::In, value.clone(), set.clone());
                     let other = new.unwrap_or_else(|| value.clone());
@@ -2825,7 +2928,14 @@ impl Simple<'_> {
                 }
             }
         }
-        new
+        let mut new = new?;
+        // A constant set may have copies too: those stay.
+        for n in self.constants_in(ty, &|kind| matches!(kind, Kind::Copy(_))) {
+            let all = self.known(&n, ty.span).ok()?;
+            let known = self.binary(BinaryOp::In, value.clone(), all);
+            new = self.cond(known, value.clone(), new);
+        }
+        Some(new)
     }
 
     fn cond(&self, cond: Expr, then: Expr, otherwise: Expr) -> Expr {
@@ -2894,6 +3004,12 @@ impl Simple<'_> {
                     true => self.mk(ExprKind::Set(vec![known])),
                     false => known,
                 })
+            }
+            TypeKind::Either(ts) => {
+                let all = ts.iter().map(|t| self.values_of(t, span, what));
+                let all = all.collect::<Res<Vec<_>>>()?.into_iter();
+                let both = all.reduce(|a, b| self.binary(BinaryOp::Union, a, b));
+                Ok(both.expect("several types"))
             }
             TypeKind::Optional(t) => {
                 let some = self.values_of(t, span, what)?;
@@ -3110,7 +3226,30 @@ impl Simple<'_> {
                 let parts: Vec<_> = short.into_iter().chain(items).collect();
                 (!parts.is_empty()).then(|| self.all_of(parts))
             }
-            TypeKind::Either(_) => unreachable!("reported by `one_kind`"),
+            // Each part by itself: a set of all values can be large.
+            TypeKind::Either(ts) => {
+                let kind = self.own.typed(ty);
+                let mut any = vec![];
+                let mut todo: Vec<_> = ts.iter().rev().cloned().collect();
+                while let Some(t) = todo.pop() {
+                    let (t, _) = self.resolve(&t);
+                    match t.kind {
+                        TypeKind::Either(ts) => todo.extend(ts.into_iter().rev()),
+                        TypeKind::Optional(t) => {
+                            let (one, none) =
+                                self.comparable(value.clone(), self.mk(ExprKind::None));
+                            any.push(self.eq(one, none));
+                            todo.push(*t);
+                        }
+                        _ => {
+                            let all = self.values(&t)?;
+                            any.push(self.one_of(value.clone(), all, kind.clone()));
+                        }
+                    }
+                }
+                any.into_iter()
+                    .reduce(|a, b| self.binary(BinaryOp::Or, a, b))
+            }
             TypeKind::Tuple(ts) => {
                 let mut parts = vec![];
                 for (i, t) in (0..).zip(ts) {

@@ -124,6 +124,7 @@ impl Model {
             variant_fields: HashMap::new(),
             refined: vec![],
             either: None,
+            names_apart: false,
             constants: HashSet::new(),
             symmetry: None,
             sources: Default::default(),

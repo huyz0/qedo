@@ -1,0 +1,10 @@
+# A name next to numbers only inside one of the types of a value.
+type Col = red | blue
+type A = { a: Col or 0..1 }
+type B = { b: 0..1 }
+var n: 0..1 = 0
+var x: A or B = B { b: 0 }
+action Turn:
+    n = 1 - n
+    x = B { b: n }
+expect "r": always x == B { b: 0 } or x == B { b: 1 }

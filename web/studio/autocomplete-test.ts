@@ -5,9 +5,20 @@ export async function testAutocomplete(page: Page) {
   const cm = page.locator("#editor .cm-content");
   const keys = page.keyboard;
   const menu = page.locator(".cm-tooltip-autocomplete");
+  // An old list stays, disabled, until the new one is there.
+  const current = page.locator(
+    ".cm-tooltip-autocomplete:not(.cm-tooltip-autocomplete-disabled)",
+  );
   const labels = async () => {
-    await menu.waitFor();
-    return menu.locator(".cm-completionLabel").allTextContents();
+    await current.waitFor();
+    return current.locator(".cm-completionLabel").allTextContents();
+  };
+  /** Takes the suggestion that is selected in a list that shows already. */
+  const accept = async (key: "Enter" | "Tab") => {
+    // For the first 25 ms of a list (`interactionDelay`), keys go into the text
+    // and do not take a suggestion.
+    await page.waitForTimeout(50);
+    await keys.press(key);
   };
   const set = async (text: string) => {
     await cm.focus();
@@ -46,7 +57,7 @@ export async function testAutocomplete(page: Page) {
     .locator(".cm-completionLabel")
     .getByText("wai", { exact: true })
     .waitFor();
-  await keys.press("Enter");
+  await accept("Enter");
   assert.match(await cm.innerText(), /phase == waiting$/);
   await set('model "Trial"\n\n');
   await keys.type("act");
@@ -55,7 +66,7 @@ export async function testAutocomplete(page: Page) {
     .filter({ hasText: "snippet" })
     .waitFor();
   await page.locator(".suggestDocs").waitFor();
-  await keys.press("Enter");
+  await accept("Enter");
   await keys.type("Next");
   await keys.press("Tab");
   await keys.type("false");
@@ -83,7 +94,7 @@ export async function testAutocomplete(page: Page) {
     await page.locator(".suggestDocs").innerText(),
     /double\(n: 1\.\.3\)/,
   );
-  await keys.press("Tab");
+  await accept("Tab");
   assert.match(await cm.innerText(), /always double$/);
   // A `fair` line names actions, and `fair` is a word only at its start.
   const kid =
@@ -91,7 +102,7 @@ export async function testAutocomplete(page: Page) {
   await set(kid + "fair: Kid[1]");
   await keys.type(".");
   assert.deepEqual(await labels(), ["Up"]);
-  await keys.press("Tab");
+  await accept("Tab");
   assert.match(await cm.innerText(), /\nfair: Kid\[1\]\.Up$/);
   await set(kid + "strongly fair for each k in Kid: ");
   await keys.press("Alt+/");
@@ -113,7 +124,7 @@ export async function testAutocomplete(page: Page) {
     .filter({ hasText: "fair" })
     .allTextContents();
   assert.deepEqual(words, ["strongly fair"]);
-  await testSeveralTypes(page, set, labels);
+  await testSeveralTypes(page, set, labels, accept);
   await page.reload();
 }
 
@@ -122,6 +133,7 @@ async function testSeveralTypes(
   page: Page,
   set: (text: string) => Promise<void>,
   labels: () => Promise<string[]>,
+  accept: (key: "Enter" | "Tab") => Promise<void>,
 ) {
   const keys = page.keyboard;
   const cm = page.locator("#editor .cm-content");
@@ -129,7 +141,7 @@ async function testSeveralTypes(
   await set(`${flavours}var order: Flavour `);
   await keys.press("Alt+/");
   assert.deepEqual(await labels(), ["or"]);
-  await keys.press("Enter");
+  await accept("Enter");
   await keys.type(" ");
   await keys.press("Alt+/");
   const types = await labels();

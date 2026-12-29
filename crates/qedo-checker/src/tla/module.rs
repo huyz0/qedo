@@ -1,11 +1,13 @@
 //! The module around the steps: declarations, the start, fairness, the
 //! rules, and the configurations for TLC.
 
-use super::expr::{quoted, Cx, AND, IMPLIES, NOT, OPERATOR, X};
+use super::expr::{Cx, AND, IMPLIES, NOT, OPERATOR, X};
 use super::step::{print, Item, Progress};
+use super::types;
 use super::{Export, Helper, Memory, Src, Unit, View, Why, Writer, R};
 use crate::ir::*;
-use crate::value::Value;
+use crate::ty::Ty;
+use crate::value::{Sym, Value};
 use std::collections::HashSet;
 
 /// The name of a property, as one word.
@@ -196,10 +198,11 @@ pub(super) fn write(
         out += "\\* TLC compares fields in the order in which it finds their names.\n";
         out += &format!("FieldOrder == [{}]\n\n", first.join(", "));
     }
-    out += "CONSTANT none\n";
+    let constants: String = w.names.values().map(|n| format!(", {n}")).collect();
+    out += &format!("CONSTANT none{constants}\n");
     let mut own = String::new();
     if w.helpers.contains(&Helper::Before) {
-        let names: Vec<String> = names(m).iter().map(|s| quoted(s)).collect();
+        let names: Vec<String> = names(m).into_iter().map(|s| w.name(s)).collect();
         own += &format!("NameOrder == <<{}>>\n", names.join(", "));
     }
     for h in Helper::ALL {
@@ -310,6 +313,9 @@ pub(super) fn write(
         out += &format!("\nSpec == Init /\\ [][{steps}]_vars\n");
     }
     let mut config = String::from("SPECIFICATION Spec\nCONSTANT none = none\n");
+    for n in w.names.values() {
+        config += &format!("CONSTANT {n} = {n}\n");
+    }
     let both = |all: &[X]| {
         let all: Vec<String> = all.iter().map(|x| x.at(NOT)).collect();
         all.join(" /\\ ")
@@ -389,16 +395,48 @@ pub(super) fn write(
     })
 }
 
+/// Goes through the values and types that a model is written with.
+fn written(m: &Model, value: &mut dyn FnMut(&Value), ty: &mut dyn FnMut(&Ty)) {
+    crate::visit::model(m, &mut |e, _| {
+        crate::visit::walk(e, &mut |x| match &x.k {
+            K::Lit(v) => value(v),
+            K::Variant(_, fs) => fs.iter().for_each(|f| ty(&f.1)),
+            K::Record(fs) => fs.iter().for_each(|f| ty(&f.2)),
+            _ => {}
+        })
+    });
+    for a in &m.actors {
+        a.keys.iter().flatten().for_each(&mut *value);
+    }
+    m.slots.iter().for_each(|s| ty(&s.ty));
+}
+
+/// Whether a value or type of the model has names next to other values.
+pub(super) fn mixes_names(m: &Model) -> bool {
+    let apart = Model {
+        names_apart: true,
+        ..m.clone()
+    };
+    let found = std::cell::Cell::new(false);
+    let look = |t: &Ty| found.set(found.get() || types::has_names_apart(&apart, t));
+    let value = &mut |v: &Value| {
+        if let Some(t) = types::of_value(&apart, v) {
+            look(&t);
+        }
+    };
+    written(m, value, &mut |t| look(t));
+    found.get()
+}
+
 /// Every plain name of the model, in the order Qedo sorts them.
-fn names(m: &Model) -> Vec<String> {
-    let plain = |s: &u32| !m.constants.contains(s);
-    let mut all = std::collections::BTreeSet::new();
+pub(super) fn names(m: &Model) -> Vec<Sym> {
+    let all = std::cell::RefCell::new(std::collections::BTreeSet::new());
     let mut value = |v: &Value| {
         let mut todo = vec![v.clone()];
         while let Some(v) = todo.pop() {
             match v {
                 Value::Sym(s) => {
-                    all.insert(s);
+                    all.borrow_mut().insert(s);
                 }
                 Value::Variant(_, vs) | Value::Tuple(vs) | Value::List(vs) => {
                     todo.extend(vs.iter().cloned())
@@ -412,33 +450,26 @@ fn names(m: &Model) -> Vec<String> {
             }
         }
     };
-    crate::visit::model(m, &mut |e, _| {
-        crate::visit::walk(e, &mut |x| {
-            if let K::Lit(v) = &x.k {
-                value(v);
-            }
-        })
-    });
-    for a in &m.actors {
-        a.keys.iter().flatten().for_each(&mut value);
-    }
-    for s in &m.slots {
-        let mut todo = vec![&s.ty];
+    let mut in_types = value;
+    let mut ty = |t: &Ty| {
+        let mut todo = vec![t];
         while let Some(t) = todo.pop() {
-            use crate::ty::Ty;
             match t {
-                Ty::OneOf(vs) => vs.iter().for_each(&mut value),
+                Ty::OneOf(vs) => vs.iter().for_each(&mut in_types),
                 Ty::Set(t) | Ty::List(t, _) | Ty::Optional(t) => todo.push(t),
                 Ty::Map(k, v) => todo.extend([&**k, &**v]),
                 Ty::Tuple(ts) => todo.extend(ts),
+                Ty::Either(e) => todo.extend(&e.types),
                 Ty::Record(fs) => todo.extend(fs.iter().map(|f| &f.1)),
                 Ty::Union(vs) => todo.extend(vs.iter().flat_map(|v| v.1.iter().map(|f| &f.1))),
-                _ => {}
+                Ty::Bool | Ty::Int | Ty::Range(..) | Ty::Actor { .. } => {}
             }
         }
-    }
-    let names = all.iter().filter(|s| plain(s));
-    names.map(|s| m.syms.name(*s).to_string()).collect()
+    };
+    written(m, &mut value, &mut ty);
+    let mut all = all.into_inner();
+    all.retain(|s| !m.constants.contains(s));
+    all.into_iter().collect()
 }
 
 /// The variables that remember the last step.

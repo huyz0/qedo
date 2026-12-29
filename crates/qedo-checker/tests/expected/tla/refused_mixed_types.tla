@@ -1,1 +1,1 @@
-line 18: a type like `A or B` has no translation yet
+line 36: the type of `Clerk.last` mixes different kinds of values, which TLA+ tools may not compare

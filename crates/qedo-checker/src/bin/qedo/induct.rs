@@ -1,7 +1,7 @@
 //! `qedo induct`: proves the rules of a model for every size.
 
 use super::summary::{self, count_steps, Helped};
-use super::{loader, parse_args, read, usage};
+use super::{loader, parse_args, read, tried, usage};
 use qedo_checker::cli::parse_duration;
 use qedo_checker::suggest::{self, Question, Task};
 use qedo_checker::value::Value;
@@ -73,6 +73,7 @@ pub(super) fn run(rest: &[String]) -> ExitCode {
         "--smt-out",
         "--steps",
         "--time-limit",
+        "--try",
     ];
     let Some(args) = parse_args(rest, &["--suggest"], &options) else {
         return usage();
@@ -98,32 +99,46 @@ pub(super) fn run(rest: &[String]) -> ExitCode {
     if args.value(other).is_some() || steps.is_some() && suggest {
         return usage();
     }
+    let tries = args.all("--try");
+    if !tries.is_empty() && (steps.is_some() || suggest) {
+        return usage();
+    }
     let ms = args.value("--timeout-ms").map(str::parse::<u32>);
     let ms = ms.unwrap_or(Ok(timeout));
     let size = args.value("--max-size").unwrap_or("3").parse::<i64>();
     let ([path], Ok(ms @ 1..), Ok(size @ 1..=8)) = (args.files.as_slice(), ms, size) else {
         return usage();
     };
-    let src = match read(path) {
+    let mut src = match read(path) {
         Ok(src) => src,
         Err(code) => return code,
     };
     let err = ExitCode::from(2);
     // The checker finds mistakes in the model with better messages.
-    let parsed = qedo_core::refine::parse(&src, Some(&loader(path)));
-    let models = match parsed.has_errors() {
-        true => Err(parsed.diagnostics.clone()),
-        false => qedo_checker::compile::compile(&src, &parsed.model),
+    let (mut parsed, mut models) = match compiled(path, &src) {
+        Ok(compiled) => compiled,
+        Err(code) => return code,
     };
-    let models = match models {
-        Ok(models) => models,
-        Err(errors) => {
-            for d in &errors {
-                eprintln!("{}", d.render(&src));
+    let tried = match tries.is_empty() {
+        true => None,
+        false => match tried::add(path, &src, &models, &tries) {
+            Ok(tried) => Some(tried),
+            Err(why) => {
+                eprintln!("{why}");
+                return err;
             }
-            return err;
-        }
+        },
     };
+    let mut without = None;
+    if let Some(tried) = &tried {
+        without = Some((src.clone(), parsed.model.clone()));
+        print!("{}", tried.found);
+        src.clone_from(&tried.text);
+        (parsed, models) = match compiled(path, &src) {
+            Ok(compiled) => compiled,
+            Err(code) => return code,
+        };
+    }
     let named: Vec<_> = models.iter().map(|m| sizes(&m.sweep)).collect();
     let asked = summary::Asked {
         path,
@@ -133,6 +148,8 @@ pub(super) fn run(rest: &[String]) -> ExitCode {
         max_size: args.value("--max-size").map(|_| size),
         suggest: suggest.then_some(time.as_secs()),
         helped: suggest::helped(&models),
+        tried: tried.as_ref(),
+        disturbed: false,
     };
     let program = super::solver::find("z3");
     // A download does not count.
@@ -281,34 +298,60 @@ pub(super) fn run(rest: &[String]) -> ExitCode {
     if again {
         say("asking the solver again, with more time for each question".into());
         let mut ask = |scripts: &[String]| ask_for(scripts, ms, left());
-        match unpacked(prove(&src, &parsed.model, limits, &mut ask, &mut confirm)) {
+        match unpacked(prove(
+            &src,
+            &parsed.model,
+            limits.clone(),
+            &mut ask,
+            &mut confirm,
+        )) {
             Ok(better) => improve(&mut report.rules, &better.rules, true),
             Err(stop) => return stopped(stop),
         }
     }
+    let failing = summary::failing(&asked, &report.rules, &helped);
+    let mut disturbed = false;
+    if let Some((src, model)) = without.filter(|_| open_own(&asked, &report.rules, &failing)) {
+        // A tried rule is part of every question, and can make it too hard.
+        let mut ask = |scripts: &[String]| ask_for(scripts, ms, Duration::MAX);
+        match unpacked(prove(&src, &model, limits, &mut ask, &mut confirm)) {
+            Ok(alone) => disturbed = take_own(&asked, &mut report.rules, &alone.rules),
+            Err(stop) => return stopped(stop),
+        }
+    }
+    let asked = summary::Asked { disturbed, ..asked };
+    // The exit code is about the rules of the model.
+    let is_tried = |name: &str| !asked.is_own(name);
     match report.swept.as_slice() {
         [] => println!("{path}, for this size"),
         swept => println!("{path}, for every {}", swept.join(" and ")),
     }
-    let failing = summary::failing(&report.rules[..own], &helped);
     let mut broken = !failing.is_empty();
+    let runs = tried.as_ref().map(|tried| &tried.broken);
     for (i, rule) in report.rules.iter().enumerate() {
         let name = &rule.name;
         let more = |example: &Example| example.to_string().replace('\n', "\n    ");
         match &rule.verdict {
             Verdict::Proved => println!("PROVED {name}"),
             Verdict::Broken(state) => {
-                broken = true;
+                broken |= !is_tried(name);
                 println!("BROKEN {name}: not true at the start\n    {}", more(state));
             }
-            _ if failing.contains(&i) => {
-                println!("BROKEN {name}: not true in a state that a run gets to");
-            }
+            _ if failing.contains(&i) => match runs.and_then(|runs| runs.get(name)) {
+                Some((at, run)) => {
+                    print!("BROKEN {name}: a run of the model breaks it{at}\n{run}");
+                }
+                None => println!("BROKEN {name}: not true in a state that a run gets to"),
+            },
             Verdict::NotInductive(step) => {
                 println!("NOT PROVED {name}\n    {}", more(step));
             }
             Verdict::Unknown(why) => println!("UNKNOWN {name}: {why}"),
-            Verdict::Skipped(why) => println!("not covered: {name}: {why}"),
+            Verdict::Skipped(why) => {
+                // The line of a tried rule is none of the file.
+                let line = why.rfind(" (line ").filter(|_| is_tried(name));
+                println!("not covered: {name}: {}", &why[..line.unwrap_or(why.len())]);
+            }
         }
     }
     if let Helped::Searched(found) = &helped {
@@ -325,12 +368,35 @@ pub(super) fn run(rest: &[String]) -> ExitCode {
         "{}",
         summary::proof(&asked, rules, swept, constant, &helped)
     );
-    if report.proved() {
-        ExitCode::SUCCESS
-    } else if broken {
+    report.rules.retain(|rule| !is_tried(&rule.name));
+    if broken {
         ExitCode::FAILURE
+    } else if report.proved() {
+        ExitCode::SUCCESS
     } else {
         err
+    }
+}
+
+/// The model of a text, and what the checker makes of it at each size. Mistakes
+/// are printed.
+fn compiled(
+    path: &str,
+    src: &str,
+) -> Result<(qedo_core::ParseResult, Vec<qedo_checker::ir::Model>), ExitCode> {
+    let parsed = qedo_core::refine::parse(src, Some(&loader(path)));
+    let models = match parsed.has_errors() {
+        true => Err(parsed.diagnostics.clone()),
+        false => qedo_checker::compile::compile(src, &parsed.model),
+    };
+    match models {
+        Ok(models) => Ok((parsed, models)),
+        Err(errors) => {
+            for d in &errors {
+                eprintln!("{}", d.render(src));
+            }
+            Err(ExitCode::from(2))
+        }
     }
 }
 
@@ -398,6 +464,30 @@ fn improve(rules: &mut [Outcome], later: &[Outcome], confirmed: bool) {
             *rule = later;
         }
     }
+}
+
+/// Whether a rule of the model has no answer yet, so that a proof without the
+/// rules of `--try` may help.
+fn open_own(asked: &summary::Asked, rules: &[Outcome], failing: &[usize]) -> bool {
+    rules.iter().enumerate().any(|(i, rule)| {
+        let open = matches!(rule.verdict, Verdict::NotInductive(_) | Verdict::Unknown(_));
+        open && asked.is_own(&rule.name) && !failing.contains(&i)
+    })
+}
+
+/// Takes what a proof without the rules of `--try` says about the rules of the
+/// model, where that is more. Returns whether it proves one that had no proof.
+fn take_own(asked: &summary::Asked, rules: &mut [Outcome], alone: &[Outcome]) -> bool {
+    let own = rules.iter_mut();
+    let own: Vec<_> = own.filter(|rule| asked.is_own(&rule.name)).collect();
+    let mut better: Vec<_> = own.iter().map(|rule| (**rule).clone()).collect();
+    improve(&mut better, alone, true);
+    let mut more = false;
+    for (rule, better) in own.into_iter().zip(better) {
+        more |= better.verdict == Verdict::Proved && rule.verdict != Verdict::Proved;
+        *rule = better;
+    }
+    more
 }
 
 /// Looks for short runs that break a rule.
@@ -512,6 +602,54 @@ mod tests {
             improve(&mut rules, &rule(2), confirmed);
             assert_eq!(rules[0].verdict, rule(want)[0].verdict);
         }
+    }
+
+    #[test]
+    fn a_proof_without_the_rules_to_try() {
+        let tried = tried::Tried {
+            text: String::new(),
+            names: ["t".to_owned()].into(),
+            left_out: 0,
+            broken: Default::default(),
+            found: String::new(),
+        };
+        let asked = summary::Asked {
+            path: "a.qed",
+            sizes: vec![],
+            timeout: 1,
+            within: false,
+            max_size: None,
+            suggest: None,
+            helped: BTreeSet::new(),
+            tried: Some(&tried),
+            disturbed: false,
+        };
+        let rule = |name: &str, verdict| Outcome {
+            name: name.into(),
+            verdict,
+        };
+        let unknown = || Verdict::Unknown("no answer".into());
+        let mut rules = [
+            rule("a", Verdict::Proved),
+            rule("b", unknown()),
+            rule("t", unknown()),
+        ];
+        assert!(open_own(&asked, &rules, &[]));
+        assert!(!open_own(&asked, &rules, &[1]));
+        assert!(!open_own(
+            &asked,
+            &[rules[0].clone(), rules[2].clone()],
+            &[]
+        ));
+        // The answers of the model's own rules, without `t`.
+        let alone = [rule("a", unknown()), rule("b", unknown())];
+        assert!(!take_own(&asked, &mut rules, &alone));
+        assert_eq!(rules[0].verdict, Verdict::Proved);
+        let alone = [rule("a", unknown()), rule("b", Verdict::Proved)];
+        assert!(take_own(&asked, &mut rules, &alone));
+        let proved = rules.each_ref().map(|r| r.verdict == Verdict::Proved);
+        assert_eq!(proved, [true, true, false]);
+        assert!(!take_own(&asked, &mut rules, &alone));
     }
 
     #[test]

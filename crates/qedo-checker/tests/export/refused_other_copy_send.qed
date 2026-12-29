@@ -1,0 +1,14 @@
+# The number of a copy of `Q` says nothing about `P`.
+type Col = red | blue
+actor P count 2:
+    var h: 0..1 = 0
+actor Q count 2:
+    var h: 0..1 = 0
+channel inbox per P: Col max 1
+var x: Q or Col = red
+var y: 0..1 = 0
+action A:
+    x = Q[1]
+action B:
+    when x != red
+    send red on inbox[x]
