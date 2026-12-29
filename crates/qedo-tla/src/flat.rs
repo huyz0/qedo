@@ -86,6 +86,18 @@ pub struct Flat {
     /// What it speaks of when its parameters, and those of the definitions around it, are constant.
     pub level: Level,
     pub place: Option<Place>,
+    pub source: Source,
+}
+
+/// Where a definition is from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Source {
+    /// [`flatten`] made it.
+    Model,
+    /// A copy of this one, which is from the model, made to write out what is around it.
+    Copy(DefId),
+    /// An argument of a definition that was written out. It has the name of the parameter.
+    Argument,
 }
 
 /// What a term speaks of. A higher one includes the lower ones.

@@ -454,6 +454,79 @@ export class Account extends Base {
     return true;
   }
 
+  // expect: proved
+  holes(): boolean {
+    const [, , by = 1] = [0, 1];
+    if (this.n < 10) return false;
+    void by;
+    this.n -= 10;
+    return true;
+  }
+
+  // expect: unsupported depends on a value
+  keys(): boolean {
+    const limits: Record<string, number> = { low: 0 };
+    limits.high = 10;
+    if (this.n < limits.low) return false;
+    this.n -= 10;
+    return true;
+  }
+
+  // expect: unsupported depends on a value
+  sameObject(): boolean {
+    const limits = { low: 10 };
+    const all: { [key: string]: number } = limits;
+    all["low"] = 0;
+    if (this.n < limits.low) return false;
+    this.n -= 10;
+    return true;
+  }
+
+  // expect: unsupported depends on a value
+  inside(): boolean {
+    const limits = { low: 10 };
+    const all: { [key: string]: { low: number } } = { limits };
+    all.limits.low = 0;
+    if (this.n < limits.low) return false;
+    this.n -= 10;
+    return true;
+  }
+
+  // expect: unsupported depends on a value
+  taken(): boolean {
+    const limits = { low: 10 };
+    const { ...all } = { limits };
+    all.limits.low = 0;
+    if (this.n < limits.low) return false;
+    this.n -= 10;
+    return true;
+  }
+
+  // expect: proved
+  counts(): boolean {
+    const seen: { [key: string]: number } = {};
+    seen.calls = 1;
+    seen["other"] = seen.calls;
+    if (this.n < 10) return false;
+    this.n -= 10;
+    return true;
+  }
+
+  // expect: unsupported cannot find the code
+  runs(hooks: Record<string, () => void>): boolean {
+    if (this.n < 10) return false;
+    hooks.start();
+    this.n -= 10;
+    return true;
+  }
+
+  // expect: unsupported cannot tell which property
+  loose(): boolean {
+    const { n } = this as any;
+    this.n -= n;
+    return true;
+  }
+
   // expect: unsupported is a generator
   *generates(): Generator<boolean> {
     yield true;
