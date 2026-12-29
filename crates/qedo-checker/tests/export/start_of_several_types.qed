@@ -1,0 +1,14 @@
+# `is at start` and `is done` of a value that is a copy or a name.
+type Col = red | blue
+actor P count 2:
+    process:
+        x = red
+        then b
+        x = blue
+var x: P or Col = red
+action A:
+    x = P[1]
+expect "start": always x in Col or not (x is at start)
+expect "done": always x in Col or not (x is done)
+check:
+    deadlock off

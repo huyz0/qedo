@@ -3296,3 +3296,195 @@ fn starts_with_a_value_of_another_type() {
         }
     }
 }
+
+/// The simpler model has values of several types, which it chooses from, gets as
+/// a parameter and starts with.
+#[test]
+fn values_of_several_types() {
+    let head = "type Colour = red | blue\ntype Msg = Go(n: 0..1) | Stop\n\
+                type Seat = 0..1 or 5..6\ntype T = Colour or Seat or Msg or P or none\n\
+                actor P count 2:\n    var h: 0..1 = 0\n";
+    let simple = |change: &str| {
+        format!("{head}var x: T = any\nvar y: map 0..1 to T = {{0: red, 1: 5}}\n{change}")
+    };
+    let steps = [
+        ("action A(v: T):\n    x = v\n", "x"),
+        ("action A:\n    pick v from T\n    x = v\n", "x"),
+        ("action A(v: T):\n    when v != x\n    y[0] = v\n", "y[0]"),
+    ];
+    for (step, place) in steps {
+        for (value, fits) in [
+            ("blue", true),
+            ("6", true),
+            ("Go(n: 1)", true),
+            ("P[2]", true),
+            ("none", true),
+            ("3", false),
+            ("true", false),
+            ("{}", false),
+        ] {
+            let detailed = format!(
+                "{head}type Wide = T or 3..3 or bool or (set of bool)\nvar x: Wide = 1\n\
+                 var y: map 0..1 to Wide = {{0: red, 1: 5}}\naction B:\n    {place} = {value}\n"
+            );
+            let found = refines(&simple(step), &detailed);
+            assert_eq!(found, Ok([true, fits]), "{step}{value}");
+        }
+    }
+    for (start, fits) in [("Stop", true), ("none", true), ("3", false), ("[0]", false)] {
+        let detailed = format!(
+            "{head}var x: T or 3..3 or (list of 0..1) = {start}\n\
+             var y: map 0..1 to T = {{0: red, 1: 5}}\n"
+        );
+        let found = refines(&simple("action A:\n    x = x\n"), &detailed);
+        assert_eq!(found, Ok([fits, true]), "{start}");
+    }
+}
+
+/// A copy stays a copy in a type that has all of its actor, also next to other
+/// values, so a copy of another actor with the same id is not it. In a type
+/// that has only the ids, it is its id.
+#[test]
+fn copies_in_types_of_several_kinds() {
+    let head = "const N = {ana, ben}\nconst Some = {P[ana], P[ben], 0}\n\
+                type Both = P or Q\nactor P in N:\n    var h: 0..1 = 0\n\
+                actor Q in N:\n    var h: 0..1 = 0\nactor C count 2:\n    var h: 0..1 = 0\n";
+    let wide = "P or Q or 0..1 or N or none";
+    for (ty, value, fits) in [
+        ("P", "P[ben]", ["P[ben]", "ben"]),
+        ("P or 0..1", "P[ben]", ["P[ben]", "ben"]),
+        ("P or C", "P[ben]", ["P[ben]", "ben"]),
+        ("P or none", "P[ben]", ["P[ben]", "ben"]),
+        ("(0..1 or P) or none", "P[ben]", ["P[ben]", "ben"]),
+        ("Both or 0..1", "Q[ben]", ["Q[ben]", "ben"]),
+        ("Some", "P[ben]", ["P[ben]", "ben"]),
+    ] {
+        for (outer, inner) in [
+            ("TYPE", "VALUE"),
+            ("set of (TYPE)", "{VALUE}"),
+            ("(TYPE, 0..1)", "(VALUE, 1)"),
+            ("map 0..1 to (TYPE)", "{0: VALUE, 1: VALUE}"),
+        ] {
+            let var = |ty: &str| format!("{head}var x: {} = ", outer.replace("TYPE", ty));
+            let new = |value: &str| inner.replace("VALUE", value);
+            let start = new("P[ana]");
+            let simple = format!("{}{start}\naction A:\n    x = {}\n", var(ty), new(value));
+            for other in ["P[ben]", "Q[ben]", "ben", "1", "none", "Q[ana]"] {
+                let step = new(other);
+                let detailed = format!("{}{start}\naction B:\n    x = {step}\n", var(wide));
+                let found = refines(&simple, &detailed);
+                assert_eq!(found, Ok([true, fits.contains(&other)]), "{ty}: {step}");
+            }
+        }
+    }
+}
+
+/// Each part of a type like `A or B` is asked for by itself, so one may have
+/// millions of values.
+#[test]
+fn a_large_part_of_a_type() {
+    let model = |value: &str| {
+        format!(
+            "type Colour = red | blue\ntype Large = 0..5000000 or none\n\
+             type Msg = Go(n: 0..1 or Colour) | Stop\n\
+             var x: Large or Colour = red\nvar m: Msg = Stop\naction A:\n    x = {value}\n\
+             action B:\n    pick v from {{Stop, Go(n: 1), Go(n: blue)}}\n    m = v\n"
+        )
+    };
+    for (value, fits) in [
+        ("blue", true),
+        ("0", true),
+        ("5000000", true),
+        ("none", true),
+        ("5000001", false),
+        ("true", false),
+    ] {
+        let all = "var x: Large or Colour or 5000001..5000001 or bool";
+        let detailed = model(value).replace("var x: Large or Colour", all);
+        assert_eq!(
+            refines(&model(value), &detailed),
+            Ok([true, fits]),
+            "{value}"
+        );
+    }
+}
+
+/// Cases where `A or B` in the simpler model changes what a comparison or a
+/// value means there. Each model follows itself, and one step it does not have
+/// is found.
+#[test]
+fn several_types_keep_their_values() {
+    let actors = "const S = {ana, ben}\nactor P in S:\n    var h: 0..1 = 0\n\
+                  actor Q in S:\n    var h: 0..1 = 0\n";
+    let types = "type Colour = red | blue\ntype Msg = Stop | Go(n: Colour or 0..1)\n\
+                 type T = Colour or 0..1 or none\nconst One = {Q[ben], 1}\n\
+                 const Sets = {{Q[ana], Q[ben]}, 7}\n";
+    let n = "var n: 0..2 = 0\naction A:\n    ";
+    for (vars, steps, wrong) in [
+        // Only some copies of an actor are in the constant.
+        (
+            "var y: One or bool = true\n",
+            "y = Q[ben]\n    n = 1 if y in One else 2",
+            "n = 2",
+        ),
+        (
+            "var y: (bool or One) or none = true\n",
+            "y = Q[ben]\n    y = y",
+            "y = P[ana]",
+        ),
+        // The sets of a constant, next to another type.
+        (
+            "var y: Sets or bool = true\n",
+            "y = {Q[ana], Q[ben]}\n    n = 1 if y in Sets else 2",
+            "n = 2",
+        ),
+        (
+            "var y: bool or Sets or none = true\n",
+            "y = {Q[ana], Q[ben]}\n    y = y",
+            "y = {Q[ana]}",
+        ),
+        // Messages with such a type inside.
+        (
+            "var y: Msg or 0..1 = Stop\n",
+            "when y != 0\n    n = 1",
+            "n = 2",
+        ),
+        (
+            "var y: Msg or P = Stop\n",
+            "when y != P[ana]\n    n = 1",
+            "n = 2",
+        ),
+        (
+            "var y: Msg or P = Stop\n",
+            "when y not in P\n    n = 1",
+            "n = 2",
+        ),
+        (
+            "var y: Msg or bool = true\n",
+            "when y != Stop\n    n = 1",
+            "n = 2",
+        ),
+        // Only `none`, next to several types.
+        (
+            "var y: T = red\n",
+            "pick v from {none}\n    when v in T\n    y = v",
+            "y = 1",
+        ),
+        (
+            "var y: T = red\n",
+            "pick v from {none}\n    when v != y\n    y = v",
+            "y = 1",
+        ),
+    ] {
+        let wide = " = ";
+        let model = |more: &str, steps: &str| {
+            let vars = vars.replacen(wide, more, 1);
+            format!("{actors}{types}{vars}{n}{steps}\n")
+        };
+        let more = " or (set of Q) or S or 0..1 or bool or none = ";
+        let same = refines(&model(wide, steps), &model(wide, steps));
+        assert_eq!(same, Ok([true, true]), "{vars}{steps}");
+        let other = refines(&model(wide, steps), &model(more, wrong));
+        assert_eq!(other, Ok([true, false]), "{vars}{wrong}");
+    }
+}

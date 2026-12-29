@@ -929,12 +929,12 @@ fn values_that_get_deep() {
     thread.spawn(work).unwrap().join().unwrap();
 }
 
-/// A type like `A or B` in the simpler model is not supported yet, wherever
-/// it is. The detailed one can have them.
+/// A type like `A or B` with a set in the simpler model is not supported yet,
+/// wherever it is. The detailed one can have them.
 #[test]
 fn types_of_several_kinds() {
     let model = |place: usize, more: &str| {
-        let ty = |at| ["0..1", "0..1 or bool"][usize::from(place == at)];
+        let ty = |at| ["0..1", "0..1 or (set of bool)"][usize::from(place == at)];
         format!(
             "type R = {{a: {}}}\ntype U = Go(b: {}) | Stop\ntype T = map 0..1 to {}\n\
              var x: {} = 0\nvar s: set of ({}, bool) = {{}}\nactor P count 2:\n    \
@@ -962,14 +962,76 @@ fn types_of_several_kinds() {
     assert_eq!(found(none, none), (String::new(), 0));
     for (at, line) in [1, 2, 3, 4, 5, 7, 8, 10, 12].into_iter().enumerate() {
         let why = format!(
-            "simple.qed, line {line}: `refines` does not support a type like `A or B` in the \
-             simpler model yet"
+            "simple.qed, line {line}: `refines` does not support a type like `A or B` with sets, \
+             lists, maps, tuples or `int` in the simpler model yet"
         );
         assert_eq!(found(at, at), (why, 0), "{at}");
         let differs = ["R", "U"]
             .get(at)
             .map(|name| format!("simple.qed declares `{name}` differently"));
         assert_eq!(found(none, at).0, differs.unwrap_or_default(), "{at}");
+    }
+    // Also through a name of its own and inside brackets.
+    for (types, ty, fine) in [
+        ("", "0..1 or bool or none", true),
+        ("type S = 5..6 or none\n", "S or bool", true),
+        ("type S = 5..6 or bool\n", "(S or 0..1) or none", true),
+        ("type S = list of 0..1\n", "0..1 or S", false),
+        ("type S = bool or (0..1, 0..1)\n", "0..1 or S", false),
+        ("type S = (map 0..1 to 0..1) or none\n", "0..1 or S", false),
+        ("", "bool or int", false),
+        (
+            "type S = { a: 0..1, b: list of bool max 1 }\n",
+            "0..1 or S",
+            true,
+        ),
+        (
+            "type S = Go(n: map 0..1 to 0..1) | Stop\n",
+            "S or 0..1",
+            true,
+        ),
+    ] {
+        let load = |_: &str| Ok(format!("{types}var x: {ty} = 0\naction A:\n    x = 1\n"));
+        let src = format!("refines \"simple.qed\"\n{types}var x: 0..1 = 0\n");
+        let parsed = qedo_core::refine::parse(&src, Some(&load));
+        let mut why = parsed.diagnostics.iter().map(|d| &d.message);
+        assert_eq!(why.len() == 0, fine, "{types}{ty}: {why:?}");
+        let same = why.all(|m| m.contains("does not support a type like `A or B`"));
+        assert!(same, "{types}{ty}: {:?}", parsed.diagnostics);
+    }
+    // A record or message with no end of values, wherever that is inside.
+    for part in [
+        "int",
+        "list of 0..1",
+        "int or none",
+        "set of int",
+        "map 0..1 to int",
+        "map int to 0..1",
+        "(0..1, int)",
+        "list of int max 2",
+        "Inner",
+        "Named",
+    ] {
+        for outer in ["{ a: 0..1, b: PART }", "Stop | Go(a: 0..1, b: PART)"] {
+            let load = |_: &str| {
+                Ok(format!(
+                    "type Named = set of Inner\ntype Inner = {{ i: int }}\ntype S = {}\n\
+                     var x: 0..1 or S = 0\n",
+                    outer.replace("PART", part)
+                ))
+            };
+            let src = "refines \"simple.qed\"\nvar x: 0..1 = 0\n";
+            let parsed = qedo_core::refine::parse(src, Some(&load));
+            let why: Vec<_> = parsed.diagnostics.iter().map(|d| &d.message).collect();
+            assert_eq!(
+                why,
+                [
+                    "simple.qed, line 4: `refines` does not support a type like `A or B` where a \
+                  record or message has an `int` or a list without `max`, in the simpler model yet"
+                ],
+                "{outer} {part}"
+            );
+        }
     }
     // The names in such a type are seen all the same.
     for (types, why) in [
@@ -986,5 +1048,34 @@ fn types_of_several_kinds() {
         let src = "refines \"simple.qed\"\nvar x: 0..1 = 0\n";
         let parsed = qedo_core::refine::parse(src, Some(&load));
         assert_eq!(parsed.diagnostics[0].message, why, "{types}");
+    }
+}
+
+/// A message with several types in a field may have a copy of an actor there,
+/// so a set of such messages is refused if one could also be the id. Without
+/// actors, and with constants that mean the same, there are no copies.
+#[test]
+fn messages_that_may_have_copies() {
+    let head = "type Col = red | blue\ntype M = Go(n: 0..1 or Col) | Stop\n";
+    let step = "    pick v from {Stop, Go(n: 1)}\n    x = v\n";
+    let actor = "const S = {ana, ben}\nactor P in S:\n    var h: 0..1 = 0\n";
+    let why = "simple.qed, line LINE: `refines` does not support copies of an actor in a set \
+               with their ids";
+    for (simple, more, detailed, line) in [
+        ("", "", "", 0),
+        ("const Limit = 3\n", "", "const Limit = 3\n", 0),
+        (actor, "", actor, 8),
+        ("const Limit = 3\n", "", "const Limit = red\n", 6),
+        ("const Limit = 3\n", " where Limit means 3", "", 6),
+    ] {
+        let model = format!("{head}{simple}var x: M = Stop\naction A:\n{step}");
+        let load = |_: &str| Ok(model.clone());
+        let src = format!(
+            "refines \"simple.qed\"{more}\n{head}{detailed}var x: M = Stop\naction B:\n{step}"
+        );
+        let parsed = qedo_core::refine::parse(&src, Some(&load));
+        let found = parsed.diagnostics.first().map(|d| d.message.clone());
+        let why = (line > 0).then(|| why.replace("LINE", &line.to_string()));
+        assert_eq!(found, why, "{simple}{more}{detailed}");
     }
 }

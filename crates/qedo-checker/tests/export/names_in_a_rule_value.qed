@@ -1,0 +1,7 @@
+# A name next to numbers only in a constant that a rule uses.
+const Mix = {red, 1}
+type Col = red | blue
+var x: 0..1 = 0
+action A:
+    x = 1 - x
+expect "r": possible x in Mix

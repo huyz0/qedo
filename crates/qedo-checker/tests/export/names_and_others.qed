@@ -1,0 +1,75 @@
+# Names stand next to numbers, sets, maps and messages here, so the module has
+# a constant for each name. Some need another word there.
+type Name = ana | ben | a_x | Nat | list_ | n
+type Seat = 0..1 or 5..6 or Name
+type Msg = Give(n: 0..1, to: Name) | Stop
+type Box = { to: Name or 0..1 }
+const Staff = {ana, ben}
+const Mix = {1, 3, ana}
+def next(s: Seat or none) = 0 if s in Name or s == none or s == 1 else s + 1
+def is_number(s: Seat) = s not in Name
+var seat: Seat or none = none
+var n_of: map Name to Seat = {k: 0 if k == n else k for k in Name}
+var asked: set of (Name or 0..1) = {}
+var row: list of (Name or bool) max 2 = []
+var held: (set of 0..1) or Name = {}
+var table: (map 0..1 to 0..1) or Name or none = ana
+var box: Box = Box { to: Nat }
+var mix: Mix = 1
+channel ch: Msg or Name max 1
+actor Clerk in Staff:
+    var last: Msg or Name or none = none
+    action Take:
+        when seat in Staff
+        last = seat
+        seat = 5 if last == me else none
+    action Sit:
+        when seat == none
+        seat = me
+actor Desk:
+    on m from ch:
+        match m:
+            case Give(n: k, to: ben):
+                seat = k
+            case a_x:
+                seat = 6
+            case Stop:
+                seat = Nat
+            case _:
+                asked = with(asked, 1)
+action Count:
+    when seat != none and is_number(seat) and seat < 6
+    seat = 6 if seat == 5 else next(seat)
+action Ask(who: Name or 0..1):
+    when len(asked) == 0 and who in {ana, 1}
+    asked = {who, 0}
+    box.to = who
+action Send:
+    when asked == {}
+    pick m from {Stop, a_x, Give(n: 0, to: ben)}
+    send m on ch
+action Row:
+    when row == []
+    row = [true, first({ben, a_x})]
+action Hold:
+    when row != []
+    held = {0} if held == {} else (list_ if held == {0} else {})
+action Table:
+    if table == ana:
+        table = {0: 1, 1: 0}
+    elif table != none and table not in Name:
+        if table[0] == 0:
+            table = none
+        else:
+            table[0] -= 1
+action Change:
+    when table == none
+    mix = ana if mix == 1 else 3
+    n_of[a_x] = mix if mix != 3 else 5
+expect "a seat": always seat in Seat or seat == none
+expect "asked": always 1 in asked implies (ana not in asked or 0 in asked)
+expect "text": always row != [true, ben]
+expect "wrong": always held != list_
+expect "box": always (box.to in Name or box.to < 1)
+expect "gone": possible table == none
+expect "mix": always {mix} subset of {1, 3, ana}

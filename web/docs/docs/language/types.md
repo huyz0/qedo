@@ -633,7 +633,13 @@ var order: Flavour or 1..3 = lemon
 
 `none` comes last, and one is enough for all of them: `Flavour or 1..3 or none`.
 
-**Good to know:** if the kinds have a meaning, [a union](#union) is often easier to read. `ByName(f: lemon)` says more than `lemon`, and `match` can take it apart. Use `or` if your program does the same, for example a field that holds a number or the word `unlimited`. [`qedo induct`](../checking.md#proofs-for-every-size), [`qedo export --tla`](../checking.md#a-second-opinion-from-tlc) and the simpler model of [`refines`](../checking.md#following-a-simpler-model) can’t work with such types yet. They tell you so.
+**Good to know:** if the kinds have a meaning, [a union](#union) is often easier to read. `ByName(f: lemon)` says more than `lemon`, and `match` can take it apart. Use `or` if your program does the same, for example a field that holds a number or the word `unlimited`.
+
+**Watch out:** some commands can’t work with all of these types yet. They tell you so.
+
+- [`qedo induct`](../checking.md#proofs-for-every-size) can’t work with any of them.
+- [`qedo export --tla`](../checking.md#a-second-opinion-from-tlc) can write `Flavour or 1..3`, but not `bool or 1..3`: TLC can compare a name with anything, but not a number with `true`.
+- In the simpler model of [`refines`](../checking.md#following-a-simpler-model), the types can’t be sets, lists, maps, tuples or `int`. They also can’t be records or messages that hold an `int` or a list without `max`.
 
 ## Who it is: a copy of an actor {#actor}
 

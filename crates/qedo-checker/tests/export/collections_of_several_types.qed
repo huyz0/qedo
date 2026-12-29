@@ -1,0 +1,24 @@
+# Collections of one kind that hold different things: a test for the first type
+# must not ask TLC about the names of the second.
+type Col = red | blue
+type Pair = ((set of 0..1), 0..1) or (Col, 0..1)
+var pair: Pair = ({1}, 0)
+var row: (list of (set of 0..1) max 2) or (list of Col max 2) = [{1}]
+var sets: (set of (set of 0..1)) or (set of Col) = {{1}}
+var by: (map 0..1 to (set of 0..1)) or (map 0..1 to Col) = {0: {}, 1: {1}}
+action Names:
+    pair = (red, 0)
+    row = [red]
+    sets = {red}
+    by = {0: red, 1: red}
+action Sets:
+    pair = ({}, 1)
+    row = []
+    sets = {}
+    by = {0: {0}, 1: {}}
+expect "pair": always pair != (red, 0)
+expect "row": always row != [red]
+expect "sets": always sets != {red}
+expect "map": always by != {0: red, 1: red}
+check:
+    deadlock off

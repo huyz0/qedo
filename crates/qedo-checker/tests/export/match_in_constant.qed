@@ -1,0 +1,15 @@
+# A constant set tells that the value may be `none`.
+type Msg = Ping(n: 0..1) | Stop
+const Some = {none, Ping(n: 1), Stop}
+var held: Some = none
+var got: 0..1 = 0
+action Take:
+    pick m from Some
+    held = m
+action Look:
+    match held:
+        case Ping(n: k):
+            got = k
+        case _:
+            got = 0
+expect "got": possible got == 1

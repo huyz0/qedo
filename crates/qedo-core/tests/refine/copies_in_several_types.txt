@@ -1,0 +1,113 @@
+const N = {ana, ben}
+const Some = {P[ana], P[ben], 0}
+const One = {Q[ben], 1}
+const Sets = {{Q[ana], Q[ben]}, 7}
+type T = Q or 0..1
+actor P in N:
+    var h: 0..1 = 0
+actor Q in N:
+    var h: 0..1 = 0
+var x: P or bool = P[ana]
+var y: T or none = Q[ana]
+var z: Some = P[ana]
+var u: bool or (P or none) or (Some or bool) = P[ana]
+var w: One or bool = true
+var r: (Sets or bool) or none = true
+var k: bool or (One or none) = true
+var t: set of (P or bool) = {}
+action A:
+    x = P[ben]
+action B(v: T):
+    y = v
+action C:
+    z = P[ben]
+action D:
+    u = P[ben]
+action E:
+    w = Q[ben]
+action F:
+    r = {Q[ana], Q[ben]}
+action G:
+    k = Q[ben]
+action H:
+    t = {P[ben]}
+action I:
+    pick v from {none}
+    when v in T
+    k = true
+=====
+refines "simple.qed"
+const N = {ana, ben}
+const Some = {P[ana], P[ben], 0}
+const One = {Q[ben], 1}
+const Sets = {{Q[ana], Q[ben]}, 7}
+type T = Q or 0..1
+actor P in N:
+    var h: 0..1 = 0
+actor Q in N:
+    var h: 0..1 = 0
+var x: P or bool = P[ana]
+var y: T or none = Q[ana]
+var z: P or Q or 0..1 = P[ana]
+var u: bool or (P or none) or (Some or bool) = P[ana]
+var w: One or bool = true
+var r: (Sets or bool) or none = true
+var k: bool or (One or none) = true
+var t: set of (P or bool) = {}
+action A:
+    x = P[ben]
+action B:
+    y = Q[ben]
+action C:
+    z = P[ben]
+action D:
+    u = P[ben]
+action E:
+    w = Q[ben]
+action F:
+    r = {Q[ana], Q[ben]}
+action G:
+    k = Q[ben]
+action H:
+    t = {P[ben]}
+action I:
+    k = true
+=====
+const N = (set ana ben)
+const Some = (set ([] P ana) ([] P ben) 0)
+const One = (set ([] Q ben) 1)
+const Sets = (set (set ([] Q ana) ([] Q ben)) 7)
+type T = (Q) or (0..1)
+actor P in N:
+  var h: 0..1 = 0
+actor Q in N:
+  var h: 0..1 = 0
+var x: (P) or (bool) = ([] P ana)
+var y: T or none = ([] Q ana)
+var z: (P) or (Q) or (0..1) = ([] P ana)
+var u: (bool) or (P or none) or ((Some) or (bool)) = ([] P ana)
+var w: (One) or (bool) = true
+var r: ((Sets) or (bool)) or none = true
+var k: (bool) or (One or none) = true
+var t: set of ((P) or (bool)) = {}
+action A:
+  x = ([] P ben)
+action B:
+  y = ([] Q ben)
+action C:
+  z = ([] P ben)
+action D:
+  u = ([] P ben)
+action E:
+  w = ([] Q ben)
+action F:
+  r = (set ([] Q ana) ([] Q ben))
+action G:
+  k = ([] Q ben)
+action H:
+  t = (set ([] P ben))
+action I:
+  k = true
+expect "starts like simple.qed": (and (and (and (and (and (and (and (and (and (all [me'3 in P] (== ([] (map-of [c'1 in P] (. c'1 h)) me'3) 0)) (all [me'4 in Q] (== ([] (map-of [c'2 in Q] (. c'2 h)) me'4) 0))) (== x ([] P ana))) (== y ([] Q ana))) (== z ([] P ana))) (== u ([] P ana))) (== w true)) (== r true)) (== k true)) (== t {}))
+expect "each step is a step of simple.qed": (always (or (or (or (or (and (and (and (and (and (and (and (and (and (== (map-of [c'1 in P] (. c'1 h)) (was (map-of [c'1 in P] (. c'1 h)))) (== (map-of [c'2 in Q] (. c'2 h)) (was (map-of [c'2 in Q] (. c'2 h))))) (== x (was x))) (== y (was y))) (== z (was z))) (== u (was u))) (== w (was w))) (== r (was r))) (== k (was k))) (== t (was t))) (and (or (or (some [one'7 in P] (== ([] P ben) one'7)) (in ([] P ben) P)) (or (some [one'8 in (set false true)] (== ([] P ben) one'8)) (in ([] P ben) (set false true)))) (and (and (and (and (and (and (and (and (and (== (map-of [c'1 in P] (. c'1 h)) (was (map-of [c'1 in P] (. c'1 h)))) (== (map-of [c'2 in Q] (. c'2 h)) (was (map-of [c'2 in Q] (. c'2 h))))) (== x ([] P ben))) (== y (was y))) (== z (was z))) (== u (was u))) (== w (was w))) (== r (was r))) (== k (was k))) (== t (was t))))) (or (some [v'9 in T] (and (or (== (if true v'9 none) none) (or (or (some [one'10 in Q] (== v'9 one'10)) (in v'9 Q)) (or (some [one'11 in (.. 0 1)] (== v'9 one'11)) (in v'9 (.. 0 1))))) (and (and (and (and (and (and (and (and (and (== (map-of [c'1 in P] (. c'1 h)) (was (map-of [c'1 in P] (. c'1 h)))) (== (map-of [c'2 in Q] (. c'2 h)) (was (map-of [c'2 in Q] (. c'2 h))))) (== x (was x))) (== y (if (== (if true v'9 none) none) none (if (in v'9 P) (. v'9 id) v'9)))) (== z (was z))) (== u (was u))) (== w (was w))) (== r (was r))) (== k (was k))) (== t (was t))))) (and (or (some [one'12 in Some] (== ([] P ben) one'12)) (in ([] P ben) Some)) (and (and (and (and (and (and (and (and (and (== (map-of [c'1 in P] (. c'1 h)) (was (map-of [c'1 in P] (. c'1 h)))) (== (map-of [c'2 in Q] (. c'2 h)) (was (map-of [c'2 in Q] (. c'2 h))))) (== x (was x))) (== y (was y))) (== z (if (in ([] P ben) Some) ([] P ben) (. ([] P ben) id)))) (== u (was u))) (== w (was w))) (== r (was r))) (== k (was k))) (== t (was t)))))) (or (or (and (or (or (or (or (or (some [one'13 in (set false true)] (== ([] P ben) one'13)) (in ([] P ben) (set false true))) (== (if true ([] P ben) none) none)) (or (some [one'14 in P] (== ([] P ben) one'14)) (in ([] P ben) P))) (or (some [one'15 in Some] (== ([] P ben) one'15)) (in ([] P ben) Some))) (or (some [one'16 in (set false true)] (== ([] P ben) one'16)) (in ([] P ben) (set false true)))) (and (and (and (and (and (and (and (and (and (== (map-of [c'1 in P] (. c'1 h)) (was (map-of [c'1 in P] (. c'1 h)))) (== (map-of [c'2 in Q] (. c'2 h)) (was (map-of [c'2 in Q] (. c'2 h))))) (== x (was x))) (== y (was y))) (== z (was z))) (== u ([] P ben))) (== w (was w))) (== r (was r))) (== k (was k))) (== t (was t)))) (and (or (or (some [one'17 in One] (== ([] Q ben) one'17)) (in ([] Q ben) One)) (or (some [one'18 in (set false true)] (== ([] Q ben) one'18)) (in ([] Q ben) (set false true)))) (and (and (and (and (and (and (and (and (and (== (map-of [c'1 in P] (. c'1 h)) (was (map-of [c'1 in P] (. c'1 h)))) (== (map-of [c'2 in Q] (. c'2 h)) (was (map-of [c'2 in Q] (. c'2 h))))) (== x (was x))) (== y (was y))) (== z (was z))) (== u (was u))) (== w (if (in ([] Q ben) One) ([] Q ben) (. ([] Q ben) id)))) (== r (was r))) (== k (was k))) (== t (was t))))) (or (and (or (== (if true (set ([] Q ana) ([] Q ben)) none) none) (or (or (some [one'19 in Sets] (== (set ([] Q ana) ([] Q ben)) one'19)) (in (set ([] Q ana) ([] Q ben)) Sets)) (or (some [one'20 in (set false true)] (== (set ([] Q ana) ([] Q ben)) one'20)) (in (set ([] Q ana) ([] Q ben)) (set false true))))) (and (and (and (and (and (and (and (and (and (== (map-of [c'1 in P] (. c'1 h)) (was (map-of [c'1 in P] (. c'1 h)))) (== (map-of [c'2 in Q] (. c'2 h)) (was (map-of [c'2 in Q] (. c'2 h))))) (== x (was x))) (== y (was y))) (== z (was z))) (== u (was u))) (== w (was w))) (== r (if (== (if true (set ([] Q ana) ([] Q ben)) none) none) none (if (in (set ([] Q ana) ([] Q ben)) Sets) (set ([] Q ana) ([] Q ben)) (if (some [one'21 in Sets] (== one'21 (set ([] Q ana) ([] Q ben)))) (choose [one'21 in Sets] (== one'21 (set ([] Q ana) ([] Q ben)))) (set ([] Q ana) ([] Q ben))))))) (== k (was k))) (== t (was t)))) (and (or (or (or (some [one'22 in (set false true)] (== ([] Q ben) one'22)) (in ([] Q ben) (set false true))) (== (if true ([] Q ben) none) none)) (or (some [one'23 in One] (== ([] Q ben) one'23)) (in ([] Q ben) One))) (and (and (and (and (and (and (and (and (and (== (map-of [c'1 in P] (. c'1 h)) (was (map-of [c'1 in P] (. c'1 h)))) (== (map-of [c'2 in Q] (. c'2 h)) (was (map-of [c'2 in Q] (. c'2 h))))) (== x (was x))) (== y (was y))) (== z (was z))) (== u (was u))) (== w (was w))) (== r (was r))) (== k (if (in ([] Q ben) One) ([] Q ben) (. ([] Q ben) id)))) (== t (was t))))))) (or (and (all [x'24 in (set ([] P ben))] (or (or (some [one'25 in P] (== x'24 one'25)) (in x'24 P)) (or (some [one'26 in (set false true)] (== x'24 one'26)) (in x'24 (set false true))))) (and (and (and (and (and (and (and (and (and (== (map-of [c'1 in P] (. c'1 h)) (was (map-of [c'1 in P] (. c'1 h)))) (== (map-of [c'2 in Q] (. c'2 h)) (was (map-of [c'2 in Q] (. c'2 h))))) (== x (was x))) (== y (was y))) (== z (was z))) (== u (was u))) (== w (was w))) (== r (was r))) (== k (was k))) (== t (set ([] P ben))))) (some [v'28 in (set none)] (and (in v'28 T) (and (or (or (or (some [one'29 in (set false true)] (== true one'29)) (in true (set false true))) (== (if true true none) none)) (or (some [one'30 in One] (== true one'30)) (in true One))) (and (and (and (and (and (and (and (and (and (== (map-of [c'1 in P] (. c'1 h)) (was (map-of [c'1 in P] (. c'1 h)))) (== (map-of [c'2 in Q] (. c'2 h)) (was (map-of [c'2 in Q] (. c'2 h))))) (== x (was x))) (== y (was y))) (== z (was z))) (== u (was u))) (== w (was w))) (== r (was r))) (== k true)) (== t (was t)))))))))
+looks at the kinds of values 14 times

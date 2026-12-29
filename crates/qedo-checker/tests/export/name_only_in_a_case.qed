@@ -1,0 +1,37 @@
+# A name that the value never has, but a `case` does.
+type Col = red | blue
+type Other = green | gold
+type Msg = Go(c: Col or 0..1) | Stop
+var x: Col or 0..1 = 0
+var m: Msg or Col = red
+var y: 0..2 = 0
+action One:
+    match first([x, 0]):
+        case green:
+            y = 1
+        case blue:
+            y = 0
+        case _:
+            y = 2
+action Two:
+    match first([m, red]):
+        case Go(c: green):
+            y = 1
+        case Go(c: red):
+            y = 0
+        case _:
+            y = 2
+action Set(c: Col or 0..1, n: Msg or Col):
+    x = c
+    m = n
+monitor "gold":
+    var g: 0..1 = 0
+    on Set:
+        match first([x, 0]):
+            case gold:
+                g = 1
+            case _:
+                g = 0
+    assert g == 0
+expect "never": always y != 1
+expect "blue": always not (y == 0 and x == blue)

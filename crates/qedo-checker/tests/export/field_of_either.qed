@@ -1,0 +1,30 @@
+# A field of a record or a message, with other values in each.
+type Name = ana | ben
+type Read = { at: Name }
+type Msg = Ack(at: 0..1) | Bye(why: 0..1)
+type Seen = Saw(who: Name)
+var now: Read or Msg = Read { at: ana }
+var other: Read or Seen = Read { at: ana }
+var got: Name or 0..1 = 0
+action Take:
+    pick n from 0..1
+    now = Ack(at: n)
+    got = now.at
+action Back:
+    now = Read { at: ben }
+    match now.at:
+        case ana:
+            got = 0
+        case _:
+            got = now.at
+action Flip:
+    match now.at:
+        case ben:
+            now = Ack(at: 1)
+        case _:
+            now = Read { at: ben }
+action See:
+    other = Saw(who: ben)
+expect "number": possible now.at == 1
+expect "name": possible now.at == ben
+expect "seen": always other in Read or other.who == ben
