@@ -955,7 +955,9 @@ fn a_log_that_can_mean_two_values() {
                const Both = {(0, 1), [0, 1], [1]}\n\
                var v: (U, (map U to bool) or 0..1) = ([], 0)\n\
                var w: (map Both to bool, Both) = (map k in Both: true, [1])\n\
-               var p: (A, map 0..1 to 0..1) = ((0, 1), {0: 0, 1: 1})\n";
+               var p: (A, map 0..1 to 0..1) = ((0, 1), {0: 0, 1: 1})\n\
+               var q: map ((set of 0..0) or (0..0, 0..0)) to 0..1 = {{}: 0, {0}: 0, (0, 0): 0}\n\
+               var r: (set of (list of 0..1 max 2, bool)) or (map Both to bool) = {}\n";
     let parts = qedo_checker::compile::compile(src, &qedo_core::parse(src).model).unwrap();
     let decoded = |var: &str, json: &str| {
         let slot = parts[0].slots.iter().find(|s| s.name == var).unwrap();
@@ -968,6 +970,8 @@ fn a_log_that_can_mean_two_values() {
         ("w", "[[[[0,1],true],[[0,1],true],[[1],true]],[0,1]]".into()),
         ("w", "[[[[0,1],true],[[0,1],true],[[1],true]],[1]]".into()),
         ("p", "[[0,1],[[0,0],[1,0]]]".into()),
+        ("q", "[[[],0],[[0],0],[[0,0],1]]".into()),
+        ("r", "[[[0,1],true],[[0,1],true],[[1],true]]".into()),
     ] {
         let got = decoded(var, &json);
         assert!(
@@ -977,6 +981,8 @@ fn a_log_that_can_mean_two_values() {
     }
     for (var, json) in [
         ("p", "[[0,1],[[0,0],[0,0]]]"),
+        // An unclear key, but the map has all of them, and 7 is wrong for sure.
+        ("q", "[[[],0],[[0],0],[[0,0],7]]"),
         ("v", "[[0,0],[[[],true]]]"),
         ("w", "[[[[0,1],true],[[1],true]],[0,1]]"),
     ] {
