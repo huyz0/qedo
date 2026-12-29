@@ -2260,3 +2260,157 @@ Inv == [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a 
 INIT Init
 NEXT Next
 INVARIANT Inv
+=====
+EXTENDS Naturals
+VARIABLE x
+Init == x \in {5, [k |-> "a", v |-> 1], [k |-> "b"]}
+Next == x' = x /\ x \in [k : {"a"}, v : Nat]
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Naturals
+VARIABLE x
+Init == x \in {[k |-> 5, v |-> 1], [k |-> "a", v |-> 1], [k |-> "b"]}
+Next == x' = x /\ x \in [k : {"b", 5}, v : Nat]
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Naturals
+VARIABLE x
+Init == x \in {[k |-> "b", v |-> 1], [k |-> "a", v |-> 1], [k |-> "b"]}
+Next == x' = x /\ x \in [k : {"b"}, v : Nat]
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Naturals
+CONSTANTS N, M
+VARIABLE x
+Init == x \in {[v |-> 0], [v |-> N], [v |-> 0, n |-> 1], [v |-> M, n |-> 1]}
+Next == x' = x /\ "n" \in DOMAIN x
+\* cfg
+CONSTANTS N = N M = M
+INIT Init
+NEXT Next
+=====
+EXTENDS Naturals
+CONSTANTS N, M
+VARIABLE x
+Init == x \in {[v |-> N], [v |-> N, n |-> 1], [v |-> TRUE, n |-> 1]}
+Next == x' = x /\ "n" \in DOMAIN x
+\* cfg
+CONSTANTS N = N M = M
+INIT Init
+NEXT Next
+=====
+EXTENDS Naturals
+CONSTANTS N, M
+VARIABLE x
+Init == x \in {[v |-> N], [v |-> N, n |-> 1], [v |-> 1, n |-> 1]}
+Next == x' = x /\ "n" \in DOMAIN x
+\* cfg
+CONSTANTS N = N M = M
+INIT Init
+NEXT Next
+=====
+EXTENDS Naturals
+CONSTANTS N, M
+VARIABLE x
+Init == x \in {[v |-> {1}], [v |-> {N}, n |-> 1]}
+Next == x' = x /\ "n" \in DOMAIN x
+\* cfg
+CONSTANTS N = N M = M
+INIT Init
+NEXT Next
+=====
+EXTENDS Naturals
+CONSTANTS N, M
+VARIABLE x
+Init == x \in {[v |-> 1], [v |-> TRUE, n |-> 1]}
+Next == x' = x /\ "n" \in DOMAIN x
+\* cfg
+CONSTANTS N = N M = M
+INIT Init
+NEXT Next
+=====
+EXTENDS Naturals
+CONSTANTS N, M
+VARIABLE x
+Init == x \in {[v |-> TRUE], [v |-> 1, n |-> 1]}
+Next == x' = x /\ "n" \in DOMAIN x
+\* cfg
+CONSTANTS N = N M = M
+INIT Init
+NEXT Next
+=====
+EXTENDS Naturals
+CONSTANTS N, M
+VARIABLE x
+Init == x \in {[v |-> 1], [v |-> 1, n |-> 1], [v |-> {}, n |-> 1]}
+Next == x' = x /\ "n" \in DOMAIN x
+\* cfg
+CONSTANTS N = N M = M
+INIT Init
+NEXT Next
+=====
+EXTENDS Naturals
+CONSTANTS N, M
+VARIABLE x
+Init == x \in {[v |-> 1], [v |-> 1, n |-> 1], [v |-> <<>>, n |-> 1]}
+Next == x' = x /\ "n" \in DOMAIN x
+\* cfg
+CONSTANTS N = N M = M
+INIT Init
+NEXT Next
+=====
+EXTENDS Naturals, Sequences
+CONSTANTS N, M
+VARIABLE x
+Init == x \in {[v |-> <<1, N>>], [v |-> <<N, 1>>, n |-> 1]}
+Next == x' = x /\ "n" \in DOMAIN x
+\* cfg
+CONSTANTS N = N M = M
+INIT Init
+NEXT Next
+=====
+EXTENDS Naturals, Sequences
+CONSTANTS N, M
+VARIABLE x
+Init == x \in {[v |-> <<1>>], [v |-> <<N>>, n |-> 1]}
+Next == x' = x /\ "n" \in DOMAIN x
+\* cfg
+CONSTANTS N = N M = M
+INIT Init
+NEXT Next
+=====
+EXTENDS Naturals, Sequences
+CONSTANTS N, M
+VARIABLE x
+Init == x \in {[v |-> [i \in {N} |-> 1]], [v |-> [i \in {M} |-> 1], n |-> 1]}
+Next == x' = x /\ "n" \in DOMAIN x
+\* cfg
+CONSTANTS N = N M = M
+INIT Init
+NEXT Next
+=====
+EXTENDS Naturals, Sequences
+CONSTANTS N, M
+VARIABLE x
+Init == x \in {[v |-> [a |-> 1, b |-> N]], [v |-> [a |-> N, b |-> 1], n |-> 1]}
+Next == x' = x /\ "n" \in DOMAIN x
+\* cfg
+CONSTANTS N = N M = M
+INIT Init
+NEXT Next
+=====
+EXTENDS Naturals, Sequences
+CONSTANTS N, M
+VARIABLE x
+Init == x \in {[v |-> [i \in {N} |-> 1]], [v |-> [i \in {N} |-> N], n |-> 1]}
+Next == x' = x /\ "n" \in DOMAIN x
+\* cfg
+CONSTANTS N = N M = M
+INIT Init
+NEXT Next

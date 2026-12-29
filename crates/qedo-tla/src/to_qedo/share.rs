@@ -785,7 +785,7 @@ fn either(a: &Code, b: &Code) -> Code {
 }
 
 /// `yes if test else no` for conditions.
-fn if_else(yes: &Code, test: &Code, no: &Code) -> Code {
+pub fn if_else(yes: &Code, test: &Code, no: &Code) -> Code {
     let (yes, no) = (known_as(yes, test, true), known_as(no, test, false));
     match (&*yes, &*no) {
         (Node::Bool(true), _) => either(test, &no),

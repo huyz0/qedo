@@ -305,12 +305,20 @@ type Proc = a_2 | b_2 | c
 var x67: set of map Proc to map 1..2 to int = maps(Proc, maps(1..2, {0}))
 
 [q EXCEPT ![1] = "s"]
-Terms.tla: error: Qedo has no type for values of several kinds yet
-  = help: a variable can only hold one kind of value for now, such as numbers or names
+const N = 3
+const X68_value = {s}
+var x68: list of int or X68_value = (
+    [[s if i == 0 else f[i] for i in range(0, len(f))] for f in [q]][0]
+)
+def q = [4, 5, 6] if N > 2 else []
 
 [q EXCEPT ![9] = "s"]
-Terms.tla: error: Qedo has no type for values of several kinds yet
-  = help: a variable can only hold one kind of value for now, such as numbers or names
+const N = 3
+const X69_value = {s}
+var x69: list of int or X69_value = (
+    [[s if i == 8 else f[i] for i in range(0, len(f))] for f in [q]][0]
+)
+def q = [4, 5, 6] if N > 2 else []
 
 [q EXCEPT ![1] = @ + 1, ![2] = -@]
 const N = 3
@@ -326,8 +334,13 @@ const Names = {b}
 var x71: (int, int) = ((1, b)[0], 5)
 
 [<<1, "b">> EXCEPT ![Len(q) - 1] = {}]
-Terms.tla: error: Qedo has no type for values of several kinds yet
-  = help: a variable can only hold one kind of value for now, such as numbers or names
+const N = 3
+const X72_value = {b}
+var x72: (int or (set of int), X72_value or (set of int)) = [
+    ({} if 1 == len(q) - 1 else f[0], {} if 2 == len(q) - 1 else f[1])
+    for f in [(1, b)]
+][0]
+def q = [4, 5, 6] if N > 2 else []
 
 [[a |-> 0] EXCEPT !.a = {}]
 const N = 3
@@ -345,8 +358,17 @@ type A = { a: int }
 var x75: A = A { a: A { a: 0 }.a }
 
 [[a |-> 0, b |-> 0] EXCEPT ![str] = "t"]
-Terms.tla: error: Qedo has no type for values of several kinds yet
-    = help: a variable can only hold one kind of value for now, such as numbers or names
+const N = 3
+type Names = a | b
+const X76_value = {t}
+type A_b = { a: int, b: int }
+type A_b_2 = { a: int or X76_value, b: int or X76_value }
+type A_b_3 = { a: int, b: X76_value }
+var x76: A_b_2 = [
+    A_b_2 { a: t if a == str else f.a, b: t if b == str else f.b }
+    for f in [A_b { a: 0, b: 0 }]
+][0]
+def str = choose t_2 in {a, b}: t_2 != a
 
 [[a |-> <<1, 2>>] EXCEPT !.a[2] = TRUE]
 const N = 3
@@ -355,8 +377,12 @@ type A_2 = { a: (int, bool) }
 var x77: A_2 = A_2 { a: (A { a: (1, 2) }.a[0], true) }
 
 [[p \in Proc |-> 0] EXCEPT ![a] = "s"]
-Terms.tla: error: Qedo has no type for values of several kinds yet
-  = help: a variable can only hold one kind of value for now, such as numbers or names
+const N = 3
+type Proc = a_2 | b_2 | c
+const X78_value = {s}
+var x78: map Proc to int or X78_value = (
+    [{k: s if k == a_2 else f[k] for k in keys(f)} for f in [{p: 0 for p in Proc}]][0]
+)
 
 Append(q, 5)
 const N = 3
@@ -373,8 +399,9 @@ const N = 3
 var x81: list of int = append([0 for i in 1..2], 1)
 
 <<1>> \o <<"a">>
-Terms.tla: error: Qedo has no type for values of several kinds yet
-  = help: a variable can only hold one kind of value for now, such as numbers or names
+const N = 3
+const X82_value = {a}
+var x82: list of int or X82_value = [1] + [a]
 
 (1 :> 5) \o [i \in {1, 2} |-> i]
 const N = 3
@@ -529,8 +556,13 @@ type A_b_2 = { a: int, b: int }
 var x101: A_b_2 = A_b_2 { a: 1, b: 2 }
 
 ([p \in Proc |-> 0] @@ (z :> {}))
-Terms.tla: error: Qedo has no type for values of several kinds yet
-  = help: a variable can only hold one kind of value for now, such as numbers or names
+const N = 3
+const Proc = {a_2, b_2, c}
+type Names = a_2 | b_2 | c | z
+var x102: map Names to int or (set of int) = [
+    {k: f[k] if k in f else {z: {}}[k] for k in keys(f) | keys({z: {}})}
+    for f in [{p: 0 for p in Proc}]
+][0]
 
 (q @@ (9 :> 1))
 Terms.tla: error: Qedo has no type for functions with different keys yet
@@ -589,12 +621,14 @@ Terms.tla: error: Qedo cannot import `CopiesIn` yet
     = help: write what it means in another way
 
 IF N > 2 THEN 1 ELSE "a"
-Terms.tla: error: Qedo has no type for values of several kinds yet
-  = help: a variable can only hold one kind of value for now, such as numbers or names
+const N = 3
+const X117_value = {a}
+var x117: int or X117_value = 1 if N > 2 else a
 
 IF N > 2 THEN <<1, 2>> ELSE <<"b", 1>>
-Terms.tla: error: Qedo has no type for values of several kinds yet
-  = help: a variable can only hold one kind of value for now, such as numbers or names
+const N = 3
+const X118_value = {b}
+var x118: (int or X118_value, int) = (1, 2) if N > 2 else (b, 1)
 
 IF N > 2 THEN <<1, 2>> ELSE <<1>>
 const N = 3
@@ -609,20 +643,27 @@ Terms.tla: error: this may be a record or an empty list
     = help: Qedo has no value that is both
 
 IF N > 2 THEN [a |-> 1] ELSE [a |-> "x"]
-Terms.tla: error: Qedo has no type for values of several kinds yet
-    = help: a variable can only hold one kind of value for now, such as numbers or names
+const N = 3
+const X122_value = {x}
+type A = { a: int }
+type A_2 = { a: int or X122_value }
+type A_3 = { a: X122_value }
+var x122: A_2 = A { a: 1 } if N > 2 else A_3 { a: x }
 
 IF N > 2 THEN [a |-> 1] ELSE [b |-> 1]
-Terms.tla: error: Qedo has no type for values of several kinds yet
-  = help: a variable can only hold one kind of value for now, such as numbers or names
+const N = 3
+type A = { a: int }
+type B = { b: int }
+var x123: A or B = A { a: 1 } if N > 2 else B { b: 1 }
 
 IF N > 2 THEN [a |-> 1] ELSE a :> 1
 Terms.tla: error: Qedo has no type for functions with different keys yet
   = help: a variable can only hold lists for now, or functions that all have the same keys, which have to be clear from the constants
 
 IF N > 2 THEN [i \in 1..2 |-> 0] ELSE <<"x", "y">>
-Terms.tla: error: Qedo has no type for values of several kinds yet
-  = help: a variable can only hold one kind of value for now, such as numbers or names
+const N = 3
+type X125_value = x | y
+var x125: map 1..2 to int or X125_value = {i: 0 for i in 1..2} if N > 2 else {1: x, 2: y}
 
 IF N > 2 THEN {} ELSE <<>>
 Terms.tla: error: this may be a set or a function
@@ -633,8 +674,9 @@ const N = 3
 var x127: set of int = {1, 2} if N > 2 else 1..3
 
 CASE N = 1 -> a [] N = 3 -> 5 [] OTHER -> TRUE
-Terms.tla: error: Qedo has no type for values of several kinds yet
-  = help: a variable can only hold one kind of value for now, such as numbers or names
+const N = 3
+type Proc = a_2 | b_2 | c
+var x128: bool or int or Proc = a_2 if N == 1 else 5 if N == 3 else true
 
 {<<1>>, 2 :> 1}
 Terms.tla: error: Qedo has no type for functions with different keys yet
@@ -645,8 +687,10 @@ const N = 3
 var x130: set of map 1..2 to int = {{1: 1, 2: 2}} | {{i: i for i in 1..2}}
 
 {[a |-> 1]} \cup {[a |-> 2, b |-> 3]}
-Terms.tla: error: Qedo has no type for values of several kinds yet
-  = help: a variable can only hold one kind of value for now, such as numbers or names
+const N = 3
+type A = { a: int }
+type A_b = { a: int, b: int }
+var x131: set of A or A_b = {A { a: 1 }} | {A_b { a: 2, b: 3 }}
 
 <<IF N > 2 THEN {} ELSE {1}, a>>
 const N = 3
@@ -718,8 +762,10 @@ var x144: int = Ap2(2, 3)
 def Ap2(e: int, f: int) = e + f
 
 Ap2(\cup, {2}, {a})
-Terms.tla: error: Qedo has no type for values of several kinds yet
-  = help: a variable can only hold one kind of value for now, such as numbers or names
+const N = 3
+type Proc = a_2 | b_2 | c
+var x145: set of int or Proc = Ap2({2}, {a_2})
+def Ap2(e: set of int, f: set of Proc) = e | f
 
 Fact[4]
 const N = 3
@@ -762,8 +808,11 @@ def Even(n_2: int) = true if n_2 == 0 else Odd(n_2 - 1)
 def Odd(n_2: int) = false if n_2 == 0 else Even(n_2 - 1)
 
 LET x == 5 f(y) == {x, y} IN f(a)
-Terms.tla: error: Qedo has no type for values of several kinds yet
-  = help: a variable can only hold one kind of value for now, such as numbers or names
+const N = 3
+type Proc = a_2 | b_2 | c
+var x152: set of int or Proc = f(a_2)
+def f(y_2: Proc) = {X, y_2}
+def X = 5
 
 LET RECURSIVE g(_) g(n) == IF n = 0 THEN {} ELSE {n} \cup g(n - 1) IN g(3)
 const N = 3
@@ -771,20 +820,25 @@ var x153: set of int = g(3)
 def g(n_2: int) = {} if n_2 == 0 else {n_2} | g(n_2 - 1)
 
 LET h[n \in 0..2] == IF n = 0 THEN a ELSE n IN h
-Terms.tla: error: Qedo has no type for values of several kinds yet
-  = help: a variable can only hold one kind of value for now, such as numbers or names
+const N = 3
+type Proc = a_2 | b_2 | c
+var x154: map 0..2 to int or Proc = h
+def h = {n_2: a_2 if n_2 == 0 else n_2 for n_2 in 0..2}
 
 {5} \cup {a}
-Terms.tla: error: Qedo has no type for values of several kinds yet
-  = help: a variable can only hold one kind of value for now, such as numbers or names
+const N = 3
+type Proc = a_2 | b_2 | c
+var x155: set of int or Proc = {5} | {a_2}
 
 (5 \in {})
 const N = 3
 var x156: bool = 5 in {}
 
 I!F(3)
-Terms.tla: error: Qedo has no type for values of several kinds yet
-  = help: a variable can only hold one kind of value for now, such as numbers or names
+const N = 3
+type Proc = a_2 | b_2 | c
+var x157: set of int or Proc = F(3)
+def F(n_2: int) = {n_2, a_2}
 
 Two(4)!F(3)
 const N = 3
@@ -825,8 +879,10 @@ var x163: set of (int, int, int) = {
 }
 
 Wrap(LAMBDA k : k, 3)
-Terms.tla: error: Qedo has no type for values of several kinds yet
-  = help: a variable can only hold one kind of value for now, such as numbers or names
+const N = 3
+var x164: int or (list of int) = Wrap(3)
+def Wrap(n_2: int) = 0 if n_2 == 0 else Wrap_2(n_2, n_2 - 1)
+def Wrap_2(n_2: int, n_3: int) = [n_2] if n_3 == 0 else Wrap_2(n_3, n_3 - 1)
 
 Times(LAMBDA k : <<k, a>>, 2)
 const N = 3

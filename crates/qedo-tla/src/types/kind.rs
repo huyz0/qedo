@@ -131,6 +131,21 @@ impl Default for Kinds {
     }
 }
 
+/// The fields of a record.
+type Fields = BTreeMap<Rc<str>, TypeId>;
+
+/// How to find out whether a value is of a kind.
+pub enum Question {
+    /// Whether it is one of these names.
+    Names(BTreeSet<Name>),
+    Bool,
+    /// Whether this field has one of these names.
+    Field(Rc<str>, BTreeSet<Name>),
+    /// Whether it is a record with only the fields of this kind, which all others have too. These
+    /// fields are looked at first, since others may have more names there.
+    Fields(Vec<(Rc<str>, BTreeSet<Name>)>),
+}
+
 impl Kinds {
     pub fn get(&self, id: TypeId) -> &Rc<Type> {
         &self.all[id.0 as usize]
@@ -312,7 +327,7 @@ impl Kinds {
         })
     }
 
-    pub fn record(&mut self, fields: &BTreeMap<Rc<str>, TypeId>) -> TypeId {
+    pub fn record(&mut self, fields: &Fields) -> TypeId {
         let names: Rc<[_]> = fields.keys().cloned().collect();
         let values: Rc<[_]> = fields.values().copied().collect();
         let strings = names.iter().map(|name| Name::String(name.clone()));
@@ -359,6 +374,158 @@ impl Kinds {
                 self.function(&from, value)
             }
         }
+    }
+
+    /// The kinds of values in a type that questions can tell apart, each with the question that is
+    /// true for it and none of those after it. The last one needs none. Only one kind that cannot be asked for may be
+    /// there, else this is the type itself.
+    pub fn parts_to_ask(&mut self, of: TypeId) -> Vec<(TypeId, Question)> {
+        let mut rest = (**self.get(of)).clone();
+        let mut parts = Vec::new();
+        let is_string = |name: &&Name| matches!(name, Name::String(_));
+        let (strings, models): (BTreeSet<_>, BTreeSet<_>) = rest
+            .names
+            .iter()
+            .cloned()
+            .partition(|name| is_string(&name));
+        for names in [strings, models] {
+            if !names.is_empty() {
+                let of = Type {
+                    names: Rc::new(names.clone()),
+                    ..Type::default()
+                };
+                parts.push((of, Question::Names(names)));
+            }
+        }
+        rest.names = Rc::default();
+        if rest.bool != Plain::No {
+            let of = Type {
+                bool: rest.bool,
+                ..Type::default()
+            };
+            parts.push((of, Question::Bool));
+            rest.bool = Plain::No;
+        }
+        let kinds = [
+            rest.int != Plain::No,
+            rest.set.is_some(),
+            rest.function.is_some(),
+        ];
+        if kinds.into_iter().filter(|is_there| *is_there).count() > 1 {
+            return vec![(of, Question::Bool)];
+        }
+        let parts = parts.into_iter();
+        let mut parts: Vec<_> = parts
+            .map(|(of, question)| (self.id(of), question))
+            .collect();
+        if let Some(shapes) = self.by_field(&rest) {
+            for (fields, question) in shapes {
+                parts.push((self.record(&fields), question));
+            }
+        } else if rest != Type::default() {
+            parts.push((self.id(rest), Question::Bool));
+        }
+        parts
+    }
+
+    /// The same for the records in a type. A value of another kind is no record, so nothing asks for
+    /// it.
+    pub fn records_to_ask(&mut self, of: TypeId) -> Vec<(TypeId, Question)> {
+        let only = Type {
+            function: self.get(of).function.clone(),
+            ..Type::default()
+        };
+        let only = self.id(only);
+        self.parts_to_ask(only)
+    }
+
+    /// Records with several sets of fields, if questions can tell them apart.
+    fn by_field(&self, of: &Type) -> Option<Vec<(Fields, Question)>> {
+        let function = of.function.as_ref().filter(|of| of.is_record)?;
+        let shapes = function.shapes.as_ref()?.iter();
+        let mut rest: Vec<Fields> = shapes
+            .map(|(names, parts)| names.iter().cloned().zip(parts.iter().copied()).collect())
+            .collect();
+        let mut all = Vec::new();
+        while rest.len() > 1 {
+            let mut found = (0..rest.len()).filter_map(|at| Some((at, self.question(at, &rest)?)));
+            let (at, question) = found.next()?;
+            drop(found);
+            all.push((rest.remove(at), question));
+        }
+        all.push((rest.pop()?, Question::Bool));
+        Some(all)
+    }
+
+    /// The question that is true for the records at `at`, and for no others of `all`.
+    fn question(&self, at: usize, all: &[Fields]) -> Option<Question> {
+        let others = || {
+            let others = all.iter().enumerate().filter(|(other, _)| *other != at);
+            others.map(|(_, fields)| fields)
+        };
+        for (name, of) in &all[at] {
+            let Some(own) = self.only_names(*of) else {
+                continue;
+            };
+            let is_apart = |fields: &Fields| {
+                let other = fields.get(name).map(|of| self.get(*of));
+                other.is_some_and(|other| other.names.is_disjoint(own))
+            };
+            if others().all(is_apart) {
+                return Some(Question::Field(name.clone(), own.as_ref().clone()));
+            }
+        }
+        let mut first = Vec::new();
+        for (name, of) in &all[at] {
+            let mut has_more = false;
+            for fields in others() {
+                let other = fields.get(name)?;
+                if self.is_inside(*other, *of) {
+                    continue;
+                }
+                self.only_names(*other)?;
+                has_more = true;
+            }
+            if has_more {
+                first.push((name.clone(), self.only_names(*of)?.as_ref().clone()));
+            }
+        }
+        Some(Question::Fields(first))
+    }
+
+    /// The names, if there are some and nothing else.
+    fn only_names(&self, of: TypeId) -> Option<&Rc<BTreeSet<Name>>> {
+        let own = self.get(of);
+        let only = Type {
+            names: own.names.clone(),
+            ..Type::default()
+        };
+        (**own == only && !own.names.is_empty()).then_some(&own.names)
+    }
+
+    /// Whether the type that Qedo gets for `of` has all values of `other`.
+    fn is_inside(&self, other: TypeId, of: TypeId) -> bool {
+        let (a, b) = (self.get(other), self.get(of));
+        let sets = match (&a.set, &b.set) {
+            (Some(a), Some(b)) => self.is_inside(a.of, b.of),
+            (a, _) => a.is_none(),
+        };
+        let functions = match (&a.function, &b.function) {
+            (Some(a), Some(b)) => {
+                // Without the values it says which keys there are.
+                let rest = |of: &FunctionOf| FunctionOf {
+                    value: NOTHING,
+                    ..of.clone()
+                };
+                rest(a) == rest(b) && self.is_inside(a.value, b.value)
+            }
+            (a, _) => a.is_none(),
+        };
+        (a.bool == Plain::No || b.bool != Plain::No)
+            && (a.int == Plain::No || b.int != Plain::No)
+            && a.names.is_subset(&b.names)
+            && sets
+            && functions
     }
 
     /// Whether all its values are of one kind.
