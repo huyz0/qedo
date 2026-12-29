@@ -28,10 +28,12 @@ export function screenPoint(el: Element, point: { x: number; y: number }) {
 
 /** Does something that opens a file chooser, and returns the chooser. */
 export async function chooserAfter(page: Page, act: () => Promise<void>) {
-  const chooser = page.waitForEvent("filechooser");
-  // Playwright now tells the page to hand over its choosers. A key or a click
-  // takes another way and can be faster, so wait until the page knows.
-  await page.evaluate(() => undefined);
-  await act();
+  // Playwright tells the page to hand over its choosers when the wait starts. A
+  // key or a click takes another way and can be faster, so `act` comes after an
+  // answer from the page.
+  const [chooser] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    page.evaluate(() => undefined).then(act),
+  ]);
   return chooser;
 }
