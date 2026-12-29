@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import type { Page } from "playwright-core";
+import { chooserAfter } from "./test-helpers.ts";
 
 export async function testLocalFiles(page: Page) {
   const source = "type Phase = idle | running\nvar phase: Phase = idle\n";
@@ -24,11 +25,10 @@ export async function testLocalFiles(page: Page) {
           configurable: true,
         });
     });
-    const chooser = page.waitForEvent("filechooser");
-    await page.keyboard.press("Control+o");
-    await (
-      await chooser
-    ).setFiles(
+    const chooser = await chooserAfter(page, () =>
+      page.keyboard.press("Control+o"),
+    );
+    await chooser.setFiles(
       ["traffic-light.qed", "extra.qed"].map((name) => ({
         name,
         mimeType: "text/plain",
