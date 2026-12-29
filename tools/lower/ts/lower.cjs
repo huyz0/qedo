@@ -9,6 +9,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { createRequire } = require("node:module");
+const native = require("./native.cjs");
 
 /** Something the translation cannot express. */
 class Unsupported extends Error {}
@@ -16,15 +17,25 @@ class Unsupported extends Error {}
 /** @type {import("typescript")} */
 let ts;
 
-function compiler(file) {
+async function compiler(file) {
+  let failed;
   for (const from of [file, path.join(process.cwd(), "index.js"), process.env.QEDO_TYPESCRIPT]) {
     if (!from) continue;
+    const load = createRequire(path.resolve(from));
+    let found;
     try {
-      return createRequire(from)("typescript");
+      found = load("typescript");
     } catch {
-      // Try the next place.
+      continue;
+    }
+    if (typeof found.createProgram === "function") return found;
+    try {
+      return await native(load, found.version);
+    } catch (error) {
+      failed ??= error;
     }
   }
+  if (failed) throw failed;
   throw new Error(
     "cannot find the package typescript. Install it in the project, " +
       "or set QEDO_TYPESCRIPT to a file next to a node_modules directory that has it",
@@ -37,7 +48,8 @@ function load(file) {
   let names = [];
   if (config) {
     const read = ts.readConfigFile(config, ts.sys.readFile);
-    const parsed = ts.parseJsonConfigFileContent(read.config ?? {}, ts.sys, path.dirname(config));
+    const dir = path.dirname(config);
+    const parsed = ts.parseJsonConfigFileContent(read.config ?? {}, ts.sys, dir, {}, config);
     const error = read.error ?? parsed.errors.find((e) => e.code !== 18003);
     if (error) throw new Error(text(error));
     ({ options, fileNames: names } = parsed);
@@ -50,10 +62,37 @@ function load(file) {
 }
 
 function text(diagnostic) {
+  // Version 7 gives the place, and not the file.
+  if (diagnostic.text !== undefined) {
+    const message = ts.flattenDiagnosticMessage(diagnostic, "\n");
+    const { fileName, startPosition } = diagnostic;
+    return fileName ? `${path.basename(fileName)}:${startPosition.line + 1}: ${message}` : message;
+  }
   const message = ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n");
   if (!diagnostic.file) return message;
   const { line } = diagnostic.file.getLineAndCharacterOfPosition(diagnostic.start);
   return `${path.basename(diagnostic.file.fileName)}:${line + 1}: ${message}`;
+}
+
+/** The code of a declaration, to which version 7 only gives a reference. */
+function resolved(decl) {
+  return typeof decl?.resolve === "function" ? decl.resolve() : decl;
+}
+
+/** The declaration of a symbol. */
+function declarationOf(symbol) {
+  return resolved(symbol?.valueDeclaration);
+}
+
+/** The declaration of a symbol, also of one that is only a type. */
+function anyDeclarationOf(symbol) {
+  return declarationOf(symbol) ?? resolved(symbol?.declarations?.[0]);
+}
+
+/** The types of a union, or the type itself. */
+function typesOf(type) {
+  if (!(type.flags & ts.TypeFlags.Union)) return [type];
+  return type.getTypes ? type.getTypes() : type.types;
 }
 
 const NULL = { null: true };
@@ -124,7 +163,7 @@ class Lowering {
     const symbol =
       type.getProperty(name) ??
       this.checker.getPropertiesOfType(type).find((p) => p.name.startsWith("__#") && fieldName(p) === name);
-    return symbol?.valueDeclaration;
+    return declarationOf(symbol);
   }
 
   /** The id of a function, called on an object of a type. */
@@ -138,7 +177,7 @@ class Lowering {
       ];
       if (error) throw new Error(text(error));
     }
-    const decorated = [decl, host?.getSymbol()?.valueDeclaration].some(
+    const decorated = [decl, declarationOf(host?.getSymbol())].some(
       (d) => d && ts.canHaveDecorators(d) && ts.getDecorators(d)?.length,
     );
     if (decorated) throw new Unsupported(`a decorator can replace ${decl.name?.getText()}`);
@@ -153,8 +192,7 @@ class Lowering {
 
   /** How values of a type are stored. */
   kind(type) {
-    const parts = type.isUnion() ? type.types : [type];
-    const all = (flags) => parts.length > 0 && parts.every((p) => p.flags & flags);
+    const all = (flags) => typesOf(type).every((p) => p.flags & flags);
     if (all(ts.TypeFlags.NumberLike)) return "num";
     if (all(ts.TypeFlags.BooleanLike)) return "bool";
     return "ref";
@@ -162,16 +200,15 @@ class Lowering {
 
   /** Whether every value of a type is an object, null or undefined. */
   objects(type) {
-    const parts = type.isUnion() ? type.types : [type];
     const flags =
       ts.TypeFlags.Object | ts.TypeFlags.NonPrimitive | ts.TypeFlags.Null | ts.TypeFlags.Undefined;
-    return parts.every((p) => p.flags & flags);
+    return typesOf(type).every((p) => p.flags & flags);
   }
 }
 
 /** The name of a property. A private `#n` is `n` in a model. */
 function fieldName(symbol) {
-  const name = symbol.valueDeclaration?.name;
+  const name = declarationOf(symbol)?.name;
   return name && ts.isPrivateIdentifier(name) ? name.text.slice(1) : symbol.name;
 }
 
@@ -479,7 +516,8 @@ class Body {
       return;
     }
     for (const part of name.elements) {
-      if (ts.isOmittedExpression(part)) continue;
+      // A hole, as in `[, b]`.
+      if (!part.name) continue;
       let from = ANY;
       const key = part.propertyName ?? part.name;
       const plain = ts.isObjectBindingPattern(name) && !part.dotDotDotToken && ts.isIdentifier(key);
@@ -487,10 +525,11 @@ class Body {
       if (plain && value.kind === "ref") {
         const type = this.checker.getTypeAtLocation(name);
         const symbol = type.getProperty(key.text);
+        if (!symbol) throw new Unsupported(`cannot tell which property ${key.text} is`);
         this.data(symbol, part.name);
         from = this.read(value, symbol, this.symbolType(symbol, name));
-        from = this.constant(symbol.valueDeclaration) ?? from;
-      }
+        from = this.constant(declarationOf(symbol)) ?? from;
+      } else this.escape(value);
       if (part.initializer && from.kind !== "num" && from.kind !== "bool") {
         const kind = this.low.kind(this.checker.getTypeAtLocation(part.name));
         const absent =
@@ -767,18 +806,18 @@ class Body {
     }
     if (symbol?.flags & ts.SymbolFlags.Alias) symbol = this.checker.getAliasedSymbol(symbol);
     this.data(symbol, node);
-    return this.constant(symbol?.valueDeclaration) ?? this.typed(node, ANY);
+    return this.constant(declarationOf(symbol)) ?? this.typed(node, ANY);
   }
 
   /** Functions of the project can change something when a library calls them. */
   data(symbol, node) {
-    const code = symbol?.valueDeclaration && !this.library(symbol.valueDeclaration);
-    if (!code) return;
+    const decl = declarationOf(symbol);
+    if (!decl || this.library(decl)) return;
     const { Accessor, Method } = ts.SymbolFlags;
     if (symbol.flags & (Accessor | Method)) {
       throw new Unsupported(`${symbol.name} is used as a value`);
     }
-    if (ts.isFunctionDeclaration(symbol.valueDeclaration)) this.closure(symbol.valueDeclaration);
+    if (ts.isFunctionDeclaration(decl)) this.closure(decl);
     else if (this.isFunction(node) && !this.locals.has(symbol)) {
       throw new Unsupported(`${symbol.name} is a function value`);
     }
@@ -855,10 +894,21 @@ class Body {
     return value;
   }
 
+  /**
+   * The symbol of `b` in `a.b`. A type such as `{ [key: string]: number }` has
+   * one symbol for all keys, so that says nothing about `b`.
+   */
+  named(node) {
+    const symbol = this.checker.getSymbolAtLocation(node.name);
+    const decl = anyDeclarationOf(symbol);
+    const every = symbol?.escapedName === "__index" || (decl && ts.isIndexSignatureDeclaration(decl));
+    return every ? undefined : symbol;
+  }
+
   /** The property that `a.b` or `a["b"]` names. */
   property(node) {
     let symbol;
-    if (ts.isPropertyAccessExpression(node)) symbol = this.checker.getSymbolAtLocation(node.name);
+    if (ts.isPropertyAccessExpression(node)) symbol = this.named(node);
     else if (ts.isStringLiteralLike(node.argumentExpression)) {
       const type = this.checker.getTypeAtLocation(node.expression);
       symbol = type.getProperty(node.argumentExpression.text);
@@ -869,7 +919,7 @@ class Body {
 
   access(node) {
     const symbol = this.property(node);
-    const constant = this.constant(symbol?.valueDeclaration);
+    const constant = this.constant(declarationOf(symbol));
     // Finding any other object can have an effect, or fail.
     const direct = node.expression.kind === ts.SyntaxKind.ThisKeyword || !ownedByObject(symbol);
     if (constant && direct) return constant;
@@ -878,7 +928,7 @@ class Body {
     if (!symbol) {
       if (ts.isElementAccessExpression(node)) this.escape(this.expression(node.argumentExpression));
       this.needsList(node);
-      return this.typed(node, ANY);
+      return this.element(node, of);
     }
     const accessor = this.accessor(node, symbol, ts.isGetAccessorDeclaration);
     if (accessor) return this.enter(accessor.decl, accessor.host, of, []);
@@ -900,17 +950,23 @@ class Body {
     return { v: this.value("get", field), kind };
   }
 
-  /** `a[i]` of an array or a dictionary can name any element. */
+  /** `a[i]` of an array, or `a[i]` and `a.b` of a dictionary, can name any element. */
   needsList(node) {
     const type = this.checker.getNonNullableType(this.checker.getTypeAtLocation(node.expression));
-    const key = ts.isElementAccessExpression(node) && node.argumentExpression;
     const listed =
       this.checker.isArrayType(type) ||
       this.checker.isTupleType(type) ||
       (type.flags & ts.TypeFlags.StringLike) !== 0 ||
       (!type.getSymbol()?.valueDeclaration && this.checker.getIndexInfosOfType(type).length > 0) ||
-      this.library(type.getSymbol()?.declarations?.[0]);
-    if (!key || !listed) throw new Unsupported(`cannot tell which property ${node.getText()} is`);
+      this.library(resolved(type.getSymbol()?.declarations?.[0]));
+    if (!listed) throw new Unsupported(`cannot tell which property ${node.getText()} is`);
+  }
+
+  /** What `a[i]` gives. A change of it changes an object that `a` holds. */
+  element(node, of) {
+    const value = this.typed(node, ANY);
+    if (value.kind === "ref") this.escape(of);
+    return value;
   }
 
   library(decl) {
@@ -921,8 +977,7 @@ class Body {
   accessor(node, symbol, wanted) {
     if (!(symbol.flags & ts.SymbolFlags.Accessor)) return undefined;
     const found = this.resolve(node, symbol);
-    const parts = found.symbol.declarations ?? [];
-    const decl = parts.find((d) => wanted(d) && d.body);
+    const decl = found.symbol.declarations?.map(resolved).find((d) => wanted(d) && d.body);
     if (!decl) throw new Unsupported(`cannot find the code of ${node.getText()}`);
     return { decl, host: found.host };
   }
@@ -938,7 +993,7 @@ class Body {
     const owner = type.getSymbol();
     const overrides = (parent) =>
       (this.low.children.get(parent) ?? []).some((child) => {
-        const own = this.checker.getSymbolAtLocation(child.name ?? child) ?? child.symbol;
+        const own = this.checker.getTypeAtLocation(child).getSymbol();
         const same = child.members.some((m) => m.name && m.name.getText() === node.name?.getText());
         return same || overrides(own);
       });
@@ -959,12 +1014,12 @@ class Body {
       let symbol = this.checker.getSymbolAtLocation(callee);
       if (symbol && this.locals.has(symbol)) throw new Unsupported(`${callee.text} is a function value`);
       if (symbol?.flags & ts.SymbolFlags.Alias) symbol = this.checker.getAliasedSymbol(symbol);
-      return this.follow(node, callee, symbol?.valueDeclaration ?? symbol?.declarations?.[0]);
+      return this.follow(node, callee, anyDeclarationOf(symbol));
     }
     if (!ts.isPropertyAccessExpression(callee)) throw new Unsupported("a function value is called");
-    let symbol = this.checker.getSymbolAtLocation(callee.name);
+    let symbol = this.named(callee);
     if (symbol?.flags & ts.SymbolFlags.Alias) symbol = this.checker.getAliasedSymbol(symbol);
-    const decl = symbol?.valueDeclaration ?? symbol?.declarations?.[0];
+    const decl = anyDeclarationOf(symbol);
     if (!decl) throw new Unsupported(`cannot find the code of ${callee.getText()}`);
     // A function of a module that was imported as a whole.
     if (ts.isFunctionDeclaration(decl) || ts.isVariableDeclaration(decl)) {
@@ -981,7 +1036,7 @@ class Body {
         ? { v: "this", kind: "ref" }
         : this.receiver(callee);
     const found = this.resolve(callee, symbol);
-    const member = found.symbol.valueDeclaration;
+    const member = declarationOf(found.symbol);
     const code = member && callable(member);
     if (!code?.body) throw new Unsupported(`${callee.getText()} is chosen at run time`);
     this.keeps(member, callee);
@@ -1028,9 +1083,8 @@ class Body {
       if (i >= args.length) break;
       count++;
       const { value, type } = args[i];
-      const maybe = type.isUnion() ? type.types : [type];
       const absent = ts.TypeFlags.Undefined | ts.TypeFlags.Any | ts.TypeFlags.Unknown;
-      if (param.initializer && maybe.some((t) => t.flags & absent)) {
+      if (param.initializer && typesOf(type).some((t) => t.flags & absent)) {
         throw new Unsupported(`the argument ${param.name.getText()} may be undefined`);
       }
       values.push(this.as(value, this.low.kind(this.checker.getTypeAtLocation(param))).v);
@@ -1094,7 +1148,7 @@ class Body {
       this.escape(this.expression(ts.isSpreadElement(arg) ? arg.expression : arg));
     }
     const symbol = this.checker.getTypeAtLocation(node).getSymbol();
-    if (!this.library(symbol?.declarations?.[0])) {
+    if (!this.library(resolved(symbol?.declarations?.[0]))) {
       this.assume(`the constructor of ${node.expression.getText()} does not throw or change the object`);
     }
     return this.object();
@@ -1143,7 +1197,7 @@ class Body {
   /** A function value is allowed if calling it changes nothing. */
   closure(node) {
     const inner = (symbol) =>
-      symbol?.declarations?.some((d) => d.pos >= node.pos && d.end <= node.end);
+      symbol?.declarations?.map(resolved).some((d) => d.pos >= node.pos && d.end <= node.end);
     const root = (target) => {
       const at = skipParentheses(target);
       return ts.isIdentifier(at) && inner(this.checker.getSymbolAtLocation(at));
@@ -1165,7 +1219,7 @@ class Body {
         const signature = this.checker.getResolvedSignature(part);
         const callee = skipParentheses(part.expression);
         const own = ts.isPropertyAccessExpression(callee) && callee.expression.kind === ts.SyntaxKind.ThisKeyword;
-        if (!this.library(signature?.declaration) || own) refuse(`calls ${part.expression.getText()}`);
+        if (!this.library(resolved(signature?.declaration)) || own) refuse(`calls ${part.expression.getText()}`);
       }
       if (ts.isPropertyAccessExpression(part)) {
         const symbol = this.checker.getSymbolAtLocation(part.name);
@@ -1215,7 +1269,7 @@ class Body {
     if (a.kind === b.kind && (a.kind === "num" || a.kind === "bool")) return this.test("eq", a.v, b.v);
     if (a.kind !== "ref" || b.kind !== "ref") return this.unknown("bool");
     const { Null, Undefined, Any, Unknown } = ts.TypeFlags;
-    const flags = (type) => (type.isUnion() ? type.types : [type]).map((t) => t.flags);
+    const flags = (type) => typesOf(type).map((t) => t.flags);
     const [x, y] = [flags(left), flags(right)];
     const absent = (list) => list.filter((f) => f & (Null | Undefined));
     if (absent(x).length === x.length || absent(y).length === y.length) {
@@ -1365,8 +1419,15 @@ class Body {
     const of = this.receiver(at);
     if (!symbol) {
       this.needsList(at);
-      this.escape(this.expression(at.argumentExpression));
-      return run(() => this.typed(at, ANY), (value) => this.escape(value));
+      if (ts.isElementAccessExpression(at)) this.escape(this.expression(at.argumentExpression));
+      return run(
+        () => this.element(at, of),
+        (value) => {
+          this.escape(value);
+          // The key can be that of any property, also through another type.
+          this.escape(of);
+        },
+      );
     }
     const setter = this.accessor(at, symbol, ts.isSetAccessorDeclaration);
     if (setter) {
@@ -1392,7 +1453,7 @@ const both = (value) => ({ value, result: value });
 
 /** Whether each object has the property, unlike a static field or an enum member. */
 function ownedByObject(symbol) {
-  const decl = symbol?.valueDeclaration;
+  const decl = declarationOf(symbol);
   return (
     decl !== undefined &&
     ts.isPropertyDeclaration(decl) &&
@@ -1423,21 +1484,19 @@ function isUpdate(node) {
   );
 }
 
-function main([given, type, method, ...rest]) {
+async function main([given, type, method, ...rest]) {
   if (!method || rest.length) throw new Error("usage: lower.cjs <file.ts> <class> <method>");
   const file = fs.realpathSync(given);
-  ts = compiler(file);
-  if (typeof ts.createProgram !== "function") {
-    throw new Error(`TypeScript ${ts.version} has no compiler API for JavaScript. Use version 5 or 6`);
-  }
+  ts = await compiler(file);
   const { program, root } = load(file);
   const flow = new Lowering(program, root).lower(file, type, method);
   process.stdout.write(`${JSON.stringify(flow)}\n`);
 }
 
-try {
-  main(process.argv.slice(2));
-} catch (error) {
-  process.stderr.write(`${process.env.QEDO_DEBUG ? error.stack : error.message}\n`);
-  process.exitCode = 1;
-}
+main(process.argv.slice(2))
+  .catch((error) => {
+    process.stderr.write(`${process.env.QEDO_DEBUG ? error.stack : error.message}\n`);
+    process.exitCode = 1;
+  })
+  // The compiler of version 7 is a program of its own.
+  .finally(() => ts?.close?.());

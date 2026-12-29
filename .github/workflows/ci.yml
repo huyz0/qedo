@@ -132,6 +132,11 @@ jobs:
         run: gradle -p tools/lower/cases/kotlin classes
       - name: Check the verdicts
         run: python3 tools/lower/check.py target/release/qedo
+      # Version 7 has another interface, which native.cjs adapts.
+      - name: Check the verdicts for TypeScript with the native compiler
+        run: |
+          npm --prefix tools/lower/cases/ts install --no-save typescript@7.1.2
+          python3 tools/lower/check.py target/release/qedo ts
       # The oldest Go that the translator promises.
       - name: Check the verdicts for Go with an older compiler
         env:
@@ -329,6 +334,7 @@ jobs:
         run: |
           python3 crates/qedo-tla/tests/sany/flat.py tla2tools.jar crates/qedo-tla/tests/flat
           python3 crates/qedo-tla/tests/sany/flat.py tla2tools.jar crates/qedo-tla/tests/time
+          python3 crates/qedo-tla/tests/sany/flat.py tla2tools.jar crates/qedo-tla/tests/branches
 
   # Mutation testing on the lines a pull request changes: every mutant that
   # still compiles must make some test fail. Run a whole crate locally with
