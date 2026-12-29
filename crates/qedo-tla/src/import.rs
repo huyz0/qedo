@@ -39,6 +39,36 @@ pub fn import(
     config: File,
     find: &dyn Fn(&str) -> Option<String>,
 ) -> Result<Imported, Box<Failed>> {
+    // What was read may differ from the file.
+    let in_file = |problem: Problem| {
+        let name = problem.file.strip_suffix(".tla");
+        let Some((name, text)) = name.and_then(|name| Some((name, find(name)?))) else {
+            return problem;
+        };
+        if library::changed(name, &text) != *problem.text {
+            return problem;
+        }
+        let mut diagnostic = problem.diagnostic;
+        diagnostic.span = library::place_before(name, &text, diagnostic.span);
+        Problem {
+            text: text.into(),
+            diagnostic,
+            ..problem
+        }
+    };
+    let mut found = read(root, config, find).map_err(|mut failed| {
+        failed.problem = in_file(failed.problem);
+        failed
+    })?;
+    found.notes = found.notes.into_iter().map(in_file).collect();
+    Ok(found)
+}
+
+fn read(
+    root: &str,
+    config: File,
+    find: &dyn Fn(&str) -> Option<String>,
+) -> Result<Imported, Box<Failed>> {
     let (module, modules) = resolve(root, find).map_err(|problem| {
         Box::new(Failed {
             problem,

@@ -223,6 +223,7 @@ ASSUME Out(1, 2) # 3
         let file = File {
             name: "M.cfg".to_string(),
             text: "".into(),
+            as_written: None,
         };
         let spec =
             flatten(root, modules, &config, &file).unwrap_or_else(|e| panic!("{}", e.render()));

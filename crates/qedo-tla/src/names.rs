@@ -15,7 +15,7 @@ use qedo_core::span::Span;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-pub use scope::resolve;
+pub use scope::{resolve, resolve_as_written};
 
 macro_rules! ids {
     ($($(#[$doc:meta])* $name:ident,)*) => {$(
@@ -84,10 +84,23 @@ impl Modules {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct File {
     pub name: String,
     pub text: Rc<str>,
+    /// What the model has, where Qedo reads other definitions.
+    pub as_written: Option<Rc<str>>,
+}
+
+impl File {
+    /// The number of the line in the file of the model.
+    pub fn line(&self, span: Span) -> usize {
+        let (text, span) = match &self.as_written {
+            Some(text) => (text, library::place_before(&self.name, text, span)),
+            None => (&self.text, span),
+        };
+        text[..span.range().start].matches('\n').count() + 1
+    }
 }
 
 #[derive(Debug)]

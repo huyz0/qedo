@@ -21,6 +21,7 @@ pub fn import_tla(root: &str, config: &str, names: Vec<String>, texts: Vec<Strin
     let settings = File {
         name: config.to_string(),
         text: text(config).unwrap_or_default().into(),
+        as_written: None,
     };
     match import(root, settings, &|module| text(&format!("{module}.tla"))) {
         Ok(model) => json!({

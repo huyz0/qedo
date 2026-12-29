@@ -12,6 +12,7 @@ fn read(files: &[(&str, &str)], config: &str) -> Result<Imported, Box<Failed>> {
     let config = File {
         name: "Bank.cfg".to_string(),
         text: config.into(),
+        as_written: None,
     };
     import("Bank", config, &find)
 }
@@ -229,4 +230,52 @@ Next == x' = x /\\ CSVWrite(\"%1$s\", <<x>>, \"x.csv\")";
     let found = read(&files, config).unwrap();
     assert_eq!(found.notes.len(), 1);
     assert_eq!(states(&files, config), 1);
+}
+
+/// Messages about a copy of such a module speak of the lines that it has.
+#[test]
+fn lines_of_a_changed_copy() {
+    let config = "INIT Init\nNEXT Next";
+    let bank = "EXTENDS Integers, Relation\nVARIABLE x\nInit == x = 1\nNext == x' = Last";
+    let at = |copy: &str| {
+        let problem = read(&[("Bank", bank), ("Relation", copy)], config)
+            .unwrap_err()
+            .problem;
+        assert_eq!(problem.file, "Relation.tla");
+        let span = problem.diagnostic.span.range();
+        assert!(problem.text.contains("trcl"), "the file as it is");
+        let line = problem.text[..span.start].matches('\n').count() + 1;
+        let message = problem.diagnostic.message;
+        format!("{line}: {}: {message}", &problem.text[span])
+    };
+    let copy = |after: &str| {
+        format!(
+            "EXTENDS Integers, FiniteSets
+First == 1
+TransitiveClosure(R, S) ==
+  LET N == Cardinality(S)
+      trcl[n \\in Nat] ==
+          [x,y \\in S |-> IF n=0 THEN R[x,y]
+                         ELSE \\/ trcl[n-1][x,y]
+                              \\/ \\E z \\in S : trcl[n-1][x,z] /\\ trcl[n-1][z,y]]
+  IN  trcl[N]
+{after}"
+        )
+    };
+    let found = [
+        at(&copy("Last == Gone")),
+        at(&copy("Last == LET a == 1 IN 1\nLast == 2")),
+        at(&copy("Last == 1").replace("First == 1", "First == Gone")),
+        at(&copy(
+            "Last == TransitiveClosure([a, b \\in 1..2 |-> TRUE], Nat)",
+        )),
+    ];
+    let lines: Vec<_> = found.iter().map(String::as_str).collect();
+    let expected = [
+        "11: Gone: unknown name `Gone`",
+        "12: Last: the name `Last` has a meaning already, on line 11",
+        "3: Gone: unknown name `Gone`",
+        "4: TransitiveClosure: this gives a set without end to a definition that uses itself",
+    ];
+    assert_eq!(lines, expected);
 }

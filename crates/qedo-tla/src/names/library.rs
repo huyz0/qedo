@@ -3,7 +3,7 @@
 //! definitions for a few of theirs.
 
 use crate::lexer::{lex, Tok, Token};
-use std::borrow::Cow;
+use qedo_core::span::Span;
 use std::ops::Range;
 
 macro_rules! library {
@@ -41,8 +41,14 @@ pub fn find(name: &str) -> Option<&'static str> {
 }
 
 /// The text of the module `name` to read for `text`, which comes with Qedo or with a model.
-pub fn changed<'a>(name: &str, text: &'a str) -> Cow<'a, str> {
-    let mut found = Cow::Borrowed(text);
+pub fn changed(name: &str, text: &str) -> String {
+    changes(name, text).0
+}
+
+/// The same, with the places of what was changed and how long the new texts are. Each place is one
+/// in the text after the changes before it.
+fn changes(name: &str, text: &str) -> (String, Vec<(Range<usize>, usize)>) {
+    let (mut found, mut places) = (text.to_string(), Vec::new());
     for block in CHANGES.split("\n==== ").skip(1) {
         let (module, block) = block.split_once('\n').expect("it has a text");
         if module != name {
@@ -59,10 +65,33 @@ pub fn changed<'a>(name: &str, text: &'a str) -> Cow<'a, str> {
         }
         let place = old.split("\nor\n").find_map(|old| place_of(old, &found));
         if let Some(place) = place {
-            found.to_mut().replace_range(place, new.trim_end());
+            let new = new.trim_end();
+            found.replace_range(place.clone(), new);
+            places.push((place, new.len()));
         }
     }
-    found
+    (found, places)
+}
+
+/// Where a place in the changed text is in `text`. For one inside of a new definition, this is the
+/// name of the old one.
+pub fn place_before(name: &str, text: &str, span: Span) -> Span {
+    let (mut start, mut end, mut is_new) = (span.range().start, span.range().end, false);
+    for (old, len) in changes(name, text).1.into_iter().rev() {
+        let last = old.start + len;
+        is_new |= (old.start..last).contains(&start);
+        for at in [&mut start, &mut end] {
+            *at = match at.checked_sub(last) {
+                Some(after) => old.end + after,
+                None => (*at).min(old.start),
+            };
+        }
+    }
+    if is_new {
+        let after = text[start..].find(|c: char| !c.is_alphanumeric());
+        end = start + after.unwrap_or(0);
+    }
+    Span::new(start, end.max(start))
 }
 
 /// Where the definition `old` stands in `text`, whatever its spaces and comments are.
@@ -159,5 +188,55 @@ mod tests {
                 assert_eq!(changed(module, &more), more);
             }
         }
+    }
+
+    /// Every place of a copy with several changes is found again.
+    #[test]
+    fn places_before() {
+        let text = find("SequencesExt").expect("it is there");
+        let new = changed("SequencesExt", text);
+        let heads_of = |text: &str| {
+            let tokens = lex(text).expect("it is a module");
+            let heads = tokens.windows(2).filter(|two| {
+                text[..two[0].span.range().start].ends_with('\n') && two[0].tok == Tok::Name
+            });
+            heads.map(|two| two[0].span).collect::<Vec<_>>()
+        };
+        let (old, new_heads) = (heads_of(text), heads_of(&new));
+        assert!(old.len() > 20 && text != new);
+        let found: Vec<_> = (new_heads.iter())
+            .map(|span| place_before("SequencesExt", text, *span))
+            .collect();
+        assert_eq!(found, old);
+        for inside in ["RECURSIVE From", "i = 0 THEN <<>>"] {
+            let at = new.find(inside).expect("it is in a new definition");
+            let span = place_before("SequencesExt", text, Span::new(at, new.len()));
+            let name = &text[span.range()];
+            assert!(["SetToSeq", "FlattenSeq"].contains(&name), "{name}");
+        }
+    }
+
+    /// The comparison with TLC reads the texts that models bring.
+    #[test]
+    fn files_as_written() {
+        let copy = |name: &str| {
+            let text = match name {
+                "M" => "---- MODULE M ----\nEXTENDS CSV, SequencesExt\n====",
+                "CSV" => "---- MODULE CSV ----\nCSVWrite(a, b, c) == TRUE\n====",
+                _ => return find(name).map(String::from),
+            };
+            Some(text.to_string())
+        };
+        let (_, all) = crate::names::resolve_as_written("M", &copy).expect("it has no mistake");
+        let files: Vec<_> = all.files.iter().map(|file| &*file.name).collect();
+        assert!(files.contains(&"CSV"), "{files:?}");
+        assert!(all
+            .files
+            .iter()
+            .all(|file| copy(&file.name).as_deref() == Some(&*file.text)));
+        let (_, all) = crate::names::resolve("M", &copy).expect("it has no mistake");
+        assert!(!all.files.iter().any(|file| file.name == "CSV"));
+        let of = all.files.iter().find(|file| file.name == "SequencesExt");
+        assert!(of.expect("it is used").as_written.is_some());
     }
 }

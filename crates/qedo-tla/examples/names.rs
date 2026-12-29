@@ -24,7 +24,7 @@ fn main() {
             Some(String::from_utf8_lossy(&bytes).into_owned())
         };
         let root = path.file_stem().unwrap_or_default().to_string_lossy();
-        match qedo_tla::names::resolve(&root, &find) {
+        match qedo_tla::names::resolve_as_written(&root, &find) {
             Ok((_, modules)) => print!("{}", print::print(&modules)),
             Err(problem) if errors => println!("{}", problem.render()),
             Err(_) => println!("refused"),

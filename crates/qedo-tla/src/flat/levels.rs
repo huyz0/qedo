@@ -288,7 +288,7 @@ fn problem(spec: &Spec, wrong: Wrong) -> Problem {
             let name = match of {
                 Of::Def(def, file, span) => {
                     let file = &spec.files[file.at()];
-                    let line = file.text[..span.start as usize].matches('\n').count() + 1;
+                    let line = file.line(span);
                     let place = format!("line {line} of `{}.tla`", file.name);
                     help = format!("{place} uses it where that is not possible");
                     &*spec.defs[def.at()].name

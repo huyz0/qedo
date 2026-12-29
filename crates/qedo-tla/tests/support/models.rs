@@ -15,6 +15,7 @@ pub fn flatten_text(
     let file = File {
         name: "M.cfg".to_string(),
         text: config.into(),
+        as_written: None,
     };
     flatten(root, modules, &parsed, &file).map_err(|problem| problem.render())
 }

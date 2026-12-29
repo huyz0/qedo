@@ -16,12 +16,30 @@ const MAX_MODULES: usize = 100;
 const MAX_COPIES: usize = 300_000;
 
 /// Reads the module `root` and all that it uses. `files` gives the text of a module by its name.
+/// Copies of modules of the community get the definitions that Qedo has for them.
 pub fn resolve(
     root: &str,
     files: &dyn Fn(&str) -> Option<String>,
 ) -> std::result::Result<(ModuleId, Modules), Problem> {
+    read(root, files, false)
+}
+
+/// The same with every text as it is.
+pub fn resolve_as_written(
+    root: &str,
+    files: &dyn Fn(&str) -> Option<String>,
+) -> std::result::Result<(ModuleId, Modules), Problem> {
+    read(root, files, true)
+}
+
+fn read(
+    root: &str,
+    files: &dyn Fn(&str) -> Option<String>,
+    as_written: bool,
+) -> std::result::Result<(ModuleId, Modules), Problem> {
     let mut resolver = Resolver {
         files,
+        as_written,
         out: Modules::default(),
         loaded: HashMap::new(),
         parts: HashMap::new(),
@@ -47,6 +65,7 @@ pub fn resolve(
 
 pub(super) struct Resolver<'a> {
     files: &'a dyn Fn(&str) -> Option<String>,
+    as_written: bool,
     pub out: Modules,
     /// The modules read so far, `None` while one is being read.
     loaded: HashMap<String, Option<ModuleId>>,
@@ -93,8 +112,8 @@ pub(super) struct Scope {
 /// Where the text of a module is from.
 enum Text {
     Standard(&'static standard::Standard),
-    Model(Rc<str>),
-    Shipped(Rc<str>),
+    Model(File),
+    Shipped(File),
     Missing,
 }
 
@@ -141,17 +160,14 @@ impl Resolver<'_> {
         if let Some(standard) = standard::find(name) {
             return self.load_standard(standard).map(Some);
         }
-        let (text, is_shipped) = match self.text_of(name) {
+        let (file, is_shipped) = match self.text_of(name) {
             Text::Standard(standard) => return self.load_standard(standard).map(Some),
-            Text::Model(text) => (text, false),
-            Text::Shipped(text) => (text, true),
+            Text::Model(file) => (file, false),
+            Text::Shipped(file) => (file, true),
             Text::Missing => return Ok(None),
         };
         self.loaded.insert(name.to_string(), None);
-        let file = File {
-            name: name.to_string(),
-            text: text.clone(),
-        };
+        let text = file.text.clone();
         let file = add!(self.files, FileId, file);
         let scope = Scope {
             file,
@@ -188,16 +204,29 @@ impl Resolver<'_> {
             self.not_read(name);
         }
         if let Some(standard) = standard::community(name) {
-            let is_copy = |text: &String| library::is_copy(text, standard.operators);
+            let is_copy =
+                |text: &String| !self.as_written && library::is_copy(text, standard.operators);
             if own.as_ref().is_none_or(is_copy) {
                 return Text::Standard(standard);
             }
         }
         match (own, library::find(name)) {
-            (Some(own), Some(_)) => Text::Model(library::changed(name, &own).into()),
-            (Some(own), None) => Text::Model(own.into()),
-            (None, Some(text)) => Text::Shipped(library::changed(name, text).into()),
+            (Some(own), _) => Text::Model(self.changed(name, &own)),
+            (None, Some(text)) => Text::Shipped(self.changed(name, text)),
             (None, None) => Text::Missing,
+        }
+    }
+
+    /// The file with the definitions that Qedo has for this module.
+    fn changed(&self, name: &str, text: &str) -> File {
+        let new = match self.as_written {
+            true => text.to_string(),
+            false => library::changed(name, text),
+        };
+        File {
+            name: name.to_string(),
+            as_written: (new != text).then(|| text.into()),
+            text: new.into(),
         }
     }
 
@@ -511,7 +540,7 @@ impl Resolver<'_> {
             },
             Some(place) => {
                 let file = &self.out.files[place.file.at()];
-                let line = file.text[..place.span.range().start].matches('\n').count() + 1;
+                let line = file.line(place.span);
                 if library::is_own(&file.name, &file.text) {
                     let name = library::shown(&file.name);
                     format!("in the module `{name}`, which comes with Qedo")
