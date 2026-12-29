@@ -4,34 +4,23 @@ use super::*;
 use crate::flat::FlatBody;
 use std::collections::{BTreeMap, HashSet};
 
-/// What the definitions of `LET` use.
+/// What definitions use.
 pub struct Scope {
-    /// For each of them the names around it, also through others that it uses.
+    /// For each of them the names around it, also through others that it uses. Only those of a `LET`
+    /// have any.
     pub around: HashMap<DefId, HashSet<LocalId>>,
 }
 
 impl Scope {
     /// `rings` has all definitions, those that others use first.
     pub fn new(spec: &Spec, rings: &[Vec<usize>]) -> Scope {
-        let mut in_let = HashSet::new();
-        for def in &spec.defs {
-            let FlatBody::Term(body) = &def.body else {
-                continue;
-            };
-            each(body, &mut |term| {
-                if let TermKind::Let { defs, .. } = &*term.kind {
-                    in_let.extend(defs.iter().map(|def| def.at()));
-                }
-            });
-        }
         let mut scope = Scope {
             around: HashMap::new(),
         };
         for ring in rings {
-            let ring: Vec<_> = ring.iter().filter(|def| in_let.contains(def)).collect();
             loop {
-                let before = scope.count(&ring);
-                for &&def in &ring {
+                let before = scope.count(ring);
+                for &def in ring {
                     let flat = &spec.defs[def];
                     let mut names = match &flat.body {
                         FlatBody::Term(body) => scope.free(body),
@@ -42,7 +31,7 @@ impl Scope {
                     }
                     scope.around.insert(DefId(def as u32), names);
                 }
-                if scope.count(&ring) == before {
+                if scope.count(ring) == before {
                     break;
                 }
             }
@@ -50,8 +39,8 @@ impl Scope {
         scope
     }
 
-    fn count(&self, ring: &[&usize]) -> usize {
-        let names = |def: &&usize| self.around.get(&DefId(**def as u32)).map(HashSet::len);
+    fn count(&self, ring: &[usize]) -> usize {
+        let names = |def: &usize| self.around.get(&DefId(*def as u32)).map(HashSet::len);
         ring.iter().filter_map(names).sum()
     }
 
@@ -213,7 +202,7 @@ mod tests {
     use crate::flat::{cycles, flatten};
     use crate::{cfg, names::resolve, names::File};
 
-    /// Each way to bind a name. Only `p` and `q` come from outside.
+    /// Each way to bind a name. The first is the assumption. Only `p` and `q` come from outside.
     #[test]
     fn names_around() {
         let module = r"---- MODULE M ----
@@ -248,6 +237,6 @@ ASSUME Out(1, 2) # 3
             all.push(format!("{}: {}", spec.defs[def.at()].name, names.join(" ")));
         }
         all.sort();
-        assert_eq!(all, ["A: p q", "In: q", "g: "]);
+        assert_eq!(all, [": ", "A: p q", "In: q", "Out: ", "Use: ", "g: "]);
     }
 }

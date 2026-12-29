@@ -1,14 +1,16 @@
 //! Puts a model together: its constants, types, variables, definitions and rules.
 
+use super::action::{take_names, Action};
 use super::code::*;
 use super::expr::{Env, Writer, Written};
 use super::form::{form, is_same, Form, Refused};
 use super::names::{clean, Taken, Text};
-use crate::flat::Given;
+use crate::flat::{Behavior, Given};
 use crate::names::{Place, SymbolId, Term};
 use crate::types::find::Out;
 use crate::types::{Constant, Constants, Name, Plain, TypeId};
 use crate::write_out::problem_at;
+use qedo_core::diagnostic::Diagnostic;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
@@ -18,11 +20,36 @@ use std::rc::Rc;
 pub struct Parts {
     pub name: String,
     /// The variables with their types and first values.
-    pub variables: Vec<(SymbolId, TypeId, Option<Code>)>,
+    pub variables: Vec<(SymbolId, TypeId, First)>,
+    /// What must hold in the first state.
+    pub starts: Vec<Code>,
     /// The rules that hold in all states, and where they come from.
     pub always: Vec<(String, Code, Place)>,
     /// Those that only the constants decide.
     pub once: Vec<(String, Code, Place)>,
+    pub actions: Vec<Action>,
+}
+
+/// What a variable is at the start.
+pub enum First {
+    Value(Code),
+    /// Any member of this set.
+    Any(Code),
+}
+
+impl Parts {
+    /// All expressions, in the order of the text.
+    pub fn codes(&mut self) -> Vec<&mut Code> {
+        let firsts = self.variables.iter_mut().map(|(.., first)| match first {
+            First::Value(code) | First::Any(code) => code,
+        });
+        let mut all: Vec<_> = firsts.collect();
+        all.extend(&mut self.starts);
+        all.extend(self.actions.iter_mut().flat_map(Action::codes));
+        let rules = self.once.iter_mut().chain(&mut self.always);
+        all.extend(rules.map(|(_, code, _)| code));
+        all
+    }
 }
 
 const KINDS: Refused = (
@@ -87,16 +114,17 @@ impl<'a> Writer<'a> {
         let constants = self.constants(at, env)?;
         self.join_defs();
         self.share_values(&mut parts);
-        let parts = &parts;
-        self.look_at_all(parts, at, env);
+        self.look_at_all(&mut parts, at, env);
         let records = self.kinds_of_records(at, env)?;
         let mut taken = self.locals.others();
-        let (order, helpers) = self.needed_defs(parts);
+        let (order, helpers) = self.needed_defs(&mut parts);
         let defs = self.names_of_defs(&order, &mut taken);
         let helpers = helpers
             .into_iter()
             .map(|helper| (helper, taken.take(helper.word())));
         let helpers: BTreeMap<_, _> = helpers.collect();
+        take_names(&mut parts.actions, &mut taken);
+        let parts = &parts;
         let mut types = self.types(&constants, parts, &records, taken);
 
         let mut variables = Vec::new();
@@ -118,12 +146,19 @@ impl<'a> Writer<'a> {
         let mut body = String::new();
         for ((id, _, first), of) in parts.variables.iter().zip(variables) {
             let name = &self.global.symbols[id];
-            let start = format!("var {name}: {of} = ");
-            let first = first.as_ref();
-            let first = first.map(|code| names.block(code, 0, 0, start.len()));
-            let first = first.unwrap_or_else(|| "any".to_string());
+            let (word, code) = match first {
+                First::Value(code) => ("", code),
+                First::Any(set) => ("any of ", set),
+            };
+            let start = format!("var {name}: {of} = {word}");
+            let first = names.block(code, 0, 0, start.len());
             self.is_not_too_deep(&first, self.spec.symbols[id.at()].place.into())?;
             body.push_str(&format!("{start}{first}\n"));
+        }
+        for code in &parts.starts {
+            let start = "assume ";
+            let code = names.block(code, 0, 0, start.len());
+            body.push_str(&format!("\n{start}{code}\n"));
         }
         for (helper, name) in &helpers {
             body.push_str(&helper.text(name));
@@ -136,6 +171,14 @@ impl<'a> Writer<'a> {
             self.is_not_too_deep(&code, def.place)?;
             body.push_str(&format!("\n{start}{code}\n"));
         }
+        for action in &parts.actions {
+            let text = action.text(&names);
+            self.is_short(
+                &qedo_core::parser::parse(&text).diagnostics,
+                Some(action.place),
+            )?;
+            body.push_str(&format!("\n{text}\n"));
+        }
         for (all, always) in [(&parts.once, ""), (&parts.always, "always ")] {
             for (name, code, place) in all {
                 let code = self.rule(code, &order);
@@ -147,9 +190,13 @@ impl<'a> Writer<'a> {
         }
         let text = self.declarations(&constants, &records, fields, &names, at, env)?;
         // The numbers of TLC.
-        let check = "check:\n    int in -2147483648..2147483647\n";
+        let mut check = "check:\n    int in -2147483648..2147483647\n".to_string();
+        let has_steps = !matches!(self.spec.behavior, Behavior::None);
+        if !has_steps || !self.spec.check_deadlock {
+            check.push_str("    deadlock off\n");
+        }
         let name = format!("model \"{}\"\n", parts.name);
-        let parts = [name.as_str(), text.as_str(), body.trim_start(), check];
+        let parts = [name.as_str(), text.as_str(), body.trim_start(), &check];
         let parts: Vec<_> = parts.into_iter().filter(|part| !part.is_empty()).collect();
         Ok(parts.join("\n"))
     }
@@ -302,7 +349,11 @@ impl<'a> Writer<'a> {
 
     /// Qedo has a limit for brackets and operators inside of others.
     fn is_not_too_deep(&self, code: &str, place: Option<Place>) -> Out<()> {
-        let (_, problems) = qedo_core::parser::parse_expr(code);
+        self.is_short(&qedo_core::parser::parse_expr(code).1, place)
+    }
+
+    /// Whether none of these problems is about such a limit.
+    fn is_short(&self, problems: &[Diagnostic], place: Option<Place>) -> Out<()> {
         let found = problems.iter().find_map(|problem| {
             let has = |text: &str| problem.message.contains(text);
             (has("nested too deeply").then_some("this is nested too deeply for Qedo"))
@@ -320,7 +371,7 @@ impl<'a> Writer<'a> {
     }
 
     /// All names and records in the model have to be known before the types get their names.
-    fn look_at_all(&mut self, parts: &Parts, at: &Term, env: &Env) {
+    fn look_at_all(&mut self, parts: &mut Parts, at: &Term, env: &Env) {
         // A type that has no form is refused later, or is only a note.
         let variables = parts.variables.iter().map(|(_, of, _)| *of);
         let params = self.defs.iter().flat_map(|def| &def.params);
@@ -331,14 +382,7 @@ impl<'a> Writer<'a> {
         // Names that no variable can have.
         let bodies = self.defs.iter().filter_map(|def| def.body.clone());
         let mut waiting: Vec<_> = bodies.collect();
-        waiting.extend(
-            parts
-                .variables
-                .iter()
-                .filter_map(|(.., first)| first.clone()),
-        );
-        let rules = parts.always.iter().chain(&parts.once);
-        waiting.extend(rules.map(|(_, code, _)| code.clone()));
+        waiting.extend(parts.codes().into_iter().map(|code| code.clone()));
         while let Some(code) = waiting.pop() {
             if let Node::Name(name) = &*code {
                 self.group(name);
@@ -348,13 +392,8 @@ impl<'a> Writer<'a> {
     }
 
     /// The definitions that the model uses, each after the first one that uses it, and the helpers.
-    fn needed_defs(&self, parts: &Parts) -> (Vec<usize>, BTreeSet<Helper>) {
-        let rules = parts.once.iter().chain(&parts.always);
-        let firsts = parts
-            .variables
-            .iter()
-            .filter_map(|(.., first)| first.as_ref());
-        let mut waiting: Vec<_> = firsts.chain(rules.map(|(_, code, _)| code)).collect();
+    fn needed_defs(&self, parts: &mut Parts) -> (Vec<usize>, BTreeSet<Helper>) {
+        let mut waiting: Vec<_> = parts.codes().into_iter().map(|code| &*code).collect();
         waiting.reverse();
         let (mut order, mut helpers) = (Vec::new(), BTreeSet::new());
         let mut known = HashSet::new();

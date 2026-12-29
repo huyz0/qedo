@@ -4,7 +4,8 @@
 mod parts;
 
 use qedo_tla::flat::{FlatBody, Spec};
-use qedo_tla::names::{resolve, File, Term, TermKind};
+use qedo_tla::names::{resolve, File, Problem, Term, TermKind};
+use qedo_tla::steps;
 use qedo_tla::types::Part;
 use std::path::Path;
 use std::{env, fs, process};
@@ -36,34 +37,57 @@ fn main() {
         name: path.file_name().unwrap().to_str().unwrap().to_string(),
         text: text.into(),
     };
-    let spec = match qedo_tla::flat::flatten(root, modules, &config, &file) {
+    let mut spec = match qedo_tla::flat::flatten(root, modules, &config, &file) {
         Ok(spec) => spec,
         Err(problem) => fail(&problem.render()),
     };
-    let (starts, steps) = parts::parts(&spec);
     // `EACH=FOLDER` writes a model for each variable alone, whose start is `x = value`.
     if let Ok(folder) = env::var("EACH") {
-        for part in items(&spec, &starts) {
-            let text =
-                match qedo_tla::to_qedo::write(&spec, &name, std::slice::from_ref(&part), &[]) {
-                    Ok(text) => text,
-                    Err(problem) => problem.render(),
-                };
-            let TermKind::Op(_, args) = &*part.term.kind else {
+        let (starts, _) = parts::parts(&spec);
+        for Part { file, term } in items(&spec, &starts) {
+            let TermKind::Op(_, args) = &*term.kind else {
                 continue;
             };
             let TermKind::Symbol(id, _) = &*args[0].kind else {
                 continue;
             };
             let path = Path::new(&folder).join(&spec.symbols[id.at()].name);
+            // The model has only this one.
+            spec.variables = vec![*id];
+            let part = Part { file, term };
+            let text = starts_and_steps(&mut spec, &name, &[part], None);
+            let text = text.unwrap_or_else(|problem| problem.render());
             fs::write(path.with_extension("qed"), text).unwrap();
         }
         return;
     }
-    match qedo_tla::to_qedo::write(&spec, &name, &starts, &steps) {
+    match model(&mut spec, &name) {
         Ok(text) => print!("{text}"),
         Err(problem) => fail(&problem.render()),
     }
+}
+
+/// The whole model.
+fn model(spec: &mut Spec, name: &str) -> Result<String, Problem> {
+    let time = qedo_tla::time::read(spec)?;
+    starts_and_steps(spec, name, &time.init, time.next.map(|next| next.action))
+}
+
+fn starts_and_steps(
+    spec: &mut Spec,
+    name: &str,
+    init: &[Part],
+    next: Option<Part>,
+) -> Result<String, Problem> {
+    let starts = match init {
+        [] => Vec::new(),
+        _ => steps::starts(spec, init)?,
+    };
+    let steps = match next {
+        Some(action) => steps::plain(spec, &action)?,
+        None => Vec::new(),
+    };
+    qedo_tla::to_qedo::write(spec, name, &starts, &steps)
 }
 
 /// The parts of `/\` in the start.

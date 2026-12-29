@@ -43,6 +43,14 @@ var state: map Node to State_value = {n: idle for n in Node}
 var leader: Leader_value = None
 var clock: int = 0
 
+action Next(n: Node) (unfair):
+    inbox[n] = (
+        inbox[n] | {From_type { from_: n, type_: ask }, From_type { from_: n, type_: no }}
+    )
+    state[n] = waiting
+    leader = n
+    clock += 1
+
 expect "MaxIsLarge": Max > 1
 
 expect "assumption": true
@@ -88,6 +96,11 @@ type Term_value_2 = { term: set of int, value: int }
 var log: list of Term_value = [Term_value { term: 1, value: a }]
 var last_: Term_value = Term_value { term: 0, value: b }
 var pair: (Term_value_2, int) = (Term_value_2 { term: {}, value: 1 }, 5)
+
+action Next (unfair):
+    log = append(log, last_)
+    last_.term += 1
+    pair = (Term_value_2 { term: {2}, value: 2 }, 6)
 
 expect "Good": always (
     all i in 1..len(log): log[i - 1].term >= 0 and log[i - 1].value in {a, b}
@@ -190,6 +203,10 @@ def Max = 7
 def Fine_2(limit: int) = b <= limit
 
 def Below(limit: int, n: int) = b - n <= limit
+
+action Next (unfair):
+    a = b
+    b = was a
 
 expect "Good": always Fine and Fine_2(3) and Below(4, 2)
 
@@ -362,6 +379,9 @@ type N = { n: int }
 
 var x: set of N = {}
 
+action Next (unfair):
+    x = x | {N { n: 1 }}
+
 check:
     int in -2147483648..2147483647
 =====
@@ -516,7 +536,7 @@ M.tla: error: this never has a value
   |
 5 | Init == x = (1 + "a")
   |              ^^^^^^^
-  = help: it cannot be computed from what the modules say, so TLC most likely stops here
+  = help: the modules give it none, so TLC stops here, or finds no first state
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
@@ -1028,7 +1048,7 @@ M.tla: error: this never has a value
   |
 5 | Init == x = ([a |-> 1, b |-> 2]["c"])
   |              ^^^^^^^^^^^^^^^^^^^^^^^
-  = help: it cannot be computed from what the modules say, so TLC most likely stops here
+  = help: the modules give it none, so TLC stops here, or finds no first state
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
@@ -1044,7 +1064,7 @@ M.tla: error: this never has a value
   |
 5 | Init == x = (<<1, 2>>[3])
   |              ^^^^^^^^^^^
-  = help: it cannot be computed from what the modules say, so TLC most likely stops here
+  = help: the modules give it none, so TLC stops here, or finds no first state
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
@@ -1087,12 +1107,12 @@ Next == x' = x
 INIT Init
 NEXT Next
 -----
-M.tla: error: this is no value
+M.tla: error: the start cannot say whether a step is possible
  --> 5:14
   |
 5 | Init == x = (ENABLED (x = 1))
   |              ^^^^^^^^^^^^^^^
-  = help: only a step or a rule about time can have it
+  = help: `ENABLED` can be in a step or in a rule about all states
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
@@ -1789,50 +1809,50 @@ M.tla: error: the value that may be in this set can be of several kinds
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
-VARIABLES x
-Init == x = ((IF x = 1 THEN 1 ELSE "a") \in STRING)
-Next == x' = x
+VARIABLES y, x
+Init == y = 0 /\ x = ((IF y = 1 THEN 1 ELSE "a") \in STRING)
+Next == UNCHANGED <<x, y>>
 \* cfg
 INIT Init
 NEXT Next
 -----
 M.tla: error: the value that may be in this set can be of several kinds
- --> 5:45
+ --> 5:54
   |
-5 | Init == x = ((IF x = 1 THEN 1 ELSE "a") \in STRING)
-  |                                             ^^^^^^
+5 | Init == y = 0 /\ x = ((IF y = 1 THEN 1 ELSE "a") \in STRING)
+  |                                                      ^^^^^^
   = help: Qedo can only look into it if all its values are of one kind
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
-VARIABLES x
-Init == x = ((IF x = 1 THEN 1 ELSE "a") \in Nat)
-Next == x' = x
+VARIABLES y, x
+Init == y = 0 /\ x = ((IF y = 1 THEN 1 ELSE "a") \in Nat)
+Next == UNCHANGED <<x, y>>
 \* cfg
 INIT Init
 NEXT Next
 -----
 M.tla: error: the value that may be in this set can be of several kinds
- --> 5:45
+ --> 5:54
   |
-5 | Init == x = ((IF x = 1 THEN 1 ELSE "a") \in Nat)
-  |                                             ^^^
+5 | Init == y = 0 /\ x = ((IF y = 1 THEN 1 ELSE "a") \in Nat)
+  |                                                      ^^^
   = help: Qedo can only look into it if all its values are of one kind
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
-VARIABLES x
-Init == x = ((IF x = 1 THEN 1 ELSE {}) \in SUBSET Nat)
-Next == x' = x
+VARIABLES y, x
+Init == y = 0 /\ x = ((IF y = 1 THEN 1 ELSE {}) \in SUBSET Nat)
+Next == UNCHANGED <<x, y>>
 \* cfg
 INIT Init
 NEXT Next
 -----
 M.tla: error: the value that may be in this set can be of several kinds
- --> 5:44
+ --> 5:53
   |
-5 | Init == x = ((IF x = 1 THEN 1 ELSE {}) \in SUBSET Nat)
-  |                                            ^^^^^^^^^^
+5 | Init == y = 0 /\ x = ((IF y = 1 THEN 1 ELSE {}) \in SUBSET Nat)
+  |                                                     ^^^^^^^^^^
   = help: Qedo can only look into it if all its values are of one kind
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
@@ -1936,66 +1956,66 @@ M.tla: error: the value that may be in this set can be of several kinds
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
-VARIABLES x
-Init == x = ((IF x = 1 THEN 1 ELSE <<1, 2>>) \in Nat \X Nat)
-Next == x' = x
+VARIABLES y, x
+Init == y = 0 /\ x = ((IF y = 1 THEN 1 ELSE <<1, 2>>) \in Nat \X Nat)
+Next == UNCHANGED <<x, y>>
 \* cfg
 INIT Init
 NEXT Next
 -----
 M.tla: error: the value that may be in this set can be of several kinds
- --> 5:50
+ --> 5:59
   |
-5 | Init == x = ((IF x = 1 THEN 1 ELSE <<1, 2>>) \in Nat \X Nat)
-  |                                                  ^^^^^^^^^^
+5 | Init == y = 0 /\ x = ((IF y = 1 THEN 1 ELSE <<1, 2>>) \in Nat \X Nat)
+  |                                                           ^^^^^^^^^^
   = help: Qedo can only look into it if all its values are of one kind
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
-VARIABLES x
-Init == x = ((IF x = 1 THEN 1 ELSE <<1, 2>>) \in Seq(Nat))
-Next == x' = x
+VARIABLES y, x
+Init == y = 0 /\ x = ((IF y = 1 THEN 1 ELSE <<1, 2>>) \in Seq(Nat))
+Next == UNCHANGED <<x, y>>
 \* cfg
 INIT Init
 NEXT Next
 -----
 M.tla: error: the value that may be in this set can be of several kinds
- --> 5:14
+ --> 5:23
   |
-5 | Init == x = ((IF x = 1 THEN 1 ELSE <<1, 2>>) \in Seq(Nat))
-  |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+5 | Init == y = 0 /\ x = ((IF y = 1 THEN 1 ELSE <<1, 2>>) \in Seq(Nat))
+  |                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   = help: Qedo can only look into it if all its values are of one kind
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
-VARIABLES x
-Init == x = ((IF x = 1 THEN 1 ELSE <<1, 2>>) \in [1..2 -> Nat])
-Next == x' = x
+VARIABLES y, x
+Init == y = 0 /\ x = ((IF y = 1 THEN 1 ELSE <<1, 2>>) \in [1..2 -> Nat])
+Next == UNCHANGED <<x, y>>
 \* cfg
 INIT Init
 NEXT Next
 -----
 M.tla: error: the value that may be in this set can be of several kinds
- --> 5:50
+ --> 5:59
   |
-5 | Init == x = ((IF x = 1 THEN 1 ELSE <<1, 2>>) \in [1..2 -> Nat])
-  |                                                  ^^^^^^^^^^^^^
+5 | Init == y = 0 /\ x = ((IF y = 1 THEN 1 ELSE <<1, 2>>) \in [1..2 -> Nat])
+  |                                                           ^^^^^^^^^^^^^
   = help: Qedo can only look into it if all its values are of one kind
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
-VARIABLES x
-Init == x = ((IF x = 1 THEN 1 ELSE [a |-> 1]) \in [a : Nat])
-Next == x' = x
+VARIABLES y, x
+Init == y = 0 /\ x = ((IF y = 1 THEN 1 ELSE [a |-> 1]) \in [a : Nat])
+Next == UNCHANGED <<x, y>>
 \* cfg
 INIT Init
 NEXT Next
 -----
 M.tla: error: the value that may be in this set can be of several kinds
- --> 5:51
+ --> 5:60
   |
-5 | Init == x = ((IF x = 1 THEN 1 ELSE [a |-> 1]) \in [a : Nat])
-  |                                                   ^^^^^^^^^
+5 | Init == y = 0 /\ x = ((IF y = 1 THEN 1 ELSE [a |-> 1]) \in [a : Nat])
+  |                                                            ^^^^^^^^^
   = help: Qedo can only look into it if all its values are of one kind
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
@@ -2065,7 +2085,7 @@ M.tla: error: this never has a value
   |
 5 | Init == x = (Len(1))
   |              ^^^^^^
-  = help: it cannot be computed from what the modules say, so TLC most likely stops here
+  = help: the modules give it none, so TLC stops here, or finds no first state
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
@@ -2081,7 +2101,7 @@ M.tla: error: this never has a value
   |
 5 | Init == x = (Head(1))
   |              ^^^^^^^
-  = help: it cannot be computed from what the modules say, so TLC most likely stops here
+  = help: the modules give it none, so TLC stops here, or finds no first state
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
@@ -2097,7 +2117,7 @@ M.tla: error: this never has a value
   |
 5 | Init == x = (Tail(1))
   |              ^^^^^^^
-  = help: it cannot be computed from what the modules say, so TLC most likely stops here
+  = help: the modules give it none, so TLC stops here, or finds no first state
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
@@ -2113,7 +2133,7 @@ M.tla: error: this never has a value
   |
 5 | Init == x = (Append(1, 2))
   |              ^^^^^^^^^^^^
-  = help: it cannot be computed from what the modules say, so TLC most likely stops here
+  = help: the modules give it none, so TLC stops here, or finds no first state
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
@@ -2129,7 +2149,7 @@ M.tla: error: this never has a value
   |
 5 | Init == x = (<<1>> \o 1)
   |              ^^^^^^^^^^
-  = help: it cannot be computed from what the modules say, so TLC most likely stops here
+  = help: the modules give it none, so TLC stops here, or finds no first state
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
@@ -2145,7 +2165,7 @@ M.tla: error: this never has a value
   |
 5 | Init == x = (1 \o <<1>>)
   |              ^^^^^^^^^^
-  = help: it cannot be computed from what the modules say, so TLC most likely stops here
+  = help: the modules give it none, so TLC stops here, or finds no first state
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
@@ -2161,7 +2181,7 @@ M.tla: error: this never has a value
   |
 5 | Init == x = (SubSeq(1, 1, 1))
   |              ^^^^^^^^^^^^^^^
-  = help: it cannot be computed from what the modules say, so TLC most likely stops here
+  = help: the modules give it none, so TLC stops here, or finds no first state
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
@@ -2196,7 +2216,7 @@ M.tla: error: this never has a value
   |
 5 | Init == x = (SelectSeq(1, LAMBDA u : TRUE))
   |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  = help: it cannot be computed from what the modules say, so TLC most likely stops here
+  = help: the modules give it none, so TLC stops here, or finds no first state
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
@@ -2212,7 +2232,7 @@ M.tla: error: this never has a value
   |
 5 | Init == x = (Cardinality(1))
   |              ^^^^^^^^^^^^^^
-  = help: it cannot be computed from what the modules say, so TLC most likely stops here
+  = help: the modules give it none, so TLC stops here, or finds no first state
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
@@ -2228,7 +2248,7 @@ M.tla: error: this never has a value
   |
 5 | Init == x = (UNION 1)
   |              ^^^^^^^
-  = help: it cannot be computed from what the modules say, so TLC most likely stops here
+  = help: the modules give it none, so TLC stops here, or finds no first state
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
@@ -2263,7 +2283,7 @@ M.tla: error: this never has a value
   |
 5 | Init == x = (SUBSET 1)
   |              ^^^^^^^^
-  = help: it cannot be computed from what the modules say, so TLC most likely stops here
+  = help: the modules give it none, so TLC stops here, or finds no first state
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
@@ -2279,7 +2299,7 @@ M.tla: error: this never has a value
   |
 5 | Init == x = (DOMAIN 1)
   |              ^^^^^^^^
-  = help: it cannot be computed from what the modules say, so TLC most likely stops here
+  = help: the modules give it none, so TLC stops here, or finds no first state
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
@@ -2295,7 +2315,7 @@ M.tla: error: this never has a value
   |
 5 | Init == x = (1 @@ <<1>>)
   |              ^^^^^^^^^^
-  = help: it cannot be computed from what the modules say, so TLC most likely stops here
+  = help: the modules give it none, so TLC stops here, or finds no first state
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
@@ -2311,7 +2331,7 @@ M.tla: error: this never has a value
   |
 5 | Init == x = (-{})
   |              ^^^
-  = help: it cannot be computed from what the modules say, so TLC most likely stops here
+  = help: the modules give it none, so TLC stops here, or finds no first state
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
@@ -2327,7 +2347,7 @@ M.tla: error: this never has a value
   |
 5 | Init == x = ({} + 1)
   |              ^^^^^^
-  = help: it cannot be computed from what the modules say, so TLC most likely stops here
+  = help: the modules give it none, so TLC stops here, or finds no first state
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
@@ -2343,7 +2363,7 @@ M.tla: error: this never has a value
   |
 5 | Init == x = ({} \div 1)
   |              ^^^^^^^^^
-  = help: it cannot be computed from what the modules say, so TLC most likely stops here
+  = help: the modules give it none, so TLC stops here, or finds no first state
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
@@ -2359,7 +2379,7 @@ M.tla: error: this never has a value
   |
 5 | Init == x = ({} ^ 1)
   |              ^^^^^^
-  = help: it cannot be computed from what the modules say, so TLC most likely stops here
+  = help: the modules give it none, so TLC stops here, or finds no first state
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
@@ -2375,7 +2395,7 @@ M.tla: error: this never has a value
   |
 5 | Init == x = (1 \cup {1})
   |              ^^^^^^^^^^
-  = help: it cannot be computed from what the modules say, so TLC most likely stops here
+  = help: the modules give it none, so TLC stops here, or finds no first state
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
@@ -2410,7 +2430,7 @@ M.tla: error: this never has a value
   |
 5 | Init == x = (1[2])
   |              ^^^^
-  = help: it cannot be computed from what the modules say, so TLC most likely stops here
+  = help: the modules give it none, so TLC stops here, or finds no first state
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
@@ -2426,7 +2446,7 @@ M.tla: error: this never has a value
   |
 5 | Init == x = ([1 EXCEPT ![1] = 2])
   |              ^^^^^^^^^^^^^^^^^^^
-  = help: it cannot be computed from what the modules say, so TLC most likely stops here
+  = help: the modules give it none, so TLC stops here, or finds no first state
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
@@ -2526,18 +2546,18 @@ M.tla: error: Qedo cannot import `ToString` yet
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
-VARIABLES x
-Init == x = (<<1, {1}>>[x])
-Next == x' = x
+VARIABLES y, x
+Init == y \in {1, 2} /\ x = (<<1, {1}>>[y])
+Next == UNCHANGED <<x, y>>
 \* cfg
 INIT Init
 NEXT Next
 -----
 M.tla: error: Qedo has no type for values of several kinds yet
- --> 4:11
+ --> 4:14
   |
-4 | VARIABLES x
-  |           ^
+4 | VARIABLES y, x
+  |              ^
   = help: a variable can only hold one kind of value for now, such as numbers or names
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
@@ -2590,34 +2610,34 @@ check:
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
-VARIABLES x
-Init == x = (LET v == IF x = 1 THEN Append(<<1>>, 2) ELSE IF x = 2 THEN <<1, 2>> ELSE 1 IN v[1])
-Next == x' = x
+VARIABLES y, x
+Init == y = 0 /\ x = (LET v == IF y = 1 THEN Append(<<1>>, 2) ELSE IF y = 2 THEN <<1, 2>> ELSE 1 IN v[1])
+Next == UNCHANGED <<x, y>>
 \* cfg
 INIT Init
 NEXT Next
 -----
 M.tla: error: Qedo cannot change these values into the form that they need here
- --> 5:59
+ --> 5:68
   |
-5 | Init == x = (LET v == IF x = 1 THEN Append(<<1>>, 2) ELSE IF x = 2 THEN <<1, 2>> ELSE 1 IN v[1])
-  |                                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+5 | Init == y = 0 /\ x = (LET v == IF y = 1 THEN Append(<<1>>, 2) ELSE IF y = 2 THEN <<1, 2>> ELSE 1 IN v[1])
+  |                                                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   = help: values of several kinds come together in this place, such as lists and records
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
-VARIABLES x
-Init == x = (IF x = 2 THEN Append(<<1>>, 2) ELSE (IF x = 1 THEN <<1, 2>> ELSE 1))
-Next == x' = x
+VARIABLES y, x
+Init == y = 0 /\ x = (IF y = 2 THEN Append(<<1>>, 2) ELSE (IF y = 1 THEN <<1, 2>> ELSE 1))
+Next == UNCHANGED <<x, y>>
 \* cfg
 INIT Init
 NEXT Next
 -----
 M.tla: error: Qedo cannot change these values into the form that they need here
- --> 5:51
+ --> 5:60
   |
-5 | Init == x = (IF x = 2 THEN Append(<<1>>, 2) ELSE (IF x = 1 THEN <<1, 2>> ELSE 1))
-  |                                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+5 | Init == y = 0 /\ x = (IF y = 2 THEN Append(<<1>>, 2) ELSE (IF y = 1 THEN <<1, 2>> ELSE 1))
+  |                                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   = help: values of several kinds come together in this place, such as lists and records
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
@@ -2634,7 +2654,7 @@ M.tla: error: this never has a value
   |
 5 | Init == x = ([a |-> 1, b |-> 2].c)
   |              ^^^^^^^^^^^^^^^^^^^^
-  = help: it cannot be computed from what the modules say, so TLC most likely stops here
+  = help: the modules give it none, so TLC stops here, or finds no first state
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 RECURSIVE R(_, _)
@@ -2817,10 +2837,10 @@ INIT Init
 NEXT Next
 -----
 M.tla: error: Qedo finds values inside of values here, without an end
- --> 4:9
+ --> 4:1
   |
 4 | Init == x = ({{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{1}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}})
-  |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  | ^^^^
   = help: maybe a value holds an older one, as in `x' = {x}`. Qedo does not look at tests such as `m.type = "a"`, so it can help to name the fields of each kind of record differently
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
@@ -2926,6 +2946,9 @@ var x: map Keys_2 to int = {k: k for k in {2, 5}}
 def Other = len(Keys)
 
 def Keys = {1}
+
+action Next (unfair):
+    x = {k: k + Other for k in {2, 5}}
 
 expect "Good": always Other + len(Keys) > 0
 
@@ -4165,7 +4188,7 @@ M.tla: error: this never has a value
   |
 5 | Init == x = (f[1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1][1])
   |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  = help: it cannot be computed from what the modules say, so TLC most likely stops here
+  = help: the modules give it none, so TLC stops here, or finds no first state
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 VARIABLES x
@@ -4438,7 +4461,7 @@ NEXT Next
 model "M"
 
 var x: int = 1
-var y: bool = any
+var y: bool = true
 
 check:
     int in -2147483648..2147483647
@@ -4844,6 +4867,15 @@ var x: map 1..3 to int = {
     )
     for k in keys(f)
 }
+
+action Next (unfair):
+    k0 = 2
+    k1 = 2
+    k2 = 2
+    k3 = 2
+    k4 = 2
+    k5 = 2
+    k6 = 2
 
 check:
     int in -2147483648..2147483647
@@ -5874,4 +5906,359 @@ def G(r: Or_or_) = Or_or_ { or_: r.or_, or__2: 3 }
 
 check:
     int in -2147483648..2147483647
+=====
+VARIABLES x, y
+Init == x = 1 /\ x = 2
+Next == UNCHANGED <<x, y>>
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: the start does not say what `y` is
+ --> 3:1
+  |
+3 | Init == x = 1 /\ x = 2
+  | ^^^^
+  = help: TLC stops here too; give each variable a value with `=` or `\in`
+=====
+VARIABLES x, y
+Init == x = 1 \/ (x = 1 /\ y = 2)
+Next == UNCHANGED <<x, y>>
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: the start does not say what `y` is
+ --> 3:1
+  |
+3 | Init == x = 1 \/ (x = 1 /\ y = 2)
+  | ^^^^
+  = help: TLC stops here too; give each variable a value with `=` or `\in`
+=====
+VARIABLES x, y
+Init == (x = 1 /\ y = 2) \/ (x = 1 /\ x = 2)
+Next == UNCHANGED <<x, y>>
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: int = any of {s[0] for s in starts}
+var y: int = any of {s[1] for s in starts if s[0] == x}
+
+# ends the run with a mistake
+def no_value = first([])
+
+def starts = {(1, 2)} | ({no_value} if 1 == 2 else {})
+
+check:
+    int in -2147483648..2147483647
+=====
+VARIABLE x
+Init == x = 1
+Next == FALSE /\ x' = x
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: int = 1
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS TLC
+VARIABLES x, y
+Init == \/ x = 1 /\ y = 1
+        \/ x \in {1, 2} /\ Assert(x = 1, "bad") /\ y = 2
+        \/ x = 3 /\ Assert(1 = 2, "bad") /\ y = 3
+Next == UNCHANGED <<x, y>>
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: int = any of {s[0] for s in starts}
+var y: int = any of {s[1] for s in starts if s[0] == x}
+
+# ends the run with a mistake
+def no_value = first([])
+
+def starts = (
+    {(1, 1)}
+    | {(new_x, 2) for new_x in {1, 2} if (true if new_x == 1 else no_value)}
+    | ({(3, 3)} if (true if 1 == 2 else no_value) else {})
+)
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers
+VARIABLES x, y, v1, v2, v3, v4
+A(i) == x > i
+Init == /\ x \in 0..3 /\ y \in 0..3 /\ x + y < 5
+        /\ (IF A(0) THEN v1 \in {0, 2} ELSE v1 = 1) /\ (IF A(1) THEN v2 \in {0, 2} ELSE v2 = 1)
+        /\ (IF A(2) THEN v3 \in {0, 2} ELSE v3 = 1) /\ (IF A(3) THEN v4 \in {0, 2} ELSE v4 = 1)
+Next == UNCHANGED <<x, y, v1, v2, v3, v4>>
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: int = any of {s[0] for s in starts}
+var y: int = any of {s[1] for s in starts if s[0] == x}
+var v1: int = any of {s[2] for s in starts if s[0] == x and s[1] == y}
+var v2: int = any of {s[3] for s in starts if s[0] == x and s[1] == y and s[2] == v1}
+var v3: int = any of {
+    s[4]
+    for s in starts
+    if s[0] == x and s[1] == y and s[2] == v1 and s[3] == v2
+}
+var v4: int = any of {
+    s[5]
+    for s in starts
+    if s[0] == x and s[1] == y and s[2] == v1 and s[3] == v2 and s[4] == v3
+}
+
+def starts = starts_1 | starts_2
+
+def starts_1 = (
+    {
+        (new_x, new_y, new_v1, new_v2, new_v3, new_v4)
+        for new_x in 0..3
+        for new_y in 0..3
+        if new_x + new_y < 5 and A(0, new_x)
+        for new_v1 in {0, 2}
+        if A(1, new_x)
+        for new_v2 in {0, 2}
+        if A(2, new_x)
+        for new_v3 in {0, 2}
+        if A(3, new_x)
+        for new_v4 in {0, 2}
+    }
+    | {
+        (new_x, new_y, new_v1, new_v2, new_v3, 1)
+        for new_x in 0..3
+        for new_y in 0..3
+        if new_x + new_y < 5 and A(0, new_x)
+        for new_v1 in {0, 2}
+        if A(1, new_x)
+        for new_v2 in {0, 2}
+        if A(2, new_x)
+        for new_v3 in {0, 2}
+        if not A(3, new_x)
+    }
+    | {
+        (new_x, new_y, new_v1, new_v2, 1, new_v4)
+        for new_x in 0..3
+        for new_y in 0..3
+        if new_x + new_y < 5 and A(0, new_x)
+        for new_v1 in {0, 2}
+        if A(1, new_x)
+        for new_v2 in {0, 2}
+        if not A(2, new_x) and A(3, new_x)
+        for new_v4 in {0, 2}
+    }
+    | {
+        (new_x, new_y, new_v1, new_v2, 1, 1)
+        for new_x in 0..3
+        for new_y in 0..3
+        if new_x + new_y < 5 and A(0, new_x)
+        for new_v1 in {0, 2}
+        if A(1, new_x)
+        for new_v2 in {0, 2}
+        if not A(2, new_x) and not A(3, new_x)
+    }
+    | {
+        (new_x, new_y, new_v1, 1, new_v3, new_v4)
+        for new_x in 0..3
+        for new_y in 0..3
+        if new_x + new_y < 5 and A(0, new_x)
+        for new_v1 in {0, 2}
+        if not A(1, new_x) and A(2, new_x)
+        for new_v3 in {0, 2}
+        if A(3, new_x)
+        for new_v4 in {0, 2}
+    }
+    | {
+        (new_x, new_y, new_v1, 1, new_v3, 1)
+        for new_x in 0..3
+        for new_y in 0..3
+        if new_x + new_y < 5 and A(0, new_x)
+        for new_v1 in {0, 2}
+        if not A(1, new_x) and A(2, new_x)
+        for new_v3 in {0, 2}
+        if not A(3, new_x)
+    }
+    | {
+        (new_x, new_y, new_v1, 1, 1, new_v4)
+        for new_x in 0..3
+        for new_y in 0..3
+        if new_x + new_y < 5 and A(0, new_x)
+        for new_v1 in {0, 2}
+        if not A(1, new_x) and not A(2, new_x) and A(3, new_x)
+        for new_v4 in {0, 2}
+    }
+    | {
+        (new_x, new_y, new_v1, 1, 1, 1)
+        for new_x in 0..3
+        for new_y in 0..3
+        if new_x + new_y < 5 and A(0, new_x)
+        for new_v1 in {0, 2}
+        if not A(1, new_x) and not A(2, new_x) and not A(3, new_x)
+    }
+    | {
+        (new_x, new_y, 1, new_v2, new_v3, new_v4)
+        for new_x in 0..3
+        for new_y in 0..3
+        if new_x + new_y < 5 and not A(0, new_x) and A(1, new_x)
+        for new_v2 in {0, 2}
+        if A(2, new_x)
+        for new_v3 in {0, 2}
+        if A(3, new_x)
+        for new_v4 in {0, 2}
+    }
+    | {
+        (new_x, new_y, 1, new_v2, new_v3, 1)
+        for new_x in 0..3
+        for new_y in 0..3
+        if new_x + new_y < 5 and not A(0, new_x) and A(1, new_x)
+        for new_v2 in {0, 2}
+        if A(2, new_x)
+        for new_v3 in {0, 2}
+        if not A(3, new_x)
+    }
+)
+
+def A(i: int, new_x: int) = new_x > i
+
+def starts_2 = (
+    {
+        (new_x, new_y, 1, new_v2, 1, new_v4)
+        for new_x in 0..3
+        for new_y in 0..3
+        if new_x + new_y < 5 and not A(0, new_x) and A(1, new_x)
+        for new_v2 in {0, 2}
+        if not A(2, new_x) and A(3, new_x)
+        for new_v4 in {0, 2}
+    }
+    | {
+        (new_x, new_y, 1, new_v2, 1, 1)
+        for new_x in 0..3
+        for new_y in 0..3
+        if new_x + new_y < 5 and not A(0, new_x) and A(1, new_x)
+        for new_v2 in {0, 2}
+        if not A(2, new_x) and not A(3, new_x)
+    }
+    | {
+        (new_x, new_y, 1, 1, new_v3, new_v4)
+        for new_x in 0..3
+        for new_y in 0..3
+        if new_x + new_y < 5 and not A(0, new_x) and not A(1, new_x) and A(2, new_x)
+        for new_v3 in {0, 2}
+        if A(3, new_x)
+        for new_v4 in {0, 2}
+    }
+    | {
+        (new_x, new_y, 1, 1, new_v3, 1)
+        for new_x in 0..3
+        for new_y in 0..3
+        if new_x + new_y < 5 and not A(0, new_x) and not A(1, new_x) and A(2, new_x)
+        for new_v3 in {0, 2}
+        if not A(3, new_x)
+    }
+    | {
+        (new_x, new_y, 1, 1, 1, new_v4)
+        for new_x in 0..3
+        for new_y in 0..3
+        if (
+            new_x + new_y < 5
+            and not A(0, new_x)
+            and not A(1, new_x)
+            and not A(2, new_x)
+            and A(3, new_x)
+        )
+        for new_v4 in {0, 2}
+    }
+    | {
+        (new_x, new_y, 1, 1, 1, 1)
+        for new_x in 0..3
+        for new_y in 0..3
+        if (
+            new_x + new_y < 5
+            and not A(0, new_x)
+            and not A(1, new_x)
+            and not A(2, new_x)
+            and not A(3, new_x)
+        )
+    }
+)
+
+check:
+    int in -2147483648..2147483647
+=====
+VARIABLES x, y
+Init == (x \in {} /\ x = 2) \/ (x = 1 /\ y = 1)
+Next == UNCHANGED <<x, y>>
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+var x: int = any of {s[0] for s in starts}
+var y: int = any of {s[1] for s in starts if s[0] == x}
+
+# ends the run with a mistake
+def no_value = first([])
+
+def starts = {(1, 1)} | {no_value for new_x in {} if no_value}
+
+check:
+    int in -2147483648..2147483647
+=====
+EXTENDS Integers, Sequences
+VARIABLES x, a, b, c, d, e, f
+Init == /\ x \in {<<>>, <<1>>} /\ a = Len(x) /\ a > 0
+        /\ b = <<1, TRUE>> /\ c = {a, 2} /\ d = [n |-> 1, on |-> TRUE]
+        /\ e = [i \in 1..2 |-> i] /\ f \in [1..2 -> 0..1]
+Next == UNCHANGED <<x, a, b, c, d, e, f>>
+\* cfg
+INIT Init
+NEXT Next
+-----
+model "M"
+
+type N_on = { n: int, on_: bool }
+
+var x: list of int = any of {[], [1]}
+var a: int = len(x)
+var b: (int, bool) = (1, true)
+var c: set of int = {a, 2}
+var d: N_on = N_on { n: 1, on_: true }
+var e: map 1..2 to int = {i: i for i in 1..2}
+var f: map 1..2 to int = any of {f_2 for f_2 in maps(1..2, 0..1) if a > 0}
+
+check:
+    int in -2147483648..2147483647
+=====
+VARIABLE x
+Init == x = 1
+Next == x' = x
+Inv == [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> x]]]]]]]]]]]]]]]]]]]]]]]]]]]]]] # [a |-> 1]
+\* cfg
+INIT Init
+NEXT Next
+INVARIANT Inv
+-----
+M.tla: error: this has too many values inside of values
+ --> 5:211
+  |
+5 | Inv == [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> x]]]]]]]]]]]]]]]]]]]]]]]]]]]]]] # [a |-> 1]
+  |                                                                                                                                                                                                                   ^^^^^^^^^
+  = help: Qedo needs a type for them, so write it with fewer brackets
 =====

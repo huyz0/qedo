@@ -935,27 +935,27 @@ NEXT Next
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
-VARIABLES x
-Init == x = ((IF x = 1 THEN 1 ELSE "a") \in STRING)
-Next == x' = x
+VARIABLES y, x
+Init == y = 0 /\ x = ((IF y = 1 THEN 1 ELSE "a") \in STRING)
+Next == UNCHANGED <<x, y>>
 \* cfg
 INIT Init
 NEXT Next
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
-VARIABLES x
-Init == x = ((IF x = 1 THEN 1 ELSE "a") \in Nat)
-Next == x' = x
+VARIABLES y, x
+Init == y = 0 /\ x = ((IF y = 1 THEN 1 ELSE "a") \in Nat)
+Next == UNCHANGED <<x, y>>
 \* cfg
 INIT Init
 NEXT Next
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
-VARIABLES x
-Init == x = ((IF x = 1 THEN 1 ELSE {}) \in SUBSET Nat)
-Next == x' = x
+VARIABLES y, x
+Init == y = 0 /\ x = ((IF y = 1 THEN 1 ELSE {}) \in SUBSET Nat)
+Next == UNCHANGED <<x, y>>
 \* cfg
 INIT Init
 NEXT Next
@@ -1016,36 +1016,36 @@ NEXT Next
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
-VARIABLES x
-Init == x = ((IF x = 1 THEN 1 ELSE <<1, 2>>) \in Nat \X Nat)
-Next == x' = x
+VARIABLES y, x
+Init == y = 0 /\ x = ((IF y = 1 THEN 1 ELSE <<1, 2>>) \in Nat \X Nat)
+Next == UNCHANGED <<x, y>>
 \* cfg
 INIT Init
 NEXT Next
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
-VARIABLES x
-Init == x = ((IF x = 1 THEN 1 ELSE <<1, 2>>) \in Seq(Nat))
-Next == x' = x
+VARIABLES y, x
+Init == y = 0 /\ x = ((IF y = 1 THEN 1 ELSE <<1, 2>>) \in Seq(Nat))
+Next == UNCHANGED <<x, y>>
 \* cfg
 INIT Init
 NEXT Next
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
-VARIABLES x
-Init == x = ((IF x = 1 THEN 1 ELSE <<1, 2>>) \in [1..2 -> Nat])
-Next == x' = x
+VARIABLES y, x
+Init == y = 0 /\ x = ((IF y = 1 THEN 1 ELSE <<1, 2>>) \in [1..2 -> Nat])
+Next == UNCHANGED <<x, y>>
 \* cfg
 INIT Init
 NEXT Next
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
-VARIABLES x
-Init == x = ((IF x = 1 THEN 1 ELSE [a |-> 1]) \in [a : Nat])
-Next == x' = x
+VARIABLES y, x
+Init == y = 0 /\ x = ((IF y = 1 THEN 1 ELSE [a |-> 1]) \in [a : Nat])
+Next == UNCHANGED <<x, y>>
 \* cfg
 INIT Init
 NEXT Next
@@ -1340,9 +1340,9 @@ NEXT Next
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
-VARIABLES x
-Init == x = (<<1, {1}>>[x])
-Next == x' = x
+VARIABLES y, x
+Init == y \in {1, 2} /\ x = (<<1, {1}>>[y])
+Next == UNCHANGED <<x, y>>
 \* cfg
 INIT Init
 NEXT Next
@@ -1376,18 +1376,18 @@ NEXT Next
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
-VARIABLES x
-Init == x = (LET v == IF x = 1 THEN Append(<<1>>, 2) ELSE IF x = 2 THEN <<1, 2>> ELSE 1 IN v[1])
-Next == x' = x
+VARIABLES y, x
+Init == y = 0 /\ x = (LET v == IF y = 1 THEN Append(<<1>>, 2) ELSE IF y = 2 THEN <<1, 2>> ELSE 1 IN v[1])
+Next == UNCHANGED <<x, y>>
 \* cfg
 INIT Init
 NEXT Next
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
-VARIABLES x
-Init == x = (IF x = 2 THEN Append(<<1>>, 2) ELSE (IF x = 1 THEN <<1, 2>> ELSE 1))
-Next == x' = x
+VARIABLES y, x
+Init == y = 0 /\ x = (IF y = 2 THEN Append(<<1>>, 2) ELSE (IF y = 1 THEN <<1, 2>> ELSE 1))
+Next == UNCHANGED <<x, y>>
 \* cfg
 INIT Init
 NEXT Next
@@ -2185,3 +2185,78 @@ Next == UNCHANGED x
 \* cfg
 INIT Init
 NEXT Next
+=====
+VARIABLES x, y
+Init == x = 1 /\ x = 2
+Next == UNCHANGED <<x, y>>
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLES x, y
+Init == x = 1 \/ (x = 1 /\ y = 2)
+Next == UNCHANGED <<x, y>>
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLES x, y
+Init == (x = 1 /\ y = 2) \/ (x = 1 /\ x = 2)
+Next == UNCHANGED <<x, y>>
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLE x
+Init == x = 1
+Next == FALSE /\ x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS TLC
+VARIABLES x, y
+Init == \/ x = 1 /\ y = 1
+        \/ x \in {1, 2} /\ Assert(x = 1, "bad") /\ y = 2
+        \/ x = 3 /\ Assert(1 = 2, "bad") /\ y = 3
+Next == UNCHANGED <<x, y>>
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers
+VARIABLES x, y, v1, v2, v3, v4
+A(i) == x > i
+Init == /\ x \in 0..3 /\ y \in 0..3 /\ x + y < 5
+        /\ (IF A(0) THEN v1 \in {0, 2} ELSE v1 = 1) /\ (IF A(1) THEN v2 \in {0, 2} ELSE v2 = 1)
+        /\ (IF A(2) THEN v3 \in {0, 2} ELSE v3 = 1) /\ (IF A(3) THEN v4 \in {0, 2} ELSE v4 = 1)
+Next == UNCHANGED <<x, y, v1, v2, v3, v4>>
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLES x, y
+Init == (x \in {} /\ x = 2) \/ (x = 1 /\ y = 1)
+Next == UNCHANGED <<x, y>>
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences
+VARIABLES x, a, b, c, d, e, f
+Init == /\ x \in {<<>>, <<1>>} /\ a = Len(x) /\ a > 0
+        /\ b = <<1, TRUE>> /\ c = {a, 2} /\ d = [n |-> 1, on |-> TRUE]
+        /\ e = [i \in 1..2 |-> i] /\ f \in [1..2 -> 0..1]
+Next == UNCHANGED <<x, a, b, c, d, e, f>>
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLE x
+Init == x = 1
+Next == x' = x
+Inv == [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> [a |-> x]]]]]]]]]]]]]]]]]]]]]]]]]]]]]] # [a |-> 1]
+\* cfg
+INIT Init
+NEXT Next
+INVARIANT Inv

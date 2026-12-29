@@ -15,6 +15,8 @@ use models::{flatten_text, split};
 use qedo_checker::Verdict;
 use qedo_tla::flat::*;
 use qedo_tla::names::*;
+use qedo_tla::steps;
+use qedo_tla::time;
 use qedo_tla::to_qedo::write;
 use qedo_tla::types::Part;
 use std::collections::BTreeMap;
@@ -83,13 +85,16 @@ fn one(name: &str, value: &str, find: &dyn Fn(&str) -> Option<String>, config: &
         "Terms" => Some(module.replace("MODULE M ", "MODULE Terms ")),
         _ => find(file),
     };
-    let spec = flatten_text(
+    let mut spec = flatten_text(
         &find,
         &format!("{config}\nCONSTANTS\n{set}\nINVARIANT Same\n"),
     )
     .unwrap();
     let start = starts(&spec).remove(name).expect("it has a start");
-    match write(&spec, "M", &[start], &[]) {
+    // The model has only this one.
+    let symbols = &spec.symbols;
+    spec.variables.retain(|id| symbols[id.at()].name == name);
+    match only(&mut spec, &[start]) {
         Ok(text) => text,
         Err(problem) => problem.render(),
     }
@@ -188,16 +193,33 @@ fn clashes() {
     compare("types/clashes", 21);
 }
 
+/// The model without its steps.
+fn only(spec: &mut Spec, init: &[Part]) -> Result<String, Problem> {
+    spec.check_deadlock = false;
+    let starts = steps::starts(spec, init)?;
+    write(spec, "M", &starts, &[])
+}
+
+/// The whole model.
+fn model(spec: &mut Spec) -> Result<String, Problem> {
+    let time = time::read(spec)?;
+    let starts = steps::starts(spec, &time.init)?;
+    let next = &time.next.expect("it has steps").action;
+    let steps = steps::plain(spec, next)?;
+    write(spec, "M", &starts, &steps)
+}
+
 /// The blocks of `tests/to_qedo.txt`, each followed by what is written for it.
 #[test]
 fn models() {
     let blocks = fs::read_to_string(folder("to_qedo.txt")).unwrap();
     let mut out = String::new();
     for block in blocks.split("=====\n") {
-        let spec = split(block).unwrap_or_else(|message| panic!("{block}\n{message}"));
-        let (starts, steps) = parts::parts(&spec);
-        let result = match write(&spec, "M", &starts, &steps) {
+        let mut spec = split(block).unwrap_or_else(|message| panic!("{block}\n{message}"));
+        let result = match model(&mut spec) {
             Ok(text) => {
+                // Most of these are about values.
+                let text = text.replace("action Next (unfair):\n    when true\n\n", "");
                 let result = qedo_core::parser::parse(&text);
                 assert!(!result.has_errors(), "{text}\n{:?}", result.diagnostics);
                 let result = qedo_checker::compile::compile(&text, &result.model);
@@ -211,15 +233,30 @@ fn models() {
     golden(&folder("to_qedo.out"), &out);
 }
 
+/// Without a behavior, there are only assumptions to check.
+#[test]
+fn assumptions() {
+    let spec = split("EXTENDS Integers\nASSUME 1 + 1 = 2\n\\* cfg\n").unwrap();
+    let text = write(&spec, "M", &[], &[]).unwrap_or_else(|one| panic!("{}", one.render()));
+    assert!(text.contains("\"assumption\": 1 + 1 == 2"), "{text}");
+    let spec = split("N == 1\n\\* cfg\n").unwrap();
+    let text = write(&spec, "M", &[], &[]).unwrap_or_else(|one| panic!("{}", one.render()));
+    assert_eq!(text, "model \"M\"\n\ncheck:\n    deadlock off\n");
+    let spec = split("Inv == 1 = 2\n\\* cfg\nINVARIANT Inv\n").unwrap();
+    let text = write(&spec, "M", &[], &[]).unwrap_or_else(|one| panic!("{}", one.render()));
+    assert!(text.contains("expect \"Inv\": always 1 == 2"), "{text}");
+    assert!(qedo_checker::check(&text).is_ok());
+}
+
 /// The model with one variable that starts with `value`, or the message.
 fn start_with(defs: &str, value: &str) -> String {
     let text = format!(
         "EXTENDS Integers, Sequences, TLC\n{defs}\nVARIABLE x\nInit == x = ({value})\nNext == x' = x\n\
          \\* cfg\nINIT Init\nNEXT Next\n"
     );
-    let spec = split(&text).unwrap();
-    let (starts, steps) = parts::parts(&spec);
-    write(&spec, "M", &starts, &steps).unwrap_or_else(|problem| problem.render())
+    let mut spec = split(&text).unwrap();
+    let (starts, _) = parts::parts(&spec);
+    only(&mut spec, &starts).unwrap_or_else(|problem| problem.render())
 }
 
 /// How long lines are broken: each kind of expression with longer and longer names. `tests/lines.out`
@@ -251,9 +288,9 @@ fn lines() {
                  CONSTANTS\n{a} = 1\n{b} = 2\n{c} = 3\n{s} = {{1, 2, 3}}\nINIT Init\nNEXT Next\n",
                 words.concat()
             );
-            let spec = split(&text).unwrap_or_else(|message| panic!("{text}\n{message}"));
-            let (starts, steps) = parts::parts(&spec);
-            let text = write(&spec, "M", &starts, &steps).unwrap_or_else(|one| one.render());
+            let mut spec = split(&text).unwrap_or_else(|message| panic!("{text}\n{message}"));
+            let (starts, _) = parts::parts(&spec);
+            let text = only(&mut spec, &starts).unwrap_or_else(|one| one.render());
             let result = qedo_core::parser::parse(&text);
             assert!(!result.has_errors(), "{text}\n{:?}", result.diagnostics);
             let start = text.find("var x").unwrap_or_else(|| panic!("{text}"));

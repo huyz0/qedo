@@ -73,6 +73,8 @@ pub struct Locals {
     global: Taken,
     /// All that were given.
     given: RefCell<HashSet<String>>,
+    /// What gets into the text only after the names are chosen. No loop may hide a name in it.
+    later: RefCell<Option<Code>>,
 }
 
 impl Locals {
@@ -80,13 +82,24 @@ impl Locals {
         Locals {
             global: global.clone(),
             given: RefCell::default(),
+            later: RefCell::default(),
         }
+    }
+
+    /// Keeps the names in `code` free until the next call.
+    pub fn keep_free(&self, code: Option<Code>) {
+        *self.later.borrow_mut() = code;
     }
 
     /// A name for a new loop around these that none of them uses.
     pub fn fresh(&self, word: &str, around: &[&Code]) -> Rc<str> {
         let is_free = |name: &str| {
-            let is_used = around.iter().any(|code| code.uses(name));
+            let later = self.later.borrow();
+            let is_used = around
+                .iter()
+                .copied()
+                .chain(&*later)
+                .any(|code| code.uses(name));
             !is_used && !self.global.has(name)
         };
         let names = iter::once(word.to_string()).chain((2..).map(|at| format!("{word}_{at}")));

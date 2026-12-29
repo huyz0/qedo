@@ -1,0 +1,923 @@
+\* TLC: 6 states
+EXTENDS Integers
+VARIABLES a, b, c
+Init == a = 1 /\ b = 2 /\ c = 3
+Swap == a' = b /\ b' = a /\ UNCHANGED c
+Turn == a' = b /\ b' = c /\ c' = a
+Next == Swap \/ Turn
+\* cfg
+INIT Init
+NEXT Next
+-----
+var a: int = 1
+var b: int = 2
+var c: int = 3
+
+action Swap (unfair):
+    a = b
+    b = was a
+
+action Turn (unfair):
+    a = b
+    b = c
+    c = was a
+
+=====
+\* TLC: 192 states
+EXTENDS Integers, Sequences
+VARIABLES n, m, s, l
+Init == n = 9 /\ m = 1 /\ s = {} /\ l = <<>>
+Down == n > 3 /\ n' = n - 1 - m /\ m' = m /\ UNCHANGED <<s, l>>
+Up == n < 12 /\ n' = n + 1 + m /\ UNCHANGED <<m, s, l>>
+Mixed == n = 12 /\ n' = n + 1 - m /\ m' = m - 1 /\ UNCHANGED <<s, l>>
+Sets == m = 1 /\ s' = (s \cup {n}) \ {9} /\ l' = l \o <<>> /\ UNCHANGED <<n, m>>
+Lists == Len(l) < 1 /\ m = 0 /\ l' = l \o <<n>> /\ s' = s \ {n} /\ UNCHANGED <<n, m>>
+Next == Down \/ Up \/ Mixed \/ Sets \/ Lists
+Small == n \in 0..13 /\ s \subseteq 0..13
+\* cfg
+INIT Init
+NEXT Next
+INVARIANT Small
+CHECK_DEADLOCK FALSE
+-----
+var n: int = 9
+var m: int = 1
+var s: set of int = {}
+var l: list of int = []
+
+action Down (unfair):
+    when n > 3
+    n = n - 1 - m
+
+action Up (unfair):
+    when n < 12
+    n += 1 + m
+
+action Mixed (unfair):
+    when n == 12
+    n += 1 - m
+    m -= 1
+
+action Sets (unfair):
+    when m == 1
+    s = s | {n} - {9}
+    l = l + []
+
+action Lists (unfair):
+    when len(l) < 1
+    when m == 0
+    l = l + [n]
+    s = s - {n}
+
+expect "Small": always n in 0..13 and s subset of 0..13
+
+    deadlock off
+=====
+\* TLC: 648 states
+EXTENDS Integers
+CONSTANTS P, Max
+VARIABLES f, r, at
+Init == f = [p \in P |-> 0] /\ r = [p \in P |-> [n |-> 0, on |-> FALSE]] /\ at = 1
+Both(p) == f' = [f EXCEPT ![p] = (@ + r[p].n) % 3, ![3 - p] = 1] /\ r' = [r EXCEPT ![p].n = f[p], ![p].on = ~@] /\ UNCHANGED at
+Chain == f' = [f EXCEPT ![1] = 2, ![2] = f[1]] /\ UNCHANGED <<r, at>>
+Own == f[1] \in P /\ f' = [f EXCEPT ![f[1]] = 0] /\ UNCHANGED <<r, at>>
+Key == at' = 3 - at /\ f' = [f EXCEPT ![at] = 2] /\ UNCHANGED r
+None(p) == f' = [f EXCEPT ![p] = 0] /\ UNCHANGED <<r, at>>
+Next == (\E p \in P : Both(p)) \/ Chain \/ Own \/ Key \/ \E p \in 1..Max : None(p)
+\* cfg
+CONSTANTS
+  P = {1, 2}
+  Max = 4
+INIT Init
+NEXT Next
+-----
+const P = 1..2
+const Max = 4
+type N_on = { n: int, on_: bool }
+
+var f: map P to int = {p: 0 for p in P}
+var r: map P to N_on = {p: N_on { n: 0, on_: false } for p in P}
+var at: int = 1
+
+action Both(p: P) (unfair):
+    f = {k: 1 if k == 3 - p else (f[p] + r[p].n) mod 3 if k == p else f[k] for k in keys(f)}
+    r[p].n = was f[p]
+    r[p].on_ = not r[p].on_
+
+action Chain (unfair):
+    f = {k: f[1] if k == 2 else 2 if k == 1 else f[k] for k in keys(f)}
+
+action Own (unfair):
+    when f[1] in P
+    f = {k: 0 if k == f[1] else f[k] for k in keys(f)}
+
+action Key (unfair):
+    f = {k: 2 if k == at else f[k] for k in keys(f)}
+    at = 3 - at
+
+action None(p: 1..Max) (unfair):
+    f = {k: 0 if k == p else f[k] for k in keys(f)}
+
+=====
+\* TLC: 57 states
+EXTENDS Integers
+CONSTANTS P, Q
+VARIABLES n, seen, p
+Init == n = 0 /\ seen = {} /\ p = 0
+Pair == \E a \in P, b \in Q : a # b /\ seen' = {<<a, b>>} /\ UNCHANGED <<n, p>>
+Tuples == \E <<a, b>> \in P \X {1, 2} : n' = b /\ seen' = {<<a, a>>} /\ p' = p
+Inner == \E a \in P : \E b \in {a} : \E b2 \in {q \in Q : q # b} : seen' = seen \ {<<a, b2>>} /\ n' = 0 /\ p' = p
+Seen == \E t \in seen : \E n1 \in 0..n : n' = n1 /\ p' = n1 /\ UNCHANGED seen
+Next == Pair \/ Tuples \/ Inner \/ Seen
+\* cfg
+CONSTANTS
+  P = {a1, a2}
+  Q = {a1, a2, a3}
+INIT Init
+NEXT Next
+-----
+const P = {a1, a2}
+type Q = a1 | a2 | a3
+
+var n: int = 0
+var seen: set of (Q, Q) = {}
+var p: int = 0
+
+action Pair(a: P, b: Q) (unfair):
+    when a != b
+    seen = {(a, b)}
+
+action Tuples (unfair):
+    pick ab from {(a, a_2) for a in P for a_2 in {1, 2}}
+    n = ab[1]
+    seen = {(ab[0], ab[0])}
+
+action Inner(a: P) (unfair):
+    let b = a
+    pick b2 from {q for q in Q if q != b}
+    seen = seen - {(a, b2)}
+    n = 0
+
+action Seen (unfair):
+    pick t from seen
+    pick n1 from 0..n
+    n = n1
+    p = n1
+
+=====
+\* TLC: 10 states
+EXTENDS Integers
+VARIABLES pick, when, n
+total == pick + when
+new_n == 1
+action(i) == pick' = i /\ when' = total % 3 /\ n' = total % 2
+Step == \E n1 \in 0..1 : action(n1)
+Step_2 == \E i \in 0..1, j \in 0..1 : when = 1 /\ n' = i /\ n' = j /\ when' = n' + new_n /\ pick' = 0
+Next == Step \/ (when = 0 /\ Step) \/ Step_2 \/ (n = 1 /\ UNCHANGED <<pick, when, n>>)
+Init == pick = 0 /\ when = 0 /\ n = 0
+\* cfg
+INIT Init
+NEXT Next
+-----
+var pick_: int = 0
+var when_: int = 0
+var n: int = 0
+
+def total = pick_ + when_
+
+def New_n = 1
+
+action action_(n1: 0..1) (unfair):
+    n = total mod 2
+    when_ = total mod 3
+    pick_ = n1
+
+action Action_ (unfair):
+    when when_ == 0
+    pick n1 from 0..1
+    n = total mod 2
+    when_ = total mod 3
+    pick_ = n1
+
+action Step_2(i: 0..1, j: 0..1) (unfair):
+    when when_ == 1
+    let new_n = i
+    when new_n == j
+    n = new_n
+    when_ = new_n + New_n
+    pick_ = 0
+
+action Next (unfair):
+    when n == 1
+
+=====
+\* TLC: 14 states
+EXTENDS Integers
+VARIABLES x, y, z
+vars == <<x, y, z>>
+Ifs ==
+  /\ IF x = 0 THEN x' = 1 ELSE IF x = 1 THEN x' = y ELSE UNCHANGED x
+  /\ IF y > x THEN UNCHANGED y ELSE y' = x
+  /\ z' = x + y
+Cases == CASE x = 0 -> x' = 2 /\ y' = x' /\ z' = z
+           [] y = 1 -> x' = z /\ y' = x /\ z' = 0
+           [] OTHER -> UNCHANGED vars
+Next == [Ifs]_vars \/ (z < 3 /\ Cases)
+Init == x = 0 /\ y = 0 /\ z = 0
+\* cfg
+INIT Init
+NEXT Next
+-----
+var x: int = 0
+var y: int = 0
+var z: int = 0
+
+action Ifs (unfair):
+    z = x + y
+    if x == 0:
+        x = 1
+    elif x == 1:
+        x = y
+    if was (not y > x):
+        y = was x
+
+action Next (unfair):
+    when true
+
+action Cases (unfair):
+    when z < 3
+    if x == 0:
+        x = 2
+        y = 2
+    elif y == 1:
+        y = x
+        x = z
+        z = 0
+
+=====
+\* TLC: stops
+EXTENDS Integers, TLC
+VARIABLES x, y
+Init == x = 0 /\ y = 0
+Go == x < 3 /\ x' = x + 1 /\ Assert(x' < 3, "x has \"3\"") /\ y' = y
+Next == Go
+\* cfg
+INIT Init
+NEXT Next
+-----
+var x: int = 0
+var y: int = 0
+
+action Go (unfair):
+    when x < 3
+    let new_x = x + 1
+    assert new_x < 3, "x has \"3\""
+    x = new_x
+
+=====
+\* TLC: stops
+EXTENDS Integers
+VARIABLES x, y
+Init == x = 0 /\ y = 0
+Next == y' = 0 /\ CASE x = 0 -> x' = 1 [] x = 1 -> x' = 2
+\* cfg
+INIT Init
+NEXT Next
+-----
+var x: int = 0
+var y: int = 0
+
+action Next (unfair):
+    if x == 0:
+        x = 1
+    elif x == 1:
+        x = 2
+    else:
+        fail "none of the conditions of this `CASE` is true"
+    y = 0
+
+=====
+\* TLC: stops
+EXTENDS Integers
+VARIABLES x, y
+Init == x = 0 /\ y = 0
+Next == x < 2 /\ x' = x + 1 /\ (x = 0 => y' = 0)
+\* cfg
+INIT Init
+NEXT Next
+-----
+var x: int = 0
+var y: int = 0
+
+action Next (unfair):
+    when x < 2
+    when x == 0
+    x += 1
+    y = 0
+
+action Next_2 (unfair):
+    when x < 2
+    when x != 0
+    fail "the step does not say what `y` becomes"
+
+=====
+\* TLC: 3 states, deadlock
+EXTENDS Integers
+VARIABLES x
+Init == x = 0
+Next == x < 2 /\ x' = x + 1
+\* cfg
+INIT Init
+NEXT Next
+-----
+var x: int = 0
+
+action Next (unfair):
+    when x < 2
+    x += 1
+
+=====
+\* TLC: 4 states
+EXTENDS Integers
+CONSTANT P
+VARIABLES last, f, n, m
+TypeOK == f \in [P -> 0..2] /\ n \in 0..3 /\ m \in BOOLEAN /\ last \in P
+Free == \A p \in P : f[p] # 1
+Init == TypeOK /\ Free /\ n = f[last] /\ m = (n > 0) /\ f[last] = 0
+Next == UNCHANGED <<last, f, n, m>>
+\* cfg
+CONSTANT P = {p, q}
+INIT Init
+NEXT Next
+-----
+type P = p | q
+
+var f: map P to int = any of {f_2 for f_2 in maps(P, 0..2) if Free(f_2)}
+var last_: P = any of P
+var n: int = any of {n_2 for n_2 in 0..3 if n_2 == f[last_]}
+var m: bool = any of {m_2 for m_2 in {false, true} if m_2 == (n > 0) and f[last_] == 0}
+
+def Free(new_f: map P to int) = all p_2 in P: new_f[p_2] != 1
+
+action Next (unfair):
+    when true
+
+=====
+\* TLC: 2 states
+EXTENDS Integers
+VARIABLES a, b, c
+Sum == b + c
+Init == c \in {1, 2} /\ b = 6 \div c /\ a = b * c + Sum
+Next == UNCHANGED <<a, b, c>>
+\* cfg
+INIT Init
+NEXT Next
+-----
+var c: int = any of {1, 2}
+var b: int = divide(6, c)
+var a: int = b * c + Sum(c, b)
+
+# divides and rounds down
+def divide(a: int, b: int) = (a - a mod b) / b if b > 0 else divide(-a, -b) if b < 0 else a / b
+
+def Sum(new_c: int, new_b: int) = new_b + new_c
+
+action Next (unfair):
+    when true
+
+=====
+\* TLC: 6 states
+EXTENDS Integers
+VARIABLES a, b, c
+Sum == b + c
+Init == c \in 0..2 /\ c > 0 /\ b \in {6 \div c, 0} /\ Sum > 1 /\ a = Sum
+Next == a' = Sum /\ b' = 0 /\ c' = c
+\* cfg
+INIT Init
+NEXT Next
+-----
+var c: int = any of {c_2 for c_2 in 0..2 if c_2 > 0}
+var b: int = any of {b_2 for b_2 in {divide(6, c), 0} if Sum(c, b_2) > 1}
+var a: int = Sum(c, b)
+
+# divides and rounds down
+def divide(a: int, b: int) = (a - a mod b) / b if b > 0 else divide(-a, -b) if b < 0 else a / b
+
+def Sum(new_c: int, new_b: int) = new_b + new_c
+
+def Sum_2 = b + c
+
+action Next (unfair):
+    a = Sum_2
+    b = 0
+
+=====
+\* TLC: 1 states
+EXTENDS Integers
+VARIABLES s, x
+Init == \E n \in 0..2, <<s1, t>> \in {1, 2} \X {5, 6} : n < s1 /\ (\E m \in {n + t} : x = m /\ m > 6) /\ s = {n, s1}
+Next == UNCHANGED <<s, x>>
+\* cfg
+INIT Init
+NEXT Next
+-----
+var s: set of int = any of {s_2[0] for s_2 in starts}
+var x: int = any of {s_2[1] for s_2 in starts if s_2[0] == s}
+
+def starts = {
+    ({n, s1t[0]}, m)
+    for n in 0..2
+    for s1t in {(a, a_2) for a in {1, 2} for a_2 in {5, 6}}
+    if n < s1t[0]
+    for m in {n + s1t[1]}
+    if m > 6
+}
+
+action Next (unfair):
+    when true
+
+=====
+\* TLC: 5 states
+EXTENDS Integers
+CONSTANT N
+VARIABLES x, y, z
+Init ==
+  /\ z = N
+  /\ \/ x = 0 /\ y = 1
+     \/ x = 1 /\ y = z
+     \/ N = 2 /\ y \in {5, 6} /\ x = y + 1
+     \/ IF N = 2 THEN y = 3 /\ x = y ELSE x = 1
+     \/ N # 2 /\ CASE N = 1 -> x = 1
+Next == UNCHANGED <<x, y, z>>
+\* cfg
+CONSTANT N = 2
+INIT Init
+NEXT Next
+-----
+const N = 2
+
+var x: int = any of {s[0] for s in starts}
+var y: int = any of {s[1] for s in starts if s[0] == x}
+var z: int = any of {s[2] for s in starts if s[0] == x and s[1] == y}
+
+# ends the run with a mistake
+def no_value = first([])
+
+def starts = (
+    {(0, 1, N)}
+    | {(1, new_z, new_z) for new_z in {N}}
+    | ({(new_y + 1, new_y, N) for new_y in {5, 6}} if N == 2 else {})
+    | ({(3, 3, N)} if N == 2 else {})
+    | ({no_value} if N != 2 else {})
+    | ({no_value} if N != 2 and N == 1 else {})
+    | ({no_value} if N != 2 and N != 1 else {})
+)
+
+action Next (unfair):
+    when true
+
+=====
+\* TLC: 4 states
+EXTENDS Integers
+VARIABLES x
+Init == x = 5 \/ x \in {1, 2} \/ (x = 5 /\ x > 3) \/ x = 7
+Next == UNCHANGED x
+\* cfg
+INIT Init
+NEXT Next
+-----
+var x: int = any of starts
+
+def starts = {5, 7} | {1, 2} | ({5} if 5 > 3 else {})
+
+action Next (unfair):
+    when true
+
+=====
+\* TLC: stops
+EXTENDS Integers
+CONSTANT N
+VARIABLES x, y
+Init == y = 0 /\ CASE N = 1 -> x = 1 [] N = 3 -> x = 2
+Next == UNCHANGED <<x, y>>
+\* cfg
+CONSTANT N = 2
+INIT Init
+NEXT Next
+-----
+const N = 2
+
+var x: int = any of {s[0] for s in starts}
+var y: int = any of {s[1] for s in starts if s[0] == x}
+
+# ends the run with a mistake
+def no_value = first([])
+
+def starts = (
+    ({(1, 0)} if N == 1 else {})
+    | ({(2, 0)} if N != 1 and N == 3 else {})
+    | ({no_value} if N != 1 and N != 3 else {})
+)
+
+action Next (unfair):
+    when true
+
+=====
+\* TLC: 1947 states
+EXTENDS Integers
+VARIABLES x, y, a, f, old
+RECURSIVE Rec(_)
+Rec(n) == IF n = 0 THEN x ELSE Rec(n - 1) + y
+Init == x = 0 /\ y = 1 /\ a = 0 /\ f = [i \in 0..1 |-> i] /\ old = <<0, 0>>
+Names == \E p \in 0..1 :
+  /\ x' = y
+  /\ y' = (LET l == Rec(1) IN l + l) % 3
+  /\ f' = [f EXCEPT ![p] = (LET l == Rec(1) IN l + l + @) % 3]
+  /\ old' = <<x, y>>
+  /\ UNCHANGED a
+Twice == \E p \in 0..1 :
+  /\ a' = (a + 1) % 3
+  /\ x' = (x + a) % 3
+  /\ y' = f[0]
+  /\ f' = [f EXCEPT ![1] = (@ + 1) % 3, ![p] = (@ + a + (LET l == Rec(1) IN l + l + @)) % 3]
+  /\ UNCHANGED old
+Inside == \E p \in 0..1 :
+  /\ x' = (f[0] + x) % 2
+  /\ IF y = 1 THEN f' = [f EXCEPT ![0] = (@ + 1) % 3, ![p] = (@ + x) % 3] /\ y' = f[0]
+     ELSE f' = [f EXCEPT ![1] = @ + 1 - x] /\ y' = f[1]
+  /\ a' = x
+  /\ old' = <<f[0], f[1]>>
+Next == f[0] < 3 /\ f[1] < 3 /\ (Names \/ Twice \/ (x < 2 /\ Inside))
+\* cfg
+INIT Init
+NEXT Next
+CHECK_DEADLOCK FALSE
+-----
+var x: int = 0
+var y: int = 1
+var a: int = 0
+var f: map 0..1 to int = {i: i for i in 0..1}
+var old: (int, int) = (0, 0)
+
+def Rec(n: int) = x if n == 0 else Rec(n - 1) + y
+
+def L = Rec(1)
+
+action Names (unfair):
+    when f[0] < 3
+    when f[1] < 3
+    pick p from 0..1
+    f[p] = [(l + l + f[p]) mod 3 for l in [Rec(1)]][0]
+    old = (x, y)
+    x = y
+    y = was [(l + l) mod 3 for l in [Rec(1)]][0]
+
+action Twice (unfair):
+    when f[0] < 3
+    when f[1] < 3
+    pick p from 0..1
+    a = (a + 1) mod 3
+    x = was ((x + a) mod 3)
+    y = f[0]
+    f[1] = (f[1] + 1) mod 3
+    f[p] = (f[p] + was a + (was L + was L + f[p])) mod 3
+
+action Inside (unfair):
+    when f[0] < 3
+    when f[1] < 3
+    when x < 2
+    pick p from 0..1
+    a = x
+    old = (f[0], f[1])
+    x = (f[0] + x) mod 2
+    if y == 1:
+        y = f[0]
+        f[0] = (f[0] + 1) mod 3
+        f[p] = (f[p] + was x) mod 3
+    else:
+        y = f[1]
+        f[1] = was (f[1] + (1 - x))
+
+    deadlock off
+=====
+\* TLC: 12276 states
+EXTENDS Integers
+CONSTANTS P, p1, p2
+VARIABLES who, f, r, g
+Init == who = p1 /\ f = [p \in P |-> 0] /\ g = 0
+        /\ r = [p \in P |-> [n |-> 0, m |-> [q \in P |-> 0]]]
+Other == IF who = p1 THEN p2 ELSE p1
+Key == who' = Other /\ f' = [f EXCEPT ![who] = 2] /\ UNCHANGED <<r, g>>
+Field == who' = Other /\ r' = [r EXCEPT ![who].n = 1, ![who].m[who] = 1] /\ UNCHANGED <<f, g>>
+Around == g' = f[who] /\ f' = [f EXCEPT ![who] = (g + 1) % 3] /\ UNCHANGED <<who, r>>
+Fields == g' = r[who].n /\ r' = [r EXCEPT ![who].n = (g + 1) % 3] /\ UNCHANGED <<who, f>>
+All == who' = (IF f[who] = 0 THEN p1 ELSE p2) /\ g' = f[who] /\ f' = [f EXCEPT ![who] = g] /\ UNCHANGED r
+Turn == who' = (IF r[p1].n = 0 THEN p2 ELSE p1) /\ r' = [r EXCEPT ![who].n = 1, ![who].m[p2] = (@ + r[p1].n - r[who].n + 3) % 3] /\ UNCHANGED <<f, g>>
+Cycle == who' = (IF r[p1].n = 0 THEN p2 ELSE p1) /\ r' = [r EXCEPT ![who].n = 1 - @] /\ UNCHANGED <<f, g>>
+Only == who' = Other /\ r' = [r EXCEPT ![who].n = 1] /\ UNCHANGED <<f, g>>
+RECURSIVE Up(_)
+Up(n) == IF n = 0 THEN g ELSE Up(n - 1)
+Deep == g' = f[p1] /\ f' = [f EXCEPT ![p1] = LET h == Up(2) IN (h + h) % 3] /\ UNCHANGED <<who, r>>
+RECURSIVE Down(_)
+Down(n) == IF n = 0 THEN 0 ELSE 2 + Down(n - 1)
+Mixed == g' = f[p2] /\ f' = [f EXCEPT ![p1] = 1, ![p1] = LET h == Up(2) d == Down(@) IN (h + d + h) % 3] /\ UNCHANGED <<who, r>>
+Twice == g \in Int /\ f' = [f EXCEPT ![p1] = (@ + 1) % 3, ![p1] = (@ * 2) % 3] /\ UNCHANGED <<who, r, g>>
+Rings == \E n \in {1, 2} :
+  LET RECURSIVE B(_), A(_)
+      B(k) == A(k)
+      A(k) == IF k = 0 THEN n ELSE B(k - 1)
+  IN g' = B(2) /\ UNCHANGED <<who, f, r>>
+Next == Key \/ Field \/ Around \/ Fields \/ All \/ Turn \/ Cycle \/ Only \/ Deep \/ Mixed \/ Twice \/ Rings
+\* cfg
+CONSTANTS
+  P = {p1, p2}
+  p1 = p1
+  p2 = p2
+INIT Init
+NEXT Next
+-----
+type P = p1 | p2
+type M_n = { m: map P to int, n: int }
+
+var who: P = p1
+var f: map P to int = {p: 0 for p in P}
+var r: map P to M_n = {p: M_n { m: {q: 0 for q in P}, n: 0 } for p in P}
+var g: int = 0
+
+def Other = p2 if who == p1 else p1
+
+def Up(n: int) = g if n == 0 else Up(n - 1)
+
+def H = Up(2)
+
+def d(n_: int) = Down(n_)
+
+def Down(n: int) = 0 if n == 0 else 2 + Down(n - 1)
+
+def B(k: int, n: int) = A(k, n)
+
+def A(k: int, n: int) = n if k == 0 else B(k - 1, n)
+
+action Key (unfair):
+    f[who] = 2
+    who = Other
+
+action Field (unfair):
+    r[who].n = 1
+    r[who].m[who] = 1
+    who = Other
+
+action Around (unfair):
+    g = f[who]
+    f[who] = was ((g + 1) mod 3)
+
+action Fields (unfair):
+    g = r[who].n
+    r[who].n = was ((g + 1) mod 3)
+
+action All (unfair):
+    who = p1 if f[who] == 0 else p2
+    g = was f[who]
+    f[was who] = was g
+
+action Turn (unfair):
+    who = p2 if r[p1].n == 0 else p1
+    r = was {
+        k_2: (
+            [
+                M_n {
+                    m: {
+                        k: (
+                            (g_2.m[p2] + (r[p1].n - r[who].n) + 3) mod 3 if k == p2
+                            else g_2.m[k]
+                        )
+                        for k in keys(g_2.m)
+                    },
+                    n: g_2.n
+                }
+                for g_2 in [M_n { m: r[who].m, n: 1 }]
+            ][0]
+            if k_2 == who
+            else M_n { m: r[who].m, n: 1 } if k_2 == who else r[k_2]
+        )
+        for k_2 in keys(r)
+    }
+
+action Cycle (unfair):
+    who = p2 if r[p1].n == 0 else p1
+    r[was who].n = was (1 - r[who].n)
+
+action Only (unfair):
+    r[who].n = 1
+    who = Other
+
+action Deep (unfair):
+    g = f[p1]
+    f[p1] = was [(h + h) mod 3 for h in [Up(2)]][0]
+
+action Mixed (unfair):
+    g = f[p2]
+    f[p1] = 1
+    f[p1] = (was H + d(f[p1]) + was H) mod 3
+
+action Twice (unfair):
+    f[p1] = (f[p1] + 1) mod 3
+    f[p1] = f[p1] * 2 mod 3
+
+action Rings (unfair):
+    pick n from {1, 2}
+    g = B(2, n)
+
+=====
+\* TLC: 40 states
+EXTENDS Integers
+VARIABLES x, r
+Init == x = 1 /\ r = [n |-> 0, on |-> FALSE]
+Add(v) == (v + x) % 5
+RECURSIVE Up(_, _)
+Up(n, v) == IF n = 0 THEN v + x ELSE Up(n - 1, v)
+Next == \/ x' = r.n /\ r' = [r EXCEPT !.on = ~@, !.n = Add(@)]
+        \/ IF x = 1 THEN x' = 3 /\ r' = [r EXCEPT !.on = TRUE, !.n = Up(2, @) % 5] ELSE UNCHANGED <<x, r>>
+\* cfg
+INIT Init
+NEXT Next
+-----
+type N_on = { n: int, on_: bool }
+
+var x: int = 1
+var r: N_on = N_on { n: 0, on_: false }
+
+def Add(v: int) = (v + x) mod 5
+
+def Up(n: int, v: int) = v + x if n == 0 else Up(n - 1, v)
+
+action Next (unfair):
+    x = r.n
+    r = was N_on { n: Add(r.n), on_: not r.on_ }
+
+action Next_2 (unfair):
+    if x == 1:
+        r = N_on { n: Up(2, r.n) mod 5, on_: true }
+        x = 3
+
+=====
+\* TLC: 25 states
+EXTENDS Integers
+CONSTANTS A, N, P, Z
+VARIABLES x, y, f
+Init == f = [i \in {1, 2} |-> 0] /\ y = 0 /\ x = 0
+Next == \/ /\ y' = (y + 1) % 4
+           /\ IF y = 0 THEN x' \in {1, 2} /\ f' = [f EXCEPT ![x'] = 1]
+              ELSE x' \in {y, x} /\ f' = [f EXCEPT ![x'] = 2]
+        \/ \E x_1 \in 1..N : x' = x_1 /\ A = Z /\ UNCHANGED <<y, f>>
+        \/ \E p \in P : x' = p /\ UNCHANGED <<y, f>>
+\* cfg
+INIT Init
+NEXT Next
+CONSTANTS
+A = 3
+N = 0
+P = {}
+Z = 3
+-----
+const A = 3
+const N = 0
+const P = {}
+const Z = 3
+
+var x: int = 0
+var y: int = 0
+var f: map 1..2 to int = {i: 0 for i in {1, 2}}
+
+action Next (unfair):
+    if y == 0:
+        pick new_x from {1, 2}
+        x = new_x
+        f[new_x] = 1
+    else:
+        pick new_x from {y, x}
+        x = new_x
+        f = {k: 2 if k == new_x else f[k] for k in keys(f)}
+    y = (y + 1) mod 4
+
+action Next_2 (unfair):
+    pick x_1 from 1..N
+    when A == Z
+    x = x_1
+
+action Next_3(p: P) (unfair):
+    x = p
+
+=====
+\* TLC: 3 states
+EXTENDS Integers, Sequences
+VARIABLES h, n, q, z, y
+Init == /\ q \in {<<>>, <<4>>, <<5, 6>>} /\ n = Len(q) /\ n > 0 /\ h = Head(q)
+        /\ z \in 0..n /\ y = 6 /\ y > z /\ z # 0
+Next == UNCHANGED <<h, n, q, z, y>>
+\* cfg
+INIT Init
+NEXT Next
+-----
+var q: list of int = any of {[], [4], [5, 6]}
+var n: int = len(q)
+var z: int = any of {z_2 for z_2 in 0..n if n > 0}
+var y: int = 6
+var h: int = any of {first(q)} if y > z and z != 0 else {}
+
+action Next (unfair):
+    when true
+
+=====
+\* TLC: 2 states
+EXTENDS Integers
+CONSTANTS a, b
+VARIABLES x, s, t
+Init == x \in {a, b} /\ s = {} /\ t = [on |-> {}] /\ x \notin s
+Next == x' \in {a, b} /\ (IF x \in s \/ x \in t.on THEN s' = {} ELSE s' = s) /\ t' = t
+\* cfg
+INIT Init
+NEXT Next
+CONSTANTS
+a = a
+b = b
+-----
+type X_value = a | b
+type On_ = { on_: set of int }
+
+var x: X_value = any of {x_2 for x_2 in {a, b} if x_2 not in {}}
+var s: set of int = {}
+var t: On_ = On_ { on_: {} }
+
+action Next (unfair):
+    pick new_x from {a, b}
+    if x in {} or x in {}:
+        s = {}
+    x = new_x
+
+=====
+\* TLC: 1 states
+EXTENDS Integers, TLC
+VARIABLES x, y
+Init == x \in {1, 2} /\ y \in {i \in {1} : x = 1} /\ Assert(x = 1, "bad")
+Next == UNCHANGED <<x, y>>
+\* cfg
+INIT Init
+NEXT Next
+-----
+var x: int = any of {1, 2}
+var y: int = any of {
+    y_2
+    for y_2 in {i for i in {1} if x == 1}
+    if (true if x == 1 else no_value)
+}
+
+# ends the run with a mistake
+def no_value = first([])
+
+action Next (unfair):
+    when true
+
+=====
+\* TLC: 48 states
+\* The loops that change a part may not hide the names of its keys.
+EXTENDS Integers, Sequences, TLC
+CONSTANTS A, B
+VARIABLES f, q
+Init == /\ f = [p \in {A, B} |-> [r \in {A, B} |-> 0]]
+        /\ q = <<<<1, 2, 3>>, <<4>>>>
+Next == \/ \E k, x \in {A, B} : k # x /\ f' = [f EXCEPT ![k] = [@ EXCEPT ![x] = 1]] /\ q' = q
+        \/ \E k \in {A, B} : f[k][k] = 0 /\ f' = [f EXCEPT ![k] = [@ EXCEPT ![k] = 2]] /\ q' = q
+        \/ \E i \in 1..2 : Len(q[i]) > 1 /\ q' = [q EXCEPT ![i] = SubSeq(@, 1, Len(@) - 1)] /\ f' = f
+Own == \A p, r \in {A, B} : f[p][r] = 1 => p # r
+\* cfg
+CONSTANTS A = A B = B
+INIT Init
+NEXT Next
+INVARIANTS Own
+CHECK_DEADLOCK FALSE
+-----
+type Names = A | B
+
+var f: map Names to map Names to int = {p: {r: 0 for r in {A, B}} for p in {A, B}}
+var q: (list of int, list of int) = ([1, 2, 3], [4])
+
+action Next (unfair):
+    pick k from {A, B}
+    pick x from {A, B}
+    when k != x
+    f[k] = {k_2: 1 if k_2 == x else f[k][k_2] for k_2 in keys(f[k])}
+
+action Next_2 (unfair):
+    pick k from {A, B}
+    when f[k][k] == 0
+    f[k] = {k_2: 2 if k_2 == k else f[k][k_2] for k_2 in keys(f[k])}
+
+action Next_3(i: 1..2) (unfair):
+    when len(q[i - 1]) > 1
+    q[i - 1] = [q[i - 1][i_2] for i_2 in range(0, len(q[i - 1]) - 1)]
+
+expect "Own": always all p, r in {A, B}: f[p][r] == 1 implies p != r
+
+    deadlock off
+=====

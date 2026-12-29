@@ -84,7 +84,16 @@ impl<'a> Writer<'a> {
         let member = self.find.kinds.member(set.of);
         if member == NOTHING {
             // The empty set, but the value may still be a mistake.
-            return Ok(row(Op::In, value.code, set.code));
+            let is_place = matches!(
+                &*set.code,
+                Node::Symbol(_) | Node::Local(_) | Node::Field(..)
+            );
+            let set = match is_place {
+                // Its type says nothing about the members, so Qedo could refuse to compare them.
+                true => Rc::new(Node::Set(Vec::new())),
+                false => set.code,
+            };
+            return Ok(row(Op::In, value.code, set));
         }
         if stops(&self.find.kinds, value.of, member) {
             return Ok(self.no_value(NOTHING).code);

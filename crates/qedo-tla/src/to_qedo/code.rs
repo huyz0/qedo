@@ -24,6 +24,8 @@ pub enum Node {
     Call(&'static str, Vec<Code>),
     Not(Code),
     Minus(Code),
+    /// The value before the step.
+    Was(Code),
     /// `and`, `or` and the like, in a row.
     Row(Op, Vec<Code>),
     /// `then if test else other`
@@ -314,7 +316,7 @@ impl Node {
             | Node::List(all)
             | Node::Set(all)
             | Node::Record(_, all) => all.iter().collect(),
-            Node::Not(one) | Node::Minus(one) | Node::Field(one, _) => vec![one],
+            Node::Not(one) | Node::Minus(one) | Node::Was(one) | Node::Field(one, _) => vec![one],
             Node::If(all) => all.iter().collect(),
             Node::Map(all) => all.iter().flat_map(|(key, value)| [key, value]).collect(),
             Node::Each(_, key, value, loops) => {
@@ -346,6 +348,7 @@ impl Node {
             Node::Call(name, args) => Node::Call(name, all(args, change)),
             Node::Not(code) => Node::Not(change(code)),
             Node::Minus(code) => Node::Minus(change(code)),
+            Node::Was(code) => Node::Was(change(code)),
             Node::Row(op, items) => Node::Row(*op, all(items, change)),
             Node::If([yes, test, no]) => Node::If([change(yes), change(test), change(no)]),
             Node::Tuple(items) => Node::Tuple(all(items, change)),
@@ -491,6 +494,7 @@ impl Text<'_> {
             Node::Call(function, args) => format!("{function}({})", self.all(args)),
             Node::Not(inner) => return (format!("not {}", self.at(inner, NOT)), NOT),
             Node::Minus(inner) => return (format!("-{}", self.at(inner, STRONGEST)), NEGATIVE),
+            Node::Was(inner) => return (format!("was {}", self.at(inner, STRONGEST)), NEGATIVE),
             Node::Row(op, items) => {
                 let (word, level) = op.text();
                 let mut text = String::new();
@@ -574,6 +578,9 @@ impl Text<'_> {
         let text = self.at(code, level);
         if space + before + text.len() <= WIDTH {
             return text;
+        }
+        if let Node::Was(inner) = &**code {
+            return "was ".to_string() + &self.block(inner, STRONGEST, space, WIDTH);
         }
         let is_call = matches!(
             &**code,
