@@ -92,10 +92,11 @@ def update():
             sys.exit(f"Z3 {version} has {len(found)} files for {system}")
         lines.append(f"{system} {found[0]['filename']} {found[0]['digests']['sha256']}\n")
     # Not only the version: the files of one can be built again.
-    if LIST.exists() and LIST.read_text() == "".join(lines):
+    text = "".join(lines).encode()
+    if LIST.exists() and LIST.read_bytes() == text:
         print(f"{version} is the newest version of Z3")
         return
-    LIST.write_text("".join(lines))
+    LIST.write_bytes(text)
     print(f"{LIST.name} now names Z3 {version}")
 
 

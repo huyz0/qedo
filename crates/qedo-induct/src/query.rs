@@ -125,9 +125,9 @@ const BATCH: usize = 32;
 /// Settings for a second search for an example. Z3 5 gives up on some questions
 /// about long lists and deadlocks that these settings answer: its older solver
 /// for numbers, and no settings that it chooses by itself. It is fast where it
-/// helps, so it has one second instead of the time of the first search.
-const OTHER_SEARCH: &str = "(set-option :timeout 1000)\n\
-     (set-option :smt.arith.solver 2)\n(set-option :smt.auto_config false)\n";
+/// helps, so [`crate::Z3`] gives it little time.
+pub const OTHER_SEARCH: &str =
+    "(set-option :smt.arith.solver 2)\n(set-option :smt.auto_config false)\n";
 
 /// Why the solver was not asked. Other settings do not make a question shorter.
 const TOO_LONG: &str = "the question is too long";
