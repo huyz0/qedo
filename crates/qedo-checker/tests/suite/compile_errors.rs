@@ -786,10 +786,7 @@ fn conditions_on_one_state() {
         );
         t.rejects(&format!("{def}assume {c}"), &bad("`assume`"));
         t.rejects(&format!("{def}done when {c}"), &bad("`done when`"));
-        t.rejects(
-            &format!("{def}check:\n    explore only where {c}"),
-            &bad("`explore only where`"),
-        );
+        t.accepts(&format!("{def}check:\n    explore only where {c}"));
         t.accepts(&format!("{def}expect \"e\": possible ({c})"));
     }
 }

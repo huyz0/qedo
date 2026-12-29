@@ -12,6 +12,8 @@
 //!     money -= n                    alice + bob == was (alice + bob) - n
 //! ```
 
+mod loops;
+mod possible;
 mod process;
 mod progress;
 mod steady;
@@ -22,6 +24,7 @@ use crate::{Diagnostic, LineIndex, Span};
 use process::Process;
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 use steady::{room, Detailed, From, Kind, Not};
 use types::{types, Both, Types};
 
@@ -234,17 +237,18 @@ fn refines(
         consts: BTreeMap::new(),
         types: BTreeMap::new(),
         defs: BTreeMap::new(),
+        units: Rc::new(units(&parsed.model)),
         vars: vec![],
         names: declared(&parsed.model),
         calls: callable(&parsed.model),
         hidden: callable(detailed),
         values: parsed.model.items.iter().flat_map(fixed).collect(),
         fresh: 0,
-        before: false,
         typed: Cell::new(MOST_NAMES),
         open: RefCell::default(),
         read: Cell::new(false),
         failed: 0,
+        changed: BTreeMap::new(),
         strict: false,
         loose: false,
         unclear: false,
@@ -272,6 +276,25 @@ fn refines(
     }
     all.extend(simple.rules(&parsed.model, progress));
     Ok(all)
+}
+
+type Units = BTreeMap<Option<String>, Vec<ActorItem>>;
+
+fn units(model: &Model) -> Units {
+    let mut all = Units::new();
+    for item in &model.items {
+        match &item.kind {
+            ItemKind::Action(a) => {
+                let outside = all.entry(None).or_default();
+                outside.push(ActorItem::Action(a.clone()));
+            }
+            ItemKind::Actor(a) => {
+                all.insert(Some(a.name.name.clone()), a.items.clone());
+            }
+            _ => {}
+        }
+    }
+    all
 }
 
 /// What the detailed model declares in an actor.
@@ -493,6 +516,8 @@ struct Simple<'a> {
     consts: BTreeMap<String, Expr>,
     types: BTreeMap<String, TypeDef>,
     defs: BTreeMap<String, DefDecl>,
+    /// The actions and processes of each actor, and those outside of all.
+    units: Rc<Units>,
     vars: Vec<Var>,
     fresh: usize,
     /// The detailed model does not declare a name that an expression needs.
@@ -501,8 +526,6 @@ struct Simple<'a> {
     busy: Vec<String>,
     /// How deep the expression is that is being written out.
     depth: usize,
-    /// A step can come, so `was` is about this state.
-    before: bool,
     /// How many more names [`Simple::ty_of`] may look up.
     typed: Cell<usize>,
     /// The names whose types it looks for now.
@@ -511,6 +534,9 @@ struct Simple<'a> {
     read: Cell<bool>,
     /// The paths of a process so far that end in `fail`.
     failed: usize,
+    /// The maps and lists that a step made by a change to one part, by the name
+    /// that goes through their keys.
+    changed: BTreeMap<String, Changed>,
     /// Something is of another kind in the detailed model, so a rule must not
     /// compare different kinds of values.
     strict: bool,
@@ -519,6 +545,13 @@ struct Simple<'a> {
     loose: bool,
     /// Whether the last value that a variable got may have to change.
     unclear: bool,
+}
+
+/// `old`, but `new` at the key `at`.
+struct Changed {
+    old: Expr,
+    at: Expr,
+    new: Expr,
 }
 
 /// A variable of the simpler model. An actor with several copies has a map
@@ -548,6 +581,8 @@ struct Copies {
     id: Option<TypeExpr>,
     defs: BTreeMap<String, DefDecl>,
     process: Option<Process>,
+    /// A copy can stop for good, which no variable tells.
+    crashes: bool,
 }
 
 #[derive(Clone)]
@@ -597,6 +632,9 @@ impl std::convert::From<TypeExpr> for Of {
 #[derive(Clone, Default)]
 struct Env {
     vars: BTreeMap<String, Expr>,
+    /// In a step, the variables where it starts: `was` and `enabled` are about
+    /// that state.
+    first: Option<Rc<BTreeMap<String, Expr>>>,
     locals: Vec<Local>,
     me: Option<Me>,
     /// This is for a first value: it cannot read a variable of a copy, except by
@@ -607,6 +645,8 @@ struct Env {
     /// Variables that an earlier statement gave a value with copies in it that
     /// may have to turn into their ids.
     unclear: BTreeSet<String>,
+    /// In a `for`, a new value gets a name, as each pass can use it many times.
+    names: bool,
 }
 
 #[derive(Clone)]
@@ -621,9 +661,19 @@ enum Part {
 struct Path {
     parts: Vec<Part>,
     env: Env,
+    /// It came to a `stop`, so no other statement follows.
+    ended: bool,
 }
 
 impl Env {
+    /// The same state, where a step starts.
+    fn starts(self) -> Env {
+        Env {
+            first: Some(Rc::new(self.vars.clone())),
+            ..self
+        }
+    }
+
     fn local(&mut self, name: &str, value: Expr, of: Of) {
         let name = name.to_owned();
         self.locals.push(Local { name, value, of });
@@ -639,7 +689,10 @@ pub fn made(name: Span, formula: Span) -> bool {
 
 impl std::convert::From<Env> for Path {
     fn from(env: Env) -> Path {
-        Path { env, parts: vec![] }
+        Path {
+            env,
+            ..Path::default()
+        }
     }
 }
 
@@ -1498,6 +1551,7 @@ impl Simple<'_> {
             },
             defs: BTreeMap::new(),
             process: None,
+            crashes: a.modifiers.iter().any(|m| m.text() == "may crash"),
         };
         for item in &a.items {
             match item {
@@ -1520,8 +1574,7 @@ impl Simple<'_> {
             }
         }
         let has_state = |i: &ActorItem| matches!(i, ActorItem::Var(_) | ActorItem::Process { .. });
-        let crashes = a.modifiers.iter().any(|m| m.text() == "may crash");
-        if crashes && a.items.iter().any(has_state) {
+        if copies.crashes && a.items.iter().any(has_state) {
             return self.unsupported(a.span, "a variable or process of an actor that can crash");
         }
         self.actors.insert(name.into(), copies.clone());
@@ -1671,7 +1724,7 @@ impl Simple<'_> {
                 let mut operand = self.expr(operand, env)?;
                 // Meanings do not look back, so this is the rule's own `was`.
                 if self.detailed.finds(&operand, Not::Steps).is_some() {
-                    let before = self.state(|s, meaning| s.unary(UnaryOp::Was, meaning));
+                    let before = self.before();
                     let same = self.becomes(&before);
                     operand = match op {
                         UnaryOp::Always => self.binary(BinaryOp::Or, same, operand),
@@ -1708,6 +1761,11 @@ impl Simple<'_> {
         }
     }
 
+    /// The state before the present one.
+    fn before(&self) -> Env {
+        self.state(|s, meaning| s.unary(UnaryOp::Was, meaning))
+    }
+
     fn state(&self, term: impl Fn(&Self, Expr) -> Expr) -> Env {
         let vars = self.vars.iter();
         let vars = vars.map(|v| (v.key.clone(), term(self, v.meaning.clone())));
@@ -1719,7 +1777,7 @@ impl Simple<'_> {
 
     /// Whether a step is one of the simpler model or changes nothing there.
     fn steps(&mut self, model: &Model) -> Res<Expr> {
-        let before = self.state(|s, meaning| s.unary(UnaryOp::Was, meaning));
+        let before = self.before().starts();
         let mut any = vec![self.becomes(&before)];
         for item in &model.items {
             match &item.kind {
@@ -1744,7 +1802,7 @@ impl Simple<'_> {
     fn unit(&mut self, actor: &str, item: &ActorItem, path: &Path, step: bool) -> Res<Vec<Expr>> {
         match item {
             ActorItem::Action(a) => self.action(a, path.clone(), step),
-            ActorItem::Process { .. } => self.process(actor, path, step),
+            ActorItem::Process { .. } => self.process(actor, path, step, None),
             _ => Ok(vec![]),
         }
     }
@@ -1813,7 +1871,10 @@ impl Simple<'_> {
         for s in body {
             let mut next = vec![];
             for path in paths {
-                next.extend(self.statement(s, path)?);
+                match path.ended {
+                    true => next.push(path),
+                    false => next.extend(self.statement(s, path)?),
+                }
             }
             paths = next;
             if paths.len() > MOST_PATHS {
@@ -1840,31 +1901,19 @@ impl Simple<'_> {
                 path.parts.push(Part::Holds(cond));
             }
             StmtKind::Fail(_) => return Ok(vec![]),
+            StmtKind::Stop => path.ended = true,
             StmtKind::Let { names, value } => {
                 let of = self.of(value, &path.env);
                 let value = self.expr(value, &path.env)?;
                 self.small(&value, s.span)?;
-                match names.as_slice() {
-                    [name] => path.env.local(&name.name, value, of),
-                    names => {
-                        let types = match of.ty.and_then(|ty| self.present(&ty)).map(|ty| ty.kind) {
-                            Some(TypeKind::Tuple(types)) => types,
-                            _ => vec![],
-                        };
-                        let mut kinds = match of.kind {
-                            Some(Kind::Tuple(kinds)) => kinds.into_iter(),
-                            _ => vec![].into_iter(),
-                        };
-                        let mut types = types.into_iter();
-                        for (name, i) in names.iter().zip(0..) {
-                            let part = self.index(value.clone(), self.mk(ExprKind::Int(i)));
-                            let (ty, kind) = (types.next(), kinds.next());
-                            let guess = of.guess;
-                            path.env.local(&name.name, part, Of { ty, kind, guess });
-                        }
-                    }
-                }
+                let value = self.once("let", value, &mut path);
+                self.names_for(names, value, of, &mut path.env);
             }
+            StmtKind::For {
+                names,
+                domain,
+                body,
+            } => return self.passes(s.span, names, domain, body, path),
             StmtKind::Pick { name, domain, .. } => {
                 let of = self.item(domain, &path.env);
                 let domain = self.expr(domain, &path.env)?;
@@ -1909,9 +1958,32 @@ impl Simple<'_> {
                 let value = self.expr(value, &path.env)?;
                 self.assign(target, *op, (value, kind), &mut path)?;
             }
+            StmtKind::Then { .. } => return self.unsupported(s.span, "`then` inside a `for`"),
             _ => return self.unsupported(s.span, "this statement"),
         }
         Ok(vec![path])
+    }
+
+    /// One name for a value, or one for each part of a tuple.
+    fn names_for(&self, names: &[Ident], value: Expr, of: Of, env: &mut Env) {
+        if let [name] = names {
+            return env.local(&name.name, value, of);
+        }
+        let types = match of.ty.and_then(|ty| self.present(&ty)).map(|ty| ty.kind) {
+            Some(TypeKind::Tuple(types)) => types,
+            _ => vec![],
+        };
+        let mut kinds = match of.kind {
+            Some(Kind::Tuple(kinds)) => kinds.into_iter(),
+            _ => vec![].into_iter(),
+        };
+        let mut types = types.into_iter();
+        for (name, i) in names.iter().zip(0..) {
+            let part = self.index(value.clone(), self.mk(ExprKind::Int(i)));
+            let (ty, kind) = (types.next(), kinds.next());
+            let guess = of.guess;
+            env.local(&name.name, part, Of { ty, kind, guess });
+        }
     }
 
     fn pattern(&mut self, pattern: &Expr, value: Expr, of: Of, path: &mut Path) -> Res<()> {
@@ -1957,7 +2029,7 @@ impl Simple<'_> {
             fields.push(self.name(&new.name));
             let field = &f.name.name;
             let what = format!(
-                "a `case` for `{}`: its field `{field}` has a type that is no range, name or `bool`",
+                "a `case` for `{}`: its field `{field}` has an `int` in it, or a list without `max`",
                 name.name
             );
             let domain = self.values_of(&f.ty, pattern.span, &what)?;
@@ -2015,7 +2087,7 @@ impl Simple<'_> {
             Some((copy, set)) => {
                 let known = self.one_of(copy.clone(), set.clone(), None);
                 path.parts.push(Part::Holds(known));
-                let part = self.index(old.clone(), copy.clone());
+                let part = self.part_of(old.clone(), copy.clone());
                 let new = self.change(part, &var.ty, &places, op, value, path)?;
                 self.replaced(old, set, copy, new)
             }
@@ -2024,8 +2096,30 @@ impl Simple<'_> {
         if self.unclear {
             path.env.unclear.insert(var.key.clone());
         }
+        let new = self.once("new", new, path);
         path.env.vars.insert(var.key, new);
         Ok(())
+    }
+
+    /// In a `for`, a name for a value, so that it is worked out once.
+    fn once(&mut self, like: &str, value: Expr, path: &mut Path) -> Expr {
+        let short = |e: &Expr| match &e.kind {
+            ExprKind::Index { base, index } => {
+                matches!(
+                    (&base.kind, &index.kind),
+                    (ExprKind::Name(_), ExprKind::Int(_))
+                )
+            }
+            _ => room(e, 1).is_some(),
+        };
+        if !path.env.names || short(&value) {
+            return value;
+        }
+        let name = self.new_name(like);
+        let new = self.name(&name.name);
+        path.parts
+            .push(Part::Some(name, self.mk(ExprKind::Set(vec![value]))));
+        new
     }
 
     /// Values stand in place of names, so they can grow with each use.
@@ -2040,10 +2134,51 @@ impl Simple<'_> {
     /// The map `old` from `keys` with `new` for `at`.
     fn replaced(&mut self, old: Expr, keys: Expr, at: Expr, new: Expr) -> Expr {
         let k = self.new_name("k");
-        let here = self.eq(self.name(&k.name), at);
-        let other = self.index(old, self.name(&k.name));
-        let each = self.cond(here, new, other);
+        let each = self.one_new(&k, old, at, new);
         self.over(QuantKind::Map, k, keys, each)
+    }
+
+    /// `new if k == at else old[k]`
+    fn one_new(&mut self, k: &Ident, old: Expr, at: Expr, new: Expr) -> Expr {
+        let part = Changed { old, at, new };
+        let each = self.either(&part, self.name(&k.name));
+        self.changed.insert(k.name.clone(), part);
+        each
+    }
+
+    /// `old[at]`. If this step made `old` by a change to one part, the others
+    /// are not worked out for that.
+    fn part_of(&self, old: Expr, at: Expr) -> Expr {
+        match &old.kind {
+            ExprKind::Quantifier { names, .. } | ExprKind::Comprehension { names, .. } => {
+                match self.changed.get(&names[0].name) {
+                    Some(part) => self.either(part, at),
+                    None => self.index(old, at),
+                }
+            }
+            ExprKind::Cond {
+                then,
+                cond,
+                otherwise,
+            } => {
+                let then = self.part_of((**then).clone(), at.clone());
+                let otherwise = self.part_of((**otherwise).clone(), at);
+                self.cond((**cond).clone(), then, otherwise)
+            }
+            _ => self.index(old, at),
+        }
+    }
+
+    fn either(&self, part: &Changed, at: Expr) -> Expr {
+        match (&at.kind, &part.at.kind) {
+            (a, b) if a == b => part.new.clone(),
+            (ExprKind::Int(_), ExprKind::Int(_)) => self.part_of(part.old.clone(), at),
+            _ => {
+                let here = self.eq(at.clone(), part.at.clone());
+                let other = self.part_of(part.old.clone(), at);
+                self.cond(here, part.new.clone(), other)
+            }
+        }
     }
 
     /// The variable that an expression names, and for one of an actor with
@@ -2481,13 +2616,14 @@ impl Simple<'_> {
                 let keys = self.values(key)?;
                 let known = self.within(key, at.clone(), keys.clone());
                 path.parts.push(Part::Holds(known));
-                let part = self.index(old.clone(), at.clone());
+                let part = self.part_of(old.clone(), at.clone());
                 let new = self.change(part, of, rest, op, value, path)?;
                 Ok(self.replaced(old, keys, at, new))
             }
             (ExprKind::Index { index, .. }, TypeKind::Tuple(types), _) => {
                 let ExprKind::Int(at) = index.kind else {
-                    return self.unsupported(place.span, "an assignment to this");
+                    let what = "a change to a part of a tuple without its number";
+                    return self.unsupported(place.span, what);
                 };
                 let mut parts = vec![];
                 for (i, ty) in (0..).zip(types) {
@@ -2512,6 +2648,32 @@ impl Simple<'_> {
                 self.known(name, place.span)?;
                 let name = name.clone();
                 Ok(self.mk(ExprKind::Record { name, fields }))
+            }
+            // `none` has no parts.
+            (_, TypeKind::Optional(of), _) => {
+                let is = self.eq(self.maybe(old.clone()), self.mk(ExprKind::None));
+                path.parts.push(Part::Holds(self.unary(UnaryOp::Not, is)));
+                self.change(old, of, places, op, value, path)
+            }
+            (ExprKind::Index { index, .. }, TypeKind::List { elem, .. }, _) => {
+                let at = self.expr(index, &path.env)?;
+                let len = self.function_of("len", vec![old.clone()], "a list", place.span)?;
+                let last = self.binary(BinaryOp::Sub, len, self.mk(ExprKind::Int(1)));
+                let all = self.binary(BinaryOp::Range, self.mk(ExprKind::Int(0)), last);
+                let known = self.binary(BinaryOp::In, at.clone(), all.clone());
+                path.parts.push(Part::Holds(known));
+                let part = self.part_of(old.clone(), at.clone());
+                let new = self.change(part, elem, rest, op, value, path)?;
+                let i = self.new_name("i");
+                let each = self.one_new(&i, old, at, new);
+                Ok(self.mk(ExprKind::Comprehension {
+                    kind: CollectionKind::List,
+                    element: Box::new(each),
+                    value: None,
+                    names: vec![i],
+                    domain: Box::new(all),
+                    filter: None,
+                }))
             }
             _ => self.unsupported(place.span, "an assignment to this"),
         }
@@ -2680,8 +2842,23 @@ impl Simple<'_> {
         self.values_of(ty, ty.span, "a choice from this type")
     }
 
+    /// Whether a name stands for a type with parts, in both models.
+    fn is_group(&self, ty: &TypeExpr) -> bool {
+        let TypeKind::Named(n) = &ty.kind else {
+            return false;
+        };
+        let named = |ty: &TypeExpr| matches!(ty.kind, TypeKind::Named(_) | TypeKind::Range { .. });
+        self.declared.contains(&n.name)
+            && !self.other.contains(&n.name)
+            && !named(&self.resolve(ty).0)
+    }
+
     /// The same, with what is not supported if it has no such set.
     fn values_of(&mut self, ty: &TypeExpr, span: Span, what: &str) -> Res<Expr> {
+        if let (TypeKind::Named(n), true) = (&ty.kind, self.is_group(ty)) {
+            // The name is quicker than all that it stands for.
+            return self.known(n, ty.span);
+        }
         let (ty, _) = self.resolve(ty);
         match &ty.kind {
             TypeKind::Range { lo, hi } => {
@@ -2701,8 +2878,89 @@ impl Simple<'_> {
                     false => known,
                 })
             }
+            TypeKind::Optional(t) => {
+                let some = self.values_of(t, span, what)?;
+                let none = self.mk(ExprKind::Set(vec![self.mk(ExprKind::None)]));
+                Ok(self.binary(BinaryOp::Union, some, none))
+            }
+            TypeKind::Set(t) => {
+                let all = self.values_of(t, span, what)?;
+                self.function_of("powerset", vec![all], "a choice of a set", span)
+            }
+            TypeKind::Map { key, value } => {
+                let keys = self.values_of(key, span, what)?;
+                let all = self.values_of(value, span, what)?;
+                self.function_of("maps", vec![keys, all], "a choice of a map", span)
+            }
+            TypeKind::Tuple(ts) => {
+                let parts = ts.iter().map(|t| self.values_of(t, span, what));
+                let parts = parts.collect::<Res<_>>()?;
+                Ok(self.tuples(parts))
+            }
+            TypeKind::List {
+                elem,
+                max: Some(max),
+            } => {
+                let one = self.values_of(elem, span, what)?;
+                let max = self.expr(max, &Env::default())?;
+                self.lists(one, max, span)
+            }
             _ => self.unsupported(span, what),
         }
+    }
+
+    /// A call of a function of the language, for something of the simpler model.
+    fn function_of(&self, name: &str, args: Vec<Expr>, what: &str, span: Span) -> Res<Expr> {
+        if self.hidden.contains(name) {
+            let what = format!("{what} where the detailed model declares its own `{name}`");
+            return self.unsupported(span, &what);
+        }
+        Ok(self.call(name, args))
+    }
+
+    /// `{(a, b) for a in A for b in B}`
+    fn tuples(&mut self, parts: Vec<Expr>) -> Expr {
+        let names: Vec<_> = parts.iter().map(|_| self.new_name("t")).collect();
+        let tuple = names.iter().map(|n| self.name(&n.name)).collect();
+        let mut all = self.mk(ExprKind::Tuple(tuple));
+        for (i, (name, part)) in names.into_iter().zip(parts).rev().enumerate() {
+            all = self.each(all, name, part);
+            if i > 0 {
+                all = self.mk(ExprKind::Joined(CollectionKind::Set, Box::new(all)));
+            }
+        }
+        all
+    }
+
+    /// `{element for name in domain}`
+    fn each(&self, element: Expr, name: Ident, domain: Expr) -> Expr {
+        self.mk(ExprKind::Comprehension {
+            kind: CollectionKind::Set,
+            element: Box::new(element),
+            value: None,
+            names: vec![name],
+            domain: Box::new(domain),
+            filter: None,
+        })
+    }
+
+    /// All lists of so many of these values, or fewer.
+    fn lists(&mut self, one: Expr, max: Expr, span: Span) -> Res<Expr> {
+        let [all, i, list, x] = ["all", "i", "list", "x"].map(|like| self.new_name(like));
+        let args = vec![self.name(&list.name), self.name(&x.name)];
+        let longer = self.function_of("append", args, "a choice of a list", span)?;
+        let longer = self.each(longer, x, one);
+        let longer = self.each(longer, list, self.name(&all.name));
+        let longer = self.mk(ExprKind::Joined(CollectionKind::Set, Box::new(longer)));
+        let empty = self.mk(ExprKind::List(vec![]));
+        Ok(self.mk(ExprKind::Fold {
+            first: Box::new(self.mk(ExprKind::Set(vec![empty]))),
+            names: vec![i],
+            domain: Box::new(self.binary(BinaryOp::Range, self.mk(ExprKind::Int(1)), max)),
+            filter: None,
+            body: Box::new(self.binary(BinaryOp::Union, self.name(&all.name), longer)),
+            result: all,
+        }))
     }
 
     /// Whether `value` is one of those of a type.
@@ -2822,13 +3080,10 @@ impl Simple<'_> {
             TypeKind::List { elem, max } => {
                 let short = match max {
                     None => None,
-                    Some(_) if self.hidden.contains("len") => {
-                        let what = "a list where the detailed model declares its own `len`";
-                        return self.unsupported(ty.span, what);
-                    }
                     Some(max) => {
                         let max = self.expr(max, &Env::default())?;
-                        let len = self.call("len", vec![value.clone()]);
+                        let len =
+                            self.function_of("len", vec![value.clone()], "a list", ty.span)?;
                         Some(self.binary(BinaryOp::Le, len, max))
                     }
                 };
@@ -3051,11 +3306,10 @@ impl Simple<'_> {
                 op: UnaryOp::Was,
                 operand,
             } => {
-                let before = match self.before {
-                    true => self.state(|_, meaning| meaning),
-                    false => self.state(|s, meaning| s.unary(UnaryOp::Was, meaning)),
+                let vars = match &env.first {
+                    Some(first) => (**first).clone(),
+                    None => self.before().vars,
                 };
-                let vars = before.vars;
                 return self.expr(
                     operand,
                     &Env {
@@ -3205,8 +3459,8 @@ impl Simple<'_> {
             }
             ExprKind::Unary {
                 op: UnaryOp::Enabled,
-                ..
-            } => return self.unsupported(e.span, "`enabled`"),
+                operand,
+            } => return self.possible(operand, env),
             _ => return self.unsupported(e.span, "this expression"),
         };
         Ok(self.mk(kind))
@@ -3382,15 +3636,20 @@ impl Simple<'_> {
         span: Span,
         env: &Env,
     ) -> Res<Expr> {
-        if self.busy.contains(&d.name.name) {
-            return self.unsupported(span, "a `def` that uses itself");
-        }
         let mut inner = env.clone();
         inner.locals.clear();
-        // A definition of the model does not see the copy that uses it.
-        let actor = env.me.as_ref().map(|me| &self.actors[&me.actor].defs);
-        if actor.is_some_and(|defs| !defs.contains_key(&d.name.name)) {
-            inner.me = None;
+        let own = |me: &Me| self.actors[&me.actor].defs.contains_key(&d.name.name);
+        // Several actors can have a definition of this name.
+        let name = match &env.me {
+            Some(me) if own(me) => format!("{}.{}", me.actor, d.name.name),
+            _ => {
+                // One of the model does not see the copy that uses it.
+                inner.me = None;
+                d.name.name.clone()
+            }
+        };
+        if self.busy.contains(&name) {
+            return self.unsupported(span, "a `def` that uses itself");
         }
         if args.len() != d.params.len() {
             let what = format!("the wrong number of values for `{}`", d.name.name);
@@ -3411,7 +3670,7 @@ impl Simple<'_> {
                 of,
             });
         }
-        self.busy.push(d.name.name.clone());
+        self.busy.push(name);
         let body = self.deeper(NAME, span, |s| s.expr(&d.body, &inner));
         self.busy.pop();
         let body = body?;

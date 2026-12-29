@@ -628,6 +628,7 @@ impl<'a> Scan<'a> {
             .iter()
             .chain(&m.done_when)
             .chain(&m.settings.constraint)
+            .chain(&m.settings.step_limits)
             .chain(&m.settings.all_but)
         {
             self.expr(e);
@@ -1438,7 +1439,9 @@ type Names = Vec<Vec<u32>>;
 /// Turns a trace through the graph of a model with symmetry reduction into a
 /// real run. A state of the graph stands for all those with other names for the
 /// copies. Of the last steps that lead to the same state, some may do nothing
-/// that `rule` is about, so it is one that does.
+/// that `rule` is about, so it is one that does. And some may be past a limit
+/// of `explore only where`, so it is one within it, if there is one: the search
+/// went on only after those.
 ///
 /// Only that step can lead to a state with other values of ignored variables:
 /// the search met the states before it by these steps.
@@ -1472,13 +1475,14 @@ pub fn real_run(m: &Model, sym: &Symmetry, t: &Trace, rule: Option<&Instance>) -
                         continue;
                     };
                     if let Some(why) = found(m, t, rule, state, &after, &events, progress) {
+                        let within = explore::followed_to(m, state, &after, &events, progress);
                         let step = TraceStep {
                             unit: Some(u as u32),
                             events,
                             state: after.into(),
                             at: step.at,
                         };
-                        all.push((step, why));
+                        all.push((step, why, within));
                     }
                 }
             }
@@ -1487,31 +1491,36 @@ pub fn real_run(m: &Model, sym: &Symmetry, t: &Trace, rule: Option<&Instance>) -
         let real = steps_from(&steps[i - 1].state, 0..m.units.len());
         // The step that the search took, with the names here. It is needed
         // where the state of the graph depends on the names of the copies.
-        let taken = || {
+        let taken = |limited: bool| {
             let units = step.unit.map_or(0..0, |u| u as usize..u as usize + 1);
             let all = steps_from(&at, units).into_iter();
-            all.map(|(x, _)| (rename(&names, &x.state), x.state))
+            let all = all.filter(move |(.., within)| *within || !limited);
+            all.map(|(x, ..)| (rename(&names, &x.state), x.state))
         };
         // The step, what its state is in the graph, and the names there before
         // and after it.
-        let next = |same: &dyn Fn(&[Value], &[Value]) -> bool| {
+        let next = |limited: bool, same: &dyn Fn(&[Value], &[Value]) -> bool| {
             let leads = |state: &[Value]| {
                 let (stored, new) = sym.canon_names(m, state.to_vec());
                 same(&stored, &step.state).then_some((stored, new))
             };
-            let mut all = real.iter();
-            let first = all.find_map(|x| Some((x.clone(), leads(&x.0.state)?, sym.same_names())));
+            let real = || real.iter().filter(|x| x.2 || !limited);
+            let first =
+                real().find_map(|x| Some((x.clone(), leads(&x.0.state)?, sym.same_names())));
             first.or_else(|| {
-                taken().find_map(|(here, there)| {
-                    let x = real.iter().find(|x| *x.0.state == *here)?;
+                taken(limited).find_map(|(here, there)| {
+                    let x = real().find(|x| *x.0.state == *here)?;
                     Some((x.clone(), leads(&there)?, names.clone()))
                 })
             })
         };
         // The other values of ignored variables count where they can.
-        let next = next(&|a, b| a == b).or_else(|| next(&|a, b| same(m, a, b)));
+        let either = |limited| {
+            next(limited, &|a, b| a == b).or_else(|| next(limited, &|a, b| same(m, a, b)))
+        };
         // Every step is found, since the search took it.
-        let Some(((step, why), (stored, new), before)) = next else {
+        let Some(((step, why, _), (stored, new), before)) = either(true).or_else(|| either(false))
+        else {
             return t.clone();
         };
         failure = why.or(failure);

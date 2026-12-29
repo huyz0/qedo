@@ -1,0 +1,289 @@
+EXTENDS Sequences
+VARIABLES q, r, s
+Init == q = <<>> /\ r = [t |-> "none"] /\ s = {}
+Send(m) == s' = s \cup {m}
+Next ==
+    \/ q' = Append(q, 1) /\ UNCHANGED <<r, s>>
+    \/ q # <<>> /\ q' = Tail(q) /\ r' = [t |-> "last", n |-> Head(q)] /\ UNCHANGED s
+    \/ r.t = "last" /\ Send(r) /\ UNCHANGED <<q, r>>
+    \/ Send([t |-> "b", from |-> {1}]) /\ UNCHANGED <<q, r>>
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers
+CONSTANTS F(_), G(_), K
+VARIABLES x, y, z, w, u
+Ap(H(_)) == H(2)
+Init == x = F(1) /\ y = F(x) /\ z = G(y) /\ w = K /\ u = Ap(F)
+Next == x' \subseteq {1, "a"} /\ UNCHANGED <<y, z, w, u>>
+\* cfg
+CONSTANTS
+F(1) = "one"
+F(2) = {2}
+G(1) = 5
+G(2) = 5
+K = {1, {k}, "s", TRUE}
+INIT Init
+NEXT Next
+=====
+VARIABLES x, y
+Init == x = 1 /\ y = 1
+Next == \/ ~(x' = "not") /\ x' = 2 /\ y' = y
+        \/ (x' = "same") = TRUE /\ y' = y
+        \/ (x' = "both" <=> TRUE) /\ y' = y
+        \/ (IF x' = "test" THEN x' = 3 ELSE x' = 4) /\ y' = y
+        \/ (x' = "left" => x' = 5) /\ y' = y
+        \/ x = "now" /\ UNCHANGED <<x, y>>
+        \/ "turned" = x' /\ UNCHANGED <<x, y>>
+        \/ ENABLED (x' = "enabled") /\ UNCHANGED <<x, y>>
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLE x
+Init == x = {}
+Next == x' = {x}
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers
+VARIABLE x
+RECURSIVE Do(_, _)
+Do(n, A) == IF n = 0 THEN A ELSE Do(n - 1, A)
+Init == x = 0
+Next == Do(3, x' = "a")
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers
+VARIABLE x
+RECURSIVE Do(_, _)
+Do(n, A) == IF n = 0 THEN A ELSE Do(n - 1, A /\ x' = n)
+Init == x = 0
+Next == Do(3, x' = "a")
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS TLC, Sequences
+VARIABLES x, y
+Init == x = ToString(1) /\ y = "a" \o "b"
+Next == x' = (CHOOSE v : v \notin {1}) /\ y' = y
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers
+VARIABLES x, y
+Init == x = [i \in 1..3 |-> [j \in 1..i |-> <<>>]] /\ y = <<>>
+Next == \E i \in 1..3 : \E j \in DOMAIN x[i] :
+    /\ x' = [x EXCEPT ![i][j] = [n |-> i], ![i] = @]
+    /\ y' = [k \in DOMAIN y \cup {i} |-> IF k = i THEN j ELSE y[k]]
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers
+VARIABLES x, y
+---- MODULE A ----
+VARIABLE m
+Can == ENABLED (m' = 1)
+====
+I == INSTANCE A WITH m <- x + y
+Init == x = 0 /\ y = 0
+Next == x' = (IF I!Can THEN 1 ELSE 2) /\ y' = I!Can
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers
+VARIABLES x, y, z
+F(n) == n
+Eq(v, e) == v = e
+Init == x = {F(1), 2} /\ Eq(y, {F(3), 4}) /\ z = 0
+Next == (LET v == z' IN v) = "let" /\ UNCHANGED <<x, y>>
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers
+VARIABLE x
+RECURSIVE Two(_, _)
+Two(F(_), n) == IF n = 0 THEN F(0) ELSE Two(LAMBDA k : k, n - 1) + Two(LAMBDA k : k + 1, n - 1)
+Init == x = Two(LAMBDA k : k, 3)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLE x
+RECURSIVE F(_)
+F(v) == F(v)
+Init == x = 0
+Next == F(x)' = 1
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLE x
+Init == x = {{{{{{{{{{{{{{{{{{{{1}}}}}}}}}}}}}}}}}}}}
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLE x
+Init == x = {{{{{{{{{{{{{{{{{{{{{1}}}}}}}}}}}}}}}}}}}}}
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, TLC
+CONSTANT a
+VARIABLES x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15, x16
+Init ==
+    /\ x1 = 2147483646 + 1
+    /\ x2 = 2147483647 + 1
+    /\ x3 = 5 % 0
+    /\ x4 = 5 \div 0
+    /\ x5 = 1 + "a"
+    /\ x6 = 1..10000
+    /\ x7 = 1..2147483647
+    /\ x8 = 2..10001
+    /\ x9 = 2..10002
+    /\ x10 = SUBSET (1..11)
+    /\ x11 = [i \in 1..20 |-> 0] @@ [i \in 21..40 |-> a]
+    /\ x12 = [i \in 1..60 |-> 0] @@ [i \in 61..120 |-> a]
+    /\ x13 = RandomElement({1, a})
+    /\ x14 = Nat
+    /\ x15 = Seq({a})
+    /\ x16 = Append(Append(<<>>, 1), a)
+Next == x1' \in Int /\ UNCHANGED x2
+\* cfg
+CONSTANT a = a
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Sequences, TLC
+VARIABLES x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14
+Init ==
+    /\ x1 \in {"", 1}
+    /\ x2 = "a" \o "b"
+    /\ x3 = Tail(x1) \o <<x1>>
+    /\ x4 = TLCGet(1)
+    /\ x5 = JavaTime
+    /\ x6 = [i \in x4 |-> x4[i]]
+    /\ x7 = {i \in x4 : TRUE} \cup {i + 1 : i \in x4}
+    /\ x8 = x4 \X {1}
+    /\ x9 = [x4 -> {1}]
+    /\ x10 = SelectSeq(x4, LAMBDA e : TRUE)
+    /\ x11 = [x4 EXCEPT ![1] = 2]
+    /\ x12 = Print(x4, 5)
+    /\ x13 = CHOOSE e \in STRING : TRUE
+    /\ x14 = (x4 = 1)
+Next == x1' = ToString(1) /\ UNCHANGED <<x2, x3>>
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLE x
+RECURSIVE G(_)
+G(n) == G(n)
+Do(A) == A
+Init == x = 0
+Next == Do(G(1))
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Bags, Sequences, TLC
+VARIABLES x1, x2, x3, x4, x5
+Init ==
+    /\ x1 = Head("abc")
+    /\ x2 = Append("abc", "d")
+    /\ x3 = SelectSeq("abc", LAMBDA e : TRUE)
+    /\ x4 = SortSeq("abc", LAMBDA e, f : TRUE)
+    /\ x5 = BagOfAll(LAMBDA e : e, IF x1 = 0 THEN TLCGet(1) ELSE SetToBag({1}))
+Next == UNCHANGED <<x1, x2, x3, x4, x5>>
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers
+VARIABLES x, y
+Sub(v) == v \subseteq {1}
+RECURSIVE Do(_, _)
+Do(n, A) == IF n = 0 THEN A ELSE Do(n - 1, x' = 1) \/ Do(n - 1, y' = 1)
+Init == x = 0 /\ y = {}
+Next == \/ Sub(y') /\ UNCHANGED x
+        \/ Do(2, TRUE)
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers
+VARIABLES msgs, known
+Init == msgs = {} /\ known = {}
+Next == \/ msgs' = msgs \cup {[type |-> "set", body |-> known]} /\ UNCHANGED known
+        \/ \E m \in msgs : known' = known \cup {m.body} /\ UNCHANGED msgs
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers
+VARIABLES x, y, z
+RECURSIVE Run(_, _)
+Run(n, st) ==
+    \/ n = 0 /\ st = 3 /\ y' = st /\ UNCHANGED <<x, z>>
+    \/ n > 0 /\ Run(n - 1, st)
+    \/ n > 0 /\ Run(n - 1, st + 1)
+Next1(v) == v' = "one"
+Next2(Op(_)) == Op(z)
+Init == x = 0 /\ y = 0 /\ z = 0
+Next == \/ Run(2, x)
+        \/ Next1(z) /\ UNCHANGED <<x, y>>
+        \/ Next2(LAMBDA v : v' = "two") /\ UNCHANGED <<x, y>>
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers
+VARIABLES x, y
+I(a) == a
+J(a) == I(a)
+G(O(_), b) == J(I(O(b)))
+RECURSIVE Down(_, _, _)
+Down(a, k, b) == IF k = 0 THEN a = b ELSE LET n == Down(a, k - 1, b) IN n
+Init == x = 0 /\ y = 0
+Next == G(LAMBDA k : x' = k, "x") /\ Down(y', 2, "y")
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers
+VARIABLES x, y
+RECURSIVE Do(_, _)
+Do(n, ok) == IF n = 0 THEN ok /\ x' = 1 ELSE Do(n - 1, ok /\ y # n)
+Init == x = 0 /\ y = 0
+Next == Do(2, TRUE) /\ y' = y
+\* cfg
+INIT Init
+NEXT Next
+=====
+VARIABLES x, y, z
+F(n) == n
+Ap(Op(_, _), v, w) == Op(v, w)
+Put(e) == x' = e
+Give(O(_)) == O({F(1), 2})
+Init == x = 0 /\ y = 0 /\ z = 0
+Next == \/ Ap(=, y, "now") /\ UNCHANGED <<x, y, z>>
+        \/ ENABLED Ap(=, y', "enabled") /\ UNCHANGED <<x, y, z>>
+        \/ Give(Put) /\ UNCHANGED <<y, z>>
+        \/ Ap(=, z', {F(3), 4}) /\ UNCHANGED <<x, y>>
+\* cfg
+INIT Init
+NEXT Next

@@ -1,0 +1,98 @@
+x1 = 0
+\A i \in {1} : x1' = i
+    int
+x2 = 0
+TRUE => x2' = 5
+    int
+x3 = 0
+(1 = 1 => x3' = 5) /\ (1 = 2 => x3' = 6)
+    int
+x4 = 0
+x4' \in {a}
+    0 | a
+x5 = 0
+x5' = {}
+    0 | set {}
+x6 = 0
+Eq(x6', 5)
+    int
+x7 = 0
+Do(x7' = 6)
+    int
+x8 = 0
+Do2(LAMBDA k : x8' = k)
+    int
+x9 = 0
+\E i, j \in {1, 2} : i < j /\ x9' = <<i, j>>
+    0 | <<int, int>>
+x10 = 0
+\E <<i, j>> \in {<<1, "a">>} : x10' = [n |-> i, s |-> j]
+    0 | [n: 1, s: "a"]
+x11 = 0
+LET t == x11' = 4 IN t
+    int
+x12 = 0
+LET t(k) == x12' = k IN t(7)
+    int
+x13 = 0
+IF 1 = 1 THEN x13' = 1 ELSE x13' = "no"
+    int | "no"
+x14 = 0
+CASE 1 = 1 -> x14' = 1 [] OTHER -> x14' = "no"
+    int | "no"
+x15 = 0
+(x15' = 1 \/ x15' = a) /\ x15' \in {1, 2, a}
+    int | a
+x16 = 0
+(\A i \in {} : x16' = {}) /\ x16' = 5
+    int | set {}
+x17 = 0
+Both(x17' = 1, x17' \in {1, 2})
+    int
+x18 = 0
+Pass(LAMBDA k : Eq(x18', k))
+    int | a
+x19 = 0
+Through(x19')
+    int | "w"
+x20 = 0
+\E S \in SUBSET {1} : x20' = S
+    0 | set 1..n
+x21 = 0
+x21' = IF 1 = 1 THEN <<>> ELSE <<1>>
+    0 | list of (1)
+x22 = 0
+Rec(2, x22')
+    int | "end"
+x23 = 0
+    int
+x24 = 0
+LET g == x24' = 24 IN Do(g)
+    int
+y1 = 0
+Set(y1, 5)
+y9' = Append(y9, y1)
+    int
+y2 = 0
+    0 | set {5}
+y3 = 0
+Outer(y3')
+    0 | "y3"
+y4 = 0
+\A i \in {1, 2} : IF i = 1 THEN y4' = 7 ELSE y5' = "eight"
+    int
+y5 = 0
+\A i \in {1, 2} : IF i = 1 THEN y4' = 7 ELSE y5' = "eight"
+    0 | "eight"
+y6 = 0
+y6 = 0
+[y6' = 1]_y6
+    int
+y7 = 0
+<<y7' = a>>_y7
+    0 | a
+y8 = 0
+    int | "taken"
+y9 = <<>>
+y9' = Append(y9, y1)
+    list of (int)

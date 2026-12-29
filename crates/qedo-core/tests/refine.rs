@@ -31,6 +31,14 @@ fn looks(detailed: &str, model: &qedo_core::ast::Model) -> usize {
     all.split("span: ").filter(looked).count()
 }
 
+/// How many comparisons in the simpler model's questions take a copy for its id
+/// inside a collection too. They are at an empty place after the name.
+fn settled(detailed: &str, model: &qedo_core::ast::Model) -> usize {
+    let end = detailed.find("\"simple.qed\"").unwrap() + "\"simple.qed\"".len();
+    let all = format!("{:?}", model.items);
+    all.matches(&format!("span: {end}..{end}")).count()
+}
+
 fn expanded(simple: &str, detailed: &str) -> String {
     let parsed = qedo_core::refine::parse(detailed, Some(&load(simple)));
     match parsed.diagnostics.as_slice() {
@@ -79,6 +87,48 @@ fn golden() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// A question compares a value that it gives as a variable takes it, if that
+/// can turn a copy inside it into an id or the other way round.
+#[test]
+fn copies_inside_the_values_of_questions() {
+    let count = |detailed: &str, ty: &str, value: &str| {
+        let simple = format!(
+            "const Ids = {{ana, bo}}
+var h: Ids = ana
+var o: set of Ids or none = none
+actor Kid in Ids:
+    action Take(z: {ty}):
+        h = h
+actor Bo in Kid:
+    action Go:
+        when enabled Kid.Take({value})
+        h = h
+"
+        );
+        let parsed = qedo_core::refine::parse(detailed, Some(&load(&simple)));
+        assert_eq!(parsed.diagnostics, [], "{ty} {value}");
+        settled(detailed, &parsed.model)
+    };
+    let vars = "const Ids = {ana, bo}\nvar h: Ids = ana\nvar o: set of Ids or none = none\n";
+    let real = format!("{vars}actor Kid in Ids\nactor Bo in Kid\nrefines \"simple.qed\"\n");
+    let ids = format!("{vars}refines \"simple.qed\" where:\n    Kid means Ids\n    Bo means Ids\n");
+    let base = count(&real, "Ids", "h");
+    for (ty, value, more) in [
+        ("set of Ids", "{h}", 0),
+        ("set of Ids", "{Kid[h]}", 1),
+        ("set of Kid", "{h}", 1),
+        ("set of Kid", "{Kid[h]}", 0),
+        ("set of Kid", "o", 1),
+        ("(Kid, 0..1)", "(h, 1)", 1),
+        ("Kid", "h", 0),
+        ("Kid or none", "h", 0),
+    ] {
+        assert_eq!(count(&real, ty, value), base + more, "{ty} {value}");
+        // Here the copies are the ids.
+        assert_eq!(count(&ids, ty, value), base, "{ty} {value}");
+    }
 }
 
 #[test]

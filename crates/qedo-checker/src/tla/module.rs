@@ -149,10 +149,12 @@ pub(super) fn write(
     };
     let ended = if stop { Some(w.ended()?) } else { None };
     let typed = w.typed()?;
-    let explored = match &m.settings.constraint {
-        Some(c) => Some(w.condition(c, &mut Cx::new(View::now(), None, &[]))?.s),
-        None => None,
+    let mut all = |limits: &[E], view: View| {
+        let limit = |e| w.condition(e, &mut Cx::new(view.clone(), None, &[]));
+        limits.iter().map(limit).collect::<R<Vec<X>>>()
     };
+    let explored = all(&m.settings.constraint, View::now())?;
+    let within = all(&m.settings.step_limits, View::taken())?;
     // The value of `ignore all but`, which counts beside the other variables.
     let kept = match &m.settings.all_but {
         Some(e) => Some(w.expr(e, &mut Cx::new(View::now(), None, &[]), None)?.s),
@@ -308,17 +310,29 @@ pub(super) fn write(
         out += &format!("\nSpec == Init /\\ [][{steps}]_vars\n");
     }
     let mut config = String::from("SPECIFICATION Spec\nCONSTANT none = none\n");
-    if let Some(c) = explored {
-        out += &format!("\nExplored == {c}\n");
+    let both = |all: &[X]| {
+        let all: Vec<String> = all.iter().map(|x| x.at(NOT)).collect();
+        all.join(" /\\ ")
+    };
+    if !explored.is_empty() {
+        out += &format!("\nExplored == {}\n", both(&explored));
         config += "CONSTRAINT Explored\n";
     }
+    let ignored = m.settings.ignore.iter();
+    let hidden: HashSet<usize> = ignored.map(|s| w.slots[*s as usize].0).collect();
+    if !within.is_empty() {
+        let own = w.vars.iter().enumerate();
+        let own = own.filter(|(i, _)| !hidden.contains(i));
+        let own = own.map(|(_, v)| v.name.as_str());
+        let own: Vec<&str> = kept.as_deref().into_iter().chain(own).collect();
+        out += &format!(
+            "\n\\* Nothing is followed after another step.\nWithin == UNCHANGED <<{}>> \\/ ({})\n",
+            own.join(", "),
+            both(&within)
+        );
+        config += "ACTION_CONSTRAINT Within\n";
+    }
     if !m.settings.ignore.is_empty() || kept.is_some() {
-        let hidden: HashSet<usize> = m
-            .settings
-            .ignore
-            .iter()
-            .map(|s| w.slots[*s as usize].0)
-            .collect();
         let seen = vars.iter().enumerate().filter(|(i, _)| !hidden.contains(i));
         let seen: Vec<&str> = seen.map(|(_, v)| v.as_str()).collect();
         // TLC checks runs on the reduced graph, where it can miss one.

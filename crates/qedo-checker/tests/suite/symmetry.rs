@@ -651,7 +651,18 @@ done when true
 {holds}(some p, q in P where p != q: p.peer != none and q.peer != none and p.peer != q.peer and p.peer.peer == none and q.peer.peer == none)
 "
     );
-    for (src, steps) in [(servers, 4), (peers, 2)] {
+    // The same where a limit on steps lets nothing follow the last step.
+    let limited = |src: &str, step: &str| {
+        let (_, rule) = src.split_once(holds).unwrap();
+        let limit = format!(
+            "explore only where not (last step is {step} and {})",
+            rule.trim()
+        );
+        format!("{src}check:\n    {limit}\n")
+    };
+    let few = limited(&servers, "Client.Move");
+    let many = limited(&peers, "P.Join");
+    for (src, steps) in [(servers, 4), (peers, 2), (few, 4), (many, 2)] {
         traces_replay(&src, steps);
         let result = |src: &str| {
             let text = render(&qedo_checker::check(src).unwrap()[0]);
@@ -659,7 +670,10 @@ done when true
         };
         assert_eq!(
             result(&src),
-            result(&format!("{src}check:\n    symmetry off\n"))
+            result(&match src.contains("check:\n") {
+                true => format!("{src}    symmetry off\n"),
+                false => format!("{src}check:\n    symmetry off\n"),
+            })
         );
     }
     // Where a rule does not say which step is the last one.

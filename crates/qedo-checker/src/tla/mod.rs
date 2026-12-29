@@ -457,6 +457,14 @@ impl View {
         }
     }
 
+    /// In a limit on steps: the step is taken, and `last` says what it did.
+    fn taken() -> View {
+        View {
+            events: "last'.events".into(),
+            ..View::step()
+        }
+    }
+
     fn before(&self) -> View {
         View {
             cur: self.prev,
@@ -1561,6 +1569,12 @@ pub fn export(m: &Model, name: &str) -> R<Export> {
             Check::Never(p) | Check::Witness(p) => patterns.push((p, i.names.as_slice())),
             c => crate::visit::check(c, &mut |e| memory.note(&w, e)),
         }
+    }
+    for e in &m.settings.step_limits {
+        // The state before is at hand there.
+        let mut asks = Memory::default();
+        asks.note(&w, e);
+        memory.events |= asks.events;
     }
     let watched = !m.monitors.is_empty();
     let program = |prog: u32| &m.programs[prog as usize].code;

@@ -646,6 +646,15 @@ fn bank_tests_by_coverage() {
     assert_ne!(steps.id, doc(BANK, Cover::Steps, 1).id);
     // 4 states on one line: one test reaches them all.
     assert_eq!(doc(BANK, Cover::States, 100).names.len(), 1);
+    // A state counts once, also if one step to it is past a limit.
+    let twice = "var x: 0..1 = 0\naction Near:\n    when x == 0\n    x = 1\naction Far:\n    when x == 0\n    x = 1\ncheck:\n    deadlock off\n    explore only where not (last step is Far)\n";
+    let twice = qedo_checker::compile::compile(twice, &qedo_core::parse(twice).model)
+        .unwrap()
+        .remove(0);
+    for (cover, tests) in [(Cover::States, 1), (Cover::Transitions, 2)] {
+        let found = testgen::generate(&twice, cover, 100).unwrap();
+        assert_eq!(found.names.len(), tests);
+    }
     // 6 transitions: the walk from each uncovered one continues while it can.
     let t = doc(BANK, Cover::Transitions, 100);
     assert_eq!(t.names.len(), 4);

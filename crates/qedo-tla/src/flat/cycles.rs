@@ -18,11 +18,16 @@ pub fn mark(defs: &mut [Flat]) {
 /// All definitions, those that others use first. Where all use each other, most come after those
 /// that they use.
 pub fn order(defs: &[Flat]) -> Vec<usize> {
-    let uses: Vec<_> = defs.iter().map(used).collect();
-    rings(&uses)
+    rings_of(defs)
         .into_iter()
         .flat_map(|ring| ring.into_iter().rev())
         .collect()
+}
+
+/// All definitions, in groups that all use each other.
+pub fn rings_of(defs: &[Flat]) -> Vec<Vec<usize>> {
+    let uses: Vec<_> = defs.iter().map(used).collect();
+    rings(&uses)
 }
 
 /// The definitions that `def` uses.

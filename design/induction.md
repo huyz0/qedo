@@ -117,7 +117,7 @@ with one queue for each copy needs the copy, as in `back[c]`.
 | `PROVED` | True in every state that any run can reach, for every size. |
 | `BROKEN` | False in the initial state that is shown, or has an error there. With `--suggest` it can also be false in a state that a run gets to, and the line says so. The checker confirms each of these, also where a value is `(not shown)`. That takes long if the checker needs long for one state, for example for an `assume` about many copies. It looks at that state only, so `qedo check` can still stop before it, at an error in `assume` for another state or at too many initial states. |
 | `NOT PROVED` | A step from the state that is shown breaks the rule. That state follows the proved rules but may never occur. Use `qedo check` to look for a run that breaks the rule, or add a rule that excludes the state. [`--suggest`](#helper-rules) looks for one. |
-| `UNKNOWN` | No answer in time, or a possible failure without an example at a small size. The line says which. Try `--timeout-ms` or `--max-size`. The line can also say that the checker does not confirm the example. Either the checker refuses that size or stops at an error in an initial value there, such as a number outside of `int`, or values that are not shown leave too many states to try or are too large to list. Then run `qedo check`, at a smaller size if needed. |
+| `UNKNOWN` | No answer in time, or a possible failure without an example at a small size. The line says which. When Z3 finds no answer in a search for an example, it gets up to one more second with other settings. Try `--timeout-ms` or `--max-size`. The line can also say that the checker does not confirm the example. Either the checker refuses that size or stops at an error in an initial value there, such as a number outside of `int`, or values that are not shown leave too many states to try or are too large to list. Then run `qedo check`, at a smaller size if needed. |
 | `not covered` | The proof leaves the rule out, with the reason. |
 
 ### The summary
@@ -248,7 +248,7 @@ is an error.
 The search covers rules about the states of a run and about its first state. It
 does not yet cover `was`, `conserved`, `possible`, deadlocks and runtime errors
 in steps. A run ends where a step has an error. Unlike the proof, the search
-respects `explore only where`. It ignores `max depth`, since `--steps` says how
+respects `explore only where`, if it is not about steps (`was`). It ignores `max depth`, since `--steps` says how
 far to look.
 
 ## What it covers

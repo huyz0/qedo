@@ -60,7 +60,7 @@
 
 | Feature | Seen in | v0.2 | Decision |
 |---|---|---|---|
-| State constraints (bound exploration) | TLC `CONSTRAINT` | ❌ | **Added**: `explore only where P`. |
+| State constraints (bound exploration) | TLC `CONSTRAINT` | ❌ | **Added**: `explore only where P`, for states and, with `was`, for steps (`ACTION_CONSTRAINT`). |
 | Views (fingerprint only some variables) | TLC `VIEW` | ❌ | **Added**: `ignore x` in `check`, with a warning that results may be unsound if `x` matters. |
 | Derived values in traces | TLC `ALIAS` | ❌ | **Added**: `show name = expr` in `view`. |
 | Keep going after a violation | TLC `-continue` | ◐ | **Added as default**: one shortest counterexample per property, all properties reported. |

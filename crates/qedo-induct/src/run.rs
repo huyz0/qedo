@@ -431,14 +431,17 @@ impl<'a> Size<'a> {
         proof.cx.lists = false;
         proof.cx.duties.clear();
         proof.cx.until = until;
-        let within = match m.within {
-            None => "true".into(),
-            Some(e) => {
-                let term = proof.cx.truth(&Env::new(&now), e)?;
-                let duties = proof.cx.duties.drain(..).map(|duty| duty.sure);
-                smt::and(duties.chain([term]))
+        let mut within = vec![];
+        for e in &m.within {
+            proof.cx.was = false;
+            let term = proof.cx.truth(&Env::new(&now), e);
+            if proof.cx.was {
+                return Err(m.stop(e.span, "`was` in `explore only where`"));
             }
-        };
+            within.extend(proof.cx.duties.drain(..).map(|duty| duty.sure));
+            within.push(term?);
+        }
+        let within = smt::and(within);
         let (mut paths, _) = proof.sys.steps(&mut proof.cx, &now)?;
         proof.cx.duties.clear();
         // Another sequence has the same runs without a step that changes nothing.

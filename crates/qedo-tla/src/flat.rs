@@ -6,10 +6,11 @@
 //! first, and then `D` takes the place of `K` inside every copy.
 
 mod copy;
-mod cycles;
+pub(crate) mod cycles;
 mod given;
 mod levels;
 
+pub(crate) use levels::row;
 pub use levels::Levels;
 
 use crate::cfg::{Config, Value};
