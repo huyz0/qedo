@@ -28,6 +28,8 @@ pub struct Parts {
     /// Those that only the constants decide.
     pub once: Vec<(String, Code, Place)>,
     pub actions: Vec<Action>,
+    /// The only thing that tells states apart, if there is one.
+    pub view: Option<(Code, Place)>,
 }
 
 /// What a variable is at the start.
@@ -48,6 +50,7 @@ impl Parts {
         all.extend(self.actions.iter_mut().flat_map(Action::codes));
         let rules = self.once.iter_mut().chain(&mut self.always);
         all.extend(rules.map(|(_, code, _)| code));
+        all.extend(self.view.iter_mut().map(|(code, _)| code));
         all
     }
 }
@@ -188,13 +191,20 @@ impl<'a> Writer<'a> {
                 body.push_str(&format!("\n{start}{code}\n"));
             }
         }
-        let text = self.declarations(&constants, &records, fields, &names, at, env)?;
         // The numbers of TLC.
         let mut check = "check:\n    int in -2147483648..2147483647\n".to_string();
         let has_steps = !matches!(self.spec.behavior, Behavior::None);
         if !has_steps || !self.spec.check_deadlock {
             check.push_str("    deadlock off\n");
         }
+        if let Some((code, place)) = &parts.view {
+            let start = "ignore all but ";
+            let code = names.block(&self.rule(code, &order), 0, 4, start.len());
+            self.is_not_too_deep(&code, Some(*place))?;
+            check.push_str(&format!("    {start}{code}\n"));
+        }
+        // Only once all the rest is written it is known what that uses.
+        let text = self.declarations(&constants, &records, fields, &names, at, env)?;
         let name = format!("model \"{}\"\n", parts.name);
         let parts = [name.as_str(), text.as_str(), body.trim_start(), &check];
         let parts: Vec<_> = parts.into_iter().filter(|part| !part.is_empty()).collect();

@@ -355,3 +355,52 @@ INIT Init
 NEXT Next
 INVARIANTS Own
 CHECK_DEADLOCK FALSE
+=====
+\* TLC: 6 states
+EXTENDS Integers
+VARIABLES n, up, seen
+Init == n = 0 /\ up = FALSE /\ seen = <<5, FALSE>>
+Next == n' = n + 1 /\ up' = ~up /\ seen' = <<n, up>>
+View == <<n % 3, up>>
+Small == n < 6
+\* cfg
+INIT Init
+NEXT Next
+VIEW View
+INVARIANT Small
+=====
+\* TLC: 4 states
+EXTENDS Integers
+CONSTANT Keys
+VARIABLES n, of
+Rest(k, by) == (of[k] + n - n) % by
+Init == n = 0 /\ of = [k \in Keys |-> 0]
+Next == \E k \in Keys : of' = [of EXCEPT ![k] = @ + 1] /\ n' = n + 1
+View == [counts |-> [k \in Keys |-> LET rest == Rest(k, 2) IN IF rest * rest + rest = 0 THEN "even" ELSE "odd"], all |-> Keys]
+\* cfg
+CONSTANT Keys = {a, b}
+INIT Init
+NEXT Next
+VIEW View
+=====
+\* TLC: 1 states
+EXTENDS Integers
+VARIABLE n
+Init == n = 0
+Next == n' = n + 1
+View == 1
+\* cfg
+INIT Init
+NEXT Next
+VIEW View
+=====
+\* TLC: stops
+EXTENDS Integers, Sequences
+VARIABLE s
+Init == s = <<1, 2>>
+Next == s' = Tail(s)
+View == Head(s)
+\* cfg
+INIT Init
+NEXT Next
+VIEW View
