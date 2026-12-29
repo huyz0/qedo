@@ -255,17 +255,21 @@ granted:
 1. It has to be one `expect` with a name that is not taken. Anything else, such
    as an `assume`, could change what is proved about the model, so it is an
    error.
-2. The checker looks for a run that breaks it, for up to 15 seconds. If there is
-   one, the output shows it and the rule is left out.
+2. The checker looks for runs that break the rules, for up to 15 seconds in
+   total. If there is one, the output shows it and the rule is left out.
 3. The solver has to prove the others like any rule of the model. A rule that is
    not proved helps no other rule.
+4. A tried rule can also make the other questions too hard for the solver. So if
+   something of the model has no proof, the model is proved once more without the
+   tried rules. If that helps, the summary says so.
 
 The summary counts how many of the tried rules are proved. Add those to the
 model. If a rule of the model is still `NOT PROVED`, look at the state that is
 shown now and try a rule that excludes it.
 
-The check may also find that a run breaks a rule of the model itself. That rule
-is `BROKEN`, and no helper rule can change that.
+The check may also find a run that breaks a rule of the model itself, or that
+ends in a runtime error or a deadlock. Then that rule, `no step fails` or `a step
+is always possible` is `BROKEN`, and no helper rule can change that.
 
 The exit code is about the rules of the model and the built-in ones. A tried
 rule that is left out or not proved does not change it. `--try` goes together

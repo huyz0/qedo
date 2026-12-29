@@ -6,19 +6,23 @@
 
 use super::loader;
 use qedo_checker::debug::expressions::constants;
-use qedo_checker::explore::{Options, PropResult};
+use qedo_checker::explore::Options;
+use qedo_checker::ir::{self, Check};
 use qedo_checker::report::{render_trace, run_with, EFFORT};
-use qedo_checker::{suggest, Report, Verdict};
+use qedo_checker::{Report, Verdict};
 use qedo_core::ast::{ItemKind, Model};
 use qedo_core::{Diagnostic, Span};
 use qedo_induct::{NO_DEADLOCK, NO_FAILURE};
-use std::collections::BTreeSet;
-use std::sync::Arc;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
 
 /// The time to look for runs that break the rules. Most rules that are wrong
 /// fail in a small model after a few steps.
-const TIME: Duration = Duration::from_secs(15);
+const TIME: Duration = Duration::from_secs(10);
+/// How much longer it may take to end. Nothing can stop the checker while it
+/// looks at one rule in one state, so after this time it is left alone.
+const TO_END: Duration = Duration::from_secs(5);
 
 /// A model with the rules that no run breaks.
 pub(super) struct Tried {
@@ -27,8 +31,9 @@ pub(super) struct Tried {
     pub(super) names: BTreeSet<String>,
     /// How many others there were.
     pub(super) left_out: usize,
-    /// The rules of the model itself that a run breaks.
-    pub(super) broken: BTreeSet<String>,
+    /// The other rules that a run breaks, called as in a proof, with the
+    /// size and the run.
+    pub(super) broken: BTreeMap<String, (String, String)>,
     /// What the check found, for the user.
     pub(super) found: String,
 }
@@ -48,7 +53,7 @@ const NO_STOP: &str = "no deadlock";
 pub(super) fn add(
     path: &str,
     src: &str,
-    own: &[qedo_checker::ir::Model],
+    own: &[ir::Model],
     rules: &[&str],
 ) -> Result<Tried, String> {
     let load = loader(path);
@@ -72,43 +77,32 @@ pub(super) fn add(
         false => qedo_checker::compile::compile(&text, &parsed.model),
     };
     let models = models.map_err(|errors| mistakes(&text, &rules, &errors))?;
-    let begun = Instant::now();
-    let options = Options {
-        load: Some(Arc::new(loader(path))),
-        stop: Some(Arc::new(move || begun.elapsed() >= TIME)),
-        ..Options::all_cores()
-    };
-    // Rules about whole runs can take long, and help no other rule.
-    let states = suggest::helped(&models);
-    let tried: BTreeSet<_> = rules.iter().map(|rule| rule.name.clone()).collect();
-    let mut left = EFFORT;
-    let reports = models.into_iter().map(|mut m| {
-        let asked = |name: &String| states.contains(name) || tried.contains(name);
-        m.properties.retain(|rule| asked(&rule.name));
-        run_with(m, &options, &mut left)
-    });
-    let reports: Vec<Report> = reports.collect();
+    let (reports, ended) = reports(path, models);
     let broken = |rule: &Rule| first_break(&reports, &rule.name);
-    let runs = rules.iter().filter_map(broken);
+    let runs = rules.iter().filter_map(|rule| {
+        let (at, run) = broken(rule)?;
+        Some(format!("  \"{}\"{at}:\n{run}", rule.name))
+    });
     let mut found = runs.collect::<String>();
     if !found.is_empty() {
-        found = format!("Left out, because a run of the model breaks them:\n{found}");
+        found = format!("Left out after a check of the model:\n{found}");
     }
-    let own = states.difference(&tried);
-    let fails = |name: &str| {
-        let mut results = reports.iter().flat_map(|report| &report.results);
-        results.any(|r| r.name == name && matches!(r.verdict, Verdict::Fails(_)))
-    };
-    let own = own.filter(|name| fails(name)).cloned().collect();
-    for (name, what) in [(NO_ERRORS, "a runtime error"), (NO_STOP, "a deadlock")] {
-        if fails(name) {
-            found += &format!("A run of the model ends in {what}. `qedo check` shows it.\n");
-        }
-    }
+    let tried: BTreeSet<_> = rules.iter().map(|rule| &rule.name).collect();
+    let results = reports.iter().flat_map(|report| &report.results);
+    let own = results.filter_map(|result| {
+        let name = match result.name.as_str() {
+            _ if tried.contains(&result.name) => return None,
+            NO_ERRORS => NO_FAILURE,
+            NO_STOP => NO_DEADLOCK,
+            name => name,
+        };
+        Some((name.to_owned(), first_break(&reports, &result.name)?))
+    });
+    let own = own.collect();
     if let Some(error) = reports.iter().find_map(|r| r.error.as_ref()) {
         found += &format!("The model has an error at some size: {error}\n");
     }
-    if reports.iter().any(|r| r.limits.any()) {
+    if ended || reports.iter().any(|r| r.limits.any()) {
         found += "No run that was seen breaks the other rules, but the check ended before it saw \
                   every state.\n";
     }
@@ -123,12 +117,47 @@ pub(super) fn add(
     })
 }
 
+/// What the checker says about the rules at each size, and whether it had no
+/// time to end.
+fn reports(path: &str, models: Vec<ir::Model>) -> (Vec<Report>, bool) {
+    let begun = Instant::now();
+    let options = Options {
+        load: Some(Arc::new(loader(path))),
+        stop: Some(Arc::new(move || begun.elapsed() >= TIME)),
+        ..Options::all_cores()
+    };
+    let (send, reports) = mpsc::channel();
+    std::thread::spawn(move || {
+        let mut left = EFFORT;
+        for mut m in models {
+            // The solver covers no others, such as those about whole runs, which
+            // can also take long.
+            m.properties.retain(|rule| {
+                let mut parts = rule.instances.iter();
+                parts.any(|part| {
+                    matches!(
+                        part.check,
+                        Check::Invariant(_) | Check::Start(_) | Check::Conserved(_)
+                    )
+                })
+            });
+            if send.send(run_with(m, &options, &mut left)).is_err() {
+                return;
+            }
+        }
+    });
+    let mut all = vec![];
+    loop {
+        match reports.recv_timeout((TIME + TO_END).saturating_sub(begun.elapsed())) {
+            Ok(report) => all.push(report),
+            Err(why) => return (all, why == mpsc::RecvTimeoutError::Timeout),
+        }
+    }
+}
+
 /// Reads one rule by itself.
 fn alone(text: &str) -> Result<Rule<'_>, String> {
-    let mut text = text.trim();
-    while let Some(comment) = text.strip_prefix('#') {
-        text = comment.split_once('\n').map_or("", |(_, rest)| rest.trim());
-    }
+    let text = text.trim();
     let parsed = qedo_core::parse(text);
     if parsed.has_errors() {
         let errors = parsed.diagnostics.iter().map(|d| d.render(text));
@@ -138,7 +167,18 @@ fn alone(text: &str) -> Result<Rule<'_>, String> {
         ));
     }
     match parsed.model.items.as_slice() {
-        [item] if text.starts_with("expect") => match &item.kind {
+        [item] => match &item.kind {
+            // The name is part of what is printed, so it must not look like more.
+            ItemKind::Expect { name, .. }
+                if name.value.is_empty()
+                    || name.value.trim() != name.value
+                    || name.value.contains(char::is_control) =>
+            {
+                Err(format!(
+                    "the name of a rule to try is some text in one line, without spaces around \
+                     it:\n{text}"
+                ))
+            }
             ItemKind::Expect { name, .. } => Ok(Rule {
                 name: name.value.clone(),
                 text,
@@ -209,32 +249,46 @@ fn mistakes(text: &str, rules: &[Rule], errors: &[Diagnostic]) -> String {
     out.join("\n")
 }
 
-/// How a rule fails at the first size where it does.
-fn first_break(reports: &[Report], name: &str) -> Option<String> {
+/// Where a rule fails, at the first size where it does, and the run.
+fn first_break(reports: &[Report], name: &str) -> Option<(String, String)> {
     reports.iter().find_map(|report| {
-        let mut results = report.results.iter();
-        let breaks = |r: &&PropResult| r.name == name && r.breaks();
-        let result = results.find(breaks)?;
-        let mut at = match constants(&report.model).as_str() {
-            "" => String::new(),
-            values => format!(" with {values}"),
+        let result = report.results.iter().find(|result| result.name == name)?;
+        let Verdict::Fails(run) = &result.verdict else {
+            return None;
         };
+        let mut at = String::new();
         if !result.binding.is_empty() {
-            at = format!(" for {}{at}", result.binding);
+            at += &format!(" for {}", result.binding);
         }
-        let mut out = format!("  \"{name}\"{at}:");
-        match &result.verdict {
-            Verdict::Fails(run) if !run.steps.is_empty() => {
-                out.push('\n');
-                render_trace(&report.model, run, &mut out);
-            }
-            Verdict::Fails(run) => {
-                let why = run.failure.clone().unwrap_or_default();
-                out += &format!(" {why}\n");
-            }
-            Verdict::Unknown(why) => out += &format!(" it could not be checked: {why}\n"),
-            Verdict::Holds | Verdict::Witnessed(_) => return None,
+        let values = constants(&report.model);
+        if !values.is_empty() {
+            at += &format!(" with {values}");
         }
-        Some(out)
+        let mut text = String::new();
+        render_trace(&report.model, run, &mut text);
+        Some((at, text))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_rest_of_the_model_stays_the_same() {
+        let rule = |text| Rule {
+            name: "r".into(),
+            text,
+        };
+        let src = "var x: 0..1 = 0\naction Go:\n    x = 1";
+        let ok = "expect \"r\": always x < 2";
+        let text = joined(src, &[rule(ok), rule(ok)]).unwrap();
+        assert_eq!(text, format!("{src}\n{ok}\n{ok}\n"));
+        // Another statement for the last action, and one more item.
+        for text in ["    x = 0", "def y = 1\nexpect \"r\": always x < 2"] {
+            assert!(joined(src, &[rule(text)]).is_err(), "{text}");
+        }
+        // As many items as expected, but not the same.
+        assert!(joined("action Go:\n    skip", &[rule("    skip\ndef y = 1")]).is_err());
+    }
 }

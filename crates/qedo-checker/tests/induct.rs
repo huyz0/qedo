@@ -568,15 +568,14 @@ fn rules_to_try() {
     let wrong = "expect \"free\": always holder == none";
     let (code, out, err) = try_text("tried", &src, &[wrong, OWNER]);
     assert_eq!((code, err.as_str()), (Some(0), ""), "{out}");
-    let run = "Left out, because a run of the model breaks them:\n  \"free\" with N = 1:\n    \
+    let run = "Left out after a check of the model:\n  \"free\" with N = 1:\n    \
                0. initial state: holder = none, Worker[1] is at start\n    \
                1. Worker[1] ran step start: holder = Worker[1], Worker[1] is at critical\n";
     assert!(out.starts_with(run), "{out}");
     let (_, rest) = out.split_once(".qed, for every N\n").unwrap();
     let want = "PROVED one at a time\nPROVED owner\nPROVED no step fails\n\nSummary\n";
     assert!(rest.starts_with(want), "{out}");
-    let tried =
-        "  Tried rules: 1 proved, 0 without a proof, 1 left out because a run breaks them. ";
+    let tried = "  Tried rules: 1 proved, 0 without a proof, 1 left out after the check. ";
     assert!(rest.contains(tried), "{out}");
     let next = "Next steps\n  - Add the tried rules that are `PROVED` to the model, so that later proofs have them.\n";
     assert!(rest.ends_with(next), "{out}");
@@ -621,11 +620,12 @@ fn rules_to_try_next_to_the_rules_of_the_model() {
     let (code, out, _) = try_text(
         "open",
         COUNTER,
-        &[even, "expect \"goal\": eventually x == 4"],
+        &[even, "expect \"goal\": always enabled Up or x >= 4"],
     );
     assert_eq!(code, Some(0), "{out}");
     assert!(out.contains("NOT PROVED no 5\n"), "{out}");
     assert!(out.contains("not covered: goal: "), "{out}");
+    assert!(!out.contains("(line "), "{out}");
     assert!(
         out.contains("Tried rules: 0 proved, 2 without a proof, 0 left out"),
         "{out}"
@@ -651,7 +651,8 @@ fn rules_to_try_next_to_the_rules_of_the_model() {
     let (code, out, _) = try_text("wrong", &wrong, &["expect \"h\": always x < 8"]);
     assert_eq!(code, Some(1), "{out}");
     assert!(
-        out.contains("BROKEN small: not true in a state that a run gets to\nPROVED h\n"),
+        out.contains("BROKEN small: a run of the model breaks it\n    0. initial state: x = 0\n    1. Up: x = 2\n    \
+             2. Up: x = 4\nPROVED h\n"),
         "{out}"
     );
     let why = "  Broken: 1 rule. A run of the model breaks it, so no other rule can help.\n";
@@ -663,14 +664,31 @@ fn a_model_that_goes_wrong_with_rules_to_try() {
     let rule = ["expect \"h\": always x >= 0"];
     let stop = COUNTER.replace("deadlock off", "deadlock on");
     let error = COUNTER.replace("    when x < 4\n", "");
-    for (name, src, what) in [
-        ("stop", stop, "a deadlock"),
-        ("error", error, "a runtime error"),
+    for (name, src, what, end) in [
+        (
+            "stop",
+            stop,
+            "a step is always possible",
+            "no step is possible here",
+        ),
+        (
+            "error",
+            error,
+            "no step fails",
+            "Up tried a step and hit an error",
+        ),
     ] {
-        let (_, out, _) = try_text(name, &src, &rule);
-        let line = format!("A run of the model ends in {what}. `qedo check` shows it.\n");
-        assert!(out.starts_with(&line), "{out}");
+        let (code, out, _) = try_text(name, &src, &rule);
+        assert_eq!(code, Some(1), "{out}");
         assert!(out.contains("PROVED h\n"), "{out}");
+        let run =
+            format!("BROKEN {what}: a run of the model breaks it\n    0. initial state: x = 0\n");
+        let (_, rest) = out.split_once(&run).expect(&out);
+        assert!(rest.contains(&format!("\n    {end}")), "{out}");
+        let line = format!(
+            "  Broken: `{what}`. A run of the model breaks it, so no other rule can help.\n"
+        );
+        assert!(rest.contains(&line), "{out}");
     }
     let none = COUNTER.replace("action", "assume x > 3\naction");
     let (code, out, _) = try_text("none", &none, &rule);
@@ -694,6 +712,70 @@ fn a_model_that_goes_wrong_with_rules_to_try() {
 }
 
 #[test]
+fn rules_of_the_model_that_a_run_breaks() {
+    // Also those that the solver does not cover, about steps, and with names.
+    let src = "const N = 2\nactor A count N:\n    var x: 0..4 = 0\n    action Up:\n        when x < 4\n        \
+               x += 2\nexpect \"fold\": always (fold t from 0 for i in 1..2: t + i) + A[1].x < 5\n\
+               expect \"step\": for each a in A: always a.x == was a.x\n\
+               expect \"same\": conserved A[1].x\n\
+               expect \"end\": eventually A[1].x == 3\ncheck:\n    N in 1..2\n    deadlock off\n";
+    let (code, out, _) = try_text(
+        "own",
+        src,
+        &["expect \"h\": for each a in A: always a.x < 2"],
+    );
+    assert_eq!(code, Some(1), "{out}");
+    let run = "    0. initial state: A[1].x = 0\n    1. A[1].Up: A[1].x = 2\n";
+    let left =
+        format!("Left out after a check of the model:\n  \"h\" for a = A[1] with N = 1:\n{run}");
+    assert!(out.starts_with(&left), "{out}");
+    for (name, at) in [("fold", ""), ("step", " for a = A[1]"), ("same", "")] {
+        let line = format!("BROKEN {name}: a run of the model breaks it{at} with N = 1\n{run}");
+        assert!(out.contains(&line), "{line} {out}");
+    }
+    assert!(out.contains("not covered: end: "), "{out}");
+    let line = "  Broken: 3 rules. Runs of the model break them, so no other rule can help.\n";
+    assert!(out.contains(line), "{out}");
+    // Nothing else is wrong, but a rule that is not covered must count too.
+    let src = COUNTER.replace("x < 9", "(fold t from 0 for i in 1..2: t + i) + x < 5");
+    let (code, out, _) = try_text("covered", &src, &["expect \"h\": always x >= 0"]);
+    assert_eq!(code, Some(1), "{out}");
+}
+
+#[test]
+fn a_rule_to_try_that_is_too_hard() {
+    // With this rule in every question, the solver gives up on those of the model.
+    let hard =
+        "expect \"hard\": always (all c, d in Client: (c.ticket * d.ticket + called) mod N * \
+                c.ticket <= N * N * N)";
+    let model = "crates/qedo-induct/tests/models/ticket_lock.qed";
+    let (code, out, _) = induct(&[model, "--timeout-ms", "1000", "--try", hard]);
+    assert_eq!(code, Some(0), "{out}");
+    assert!(out.contains("\nPROVED one at a time\n"), "{out}");
+    // A rule that breaks only at a size without a check is no rule of the model.
+    let src = "const N = 1\nvar x: 0..N = 0\nexpect \"a\": always x <= N\ncheck:\n    N in 1..2\n    deadlock off\n";
+    let (code, out, _) = try_text("size", src, &["expect \"size\": always N >= 1"]);
+    assert_eq!(code, Some(0), "{out}");
+    assert!(
+        out.contains("PROVED a\nBROKEN size: not true at the start\n"),
+        "{out}"
+    );
+    let next = "Next steps\n  - Correct or drop the tried rule that is broken.\n";
+    assert!(out.contains(next), "{out}");
+}
+
+#[test]
+fn a_rule_to_try_that_takes_long() {
+    let all = "all a in 1..90000: all b in 1..90000: all c in 1..90000";
+    let rule = format!("expect \"slow\": always ({all}: a + b + c > x - 9)");
+    let (code, out, _) = try_text("slow", COUNTER, &[&rule]);
+    assert_eq!(code, Some(0), "{out}");
+    let line = "No run that was seen breaks the other rules, but the check ended before";
+    assert!(out.starts_with(line), "{out}");
+    assert!(out.contains("PROVED small\n"), "{out}");
+}
+
+#[test]
 fn rules_that_cannot_be_tried() {
     let one = "a rule to try is one `expect \"name\": …`";
     let ok = "expect \"h\": always true";
@@ -704,9 +786,12 @@ fn rules_that_cannot_be_tried() {
         (&["assume x > 1\nexpect \"h\": always true"], one),
         (&["def f = 1"], one),
         (&["model \"M\"\nexpect \"h\": always true"], one),
-        (&["scenario \"s\": x == 1"], one),
+        (&["scenario \"s\": Up"], one),
         (&[""], one),
         (&["# Nothing."], one),
+        (&["expect \"\": always true"], "the name of a rule to try"),
+        (&["expect \"h \": always true"], "the name of a rule to try"),
+        (&["expect \"h\\nPROVED small\": always true"], "the name of a rule to try"),
         (&[ok, ok], "there is already a rule \"h\": give"),
         (&["expect \"small\": always true"], names),
         (&["expect \"seen\": always true"], names),
@@ -715,8 +800,8 @@ fn rules_that_cannot_be_tried() {
         (&["expect \"h\": always (x <"], "mistake in a rule to try:\nerror: "),
         (&["--suggest"], "mistake in a rule to try:\nerror: "),
         (
-            &[ok, "expect \"g\":\n    always x == y"],
-            "mistake in a rule to try:\nerror: `y` is not defined\n --> 2:17\n",
+            &[ok, "# Why.\nexpect \"g\":\n    always x == y"],
+            "mistake in a rule to try:\nerror: `y` is not defined\n --> 3:17\n",
         ),
         (
             &["expect \"g\": always x == true", ok],

@@ -129,7 +129,9 @@ pub(super) fn run(rest: &[String]) -> ExitCode {
             }
         },
     };
+    let mut without = None;
     if let Some(tried) = &tried {
+        without = Some((src.clone(), parsed.model.clone()));
         print!("{}", tried.found);
         src.clone_from(&tried.text);
         (parsed, models) = match compiled(path, &src) {
@@ -147,6 +149,7 @@ pub(super) fn run(rest: &[String]) -> ExitCode {
         suggest: suggest.then_some(time.as_secs()),
         helped: suggest::helped(&models),
         tried: tried.as_ref(),
+        disturbed: false,
     };
     let program = super::solver::find("z3");
     // A download does not count.
@@ -295,19 +298,49 @@ pub(super) fn run(rest: &[String]) -> ExitCode {
     if again {
         say("asking the solver again, with more time for each question".into());
         let mut ask = |scripts: &[String]| ask_for(scripts, ms, left());
-        match unpacked(prove(&src, &parsed.model, limits, &mut ask, &mut confirm)) {
+        match unpacked(prove(
+            &src,
+            &parsed.model,
+            limits.clone(),
+            &mut ask,
+            &mut confirm,
+        )) {
             Ok(better) => improve(&mut report.rules, &better.rules, true),
             Err(stop) => return stopped(stop),
         }
     }
+    let failing = summary::failing(&asked, &report.rules, &helped);
+    let is_tried = |name: &str| !asked.is_own(name);
+    let open = report.rules.iter().enumerate().any(|(i, rule)| {
+        let open = matches!(rule.verdict, Verdict::NotInductive(_) | Verdict::Unknown(_));
+        open && !is_tried(&rule.name) && !failing.contains(&i)
+    });
+    let mut disturbed = false;
+    if let Some((src, model)) = without.filter(|_| open) {
+        // A tried rule is part of every question, and can make it too hard.
+        let mut ask = |scripts: &[String]| ask_for(scripts, ms, Duration::MAX);
+        let alone = match unpacked(prove(&src, &model, limits, &mut ask, &mut confirm)) {
+            Ok(alone) => alone,
+            Err(stop) => return stopped(stop),
+        };
+        let own = report.rules.iter_mut();
+        let own: Vec<_> = own.filter(|rule| !is_tried(&rule.name)).collect();
+        let mut better: Vec<_> = own.iter().map(|rule| (**rule).clone()).collect();
+        improve(&mut better, &alone.rules, true);
+        for (rule, better) in own.into_iter().zip(better) {
+            disturbed |= better.verdict == Verdict::Proved && rule.verdict != Verdict::Proved;
+            *rule = better;
+        }
+    }
+    let asked = summary::Asked { disturbed, ..asked };
+    // The exit code is about the rules of the model.
+    let is_tried = |name: &str| !asked.is_own(name);
     match report.swept.as_slice() {
         [] => println!("{path}, for this size"),
         swept => println!("{path}, for every {}", swept.join(" and ")),
     }
-    let failing = summary::failing(&asked, &report.rules[..own], &helped);
     let mut broken = !failing.is_empty();
-    // The exit code is about the rules of the model.
-    let is_tried = |name: &str| tried.as_ref().is_some_and(|t| t.names.contains(name));
+    let runs = tried.as_ref().map(|tried| &tried.broken);
     for (i, rule) in report.rules.iter().enumerate() {
         let name = &rule.name;
         let more = |example: &Example| example.to_string().replace('\n', "\n    ");
@@ -317,14 +350,21 @@ pub(super) fn run(rest: &[String]) -> ExitCode {
                 broken |= !is_tried(name);
                 println!("BROKEN {name}: not true at the start\n    {}", more(state));
             }
-            _ if failing.contains(&i) => {
-                println!("BROKEN {name}: not true in a state that a run gets to");
-            }
+            _ if failing.contains(&i) => match runs.and_then(|runs| runs.get(name)) {
+                Some((at, run)) => {
+                    print!("BROKEN {name}: a run of the model breaks it{at}\n{run}");
+                }
+                None => println!("BROKEN {name}: not true in a state that a run gets to"),
+            },
             Verdict::NotInductive(step) => {
                 println!("NOT PROVED {name}\n    {}", more(step));
             }
             Verdict::Unknown(why) => println!("UNKNOWN {name}: {why}"),
-            Verdict::Skipped(why) => println!("not covered: {name}: {why}"),
+            Verdict::Skipped(why) => {
+                // The line of a tried rule is none of the file.
+                let line = why.rfind(" (line ").filter(|_| is_tried(name));
+                println!("not covered: {name}: {}", &why[..line.unwrap_or(why.len())]);
+            }
         }
     }
     if let Helped::Searched(found) = &helped {
@@ -342,10 +382,10 @@ pub(super) fn run(rest: &[String]) -> ExitCode {
         summary::proof(&asked, rules, swept, constant, &helped)
     );
     report.rules.retain(|rule| !is_tried(&rule.name));
-    if report.proved() {
-        ExitCode::SUCCESS
-    } else if broken {
+    if broken {
         ExitCode::FAILURE
+    } else if report.proved() {
+        ExitCode::SUCCESS
     } else {
         err
     }
