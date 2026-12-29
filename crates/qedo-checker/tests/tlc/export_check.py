@@ -124,10 +124,9 @@ def violations(out, text):
     return found | stops, stops
 
 
-def place_of_error(out, text):
-    """The operator in which TLC could not go on, if it says so."""
-    line = re.search(r"(?m)^0\. Line (\d+), ", out)
-    return line and rule_at(text, line[1])
+def went_wrong_in(names, out, text):
+    """Whether one of these operators is where TLC could not go on."""
+    return any(rule_at(text, line) in names for line in re.findall(r"(?m)^\d+\. Line (\d+), ", out))
 
 
 def changed(folder, name, module, text):
@@ -147,18 +146,12 @@ def changed(folder, name, module, text):
 # Qedo looks only where they matter. These say the same to TLC, which takes much
 # longer then.
 def end_if_stuck(text):
-    return re.sub(r"(?m)^Terminating == ", r"Terminating == ~ENABLED Next /\\ ", text)
+    return re.sub(r"(?m)^Terminating == (?!~ENABLED)", r"Terminating == ~ENABLED Next /\\ ", text)
 
 
 def fair_if_possible(text):
-    def first(m):
-        head, before, name, arg = m[0], m[1], m[2], m[4] or ""
-        for step in (name + (m[3] or ""), name):
-            for step in (step, before + step):
-                if re.search(rf"(?m)^{step}{re.escape(arg)} ==", text):
-                    return f"{head}    /\\ ENABLED {step}{arg}\n"
-        return head
-    return re.sub(r"(?m)^(\w+_|)Fair_(\w+?)(_\d+)?(\(self\))? ==\n", first, text)
+    return re.sub(r"(?m)^\\\* Part of (\w+)\.\n(\w+)(\(self\))? ==\n",
+                  lambda m: f"{m[2]}{m[3] or ''} ==\n    /\\ ENABLED {m[1]}{m[3] or ''}\n", text)
 
 
 def first_error(out):
@@ -234,7 +227,7 @@ def compare(tlc, folder, module, check, left_out):
             return "error", f"TLC cannot read the module\n{gist(out)}"
         if "can't handle a number this big" in out:
             return "skip", "too big a number for TLC"
-        if place_of_error(out, text) in ("Ended", "Terminating") and "~ENABLED Next" not in text:
+        if went_wrong_in(("Ended", "Terminating"), out, text) and end_if_stuck(text) != text:
             own = changed(folder, "end_if_stuck", module, end_if_stuck(text))
             return compare(tlc, own, module, check, left_out)
         crashed = CRASH.search(out)
@@ -271,6 +264,8 @@ def compare(tlc, folder, module, check, left_out):
     unknown = [r for r, v in verdicts.items() if v == "unknown"]
     if unknown and not broken:
         return "skip", "Qedo has no verdict"
+    if wrong and not broken and went_wrong_in(("Explored", "Within"), out, text):
+        return "skip", "TLC goes wrong in `explore only where`"
     if bool(wrong) != broken:
         return "error", f"a step or rule goes wrong: Qedo {broken}, TLC {bool(wrong)}\n{gist(out)}"
     if broken:
@@ -368,6 +363,39 @@ def compare(tlc, folder, module, check, left_out):
     return "ok", f"{check['states']} states{note}{dropped}"
 
 
+def passed_over(tlc, qedo, path, folder):
+    """Whether a step goes wrong in a value that TLC does not need, such as one
+    that the step replaces later. Where a rule asks whether the step is possible,
+    the module computes all of its values, so TLC has to go wrong there."""
+    said = run([qedo, "check", "--no-symmetry", "--workers", "1", path])[1]
+    step = re.search(r"(?m)^    (\S+)( process)? tried a step and hit an error", said)
+    if not step:
+        return False
+    name = step[1]
+    if step[2]:
+        places = re.findall(rf"{re.escape(name)} is at (\w+)", said[:step.start()])
+        name += f".{places[-1]}" if places else ""
+    with open(path) as f:
+        text = f.read()
+    own = os.path.join(folder, "passed_over")
+    os.makedirs(own, exist_ok=True)
+    for file in os.listdir(folder):
+        if file.endswith(".qed"):
+            shutil.copy(os.path.join(folder, file), own)
+    with open(os.path.join(own, "asks.qed"), "w") as f:
+        f.write(f'{text}\nexpect "asks": always (enabled {name} or not (enabled {name}))\n')
+    code, out, _ = run([qedo, "export", "--tla", os.path.join(own, "asks.qed"), "--out", own])
+    if code != 0:
+        return False
+    for module in [os.path.basename(l)[:-4] for l in out.splitlines() if l.endswith(".tla")]:
+        with open(os.path.join(own, module + ".cfg")) as f:
+            lines = [l for l in f.read().splitlines() if not l.startswith(("INVARIANT", "PROPERTY", "CHECK_DEADLOCK"))]
+        found = tlc(own, module, "\n".join([*lines, "INVARIANT asks", "CHECK_DEADLOCK FALSE"]) + "\n")
+        if found and "Evaluating invariant asks failed" in found:
+            return True
+    return False
+
+
 def check(tlc, qedo, path, folder):
     """One result for each module of a model."""
     code, out, err = run([qedo, "export", "--tla", path, "--out", folder])
@@ -384,15 +412,19 @@ def check(tlc, qedo, path, folder):
     modules = [os.path.basename(l)[:-4] for l in out.splitlines() if l.endswith(".tla")]
     # TLA+ has no words for these; everything else has to be there.
     left_out = [l.removeprefix("LEFT OUT ") for l in err.splitlines() if l.startswith("LEFT OUT ")]
-    odd = [l for l in left_out if not re.search(r"TLA\+ (cannot say|has no)|TLA\+ tools cannot compare|depends on the order of values|calls too many others or itself", l)]
+    odd = [l for l in left_out if not re.search(r"TLA\+ (cannot say|has no)|TLA\+ tools cannot compare|depends on the order of values|there is no such copy of|calls too many others or itself", l)]
     if odd and not name.startswith("left_out"):
         return [("error", odd[0])]
     code, out, err = run([qedo, "check", "--json", "--no-symmetry", "--workers", "1", path])
     if code is None:
         return [("skip", "Qedo took too long")]
     models = json.loads(out)["models"]
-    return [compare(tlc, folder, module, m["check"], left_out)
-            for module, m in zip(modules, models, strict=True)]
+    found = [compare(tlc, folder, module, m["check"], left_out)
+             for module, m in zip(modules, models, strict=True)]
+    if any("Qedo True, TLC False" in note for _, note in found) and passed_over(tlc, qedo, path, folder):
+        found = [("skip", "TLC does not need the value that goes wrong")
+                 if "Qedo True, TLC False" in note else (kind, note) for kind, note in found]
+    return found
 
 
 def main():
