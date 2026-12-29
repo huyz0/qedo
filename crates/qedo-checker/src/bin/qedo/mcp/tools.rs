@@ -119,10 +119,17 @@ pub(super) fn list() -> Value {
             "Prove rules for every size",
             "Tries to prove the rules of a model for any number of actors, not only the number that it \
              names. Downloads the solver Z3 the first time. NOT PROVED does not mean that a rule is wrong: it shows a \
-             state that needs another rule to exclude it.",
+             state that needs another rule to exclude it. Pass such helper rules in `rules` to try them without \
+             a change to the file: those that a run of the model breaks are left out, and the solver has to \
+             prove the others too. Then add those that are PROVED to the model.",
             &["path"],
             json!({
                 "path": path,
+                "rules": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Helper rules to try, each one `expect \"name\": always …` with a name of its own.",
+                },
                 "timeout": {
                     "type": "integer",
                     "minimum": 1,
@@ -634,8 +641,11 @@ fn file(path: String) -> String {
 }
 
 fn prove(job: &Job) -> Outcome {
-    known(job, &["path", "timeout"])?;
+    known(job, &["path", "timeout", "rules"])?;
     let mut args = vec!["induct".to_string(), file(job.path()?)];
+    for rule in job.texts("rules")? {
+        args.extend(["--try".into(), rule]);
+    }
     if let Some(seconds) = job.number("timeout", 1)? {
         if seconds > LONGEST {
             return Err(format!("`timeout` is at most {LONGEST} seconds"));

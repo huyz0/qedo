@@ -56,6 +56,7 @@ fn usage_lists_all_commands() {
             "induct",
             "induct",
             "induct",
+            "induct",
             "export",
             "patterns",
             "library",

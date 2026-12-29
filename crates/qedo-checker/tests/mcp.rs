@@ -663,8 +663,25 @@ fn prove_and_verify() {
     let text = c.call("prove", lock).unwrap();
     assert!(text.contains("PROVED one at a time\n"), "{text}");
     let alone = json!({"path": "crates/qedo-induct/tests/models/lock_alone.qed"});
-    let text = c.call("prove", alone).unwrap();
+    let text = c.call("prove", alone.clone()).unwrap();
     assert!(text.contains("NOT PROVED"), "{text}");
+    let mut tried = alone;
+    tried["rules"] = json!([
+        "expect \"free\": always holder == none",
+        "expect \"owner\": always (all a in Worker: a is at critical implies holder == a)",
+    ]);
+    let text = c.call("prove", tried.clone()).unwrap();
+    assert!(text.contains("\"free\" with N = 1:\n"), "{text}");
+    assert!(
+        text.contains("\nPROVED one at a time\nPROVED owner\n"),
+        "{text}"
+    );
+    tried["rules"] = json!(["--suggest"]);
+    let refused = c.call("prove", tried.clone()).unwrap_err();
+    assert!(refused.contains("mistake in a rule to try"), "{refused}");
+    tried["rules"] = json!("expect");
+    let refused = c.call("prove", tried).unwrap_err();
+    assert!(refused.contains("`rules`"), "{refused}");
     let broken = json!({"path": "crates/qedo-induct/tests/models/broken.qed"});
     let text = c.call("prove", broken).unwrap();
     assert!(text.contains("BROKEN"), "{text}");
