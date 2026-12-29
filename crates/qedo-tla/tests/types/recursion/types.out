@@ -1,6 +1,7 @@
 q = <<1, 2>>
 q' = <<>>
 Drain(q, 0)
+Run(q, x11)
     list of (int)
 x1 = 0
 x1' = LET RECURSIVE Ids(_)
@@ -32,6 +33,7 @@ x10' = [val |-> 1, prev |-> [x10 EXCEPT !.prev = <<>>]]
 x11 = 2
 Do(x11, x5' = 5)
 x11' \in {2, 3}
+Run(q, x11)
     int
 x12 = 0
 x12' = [<<1, 2, 3>> EXCEPT ![1] = "s", ![2] = {}]
@@ -67,3 +69,37 @@ Do(1, Id(x22' = 22))
 x23 = 0
 Via(LAMBDA k : x23' = k)
     int
+x24 = 0
+    int
+x25 = 0
+    0 | <<1, 1, 2>>
+x26 = 0
+    0 | "act"
+x27 = 0
+At([p \in {1} |-> x27' = "at"])
+    0 | "at"
+x28 = 0
+Ap(=, x28', "eq")
+    0 | "eq"
+x29 = 0
+Ap(\in, x29', {"in"})
+    0 | "in"
+x30 = 0
+Ap(/\, TRUE, x30' = "and")
+    0 | "and"
+x31 = 0
+Ap(\/, x31' = "or1", x31' = "or2")
+    0 | "or1" | "or2"
+x32 = 0
+Ap(=>, TRUE, x32' = "then")
+    0 | "then"
+x33 = 0
+Then(x33' = "imp")
+    0 | "imp"
+x34 = 0
+    int
+x35 = 0
+    bool | 0
+x36 = 0
+x36' = Ap(LAMBDA v, w : Count(LAMBDA k : <<k, v>>, w), 1, 2)
+    0 | <<2, 1>>

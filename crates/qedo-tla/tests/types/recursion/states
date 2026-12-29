@@ -66,9 +66,65 @@ State of x23:
 /\ x23 = 0
 /\ x23 = 23
 
+State of x24:
+/\ x24 = 0
+/\ x24 = 1
+/\ x24 = 2
+
+State of x25:
+/\ x25 = 0
+/\ x25 = <<1, 1, 2>>
+
+State of x26:
+/\ x26 = "act"
+/\ x26 = 0
+
+State of x27:
+/\ x27 = "at"
+/\ x27 = 0
+
+State of x28:
+/\ x28 = "eq"
+/\ x28 = 0
+
+State of x29:
+/\ x29 = "in"
+/\ x29 = 0
+
 State of x3:
 /\ x3 = 0
 /\ x3 = {a, 1, 2}
+
+State of x30:
+/\ x30 = "and"
+/\ x30 = 0
+
+State of x31:
+/\ x31 = "or1"
+/\ x31 = "or2"
+/\ x31 = 0
+
+State of x32:
+/\ x32 = "then"
+/\ x32 = 0
+
+State of x33:
+/\ x33 = "imp"
+/\ x33 = 0
+
+State of x34:
+/\ x34 = 0
+/\ x34 = 2
+/\ x34 = 3
+/\ x34 = 4
+
+State of x35:
+/\ x35 = 0
+/\ x35 = TRUE
+
+State of x36:
+/\ x36 = 0
+/\ x36 = <<2, 1>>
 
 State of x4:
 /\ x4 = 0

@@ -2,7 +2,7 @@
 \* Definitions that use themselves, also as steps, and values from TLC itself.
 EXTENDS Integers, Sequences, FiniteSets, TLC
 CONSTANT a
-VARIABLES q, x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15, x16, x17, x18, x19, x20, x21, x22, x23
+VARIABLES q, x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15, x16, x17, x18, x19, x20, x21, x22, x23, x24, x25, x26, x27, x28, x29, x30, x31, x32, x33, x34, x35, x36
 
 Map(F(_), S) == {F(e) : e \in S}
 Tree == [id |-> "root", kids |-> {[id |-> "mid", kids |-> {[id |-> "leaf", kids |-> {}]}]}]
@@ -29,6 +29,21 @@ Put(v, n, e) == IF n = 0 THEN v = e ELSE Put(v, n - 1, <<n>>)
 Least(S) == CHOOSE e \in S : \A f \in S : e <= f
 RECURSIVE Down(_, _)
 Down(n, S) == IF S = {} THEN x7' = n ELSE \/ Down(Least(S), S \ {Least(S)}) \/ Down(0, {})
+Step[p \in {1, 2}] == x24' = p
+Pair(p) == [r \in {1}, t \in {2} |-> x25' = <<p, r, t>>]
+Act[k \in 0..2] == IF k = 0 THEN x26' = "act" ELSE Act[k - 1]
+At(f) == f[1]
+Ap(Op(_, _), v, w) == Op(v, w)
+Then(A) == TRUE => A
+RECURSIVE Run(_, _)
+Run(l, st) ==
+    IF l = <<>> THEN x34' = st
+    ELSE IF Head(l) = 1 THEN Run(Tail(l), st) ELSE Run(Tail(l), st + Head(l))
+RECURSIVE Tally(_, _)
+Tally(S, ok) ==
+    IF S = {} THEN x35' = ok
+    ELSE LET e == CHOOSE e \in S : TRUE IN Tally(S \ {e}, ok \/ e = 2)
+Count(F(_), e) == F(e)
 
 Init ==
     /\ q = <<1, 2>>
@@ -55,6 +70,19 @@ Init ==
     /\ x21 = 0
     /\ x22 = 0
     /\ x23 = 0
+    /\ x24 = 0
+    /\ x25 = 0
+    /\ x26 = 0
+    /\ x27 = 0
+    /\ x28 = 0
+    /\ x29 = 0
+    /\ x30 = 0
+    /\ x31 = 0
+    /\ x32 = 0
+    /\ x33 = 0
+    /\ x34 = 0
+    /\ x35 = 0
+    /\ x36 = 0
 Next ==
     /\ q' = <<>>
     /\ x1' = LET RECURSIVE Ids(_)
@@ -81,6 +109,19 @@ Next ==
     /\ Do(1, Is(x19', "is"))
     /\ Do(1, Id(x22' = 22))
     /\ Via(LAMBDA k : x23' = k)
+    /\ \E p \in {1, 2} : Step[p]
+    /\ Do(1, \E p \in {1} : Pair(p)[1, 2])
+    /\ Act[2]
+    /\ At([p \in {1} |-> x27' = "at"])
+    /\ Ap(=, x28', "eq")
+    /\ Ap(\in, x29', {"in"})
+    /\ Ap(/\, TRUE, x30' = "and")
+    /\ Ap(\/, x31' = "or1", x31' = "or2")
+    /\ Ap(=>, TRUE, x32' = "then")
+    /\ Then(x33' = "imp")
+    /\ Run(q, x11)
+    /\ Tally({1, 2}, FALSE)
+    /\ x36' = Ap(LAMBDA v, w : Count(LAMBDA k : <<k, v>>, w), 1, 2)
     /\ Same(1)
     /\ \E p, r, s \in {5} :
         LET RECURSIVE A(_), B(_), C(_)

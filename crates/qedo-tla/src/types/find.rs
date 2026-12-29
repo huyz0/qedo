@@ -9,7 +9,7 @@ use super::kind::*;
 use super::*;
 use crate::flat::{cycles, row, FlatBody, Given};
 use crate::ops::Op;
-use scope::{seen, Scope};
+use scope::{self, seen, Scope};
 use std::collections::{BTreeMap, BinaryHeap, HashMap, HashSet};
 
 /// The terms to look at, each as often as needed.
@@ -103,6 +103,7 @@ pub(super) struct Find<'a> {
     readers: HashMap<SymbolId, HashSet<usize>>,
     constants: HashMap<SymbolId, Rc<Given>>,
     scope: Scope,
+    places: HashSet<(LocalId, bool)>,
     /// The names around a term that it uses, also through the definitions of a `LET`.
     free: HashMap<*const TermKind, Rc<HashSet<LocalId>>>,
     /// For each definition that uses itself, the number of its ring.
@@ -142,6 +143,7 @@ impl<'a> Find<'a> {
             readers: HashMap::new(),
             constants: spec.constants.iter().cloned().collect(),
             scope: Scope::new(spec, &all),
+            places: HashSet::new(),
             free: HashMap::new(),
             rings,
             terms: Vec::new(),
@@ -158,6 +160,7 @@ impl<'a> Find<'a> {
     }
 
     pub fn run(&mut self, starts: &'a [Part], steps: &'a [Part]) -> Out<()> {
+        self.places = scope::places(self.spec, starts.iter().chain(steps));
         for (parts, mode) in [(starts, Mode::Start), (steps, Mode::Step)] {
             for part in parts {
                 let root = What::Root(self.roots.len());
@@ -278,13 +281,17 @@ impl<'a> Find<'a> {
         let message = if self.left == 0 {
             "this model is too large for Qedo"
         } else if self.kinds.is_too_deep {
-            "the values here get deeper and deeper"
+            "Qedo finds values inside of values here, without an end"
         } else {
             return Ok(found);
         };
         let help = match self.left {
             0 => "very many ways to use its definitions would have to be looked at",
-            _ => "a value holds an older one, as in `x' = {x}`, or a definition that uses itself adds a level each time",
+            _ => {
+                "maybe a value holds an older one, as in `x' = {x}`. Qedo does not look at tests \
+                 such as `m.type = \"a\"`, so it can help to name the fields of each kind of \
+                 record differently"
+            }
         };
         Err(self.problem(body, message, help))
     }
@@ -352,23 +359,41 @@ impl<'a> Find<'a> {
         id
     }
 
-    /// What the argument `term` for a parameter with `takes` arguments is.
-    fn meaning(&mut self, term: &'a Term, takes: usize, mode: Mode) -> Out<Meaning> {
+    /// What the argument `term` is. It is not read if `is_term`.
+    fn meaning(&mut self, term: &'a Term, is_term: bool) -> Out<Meaning> {
+        if !is_term {
+            return Ok(Meaning::Value(self.type_of(term)?));
+        }
         if let TermKind::Local(id, args) = &*term.kind {
             if let (true, Some(Meaning::Term(outer))) = (args.is_empty(), self.meaning_of(*id)) {
                 return Ok(Meaning::Term(outer));
             }
         }
-        if takes > 0 || mode != Mode::Value && self.may_assign(term, 0) {
-            return Ok(Meaning::Term(self.outer(term)));
-        }
-        Ok(Meaning::Value(self.type_of(term)?))
+        Ok(Meaning::Term(self.outer(term)))
     }
 
-    /// Whether a variable may get a value in `term`, or `term` may be that variable. It is enough
-    /// to be right if this is `false`. `uses` counts the definitions around `term`.
-    fn may_assign(&self, term: &Term, uses: usize) -> bool {
-        let may = |term: &Term| self.may_assign(term, uses);
+    /// Whether `param` with the argument `arg` is an operator, or a variable may get a value in it.
+    /// `uses` is as in [`Find::may_give`].
+    fn is_term(&self, param: LocalId, arg: &Term, mode: Mode, uses: usize) -> bool {
+        if self.spec.locals[param.at()].args > 0 {
+            return true;
+        }
+        // The variable has its `'` in the argument, or where the parameter stands.
+        let is_place = |is_next| self.places.contains(&(param, is_next));
+        match (&*arg.kind, mode) {
+            (_, Mode::Value) => false,
+            (TermKind::Symbol(id, _), _) => {
+                self.spec.symbols[id.at()].variable && is_place(mode == Mode::Step)
+            }
+            _ => (is_place(false) || is_place(true)) && self.may_give(arg, uses),
+        }
+    }
+
+    /// Whether `term` may be an action or a variable. This must not be `false` for one that is. If it
+    /// is `true` for a value, a definition that uses itself may be refused. `uses` counts the
+    /// definitions around `term`, and is 1 at least for a term from another place.
+    fn may_give(&self, term: &Term, uses: usize) -> bool {
+        let may = |term: &Term| self.may_give(term, uses);
         match &*term.kind {
             TermKind::Symbol(id, _) => self.spec.symbols[id.at()].variable,
             // What a parameter of another definition is, is not looked up.
@@ -376,19 +401,26 @@ impl<'a> Find<'a> {
                 uses > 0 || matches!(self.meaning_of(*id), Some(Meaning::Term(_)))
             }
             TermKind::Use { def, .. } => match &self.spec.defs[def.at()].body {
-                FlatBody::Term(body) => uses == 5 || self.may_assign(body, uses + 1),
+                FlatBody::Term(body) => uses == 2 || self.may_give(body, uses + 1),
                 _ => false,
             },
-            TermKind::Op(op, _) => {
-                let formulas = ["'", "/\\", "\\/", "=>", "=", "\\in", "\\subseteq"];
-                formulas.contains(&op.name)
-            }
+            TermKind::Op(op, args) => match (op.name, &**args) {
+                ("'", _) => true,
+                ("/\\" | "\\/", args) => args.iter().any(may),
+                ("=>", [_, then]) => may(then),
+                ("=" | "\\in" | "\\subseteq", [left, _]) => may(left),
+                _ => false,
+            },
+            TermKind::List { items, .. } => items.iter().any(may),
             TermKind::If([_, yes, no]) => may(yes) || may(no),
             TermKind::Case { arms, other } => {
                 arms.iter().map(|(_, value)| value).chain(other).any(may)
             }
-            TermKind::Let { body, .. } => may(body),
-            TermKind::List { .. } | TermKind::Quantified { .. } | TermKind::Action { .. } => true,
+            TermKind::Let { body, .. }
+            | TermKind::Function { value: body, .. }
+            | TermKind::Index(body, _)
+            | TermKind::Quantified { body, .. }
+            | TermKind::Action { action: body, .. } => may(body),
             _ => false,
         }
     }
@@ -719,12 +751,12 @@ impl<'a> Find<'a> {
         let before = self.needs.len();
         let mut meanings = Vec::new();
         for (at, arg) in args.iter().enumerate() {
-            let takes = match &flat.body {
-                FlatBody::Term(_) => self.spec.locals[flat.params[at].at()].args,
-                FlatBody::Standard(takes) => takes[at],
-                FlatBody::Given(_) => 0,
+            let is_term = match &flat.body {
+                FlatBody::Term(_) => self.is_term(flat.params[at], arg, mode, 0),
+                FlatBody::Standard(takes) => takes[at] > 0,
+                FlatBody::Given(_) => false,
             };
-            meanings.push(self.meaning(arg, takes, mode)?);
+            meanings.push(self.meaning(arg, is_term)?);
         }
         // What is not finished would only make cases that nothing needs later.
         if self.needs.len() > before {
@@ -762,6 +794,19 @@ impl<'a> Find<'a> {
         if self.scope.around.contains_key(&def) {
             own.extend(seen(&self.scope.around[&def], names));
         }
+        // Not each argument has to be a term here: an operator that is an argument gets all of its
+        // own ones unread, and what is one in a step may only be read here.
+        let before = self.needs.len();
+        for (name, meaning) in &mut own {
+            if let Meaning::Term(id) = *meaning {
+                if !self.is_term(*name, self.terms[id.0].term, mode, 1) {
+                    *meaning = Meaning::Value(self.apply(id, &[], Mode::Value)?);
+                }
+            }
+        }
+        if self.needs.len() > before {
+            return Ok(NOTHING);
+        }
         own.sort_unstable_by_key(|(name, _)| *name);
         let ring = self.rings[def.at()];
         let inside = place.ring.filter(|own| Some(own.ring) == ring);
@@ -797,7 +842,7 @@ impl<'a> Find<'a> {
                 (Meaning::Value(a), Meaning::Value(b)) => Meaning::Value(self.kinds.join(*a, *b)),
                 (Meaning::Term(a), Meaning::Term(b)) => {
                     let (a, b) = (self.terms[a.0].clone(), self.terms[b.0].clone());
-                    if !Rc::ptr_eq(&a.term.kind, &b.term.kind) || a.place != b.place {
+                    if !Rc::ptr_eq(&a.term.kind, &b.term.kind) {
                         return None;
                     }
                     let names = self.join_names(&a.names, &b.names)?;
@@ -830,8 +875,12 @@ impl<'a> Find<'a> {
             _ if args.is_empty() => Ok(self.one(Key::Case(What::Term(outer), mode, Rc::new([])))),
             TermKind::Use { def, .. } => self.call_with(term, *def, args, &names, place, mode),
             TermKind::Op(op, _) => {
-                let args = self.values(args)?;
-                Ok(self.kinds.operator(op.name, &args))
+                let before = self.needs.len();
+                let types = self.values(args)?;
+                if mode != Mode::Value && self.needs.len() == before {
+                    self.assign_with(op.name, args, &types, mode)?;
+                }
+                Ok(self.kinds.operator(op.name, &types))
             }
             TermKind::Symbol(id, _) => {
                 let args = self.values(args)?;
@@ -850,6 +899,7 @@ impl<'a> Find<'a> {
                     Some(of) => self.kinds.list(of.value),
                     None => NOTHING,
                 };
+                let found = self.kinds.pass_text(found, &[list]);
                 Ok(self.kinds.pass(found, &[list]))
             }
             ("BagOfAll", [Meaning::Term(each), bag]) => {
@@ -864,7 +914,8 @@ impl<'a> Find<'a> {
                     is_from_one: false,
                 };
                 let count = self.kinds.number();
-                Ok(self.kinds.function(&from, count))
+                let found = self.kinds.function(&from, count);
+                Ok(self.kinds.pass(found, &[bag]))
             }
             _ => {
                 let args = self.values(args)?;
@@ -888,7 +939,11 @@ impl<'a> Find<'a> {
                         let names = self.names.clone();
                         let found = self.variable(left, &names, mode == Mode::Step, 0)?;
                         if let Some(variable) = found {
-                            self.gives(variable, name, right)?;
+                            let before = self.needs.len();
+                            let right = self.type_of(right)?;
+                            if self.needs.len() == before {
+                                self.gives(variable, name, right);
+                            }
                         }
                     }
                     _ => {}
@@ -906,6 +961,21 @@ impl<'a> Find<'a> {
                     self.assign(body, mode)?;
                     self.names.truncate(names);
                 }
+                // `Step[p]` with `Step[p \in S] == x' = p`. The function stands in the place of the
+                // formula then, also through definitions.
+                TermKind::Index(function, _) => waiting.push(function),
+                TermKind::Function {
+                    itself,
+                    bounds,
+                    value,
+                } => {
+                    let names = self.names.len();
+                    self.bounds(bounds)?;
+                    let own = Meaning::Value(self.kinds.unknown());
+                    self.names.extend(itself.map(|name| (name, own)));
+                    self.assign(value, mode)?;
+                    self.names.truncate(names);
+                }
                 TermKind::Use { def, args, .. } => {
                     self.call(term, *def, args, mode)?;
                 }
@@ -914,7 +984,7 @@ impl<'a> Find<'a> {
                         let before = self.needs.len();
                         let mut meanings = Vec::new();
                         for arg in args {
-                            meanings.push(self.meaning(arg, 0, mode)?);
+                            meanings.push(self.meaning(arg, true)?);
                         }
                         if self.needs.len() == before {
                             self.apply(outer, &meanings, mode)?;
@@ -927,13 +997,31 @@ impl<'a> Find<'a> {
         Ok(())
     }
 
-    /// `variable = right`, or with `\in` or `\subseteq`.
-    fn gives(&mut self, variable: SymbolId, op: &str, right: &'a Term) -> Out<()> {
-        let before = self.needs.len();
-        let right = self.type_of(right)?;
-        if self.needs.len() > before {
-            return Ok(());
+    /// As [`Find::assign`], for an operator that is an argument: `Op(x', 1)` where `Op` is `=`.
+    fn assign_with(&mut self, op: &str, args: &[Meaning], types: &[TypeId], mode: Mode) -> Out<()> {
+        let formulas = match (op, args) {
+            ("/\\" | "\\/", args) => args,
+            ("=>", [_, then]) => &[*then],
+            ("=" | "\\in" | "\\subseteq", [Meaning::Term(left), _]) => {
+                let left = self.terms[left.0].clone();
+                let is_next = mode == Mode::Step;
+                if let Some(variable) = self.variable(left.term, &left.names, is_next, 0)? {
+                    self.gives(variable, op, types[1]);
+                }
+                &[]
+            }
+            _ => &[],
+        };
+        for formula in formulas {
+            if let Meaning::Term(formula) = formula {
+                self.apply(*formula, &[], mode)?;
+            }
         }
+        Ok(())
+    }
+
+    /// `variable = right`, or with `\in` or `\subseteq`.
+    fn gives(&mut self, variable: SymbolId, op: &str, right: TypeId) {
         let found = match op {
             "=" => right,
             "\\in" => self.kinds.member(right),
@@ -950,7 +1038,6 @@ impl<'a> Find<'a> {
                 self.wait_all(&readers);
             }
         }
-        Ok(())
     }
 
     /// The variable that `term` is, maybe through arguments and definitions, with a `'` if

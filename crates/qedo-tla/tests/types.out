@@ -61,12 +61,12 @@ Next == x' = {x}
 INIT Init
 NEXT Next
 -----
-M.tla: error: the values here get deeper and deeper
+M.tla: error: Qedo finds values inside of values here, without an end
  --> 4:9
   |
 4 | Next == x' = {x}
   |         ^^^^^^^^
-  = help: a value holds an older one, as in `x' = {x}`, or a definition that uses itself adds a level each time
+  = help: maybe a value holds an older one, as in `x' = {x}`. Qedo does not look at tests such as `m.type = "a"`, so it can help to name the fields of each kind of record differently
 =====
 EXTENDS Integers
 VARIABLE x
@@ -200,12 +200,12 @@ Next == x' = x
 INIT Init
 NEXT Next
 -----
-M.tla: error: the values here get deeper and deeper
+M.tla: error: Qedo finds values inside of values here, without an end
  --> 3:9
   |
 3 | Init == x = {{{{{{{{{{{{{{{{{{{{{1}}}}}}}}}}}}}}}}}}}}}
   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  = help: a value holds an older one, as in `x' = {x}`, or a definition that uses itself adds a level each time
+  = help: maybe a value holds an older one, as in `x' = {x}`. Qedo does not look at tests such as `m.type = "a"`, so it can help to name the fields of each kind of record differently
 =====
 EXTENDS Integers, Sequences, TLC
 CONSTANT a
@@ -298,4 +298,108 @@ INIT Init
 NEXT Next
 -----
 x : 0
+=====
+EXTENDS Bags, Sequences, TLC
+VARIABLES x1, x2, x3, x4, x5
+Init ==
+    /\ x1 = Head("abc")
+    /\ x2 = Append("abc", "d")
+    /\ x3 = SelectSeq("abc", LAMBDA e : TRUE)
+    /\ x4 = SortSeq("abc", LAMBDA e, f : TRUE)
+    /\ x5 = BagOfAll(LAMBDA e : e, IF x1 = 0 THEN TLCGet(1) ELSE SetToBag({1}))
+Next == UNCHANGED <<x1, x2, x3, x4, x5>>
+\* cfg
+INIT Init
+NEXT Next
+-----
+x1 : unknown
+x2 : unknown
+x3 : unknown
+x4 : unknown
+x5 : map some of (1) to (int) | unknown
+=====
+EXTENDS Integers
+VARIABLES x, y
+Sub(v) == v \subseteq {1}
+RECURSIVE Do(_, _)
+Do(n, A) == IF n = 0 THEN A ELSE Do(n - 1, x' = 1) \/ Do(n - 1, y' = 1)
+Init == x = 0 /\ y = {}
+Next == \/ Sub(y') /\ UNCHANGED x
+        \/ Do(2, TRUE)
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: this passes another action or operator to a definition that uses itself
+ --> 6:34
+  |
+6 | Do(n, A) == IF n = 0 THEN A ELSE Do(n - 1, x' = 1) \/ Do(n - 1, y' = 1)
+  |                                  ^^^^^^^^^^^^^^^^^
+  = help: Qedo can only follow the same one again
+=====
+EXTENDS Integers
+VARIABLES msgs, known
+Init == msgs = {} /\ known = {}
+Next == \/ msgs' = msgs \cup {[type |-> "set", body |-> known]} /\ UNCHANGED known
+        \/ \E m \in msgs : known' = known \cup {m.body} /\ UNCHANGED msgs
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: Qedo finds values inside of values here, without an end
+ --> 5:9
+  |
+5 | Next == \/ msgs' = msgs \cup {[type |-> "set", body |-> known]} /\ UNCHANGED known
+  |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  = help: maybe a value holds an older one, as in `x' = {x}`. Qedo does not look at tests such as `m.type = "a"`, so it can help to name the fields of each kind of record differently
+=====
+EXTENDS Integers
+VARIABLES x, y, z
+RECURSIVE Run(_, _)
+Run(n, st) ==
+    \/ n = 0 /\ st = 3 /\ y' = st /\ UNCHANGED <<x, z>>
+    \/ n > 0 /\ Run(n - 1, st)
+    \/ n > 0 /\ Run(n - 1, st + 1)
+Next1(v) == v' = "one"
+Next2(Op(_)) == Op(z)
+Init == x = 0 /\ y = 0 /\ z = 0
+Next == \/ Run(2, x)
+        \/ Next1(z) /\ UNCHANGED <<x, y>>
+        \/ Next2(LAMBDA v : v' = "two") /\ UNCHANGED <<x, y>>
+\* cfg
+INIT Init
+NEXT Next
+-----
+x : 0
+y : int
+z : 0 | "one" | "two"
+=====
+EXTENDS Integers
+VARIABLES x, y
+I(a) == a
+J(a) == I(a)
+G(O(_), b) == J(I(O(b)))
+RECURSIVE Down(_, _, _)
+Down(a, k, b) == IF k = 0 THEN a = b ELSE LET n == Down(a, k - 1, b) IN n
+Init == x = 0 /\ y = 0
+Next == G(LAMBDA k : x' = k, "x") /\ Down(y', 2, "y")
+\* cfg
+INIT Init
+NEXT Next
+-----
+x : 0 | "x"
+y : 0 | "y"
+=====
+EXTENDS Integers
+VARIABLES x, y
+RECURSIVE Do(_, _)
+Do(n, ok) == IF n = 0 THEN ok /\ x' = 1 ELSE Do(n - 1, ok /\ y # n)
+Init == x = 0 /\ y = 0
+Next == Do(2, TRUE) /\ y' = y
+\* cfg
+INIT Init
+NEXT Next
+-----
+x : int
+y : 0
 =====

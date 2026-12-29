@@ -199,3 +199,77 @@ Next == Do(G(1))
 \* cfg
 INIT Init
 NEXT Next
+=====
+EXTENDS Bags, Sequences, TLC
+VARIABLES x1, x2, x3, x4, x5
+Init ==
+    /\ x1 = Head("abc")
+    /\ x2 = Append("abc", "d")
+    /\ x3 = SelectSeq("abc", LAMBDA e : TRUE)
+    /\ x4 = SortSeq("abc", LAMBDA e, f : TRUE)
+    /\ x5 = BagOfAll(LAMBDA e : e, IF x1 = 0 THEN TLCGet(1) ELSE SetToBag({1}))
+Next == UNCHANGED <<x1, x2, x3, x4, x5>>
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers
+VARIABLES x, y
+Sub(v) == v \subseteq {1}
+RECURSIVE Do(_, _)
+Do(n, A) == IF n = 0 THEN A ELSE Do(n - 1, x' = 1) \/ Do(n - 1, y' = 1)
+Init == x = 0 /\ y = {}
+Next == \/ Sub(y') /\ UNCHANGED x
+        \/ Do(2, TRUE)
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers
+VARIABLES msgs, known
+Init == msgs = {} /\ known = {}
+Next == \/ msgs' = msgs \cup {[type |-> "set", body |-> known]} /\ UNCHANGED known
+        \/ \E m \in msgs : known' = known \cup {m.body} /\ UNCHANGED msgs
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers
+VARIABLES x, y, z
+RECURSIVE Run(_, _)
+Run(n, st) ==
+    \/ n = 0 /\ st = 3 /\ y' = st /\ UNCHANGED <<x, z>>
+    \/ n > 0 /\ Run(n - 1, st)
+    \/ n > 0 /\ Run(n - 1, st + 1)
+Next1(v) == v' = "one"
+Next2(Op(_)) == Op(z)
+Init == x = 0 /\ y = 0 /\ z = 0
+Next == \/ Run(2, x)
+        \/ Next1(z) /\ UNCHANGED <<x, y>>
+        \/ Next2(LAMBDA v : v' = "two") /\ UNCHANGED <<x, y>>
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers
+VARIABLES x, y
+I(a) == a
+J(a) == I(a)
+G(O(_), b) == J(I(O(b)))
+RECURSIVE Down(_, _, _)
+Down(a, k, b) == IF k = 0 THEN a = b ELSE LET n == Down(a, k - 1, b) IN n
+Init == x = 0 /\ y = 0
+Next == G(LAMBDA k : x' = k, "x") /\ Down(y', 2, "y")
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers
+VARIABLES x, y
+RECURSIVE Do(_, _)
+Do(n, ok) == IF n = 0 THEN ok /\ x' = 1 ELSE Do(n - 1, ok /\ y # n)
+Init == x = 0 /\ y = 0
+Next == Do(2, TRUE) /\ y' = y
+\* cfg
+INIT Init
+NEXT Next

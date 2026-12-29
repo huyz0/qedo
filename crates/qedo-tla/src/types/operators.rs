@@ -403,6 +403,18 @@ impl Kinds {
         }
     }
 
+    /// `found`, and something unknown if the list that is the first of `args` may be a string: TLC
+    /// also takes strings apart and puts them together.
+    pub fn pass_text(&mut self, found: TypeId, args: &[TypeId]) -> TypeId {
+        match args.first() {
+            Some(list) if self.has_names(*list) => {
+                let unknown = self.unknown();
+                self.join(found, unknown)
+            }
+            _ => found,
+        }
+    }
+
     /// Whether `TLCGet` gives a number for this.
     fn is_count(&self, id: TypeId) -> bool {
         let counts = [
@@ -451,6 +463,9 @@ impl Kinds {
         if found != truth && name != "Print" {
             found = self.pass(found, args);
         }
+        if ["Head", "Append", "Tail", "SubSeq", "\\o"].contains(&name) {
+            found = self.pass_text(found, args);
+        }
         let results = self.results.entry(name.into()).or_default();
         results.insert(args.to_vec(), found);
         found
@@ -498,12 +513,6 @@ impl Kinds {
             "Head" => {
                 let first = self.int(Plain::One(1));
                 self.apply(one, first)
-            }
-            // TLC also puts strings together.
-            "Tail" | "SubSeq" | "\\o" if self.has_names(one) || self.has_names(two) => {
-                let list = self.lists(name, one, two);
-                let unknown = self.unknown();
-                self.join(list, unknown)
             }
             "Append" | "Tail" | "SubSeq" | "\\o" => self.lists(name, one, two),
             "Cardinality" => match self.set_in(one) {

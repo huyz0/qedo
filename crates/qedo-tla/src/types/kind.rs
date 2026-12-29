@@ -90,7 +90,8 @@ pub struct FunctionOf {
     pub keys: Option<Constants>,
     /// Whether the domain is always `1..n` for some `n`.
     pub is_list: bool,
-    /// The type of each part, if it is always written as `<<…>>` with that many.
+    /// The type of each part, if the domain is always `1..n` with the same `n` and all parts are
+    /// known, as in `<<1, 2>>`.
     pub tuple: Option<Rc<[TypeId]>>,
     /// If the domain is always a known set of strings: each such set, with the types of the values.
     pub shapes: Option<Rc<Shapes>>,

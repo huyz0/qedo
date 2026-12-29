@@ -78,6 +78,103 @@ impl Scope {
     }
 }
 
+/// The parameters in which a variable may get a value: those that stand as a formula, or where an
+/// action has the variable, as `v` in `v = 1`, or with `true` in `v' = 1`. This has to go to all places that
+/// `Find::assign` and `Find::variable` go to.
+pub fn places<'a>(
+    spec: &'a Spec,
+    roots: impl Iterator<Item = &'a Part>,
+) -> HashSet<(LocalId, bool)> {
+    let mut places = Places {
+        spec,
+        terms: roots.map(|part| (&part.term, false)).collect(),
+        seen: HashSet::new(),
+        found: HashSet::new(),
+    };
+    loop {
+        let before = (places.terms.len(), places.found.len());
+        let mut at = 0;
+        while let Some((term, is_next)) = places.terms.get(at).copied() {
+            places.visit(term, is_next);
+            at += 1;
+        }
+        // Backwards, a parameter that is passed on many times is found at once.
+        for (term, is_next) in places.terms.clone().into_iter().rev() {
+            places.visit(term, is_next);
+        }
+        if (places.terms.len(), places.found.len()) == before {
+            return places.found;
+        }
+    }
+}
+
+struct Places<'a> {
+    spec: &'a Spec,
+    /// The bodies of definitions that stand as a formula or a variable.
+    terms: Vec<(&'a Term, bool)>,
+    seen: HashSet<(DefId, bool)>,
+    found: HashSet<(LocalId, bool)>,
+}
+
+impl<'a> Places<'a> {
+    /// `is_next` says whether there is a `'` around the term.
+    fn visit(&mut self, term: &'a Term, is_next: bool) {
+        let mut waiting = vec![(term, is_next)];
+        while let Some((term, is_next)) = waiting.pop() {
+            let inside: Vec<&Term> = match &*term.kind {
+                TermKind::Local(id, args) => {
+                    self.found.insert((*id, is_next));
+                    // The operator may also put a `'` to its arguments.
+                    waiting.extend(args.iter().map(|arg| (arg, true)));
+                    args.iter().collect()
+                }
+                TermKind::Use { def, args, .. } => {
+                    let flat = &self.spec.defs[def.at()];
+                    if let FlatBody::Term(body) = &flat.body {
+                        if self.seen.insert((*def, is_next)) {
+                            self.terms.push((body, is_next));
+                        }
+                    }
+                    for (param, arg) in flat.params.iter().zip(args) {
+                        for is_next in [false, true] {
+                            if self.found.contains(&(*param, is_next)) {
+                                waiting.push((arg, is_next));
+                            }
+                        }
+                        if self.spec.locals[param.at()].args > 0 {
+                            waiting.push((arg, is_next));
+                        }
+                    }
+                    Vec::new()
+                }
+                TermKind::Op(op, args) => match (op.name, &**args) {
+                    ("'", [variable]) => {
+                        waiting.push((variable, true));
+                        Vec::new()
+                    }
+                    ("/\\" | "\\/", args) => args.iter().collect(),
+                    ("=>", [_, then]) => vec![then],
+                    ("=" | "\\in" | "\\subseteq", [left, _]) => vec![left],
+                    _ => Vec::new(),
+                },
+                TermKind::List { items, .. } => items.iter().collect(),
+                TermKind::If([_, yes, no]) => vec![yes, no],
+                TermKind::Case { arms, other } => {
+                    arms.iter().map(|(_, value)| value).chain(other).collect()
+                }
+                TermKind::Let { body, .. }
+                | TermKind::Quantified { body, .. }
+                | TermKind::Lambda(_, body)
+                | TermKind::Function { value: body, .. }
+                | TermKind::Index(body, _)
+                | TermKind::Action { action: body, .. } => vec![body],
+                _ => Vec::new(),
+            };
+            waiting.extend(inside.into_iter().map(|term| (term, is_next)));
+        }
+    }
+}
+
 /// Those of `names` that are in `free`, in order. The last one counts if there are several.
 pub fn seen<T: Copy>(free: &HashSet<LocalId>, names: &[(LocalId, T)]) -> Vec<(LocalId, T)> {
     let used = names.iter().filter(|(name, _)| free.contains(name));
