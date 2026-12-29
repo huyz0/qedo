@@ -10,18 +10,35 @@
 4. Try it without a change to the file: the argument `rules` of the MCP tool `prove`, or `--try` for each rule:
 
     ```sh
-    qedo induct --try 'expect "owner": always (all w in Worker: w is at critical implies holder == w)' lock.qed
+    qedo induct --try 'expect "owner": always (all w in Worker: (w is at critical) == (holder == w))' lock.qed
     ```
 
-5. Read the answer:
-   - `Left out`: a run breaks your rule. The run shows what you forgot.
-   - `PROVED`: keep it.
-   - `NOT PROVED`: your rule needs help too. Its example is the next question. A rule without a proof does not help the others.
-   - `UNKNOWN`: the solver gave up. Write the rule in a simpler way, see [below](#when-the-solver-gives-up).
-6. Try all rules together, as they may need each other. A complete set at once is better than one rule in each round.
-7. When every rule of the model is `PROVED`, add the tried rules that are `PROVED` to the model and run `qedo induct` without `--try`.
+5. Read the [results](#what-the-results-mean), improve the rules and repeat. Try all rules together, as they may need each other. A complete set at once is better than one rule in each round.
+6. When the exit code is 0, add the tried rules that are `PROVED` to the model and run `qedo induct` without `--try`.
 
-Never weaken a rule of the model, add an `assume`, or change the model only to get a proof. If there is still no proof, say so. `qedo check` then covers the sizes under `check:`, and no more.
+Never weaken a rule of the model or change the model only to get a proof. If there is still no proof, say so. `qedo check` then covers the sizes under `check:`, and no more.
+
+`qedo induct --suggest` looks for helper rules by itself, for up to 10 minutes. It finds simple conditions, but no sums or counts.
+
+## What the results mean
+
+| Result | What to do |
+| --- | --- |
+| `Left out` | A run breaks your rule. The run shows what you forgot. If a rule has two halves with `and`, one of them may still be true: make it two rules. |
+| `PROVED` | Keep it. |
+| `NOT PROVED` | The rule needs help too. Its example is the next question. A rule without a proof does not help the others. |
+| `UNKNOWN` | Read the reason. After `it can fail for some counts` or `it may fail, but no example …`, a helper rule is probably missing, but there is no example to look at. After `the solver found no answer`, write the rule in a [simpler way](#when-the-solver-gives-up). |
+| `not covered` | The prover cannot read this kind of rule, and the line says why. Write it in another way. Rules with `possible` or `eventually` always say this: leave them to `qedo check`. |
+| `BROKEN` | False at the start, or a run breaks a rule of the model. Look at the model, not for helper rules. |
+
+Two results come without a rule of yours, and need helper rules in the same way:
+
+- `no step fails`: no number leaves its type, no key is missing and no `assert` is false. For each `x += …`, say why there is room. Until this is proved, the other proofs count only for runs without such an error.
+- `a step is always possible`: there is no deadlock.
+
+The exit code is 0 when all rules of the model and these two are proved. It says nothing about the rules that you tried: read `Tried rules:` in the summary.
+
+The proof covers every value of a constant that `check:` varies, also values that it does not name, such as 0. If the example has a size that makes no sense, add an `assume N > 0` right after the constants and say so in your report. Never use an `assume` for anything else.
 
 ## Rules that often help
 
@@ -66,11 +83,11 @@ check:
 expect "every seat is somewhere": always free + (sum s in Shop: s.stock) + (sum s in Shop: (sum m in to_shop[s]: (0 if m == Hello else m.n))) == Seats
 ```
 
-`m.n` can only be read where `m` is a `Give`. So exclude the other kinds of messages first. For a kind with fields, name all of its values: `(0 if (some i in 1..N: m == Need(from: i)) else m.n)`.
+`m.n` can only be read where `m` is a `Give`. So exclude the other kinds of messages first. If they have fields, it is shorter to name the kind that you want, with all of its values: `(m.n if (some i in 1..Seats: m == Give(n: i)) else 0)`. If two kinds have a field with the same name, the prover cannot read that field. In a rule with `all`, compare the whole message instead: `(all m in net: (all i in 1..Seats: m == Give(n: i) implies i <= Seats))`.
 
 ### A message says something about its sender
 
-While a message waits, something is true that the receiver relies on. Say it for every message. In a rule, a channel is the list of its waiting messages.
+While a message waits, something is true that the receiver relies on. Say it for every message. In a rule, a channel is the list of its waiting messages, with the next one first.
 
 ```qedo
 model "Lock with messages"
@@ -111,7 +128,9 @@ check:
 expect "one permission": always (count c in Client: c is at critical) + (sum c in Client: len(granted[c])) + len(returned) == (1 if busy else 0)
 ```
 
-There is one permission, and the rule names each place where it can be. That is stronger than “at most one” and easier to prove. A count or sum over the messages of a channel needs a fixed `max`, such as `max 2`. With `max N` and `N` under `check:` only `len` works, so give the messages that a rule counts a channel of their own.
+There is one permission, and the rule names each place where it can be. That is stronger than “at most one” and easier to prove. A count or sum over the messages of a channel needs a fixed `max`, such as `max 2`. With `max N` and `N` under `check:`, `count` and `sum` do not work, but `len`, `in`, `all` and `some` do. So give the messages that a rule counts a channel of their own.
+
+If the order of messages matters, compare their positions: `(all i, j in 0..2: i < j and j < len(net) implies …)` with `net[i]` and `net[j]`. A channel with `reorder` has no positions.
 
 ### A place in a process says something about the variables
 
@@ -141,29 +160,71 @@ check:
 expect "owner": always (all w in Worker: (w is at critical) == (holder == w))
 ```
 
+### How far something has come
+
+If a loop goes through rows or copies, say what is true for the part that is done, and how a value that is on its way relates to the rest.
+
+```qedo
+model "Copy a table while writes go on"
+
+const K = 4
+const V = 3
+var old: map 1..K to 0..V = map k in 1..K: 0
+var new: map 1..K to 0..V = map k in 1..K: 0
+var next_row: 1..K+1 = 1
+var switched: bool = false
+
+action Write(k: 1..K, v: 0..V):
+    when not switched
+    old[k] = v
+    if k < next_row:
+        new[k] = v
+
+action Copy:
+    when next_row <= K
+    new[next_row] = old[next_row]
+    next_row += 1
+
+action Switch:
+    when next_row == K + 1
+    switched = true
+
+expect "same after the switch": always switched implies (all k in 1..K: new[k] == old[k])
+
+check:
+    K in 1..2
+    V in 1..2
+    deadlock off
+```
+
+```qedo
+expect "copied rows are the same": always (all k in 1..K: k < next_row implies new[k] == old[k])
+```
+
 ### No two members have the same value
 
 If a rule counts the members of a set, such as votes, say which part tells them apart.
 
 ```qedo
-model "All must agree"
+model "Everyone has voted"
 
 const N = 3
 type Vote = { by: Voter, yes: bool }
 var votes: set of Vote = {}
-var passed: bool = false
+var closed: bool = false
 
 actor Voter count N:
-    var agrees: bool = any
-    action Say:
+    var voted: bool = false
+    action Say(yes: bool):
         when all v in votes: v.by != me
-        votes = with(votes, Vote { by: me, yes: agrees })
+        votes = with(votes, Vote { by: me, yes: yes })
+        voted = true
 
-action Pass:
-    when len(votes) == N and (all v in votes: v.yes)
-    passed = true
+action Close:
+    when len(votes) == N
+    closed = true
 
-expect "all agreed": always passed implies (all p in Voter: p.agrees)
+expect "all voted": always closed implies (all p in Voter: p.voted)
 
 check:
     N in 1..3
@@ -172,22 +233,58 @@ check:
 
 ```qedo
 expect "one vote each": always (all v, w in votes where v != w: v.by != w.by)
-expect "honest votes": always (all v in votes: v.yes == v.by.agrees)
+expect "votes are from voters who voted": always (all v in votes: v.by.voted)
 ```
 
-With the first rule Qedo can tell the solver that `N` votes are votes of all `N` voters. Without it, the number of votes says nothing about who voted.
+With the first rule Qedo can tell the solver that `N` votes are votes of all `N` voters.
 
 ### Compare two at a time
 
-A rule about all copies at once, such as an order of tickets or versions, is often easier as a rule about each pair: `always (all a, b in Client where a != b: a.ticket != b.ticket)`. Say also what limits the values: `always (all a in Client: a.ticket < next_ticket)`.
+A rule about all copies at once, such as an order of tickets or versions, is often easier as a rule about each pair. Say also what limits the values. If there is a value for “none yet”, such as 0, it needs an exception.
+
+```qedo
+model "Numbers"
+
+const N = 3
+var last: int = 0
+var owner: int = 0
+
+actor Client count N:
+    var ticket: int = 0
+    action Draw:
+        when ticket == 0
+        last += 1
+        ticket = last
+    action Enter:
+        when ticket > 0 and owner == 0
+        owner = ticket
+
+expect "one owner": always (all a, b in Client where a != b: owner > 0 implies not (a.ticket == owner and b.ticket == owner))
+
+check:
+    N in 1..3
+    int in 0..4
+    deadlock off
+```
+
+```qedo
+expect "tickets differ": always (all a, b in Client where a != b: a.ticket != b.ticket or a.ticket == 0)
+expect "tickets were drawn": always (all a in Client: a.ticket <= last)
+```
 
 ## When the solver gives up
 
-`UNKNOWN`, or `NOT PROVED` with an example that your rules seem to exclude, often means that a rule is written in a way that is hard for the solver.
+First test the state in the example against each rule that is `PROVED`. If it breaks one, the example does not count: no rule that excludes this state helps, because the solver failed at something else.
+
+Then find out whether your rules or the solver are to blame. In a copy of the file, take the number of copies out of `check:`, so that the proof is for one size. If it works there, your rules are probably right, and every size is too hard. You can report the proof for that one size.
+
+These changes often help:
 
 - Read a field instead of a sum over all the values that it can have.
 - Give every condition its own rule instead of one long rule with `and`.
-- Products, `/` and `mod` of two values that both vary are hard. Name the cases: one rule for each of `q == p`, `q == p + 1` and so on, each with the equation that then holds.
-- A rule for a fixed number of copies can name them, such as `Node[1].part + Node[2].part`. It does not work for every number of copies.
+- Products, `/` and `mod` can be hard when both values vary. Try the plain equation first, such as `sent == p * Size`. If it is `UNKNOWN`, name the cases: one rule for each of `q == p`, `q == p + 1` and so on, each with the equation that then holds.
+- If the number of copies is fixed and not under `check:`, a rule can name them: `Node[1].part + Node[2].part`.
 - Leave out rules that do not help. Each one makes every question longer. If the summary says that rules of the model only have a proof without the tried ones, try fewer.
 - More time helps now and then: `--timeout-ms 40000`, or `timeout` of the MCP tool.
+
+[Proofs for every size](https://github.com/huyz0/qedo/blob/main/design/induction.md) has all the details, also about [`--try`](https://github.com/huyz0/qedo/blob/main/design/induction.md#rules-of-your-own).

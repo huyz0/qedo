@@ -764,8 +764,15 @@ fn the_guide_for_helper_rules() {
             rules.len()
         );
         assert!(out.contains(&tried), "{out}");
+        // Each of them is needed.
+        for i in 0..rules.len() {
+            let mut fewer = rules.clone();
+            let without = fewer.remove(i);
+            let (code, out, _) = try_text(&format!("guide-{seen}"), model, &fewer);
+            assert_eq!(code, Some(2), "{without} {out}");
+        }
     }
-    assert_eq!(seen, 4);
+    assert_eq!(seen, 6);
 }
 
 #[test]
