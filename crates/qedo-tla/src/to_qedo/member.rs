@@ -258,9 +258,8 @@ impl<'a> Writer<'a> {
                             if !self.is_nothing(only) {
                                 return Err(self.mixed(set, env));
                             }
-                            return Ok(match (kind.int, &*flat.name) {
-                                (Plain::No, _) => self.no_value(NOTHING).code,
-                                (_, "Nat") => row(Op::AtLeast, value.code, int(0)),
+                            return Ok(match &*flat.name {
+                                "Nat" => row(Op::AtLeast, value.code, int(0)),
                                 _ => truth(true),
                             });
                         }

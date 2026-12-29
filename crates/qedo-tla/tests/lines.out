@@ -1591,3 +1591,663 @@ var x: set of int = {
     -11,
     -12
 }
+=== (3 :> a + b @@ 4 :> F(a, b, c))
+--- 1
+var x: map 3..4 to int = {3: a + b, 4: F(a, b, c)}
+--- 10
+var x: map 3..4 to int = {
+    3: aaaaaaaaaa + bbbbbbbbbb,
+    4: F(aaaaaaaaaa, bbbbbbbbbb, cccccccccc)
+}
+--- 27
+var x: map 3..4 to int = {
+    3: aaaaaaaaaaaaaaaaaaaaaaaaaaa + bbbbbbbbbbbbbbbbbbbbbbbbbbb,
+    4: F(
+        aaaaaaaaaaaaaaaaaaaaaaaaaaa,
+        bbbbbbbbbbbbbbbbbbbbbbbbbbb,
+        ccccccccccccccccccccccccccc
+    )
+}
+--- 42
+var x: map 3..4 to int = {
+    3: (
+        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        + bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    ),
+    4: F(
+        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+        bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,
+        cccccccccccccccccccccccccccccccccccccccccc
+    )
+}
+=== {a :> <<a, b>>, a :> <<b, c>>}
+--- 1
+var x: set of list of (int, int) = {
+    [{a: (a, b)}[i] for i in 1..len({a: (a, b)})],
+    [{a: (b, c)}[i] for i in 1..len({a: (b, c)})]
+}
+--- 9
+var x: set of list of (int, int) = {
+    [
+        {aaaaaaaaa: (aaaaaaaaa, bbbbbbbbb)}[i]
+        for i in 1..len({aaaaaaaaa: (aaaaaaaaa, bbbbbbbbb)})
+    ],
+    [
+        {aaaaaaaaa: (bbbbbbbbb, ccccccccc)}[i]
+        for i in 1..len({aaaaaaaaa: (bbbbbbbbb, ccccccccc)})
+    ]
+}
+--- 25
+var x: set of list of (int, int) = {
+    [
+        {
+            aaaaaaaaaaaaaaaaaaaaaaaaa: (
+                aaaaaaaaaaaaaaaaaaaaaaaaa,
+                bbbbbbbbbbbbbbbbbbbbbbbbb
+            )
+        }[i]
+        for i in 1..len({aaaaaaaaaaaaaaaaaaaaaaaaa: (aaaaaaaaaaaaaaaaaaaaaaaaa, bbbbbbbbbbbbbbbbbbbbbbbbb)})
+    ],
+    [
+        {
+            aaaaaaaaaaaaaaaaaaaaaaaaa: (
+                bbbbbbbbbbbbbbbbbbbbbbbbb,
+                ccccccccccccccccccccccccc
+            )
+        }[i]
+        for i in 1..len({aaaaaaaaaaaaaaaaaaaaaaaaa: (bbbbbbbbbbbbbbbbbbbbbbbbb, ccccccccccccccccccccccccc)})
+    ]
+}
+=== [i \in (s \cup {a, b}) \cup {F(a, b, c)} |-> i]
+--- 1
+var x: map Keys to int = {i: i for i in s | {a, b} | {F(a, b, c)}}
+--- 6
+var x: map Keys to int = {
+    i: i
+    for i in ssssss | {aaaaaa, bbbbbb} | {F(aaaaaa, bbbbbb, cccccc)}
+}
+--- 11
+var x: map Keys to int = {
+    i: i
+    for i in (
+        sssssssssss | {aaaaaaaaaaa, bbbbbbbbbbb}
+        | {F(aaaaaaaaaaa, bbbbbbbbbbb, ccccccccccc)}
+    )
+}
+--- 25
+var x: map Keys to int = {
+    i: i
+    for i in (
+        sssssssssssssssssssssssss | {aaaaaaaaaaaaaaaaaaaaaaaaa, bbbbbbbbbbbbbbbbbbbbbbbbb}
+        | {
+            F(
+                aaaaaaaaaaaaaaaaaaaaaaaaa,
+                bbbbbbbbbbbbbbbbbbbbbbbbb,
+                ccccccccccccccccccccccccc
+            )
+        }
+    )
+}
+--- 26
+var x: map Keys to int = {
+    i: i
+    for i in (
+        (
+            ssssssssssssssssssssssssss
+            | {aaaaaaaaaaaaaaaaaaaaaaaaaa, bbbbbbbbbbbbbbbbbbbbbbbbbb}
+        )
+        | {
+            F(
+                aaaaaaaaaaaaaaaaaaaaaaaaaa,
+                bbbbbbbbbbbbbbbbbbbbbbbbbb,
+                cccccccccccccccccccccccccc
+            )
+        }
+    )
+}
+--- 38
+var x: map Keys to int = {
+    i: i
+    for i in (
+        (
+            ssssssssssssssssssssssssssssssssssssss
+            | {
+                aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+                bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+            }
+        )
+        | {
+            F(
+                aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+                bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,
+                cccccccccccccccccccccccccccccccccccccc
+            )
+        }
+    )
+}
+=== {i \in s : i > a + b /\ i < F(a, b, c)}
+--- 1
+var x: set of int = {i for i in s if i > a + b and i < F(a, b, c)}
+--- 6
+var x: set of int = {
+    i
+    for i in ssssss
+    if i > aaaaaa + bbbbbb and i < F(aaaaaa, bbbbbb, cccccc)
+}
+--- 13
+var x: set of int = {
+    i
+    for i in sssssssssssss
+    if (
+        i > aaaaaaaaaaaaa + bbbbbbbbbbbbb
+        and i < F(aaaaaaaaaaaaa, bbbbbbbbbbbbb, ccccccccccccc)
+    )
+}
+--- 24
+var x: set of int = {
+    i
+    for i in ssssssssssssssssssssssss
+    if (
+        i > aaaaaaaaaaaaaaaaaaaaaaaa + bbbbbbbbbbbbbbbbbbbbbbbb
+        and (
+            i < F(
+                aaaaaaaaaaaaaaaaaaaaaaaa,
+                bbbbbbbbbbbbbbbbbbbbbbbb,
+                cccccccccccccccccccccccc
+            )
+        )
+    )
+}
+--- 39
+var x: set of int = {
+    i
+    for i in sssssssssssssssssssssssssssssssssssssss
+    if (
+        (
+            i
+            > (
+                aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+                + bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+            )
+        )
+        and (
+            i < F(
+                aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+                bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,
+                ccccccccccccccccccccccccccccccccccccccc
+            )
+        )
+    )
+}
+=== {i \in {a, b, c} \cup s : (i > a + b /\ i < c) \/ i = F(a, b, c)}
+--- 1
+var x: set of int = {i for i in {a, b, c} | s if (i > a + b and i < c) or i == F(a, b, c)}
+--- 2
+var x: set of int = {
+    i
+    for i in {aa, bb, cc} | ss
+    if (i > aa + bb and i < cc) or i == F(aa, bb, cc)
+}
+--- 9
+var x: set of int = {
+    i
+    for i in {aaaaaaaaa, bbbbbbbbb, ccccccccc} | sssssssss
+    if (
+        (i > aaaaaaaaa + bbbbbbbbb and i < ccccccccc)
+        or i == F(aaaaaaaaa, bbbbbbbbb, ccccccccc)
+    )
+}
+--- 18
+var x: set of int = {
+    i
+    for i in (
+        {aaaaaaaaaaaaaaaaaa, bbbbbbbbbbbbbbbbbb, cccccccccccccccccc} | ssssssssssssssssss
+    )
+    if (
+        (i > aaaaaaaaaaaaaaaaaa + bbbbbbbbbbbbbbbbbb and i < cccccccccccccccccc)
+        or i == F(aaaaaaaaaaaaaaaaaa, bbbbbbbbbbbbbbbbbb, cccccccccccccccccc)
+    )
+}
+--- 19
+var x: set of int = {
+    i
+    for i in (
+        {aaaaaaaaaaaaaaaaaaa, bbbbbbbbbbbbbbbbbbb, ccccccccccccccccccc}
+        | sssssssssssssssssss
+    )
+    if (
+        (i > aaaaaaaaaaaaaaaaaaa + bbbbbbbbbbbbbbbbbbb and i < ccccccccccccccccccc)
+        or i == F(aaaaaaaaaaaaaaaaaaa, bbbbbbbbbbbbbbbbbbb, ccccccccccccccccccc)
+    )
+}
+--- 23
+var x: set of int = {
+    i
+    for i in (
+        {aaaaaaaaaaaaaaaaaaaaaaa, bbbbbbbbbbbbbbbbbbbbbbb, ccccccccccccccccccccccc}
+        | sssssssssssssssssssssss
+    )
+    if (
+        (
+            i > aaaaaaaaaaaaaaaaaaaaaaa + bbbbbbbbbbbbbbbbbbbbbbb
+            and i < ccccccccccccccccccccccc
+        )
+        or i == F(aaaaaaaaaaaaaaaaaaaaaaa, bbbbbbbbbbbbbbbbbbbbbbb, ccccccccccccccccccccccc)
+    )
+}
+--- 24
+var x: set of int = {
+    i
+    for i in (
+        {aaaaaaaaaaaaaaaaaaaaaaaa, bbbbbbbbbbbbbbbbbbbbbbbb, cccccccccccccccccccccccc}
+        | ssssssssssssssssssssssss
+    )
+    if (
+        (
+            i > aaaaaaaaaaaaaaaaaaaaaaaa + bbbbbbbbbbbbbbbbbbbbbbbb
+            and i < cccccccccccccccccccccccc
+        )
+        or (
+            i == F(
+                aaaaaaaaaaaaaaaaaaaaaaaa,
+                bbbbbbbbbbbbbbbbbbbbbbbb,
+                cccccccccccccccccccccccc
+            )
+        )
+    )
+}
+--- 27
+var x: set of int = {
+    i
+    for i in (
+        {
+            aaaaaaaaaaaaaaaaaaaaaaaaaaa,
+            bbbbbbbbbbbbbbbbbbbbbbbbbbb,
+            ccccccccccccccccccccccccccc
+        }
+        | sssssssssssssssssssssssssss
+    )
+    if (
+        (
+            i > aaaaaaaaaaaaaaaaaaaaaaaaaaa + bbbbbbbbbbbbbbbbbbbbbbbbbbb
+            and i < ccccccccccccccccccccccccccc
+        )
+        or (
+            i == F(
+                aaaaaaaaaaaaaaaaaaaaaaaaaaa,
+                bbbbbbbbbbbbbbbbbbbbbbbbbbb,
+                ccccccccccccccccccccccccccc
+            )
+        )
+    )
+}
+--- 37
+var x: set of int = {
+    i
+    for i in (
+        {
+            aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+            bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,
+            ccccccccccccccccccccccccccccccccccccc
+        }
+        | sssssssssssssssssssssssssssssssssssss
+    )
+    if (
+        (
+            (
+                i
+                > (
+                    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+                    + bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+                )
+            )
+            and i < ccccccccccccccccccccccccccccccccccccc
+        )
+        or (
+            i == F(
+                aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+                bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,
+                ccccccccccccccccccccccccccccccccccccc
+            )
+        )
+    )
+}
+=== {i + a : i \in {j \in s : j > a + b /\ j < c}}
+--- 1
+var x: set of int = {i + a for i in {j for j in s if j > a + b and j < c}}
+--- 5
+var x: set of int = {
+    i + aaaaa
+    for i in {j for j in sssss if j > aaaaa + bbbbb and j < ccccc}
+}
+--- 12
+var x: set of int = {
+    i + aaaaaaaaaaaa
+    for i in {
+        j
+        for j in ssssssssssss
+        if j > aaaaaaaaaaaa + bbbbbbbbbbbb and j < cccccccccccc
+    }
+}
+--- 22
+var x: set of int = {
+    i + aaaaaaaaaaaaaaaaaaaaaa
+    for i in {
+        j
+        for j in ssssssssssssssssssssss
+        if (
+            j > aaaaaaaaaaaaaaaaaaaaaa + bbbbbbbbbbbbbbbbbbbbbb
+            and j < cccccccccccccccccccccc
+        )
+    }
+}
+--- 37
+var x: set of int = {
+    i + aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    for i in {
+        j
+        for j in sssssssssssssssssssssssssssssssssssss
+        if (
+            (
+                j
+                > (
+                    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+                    + bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+                )
+            )
+            and j < ccccccccccccccccccccccccccccccccccccc
+        )
+    }
+}
+=== a..F(a, b, c)
+--- 1
+var x: set of int = a..F(a, b, c)
+=== (a + b + c)..F(a, b, c)
+--- 1
+var x: set of int = a + b + c..F(a, b, c)
+=== {(a + b)..c}
+--- 1
+var x: set of set of int = {a + b..c}
+--- 20
+var x: set of set of int = {
+    aaaaaaaaaaaaaaaaaaaa + bbbbbbbbbbbbbbbbbbbb..cccccccccccccccccccc
+}
+=== <<a, IF a = b THEN b ELSE c>>
+--- 1
+var x: (int, int) = (a, b if a == b else c)
+--- 11
+var x: (int, int) = (
+    aaaaaaaaaaa,
+    bbbbbbbbbbb if aaaaaaaaaaa == bbbbbbbbbbb else ccccccccccc
+)
+--- 19
+var x: (int, int) = (
+    aaaaaaaaaaaaaaaaaaa,
+    (
+        bbbbbbbbbbbbbbbbbbb if aaaaaaaaaaaaaaaaaaa == bbbbbbbbbbbbbbbbbbb
+        else ccccccccccccccccccc
+    )
+)
+--- 24
+var x: (int, int) = (
+    aaaaaaaaaaaaaaaaaaaaaaaa,
+    (
+        bbbbbbbbbbbbbbbbbbbbbbbb
+        if aaaaaaaaaaaaaaaaaaaaaaaa == bbbbbbbbbbbbbbbbbbbbbbbb
+        else cccccccccccccccccccccccc
+    )
+)
+--- 39
+var x: (int, int) = (
+    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+    (
+        bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+        if (
+            aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+            == bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+        )
+        else ccccccccccccccccccccccccccccccccccccccc
+    )
+)
+=== <<IF a = b THEN F(a, b, c) ELSE c, a>>
+--- 1
+var x: (int, int) = (F(a, b, c) if a == b else c, a)
+--- 7
+var x: (int, int) = (
+    F(aaaaaaa, bbbbbbb, ccccccc) if aaaaaaa == bbbbbbb else ccccccc,
+    aaaaaaa
+)
+--- 12
+var x: (int, int) = (
+    (
+        F(aaaaaaaaaaaa, bbbbbbbbbbbb, cccccccccccc) if aaaaaaaaaaaa == bbbbbbbbbbbb
+        else cccccccccccc
+    ),
+    aaaaaaaaaaaa
+)
+--- 13
+var x: (int, int) = (
+    (
+        F(aaaaaaaaaaaaa, bbbbbbbbbbbbb, ccccccccccccc)
+        if aaaaaaaaaaaaa == bbbbbbbbbbbbb
+        else ccccccccccccc
+    ),
+    aaaaaaaaaaaaa
+)
+--- 26
+var x: (int, int) = (
+    (
+        F(
+            aaaaaaaaaaaaaaaaaaaaaaaaaa,
+            bbbbbbbbbbbbbbbbbbbbbbbbbb,
+            cccccccccccccccccccccccccc
+        )
+        if aaaaaaaaaaaaaaaaaaaaaaaaaa == bbbbbbbbbbbbbbbbbbbbbbbbbb
+        else cccccccccccccccccccccccccc
+    ),
+    aaaaaaaaaaaaaaaaaaaaaaaaaa
+)
+--- 39
+var x: (int, int) = (
+    (
+        F(
+            aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+            bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,
+            ccccccccccccccccccccccccccccccccccccccc
+        )
+        if (
+            aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+            == bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+        )
+        else ccccccccccccccccccccccccccccccccccccccc
+    ),
+    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+)
+=== {IF a = b /\ b = c THEN a ELSE IF a = c THEN b + a ELSE c}
+--- 1
+var x: set of int = {a if a == b and b == c else b + a if a == c else c}
+--- 4
+var x: set of int = {
+    aaaa if aaaa == bbbb and bbbb == cccc else bbbb + aaaa if aaaa == cccc else cccc
+}
+--- 5
+var x: set of int = {
+    (
+        aaaaa if aaaaa == bbbbb and bbbbb == ccccc
+        else bbbbb + aaaaa if aaaaa == ccccc else ccccc
+    )
+}
+--- 13
+var x: set of int = {
+    (
+        aaaaaaaaaaaaa
+        if aaaaaaaaaaaaa == bbbbbbbbbbbbb and bbbbbbbbbbbbb == ccccccccccccc
+        else bbbbbbbbbbbbb + aaaaaaaaaaaaa if aaaaaaaaaaaaa == ccccccccccccc else ccccccccccccc
+    )
+}
+--- 14
+var x: set of int = {
+    (
+        aaaaaaaaaaaaaa
+        if aaaaaaaaaaaaaa == bbbbbbbbbbbbbb and bbbbbbbbbbbbbb == cccccccccccccc
+        else bbbbbbbbbbbbbb + aaaaaaaaaaaaaa if aaaaaaaaaaaaaa == cccccccccccccc
+        else cccccccccccccc
+    )
+}
+--- 18
+var x: set of int = {
+    (
+        aaaaaaaaaaaaaaaaaa
+        if (
+            aaaaaaaaaaaaaaaaaa == bbbbbbbbbbbbbbbbbb
+            and bbbbbbbbbbbbbbbbbb == cccccccccccccccccc
+        )
+        else bbbbbbbbbbbbbbbbbb + aaaaaaaaaaaaaaaaaa
+        if aaaaaaaaaaaaaaaaaa == cccccccccccccccccc
+        else cccccccccccccccccc
+    )
+}
+--- 37
+var x: set of int = {
+    (
+        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        if (
+            aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa == bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+            and (
+                bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+                == ccccccccccccccccccccccccccccccccccccc
+            )
+        )
+        else bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb + aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        if aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa == ccccccccccccccccccccccccccccccccccccc
+        else ccccccccccccccccccccccccccccccccccccc
+    )
+}
+--- 39
+var x: set of int = {
+    (
+        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        if (
+            (
+                aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+                == bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+            )
+            and (
+                bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+                == ccccccccccccccccccccccccccccccccccccccc
+            )
+        )
+        else bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb + aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        if (
+            aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+            == ccccccccccccccccccccccccccccccccccccccc
+        )
+        else ccccccccccccccccccccccccccccccccccccccc
+    )
+}
+--- 41
+var x: set of int = {
+    (
+        aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        if (
+            (
+                aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+                == bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+            )
+            and (
+                bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+                == ccccccccccccccccccccccccccccccccccccccccc
+            )
+        )
+        else (
+            bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+            + aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        )
+        if (
+            aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+            == ccccccccccccccccccccccccccccccccccccccccc
+        )
+        else ccccccccccccccccccccccccccccccccccccccccc
+    )
+}
+=== <<IF E(a) THEN 1 ELSE 2, IF \A i \in s : i > a THEN 1 ELSE 2, a>>
+--- 1
+var x: (int, int, int) = (1 if E(a) else 2, 1 if (all i in s: i > a) else 2, a)
+--- 5
+var x: (int, int, int) = (
+    1 if E(aaaaa) else 2,
+    1 if (all i in sssss: i > aaaaa) else 2,
+    aaaaa
+)
+--- 30
+var x: (int, int, int) = (
+    1 if E(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa) else 2,
+    (
+        1
+        if (all i in ssssssssssssssssssssssssssssss: i > aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)
+        else 2
+    ),
+    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+)
+--- 33
+var x: (int, int, int) = (
+    1 if E(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa) else 2,
+    (
+        1
+        if (
+            all i in sssssssssssssssssssssssssssssssss: (
+                i > aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+            )
+        )
+        else 2
+    ),
+    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+)
+=== w
+--- 1
+var x: bool = www
+--- 27
+var x: bool = (
+    wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+)
+=== <<w, a>>
+--- 1
+var x: (bool, int) = (www, a)
+--- 17
+var x: (bool, int) = (
+    wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww,
+    aaaaaaaaaaaaaaaaa
+)
+--- 30
+var x: (bool, int) = (
+    (
+        wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+    ),
+    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+)
+=== <<w>>
+--- 1
+var x: list of bool = [www]
+--- 23
+var x: list of bool = [
+    wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+]
+--- 30
+var x: list of bool = [
+    (
+        wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+    )
+]
+=== ~w
+--- 1
+var x: bool = not www
+--- 25
+var x: bool = (
+    not wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+)
+--- 29
+var x: bool = (
+    not (
+        wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+    )
+)

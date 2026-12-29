@@ -477,7 +477,6 @@ impl Text<'_> {
 
     fn with_level(&self, code: &Code) -> (String, u8) {
         let text = match &**code {
-            Node::Int(number) if *number < 0 => return (number.to_string(), NEGATIVE),
             Node::Int(number) => number.to_string(),
             Node::Bool(is_true) => is_true.to_string(),
             Node::Local(name) => name.to_string(),
@@ -638,11 +637,11 @@ impl Text<'_> {
                 };
                 (open.to_string(), vec![parts.join(&new)], close)
             }
-            Node::Index(base, key) if !is_short(base) => {
+            Node::Index(base, key) => {
                 let base = self.in_own_brackets(base, space)?;
                 return Some(format!("{base}[{}]", self.code(key)));
             }
-            Node::Field(base, name) if !is_short(base) => {
+            Node::Field(base, name) => {
                 let base = self.in_own_brackets(base, space)?;
                 return Some(format!("{base}.{}", self.field(name)));
             }

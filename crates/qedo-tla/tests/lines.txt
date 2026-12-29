@@ -48,3 +48,20 @@ a + b \in s \cup {c}
 <<a, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200, 1300, 1400, 1500, 1600, 1700>>
 {-a, a - 5, a + (-5), -(-a), -(a + b), a * (-3)}
 {a - b, -1, -2, -3, -4, -5, -6, -7, -8, -9, -10, -11, -12}
+(3 :> a + b @@ 4 :> F(a, b, c))
+{a :> <<a, b>>, a :> <<b, c>>}
+[i \in (s \cup {a, b}) \cup {F(a, b, c)} |-> i]
+{i \in s : i > a + b /\ i < F(a, b, c)}
+{i \in {a, b, c} \cup s : (i > a + b /\ i < c) \/ i = F(a, b, c)}
+{i + a : i \in {j \in s : j > a + b /\ j < c}}
+a..F(a, b, c)
+(a + b + c)..F(a, b, c)
+{(a + b)..c}
+<<a, IF a = b THEN b ELSE c>>
+<<IF a = b THEN F(a, b, c) ELSE c, a>>
+{IF a = b /\ b = c THEN a ELSE IF a = c THEN b + a ELSE c}
+<<IF E(a) THEN 1 ELSE 2, IF \A i \in s : i > a THEN 1 ELSE 2, a>>
+w
+<<w, a>>
+<<w>>
+~w

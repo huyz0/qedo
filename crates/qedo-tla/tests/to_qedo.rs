@@ -234,6 +234,7 @@ fn lines() {
         for length in 1..=45 {
             let long = |name: &str| match name {
                 "a" | "b" | "c" | "s" => name.repeat(length),
+                "w" => name.repeat(3 * length),
                 _ => name.to_string(),
             };
             let mut words = Vec::new();
@@ -241,11 +242,11 @@ fn lines() {
                 let end = part.len() - usize::from(!part.ends_with(char::is_alphanumeric));
                 words.push(long(&part[..end]) + &part[end..]);
             }
-            let [a, b, c, s] = ["a", "b", "c", "s"].map(long);
+            let [a, b, c, s, w] = ["a", "b", "c", "s", "w"].map(long);
             let text = format!(
-                "EXTENDS Integers, Sequences, FiniteSets\nCONSTANTS {a}, {b}, {c}, {s}\nVARIABLE x\n\
+                "EXTENDS Integers, Sequences, FiniteSets, TLC\nCONSTANTS {a}, {b}, {c}, {s}\nVARIABLE x\n\
                  F(p, q, r) == p + q + r\nD(p, q) == [i \\in 1..9 |-> p + q + i]\n\
-                 R(p, q) == [f |-> p, g |-> q]\nE(p) == p = 1\n\
+                 R(p, q) == [f |-> p, g |-> q]\nE(p) == p = 1\n{w} == {a} = 1\n\
                  Init == x = ({})\nNext == x' = x\n\\* cfg\n\
                  CONSTANTS\n{a} = 1\n{b} = 2\n{c} = 3\n{s} = {{1, 2, 3}}\nINIT Init\nNEXT Next\n",
                 words.concat()
@@ -260,7 +261,7 @@ fn lines() {
             let text = text.split("\ndef ").next().unwrap();
             // The same lines, whatever the length of the names.
             let mut lines = text.to_string();
-            for name in [&a, &b, &c, &s] {
+            for name in [&a, &b, &c, &s, &w] {
                 lines = lines.replace(name.as_str(), &name[..1]);
             }
             let lines: Vec<_> = lines.lines().map(|line| line.trim_end()).collect();

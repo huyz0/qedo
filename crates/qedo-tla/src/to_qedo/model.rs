@@ -472,13 +472,7 @@ impl<'a> Writer<'a> {
     fn is_one_kind(&self, of: TypeId) -> bool {
         use super::form::Function;
         let kind = self.find.kinds.get(of);
-        let kinds = [
-            kind.bool != Plain::No,
-            kind.int != Plain::No,
-            !kind.names.is_empty(),
-            kind.set.is_some(),
-            kind.function.is_some(),
-        ];
+        let kinds = super::form::kinds_of(kind);
         let set = kind.set.as_ref();
         let function = kind.function.as_ref().map(|of| match self.form_of(of) {
             Err(_) => false,

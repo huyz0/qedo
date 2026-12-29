@@ -4,7 +4,7 @@ Terms.tla: error: Qedo has no type for values of several kinds yet
 
 (<<L(<<1, 2>>), L(<<1, 2, 3>>)>>)
 const N = 3
-var x2: ((int, int), (int, int, int)) = (L((1, 2)), L_2((1, 2, 3)))
+var y2: ((int, int), (int, int, int)) = (L((1, 2)), L_2((1, 2, 3)))
 def L(v: (int, int)) = w(v)
 def w(v: (int, int)) = v
 def L_2(v: (int, int, int)) = W(v)
@@ -12,7 +12,7 @@ def W(v: (int, int, int)) = v
 
 (<<L(<<1, {2}>>), L(<<1, 2>>)>>)
 const N = 3
-var x3: ((int, set of int), (int, int)) = (L((1, {2})), L_2((1, 2)))
+var y3: ((int, set of int), (int, int)) = (L((1, {2})), L_2((1, 2)))
 def L(v: (int, set of int)) = w(v)
 def w(v: (int, set of int)) = v
 def L_2(v: (int, int)) = W(v)
@@ -20,7 +20,7 @@ def W(v: (int, int)) = v
 
 (<<L(<<{1}, 2>>), L(<<1, 2>>)>>)
 const N = 3
-var x4: ((set of int, int), (int, int)) = (L(({1}, 2)), L_2((1, 2)))
+var y4: ((set of int, int), (int, int)) = (L(({1}, 2)), L_2((1, 2)))
 def L(v: (set of int, int)) = w(v)
 def w(v: (set of int, int)) = v
 def L_2(v: (int, int)) = W(v)
@@ -29,7 +29,7 @@ def W(v: (int, int)) = v
 (<<L([k \in {5} |-> 1]), L([k \in {5} |-> {1}])>>)
 const N = 3
 const Keys = {5}
-var x5: (map Keys to int, map Keys to set of int) = (
+var y5: (map Keys to int, map Keys to set of int) = (
     L({k: 1 for k in {5}}),
     L_2({k: {1} for k in {5}})
 )
@@ -42,7 +42,7 @@ def W(v: map Keys to set of int) = v
 const N = 3
 const Keys = {5}
 const Keys_2 = {true}
-var x6: (map Keys to int, map Keys_2 to int) = (
+var y6: (map Keys to int, map Keys_2 to int) = (
     L({k: 1 for k in {5}}),
     L_2({k: 1 for k in {true}})
 )
@@ -55,7 +55,7 @@ def W(v: map Keys_2 to int) = v
 const N = 3
 type A = { a: int }
 type C = { c: int }
-var x7: (A, C) = (L(A { a: 1 }), L_2(C { c: 1 }))
+var y7: (A, C) = (L(A { a: 1 }), L_2(C { c: 1 }))
 def L(v: A) = w(v)
 def w(v: A) = v
 def L_2(v: C) = W(v)
@@ -79,14 +79,14 @@ Terms.tla: error: Qedo has no type for values of several kinds yet
 
 (<<L({1}), L({})>>)
 const N = 3
-var x12: (set of int, set of int) = (L({1}), L({}))
+var y12: (set of int, set of int) = (L({1}), L({}))
 def L(v: set of int) = w(v)
 def w(v: set of int) = v
 
 (<<L([k \in {5} |-> {1}]), L([k \in {5} |-> {}])>>)
 const N = 3
 const Keys = {5}
-var x13: (map Keys to set of int, map Keys to set of int) = (
+var y13: (map Keys to set of int, map Keys to set of int) = (
     L({k: {1} for k in {5}}),
     L({k: {} for k in {5}})
 )
@@ -95,14 +95,14 @@ def w(v: map Keys to set of int) = v
 
 (<<L(<<1, {}>>), L(<<1, {2}>>)>>)
 const N = 3
-var x14: ((int, set of int), (int, set of int)) = (L((1, {})), L((1, {2})))
+var y14: ((int, set of int), (int, set of int)) = (L((1, {})), L((1, {2})))
 def L(v: (int, set of int)) = w(v)
 def w(v: (int, set of int)) = v
 
 (<<L([a |-> 1]), L(<<1>>)>>)
 const N = 3
 type A = { a: int }
-var x15: (A, list of int) = (L(A { a: 1 }), L_2([1]))
+var y15: (A, list of int) = (L(A { a: 1 }), L_2([1]))
 def L(v: A) = w(v)
 def w(v: A) = v
 def L_2(v: list of int) = W(v)
@@ -110,7 +110,7 @@ def W(v: list of int) = v
 
 (<<L({1}), L(<<1>>)>>)
 const N = 3
-var x16: (set of int, list of int) = (L({1}), L_2([1]))
+var y16: (set of int, list of int) = (L({1}), L_2([1]))
 def L(v: set of int) = w(v)
 def w(v: set of int) = v
 def L_2(v: list of int) = W(v)
@@ -119,7 +119,7 @@ def W(v: list of int) = v
 (<<L({1}), L([k \in {5} |-> 1])>>)
 const N = 3
 const Keys = {5}
-var x17: (set of int, map Keys to int) = (L({1}), L_2({k: 1 for k in {5}}))
+var y17: (set of int, map Keys to int) = (L({1}), L_2({k: 1 for k in {5}}))
 def L(v: set of int) = w(v)
 def w(v: set of int) = v
 def L_2(v: map Keys to int) = W(v)
@@ -127,7 +127,7 @@ def W(v: map Keys to int) = v
 
 (<<L(5), L({5})>>)
 const N = 3
-var x18: (int, set of int) = (L(5), L_2({5}))
+var y18: (int, set of int) = (L(5), L_2({5}))
 def L(v: int) = w(v)
 def w(v: int) = v
 def L_2(v: set of int) = W(v)
@@ -135,7 +135,7 @@ def W(v: set of int) = v
 
 (<<L(lst), L(<<1, 2>>)>>)
 const N = 3
-var x19: (list of int, (int, int)) = (L(lst), L_2((1, 2)))
+var y19: (list of int, (int, int)) = (L(lst), L_2((1, 2)))
 def L(v: list of int) = w(v)
 def w(v: list of int) = v
 def lst = [4, 5] if N > 2 else []
@@ -144,7 +144,7 @@ def W(v: (int, int)) = v
 
 (<<L(two), L(lst)>>)
 const N = 3
-var x20: ((int, int), list of int) = (L(two), L_2(lst))
+var y20: ((int, int), list of int) = (L(two), L_2(lst))
 def L(v: (int, int)) = w(v)
 def w(v: (int, int)) = v
 def two = (1, 2) if N > 2 else (3, 4)
@@ -155,7 +155,7 @@ def lst = [4, 5] if N > 2 else []
 (<<L([a |-> {1}, c |-> 1]), L([a |-> {}, c |-> 2])>>)
 const N = 3
 type A_c = { a: set of int, c: int }
-var x21: (A_c, A_c) = (L(A_c { a: {1}, c: 1 }), L(A_c { a: {}, c: 2 }))
+var y21: (A_c, A_c) = (L(A_c { a: {1}, c: 1 }), L(A_c { a: {}, c: 2 }))
 def L(v: A_c) = w(v)
 def w(v: A_c) = v
 
@@ -165,107 +165,107 @@ Terms.tla: error: Qedo has no type for values of several kinds yet
 
 (~(~E1(N)))
 const N = 3
-var x23: bool = E1(N)
+var y23: bool = E1(N)
 def E1(v: int) = v == 1
 
 (~(N \notin {3, 4}))
 const N = 3
-var x24: bool = N in {3, 4}
+var y24: bool = N in {3, 4}
 
 (~(N \notin {4, 5}))
 const N = 3
-var x25: bool = N in {4, 5}
+var y25: bool = N in {4, 5}
 
 ([i \in 0..1 |-> lst[i + 1]])
 const N = 3
-var x26: map 0..1 to int = {i: lst[i] for i in 0..1}
+var y26: map 0..1 to int = {i: lst[i] for i in 0..1}
 def lst = [4, 5] if N > 2 else []
 
 ([i \in -1..0 |-> lst[i + 2]])
 const N = 3
-var x27: map -1..0 to int = {i: lst[i + 1] for i in -1..0}
+var y27: map -1..0 to int = {i: lst[i + 1] for i in -1..0}
 def lst = [4, 5] if N > 2 else []
 
 ([i \in -2..-1 |-> lst[i + 3]])
 const N = 3
-var x28: map -2..-1 to int = {i: lst[i + 2] for i in -2..-1}
+var y28: map -2..-1 to int = {i: lst[i + 2] for i in -2..-1}
 def lst = [4, 5] if N > 2 else []
 
 ([i \in 2..3 |-> lst[i - 1]])
 const N = 3
-var x29: map 2..3 to int = {i: lst[i - 2] for i in 2..3}
+var y29: map 2..3 to int = {i: lst[i - 2] for i in 2..3}
 def lst = [4, 5] if N > 2 else []
 
 ([i \in 2..3 |-> lst[i - 2 + 1]])
 const N = 3
-var x30: map 2..3 to int = {i: lst[i - 2] for i in 2..3}
+var y30: map 2..3 to int = {i: lst[i - 2] for i in 2..3}
 def lst = [4, 5] if N > 2 else []
 
 ([i \in 2..3 |-> lst[i - 3 + 2]])
 const N = 3
-var x31: map 2..3 to int = {i: lst[i - 3 + 1] for i in 2..3}
+var y31: map 2..3 to int = {i: lst[i - 3 + 1] for i in 2..3}
 def lst = [4, 5] if N > 2 else []
 
 ([i \in 0..1 |-> lst[i + N - 2]])
 const N = 3
-var x32: map 0..1 to int = {i: lst[i + (N - 2) - 1] for i in 0..1}
+var y32: map 0..1 to int = {i: lst[i + (N - 2) - 1] for i in 0..1}
 def lst = [4, 5] if N > 2 else []
 
 ([i \in 0..1 |-> lst[N + i - N + 1]])
 const N = 3
-var x33: map 0..1 to int = {i: lst[N + (i - N)] for i in 0..1}
+var y33: map 0..1 to int = {i: lst[N + (i - N)] for i in 0..1}
 def lst = [4, 5] if N > 2 else []
 
 (Call(LAMBDA u : {z \in u : z > 1}, {1, 2} \cup {3}))
 const N = 3
-var x34: set of int = Call({1, 2} | {3})
+var y34: set of int = Call({1, 2} | {3})
 def Call(v: set of int) = {z for z in v if z > 1}
 
 (Call(LAMBDA u : {z + 1 : z \in u}, {1, 2} \cup {N}))
 const N = 3
-var x35: set of int = Call({1, 2} | {N})
+var y35: set of int = Call({1, 2} | {N})
 def Call(v: set of int) = {z + 1 for z in v}
 
 (Call(LAMBDA u : {z \in {1, 2} : z \in u}, {1, 2} \cup {N}))
 const N = 3
-var x36: set of int = Call({1, 2} | {N})
+var y36: set of int = Call({1, 2} | {N})
 def Call(v: set of int) = {z for z in {1, 2} if z in v}
 
 ({abcdef + uvwxyz : <<abcdef, uvwxyz>> \in {<<1, 2>>}})
 const N = 3
-var x37: set of int = {t[0] + t[1] for t in {(1, 2)}}
+var y37: set of int = {t[0] + t[1] for t in {(1, 2)}}
 
 ({abcde + uvwxyz : <<abcde, uvwxyz>> \in {<<1, 2>>}})
 const N = 3
-var x38: set of int = {abcdeuvwxyz[0] + abcdeuvwxyz[1] for abcdeuvwxyz in {(1, 2)}}
+var y38: set of int = {abcdeuvwxyz[0] + abcdeuvwxyz[1] for abcdeuvwxyz in {(1, 2)}}
 
 ([i \in 1..2 |-> <<1, 5>>[i]])
 const N = 3
-var x39: map 1..2 to int = {i: (1, 5)[i - 1] for i in 1..2}
+var y39: map 1..2 to int = {i: (1, 5)[i - 1] for i in 1..2}
 
 ([i \in 1..2 |-> <<{1}, {}>>[i]])
 const N = 3
-var x40: map 1..2 to set of int = {i: [{1}, {}][i - 1] for i in 1..2}
+var y40: map 1..2 to set of int = {i: [{1}, {}][i - 1] for i in 1..2}
 
 ([i \in 1..2 |-> <<<<1, 2>>, lst>>[i]])
 const N = 3
-var x41: map 1..2 to list of int = {i: [[1, 2], lst][i - 1] for i in 1..2}
+var y41: map 1..2 to list of int = {i: [[1, 2], lst][i - 1] for i in 1..2}
 def lst = [4, 5] if N > 2 else []
 
 ([i \in 1..2 |-> <<<<1, 2>>, <<3, 4>>>>[i]])
 const N = 3
-var x42: map 1..2 to (int, int) = {i: ((1, 2), (3, 4))[i - 1] for i in 1..2}
+var y42: map 1..2 to (int, int) = {i: ((1, 2), (3, 4))[i - 1] for i in 1..2}
 
 ({r.a : r \in {[a |-> 1], [a |-> 2, c |-> 3]}})
 const N = 3
 type A = { a: int }
 type A_c = { a: int, c: int }
-var x43: set of int = {r.a for r in {A { a: 1 }, A_c { a: 2, c: 3 }}}
+var y43: set of int = {r.a for r in {A { a: 1 }, A_c { a: 2, c: 3 }}}
 
 ([[u \in BOOLEAN |-> 1] EXCEPT ![TRUE] = 2])
 const N = 3
 const Keys = {false, true}
-var x44: map Keys to int = [
+var y44: map Keys to int = [
     {k: 2 if k == true else f[k] for k in keys(f)}
     for f in [{u: 1 for u in {false, true}}]
 ][0]
@@ -273,27 +273,27 @@ var x44: map Keys to int = [
 ([[u \in BOOLEAN |-> 1] EXCEPT ![TRUE] = 2, ![FALSE] = @ + 4])
 const N = 3
 const Keys = {false, true}
-var x45: map Keys to int = [
+var y45: map Keys to int = [
     {k: f[false] + 4 if k == false else 2 if k == true else f[k] for k in keys(f)}
     for f in [{u: 1 for u in {false, true}}]
 ][0]
 
 (LET v == IF N = 3 THEN <<1, 2>> ELSE IF N = 4 THEN lst ELSE 1 IN v[1])
 const N = 3
-var x46: int = v[0]
+var y46: int = v[0]
 def v = [1, 2] if N == 3 else lst if N == 4 else 1
 def lst = [4, 5] if N > 2 else []
 
 (LET v == IF N = 3 THEN <<1, 2>> ELSE IF N = 4 THEN lst ELSE TRUE IN v[1])
 const N = 3
-var x47: int = v[0]
+var y47: int = v[0]
 def v = [1, 2] if N == 3 else lst if N == 4 else true
 def lst = [4, 5] if N > 2 else []
 
 (LET v == IF N = 3 THEN <<1, 2>> ELSE IF N = 4 THEN lst ELSE "p" IN v[1])
 const N = 3
 const Names = {p}
-var x48: int = v[0]
+var y48: int = v[0]
 def v = [1, 2] if N == 3 else lst if N == 4 else p
 def lst = [4, 5] if N > 2 else []
 
@@ -303,67 +303,67 @@ Terms.tla: error: this may be a set or a function
 
 ((LET v == IF N = 3 THEN {<<1, 2>>} ELSE IF N = 4 THEN {lst} ELSE 1 IN Cardinality(v)))
 const N = 3
-var x50: int = len(v)
+var y50: int = len(v)
 def v = {[1, 2]} if N == 3 else {lst} if N == 4 else 1
 def lst = [4, 5] if N > 2 else []
 
 (<<<<1, 2>>, 3>> = <<lst, 3>>)
 const N = 3
-var x51: bool = ([1, 2], 3) == (lst, 3)
+var y51: bool = ([1, 2], 3) == (lst, 3)
 def lst = [4, 5] if N > 2 else []
 
 (tup = <<lst, 3>>)
 const N = 3
-var x52: bool = [([t[0][0], t[0][1]], t[1]) for t in [tup]][0] == (lst, 3)
+var y52: bool = [([t[0][0], t[0][1]], t[1]) for t in [tup]][0] == (lst, 3)
 def tup = ((1, 2), 3)
 def lst = [4, 5] if N > 2 else []
 
 (tup = <<two, 3>>)
 const N = 3
-var x53: bool = tup == (two, 3)
+var y53: bool = tup == (two, 3)
 def tup = ((1, 2), 3)
 def two = (1, 2) if N > 2 else (3, 4)
 
 (Append(IF N = 3 THEN <<1, 2>> ELSE <<3, 4>>, 5))
 const N = 3
-var x54: list of int = append([1, 2] if N == 3 else [3, 4], 5)
+var y54: list of int = append([1, 2] if N == 3 else [3, 4], 5)
 
 (Append((CASE N = 3 -> <<1, 2>>), 3))
 const N = 3
-var x55: list of int = append([1, 2] if N == 3 else no_value, 3)
+var y55: list of int = append([1, 2] if N == 3 else no_value, 3)
 # ends the run with a mistake
 def no_value = first([])
 
 (Append([k \in UNION {} |-> 1], 2))
 const N = 3
-var x56: list of int = [2]
+var y56: list of int = [2]
 
 ({<<i, i + 1>> : i \in 1..2} \cup {lst})
 const N = 3
-var x57: set of list of int = {[i, i + 1] for i in 1..2} | {lst}
+var y57: set of list of int = {[i, i + 1] for i in 1..2} | {lst}
 def lst = [4, 5] if N > 2 else []
 
 (Fst({<<1, 2>>}) \cup {lst})
 const N = 3
-var x58: set of list of int = {[x[0], x[1]] for x in Fst({(1, 2)})} | {lst}
+var y58: set of list of int = {[x[0], x[1]] for x in Fst({(1, 2)})} | {lst}
 def Fst(S: set of (int, int)) = {z for z in S if z == z}
 def lst = [4, 5] if N > 2 else []
 
 (Append(<<<<1, 2>>>>, lst))
 const N = 3
-var x59: list of list of int = [[1, 2], lst]
+var y59: list of list of int = [[1, 2], lst]
 def lst = [4, 5] if N > 2 else []
 
 (SubSeq(<<<<1, 2>>, <<3, 4>>>>, 2, 2) \o <<lst>>)
 const N = 3
-var x60: list of list of int = (
+var y60: list of list of int = (
     [[[t[0], t[1]] for t in [[(1, 2), (3, 4)][i]]][0] for i in range(1, 2)] + [lst]
 )
 def lst = [4, 5] if N > 2 else []
 
 (Keep(<<<<1, 2>>, <<3, 4>>>>) \o <<lst>>)
 const N = 3
-var x61: list of list of int = (
+var y61: list of list of int = (
     [[[t[0][0], t[0][1]], [t[1][0], t[1][1]]] for t in [Keep(((1, 2), (3, 4)))]][0] + [lst]
 )
 def Keep(v: ((int, int), (int, int))) = v
@@ -371,18 +371,18 @@ def lst = [4, 5] if N > 2 else []
 
 (Append(Append(<<<<1, 2>>>>, <<3, 4>>), lst))
 const N = 3
-var x62: list of list of int = [[1, 2], [3, 4], lst]
+var y62: list of list of int = [[1, 2], [3, 4], lst]
 def lst = [4, 5] if N > 2 else []
 
 (<<lst>> \o SelectSeq(<<<<1, 2>>, <<3, 4>>>>, LAMBDA s : s[1] = 3))
 const N = 3
-var x63: list of list of int = [lst] + [[x[0], x[1]] for x in [(1, 2), (3, 4)] if x[0] == 3]
+var y63: list of list of int = [lst] + [[x[0], x[1]] for x in [(1, 2), (3, 4)] if x[0] == 3]
 def lst = [4, 5] if N > 2 else []
 
 (IF N = 3 THEN [k \in {5} |-> <<1, 2>>] ELSE [k \in {5} |-> lst])
 const N = 3
 const Keys = {5}
-var x64: map Keys to list of int = (
+var y64: map Keys to list of int = (
     {k: [1, 2] for k in {5}} if N == 3 else {k: lst for k in {5}}
 )
 def lst = [4, 5] if N > 2 else []
@@ -390,7 +390,7 @@ def lst = [4, 5] if N > 2 else []
 (IF N = 3 THEN [k \in {5} |-> <<k, 2>>] ELSE [k \in {5} |-> lst])
 const N = 3
 const Keys = {5}
-var x65: map Keys to list of int = (
+var y65: map Keys to list of int = (
     {k: [k, 2] for k in {5}} if N == 3 else {k: lst for k in {5}}
 )
 def lst = [4, 5] if N > 2 else []
@@ -398,13 +398,13 @@ def lst = [4, 5] if N > 2 else []
 ((IF N = 3 THEN (5 :> <<1, 2>>) ELSE (5 :> lst)))
 const N = 3
 const Keys = {5}
-var x66: map Keys to list of int = {5: [1, 2]} if N == 3 else {5: lst}
+var y66: map Keys to list of int = {5: [1, 2]} if N == 3 else {5: lst}
 def lst = [4, 5] if N > 2 else []
 
 ((IF N = 3 THEN Keep([k \in {5} |-> <<1, 2>>]) ELSE [k \in {5} |-> lst]))
 const N = 3
 const Keys = {5}
-var x67: map Keys to list of int = (
+var y67: map Keys to list of int = (
     [{k: [m[k][0], m[k][1]] for k in keys(m)} for m in [Keep({k: (1, 2) for k in {5}})]][0]
     if N == 3
     else {k: lst for k in {5}}
@@ -415,21 +415,21 @@ def lst = [4, 5] if N > 2 else []
 (IF N = 3 THEN [a |-> <<1, 2>>] ELSE [a |-> lst])
 const N = 3
 type A_2 = { a: list of int }
-var x68: A_2 = A_2 { a: [1, 2] } if N == 3 else A_2 { a: lst }
+var y68: A_2 = A_2 { a: [1, 2] } if N == 3 else A_2 { a: lst }
 def lst = [4, 5] if N > 2 else []
 
 ({ab, [a |-> lst]})
 const N = 3
 type A = { a: (int, int) }
 type A_2 = { a: list of int }
-var x69: set of A_2 = {[A_2 { a: [r.a[0], r.a[1]] } for r in [ab]][0], A_2 { a: lst }}
+var y69: set of A_2 = {[A_2 { a: [r.a[0], r.a[1]] } for r in [ab]][0], A_2 { a: lst }}
 def ab = A { a: (1, 2) }
 def lst = [4, 5] if N > 2 else []
 
 ({ab, [a |-> two]})
 const N = 3
 type A = { a: (int, int) }
-var x70: set of A = {ab, A { a: two }}
+var y70: set of A = {ab, A { a: two }}
 def ab = A { a: (1, 2) }
 def two = (1, 2) if N > 2 else (3, 4)
 
@@ -443,67 +443,67 @@ Terms.tla: error: Qedo has no type for functions with different keys yet
 
 (None = TRUE)
 const N = 3
-var x73: bool = false
+var y73: bool = false
 
 (None = 1)
 const N = 3
-var x74: bool = false
+var y74: bool = false
 
 (1 = None)
 const N = 3
-var x75: bool = false
+var y75: bool = false
 
 (None = {1})
 const N = 3
-var x76: bool = false
+var y76: bool = false
 
 (None = <<1>>)
 const N = 3
-var x77: bool = false
+var y77: bool = false
 
 (None = [a |-> 1])
 const N = 3
-var x78: bool = false
+var y78: bool = false
 
 (None = "a")
 const N = 3
-var x79: bool = false
+var y79: bool = false
 
 (TRUE = None)
 const N = 3
-var x80: bool = false
+var y80: bool = false
 
 ({1} = None)
 const N = 3
-var x81: bool = false
+var y81: bool = false
 
 (<<1>> = None)
 const N = 3
-var x82: bool = false
+var y82: bool = false
 
 (None \in {1, 2})
 const N = 3
-var x83: bool = false
+var y83: bool = false
 
 (1 \in {None})
 const N = 3
-var x84: bool = false
+var y84: bool = false
 
 ({1} \in {None})
 const N = 3
-var x85: bool = false
+var y85: bool = false
 
 (None # {})
 const N = 3
-var x86: bool = true
+var y86: bool = true
 
 ((IF N = 3 THEN <<1>> ELSE 1) = <<2, 3>>)
 const N = 3
-var x87: bool = false
+var y87: bool = false
 
 ((IF N = 3 THEN <<1>> ELSE TRUE) = <<2, 3>>)
 const N = 3
-var x88: bool = false
+var y88: bool = false
 
 ((IF N = 3 THEN <<1>> ELSE {1}) = <<2, 3>>)
 Terms.tla: error: this may be a set or a function
@@ -511,134 +511,134 @@ Terms.tla: error: this may be a set or a function
 
 (<<1, 2>> = <<1, 2, 3>>)
 const N = 3
-var x90: bool = false
+var y90: bool = false
 
 (<<1, a>> = <<2, b>>)
 const N = 3
-var x91: bool = false
+var y91: bool = false
 
 (<<1, a>> = <<2, None>>)
 const N = 3
-var x92: bool = false
+var y92: bool = false
 
 (<<{a}, 1>> = <<{b}, 1>>)
 const N = 3
 type Names = a_2 | b
-var x93: bool = ({a_2}, 1) == ({b}, 1)
+var y93: bool = ({a_2}, 1) == ({b}, 1)
 
 (<<a, 1>> \in {<<b, 1>>, <<None, 2>>})
 const N = 3
-var x94: bool = false
+var y94: bool = false
 
 (<<a, 1>> \in {<<b, 1>>, <<a, 1, 2>>})
 const N = 3
-var x95: bool = false
+var y95: bool = false
 
 (<<a, 1>> \in {<<a, 1>>, <<b, 2>>})
 const N = 3
 type Names = a_2 | b
-var x96: bool = (a_2, 1) == (a_2, 1)
+var y96: bool = (a_2, 1) == (a_2, 1)
 
 (<<a, 1>> \in {<<a, N - 2>>, <<b, 2>>})
 const N = 3
 type Names = a_2 | b
-var x97: bool = (a_2, 1) == (a_2, N - 2)
+var y97: bool = (a_2, 1) == (a_2, N - 2)
 
 (Op2(\cap, {1, 2}, {2, 3}))
 const N = 3
-var x98: set of int = Op2({1, 2}, {2, 3})
+var y98: set of int = Op2({1, 2}, {2, 3})
 def Op2(S: set of int, T: set of int) = S & T
 
 (Op2(\in, 1, {2, 3}))
 const N = 3
-var x99: bool = Op2(1, {2, 3})
+var y99: bool = Op2(1, {2, 3})
 def Op2(S: int, T: set of int) = S in T
 
 (Op2(\subseteq, {2}, {2, 3}))
 const N = 3
-var x100: bool = Op2({2}, {2, 3})
+var y100: bool = Op2({2}, {2, 3})
 def Op2(S: set of int, T: set of int) = S subset of T
 
 (Op2(\notin, 4, {2, 3}))
 const N = 3
-var x101: bool = Op2(4, {2, 3})
+var y101: bool = Op2(4, {2, 3})
 def Op2(S: int, T: set of int) = S not in T
 
 (FALSE /\ 1)
 const N = 3
-var x102: bool = false and no_value
+var y102: bool = false and no_value
 # ends the run with a mistake
 def no_value = first([])
 
 (TRUE \/ 1)
 const N = 3
-var x103: bool = true or no_value
+var y103: bool = true or no_value
 # ends the run with a mistake
 def no_value = first([])
 
 (FALSE => 1)
 const N = 3
-var x104: bool = false implies no_value
+var y104: bool = false implies no_value
 # ends the run with a mistake
 def no_value = first([])
 
 (Len(lst) \div 2)
 const N = 3
-var x105: int = len(lst) / 2
+var y105: int = len(lst) / 2
 def lst = [4, 5] if N > 2 else []
 
 ((Len(lst) + 1) \div 2)
 const N = 3
-var x106: int = (len(lst) + 1) / 2
+var y106: int = (len(lst) + 1) / 2
 def lst = [4, 5] if N > 2 else []
 
 ((Len(lst) * 3) \div 2)
 const N = 3
-var x107: int = len(lst) * 3 / 2
+var y107: int = len(lst) * 3 / 2
 def lst = [4, 5] if N > 2 else []
 
 ((Len(lst) \div 1) \div 2)
 const N = 3
-var x108: int = len(lst) / 1 / 2
+var y108: int = len(lst) / 1 / 2
 def lst = [4, 5] if N > 2 else []
 
 ((Len(lst) - 3) \div 2)
 const N = 3
-var x109: int = divide(len(lst) - 3, 2)
+var y109: int = divide(len(lst) - 3, 2)
 # divides and rounds down
 def divide(a: int, b: int) = (a - a mod b) / b if b > 0 else divide(-a, -b) if b < 0 else a / b
 def lst = [4, 5] if N > 2 else []
 
 ((N - 6) \div 2)
 const N = 3
-var x110: int = divide(N - 6, 2)
+var y110: int = divide(N - 6, 2)
 # divides and rounds down
 def divide(a: int, b: int) = (a - a mod b) / b if b > 0 else divide(-a, -b) if b < 0 else a / b
 
 ((0 - Len(lst)) \div 3)
 const N = 3
-var x111: int = divide(0 - len(lst), 3)
+var y111: int = divide(0 - len(lst), 3)
 # divides and rounds down
 def divide(a: int, b: int) = (a - a mod b) / b if b > 0 else divide(-a, -b) if b < 0 else a / b
 def lst = [4, 5] if N > 2 else []
 
 ((-N) \div 2)
 const N = 3
-var x112: int = divide(-N, 2)
+var y112: int = divide(-N, 2)
 # divides and rounds down
 def divide(a: int, b: int) = (a - a mod b) / b if b > 0 else divide(-a, -b) if b < 0 else a / b
 
 (N \div 2)
 const N = 3
-var x113: int = N / 2
+var y113: int = N / 2
 
 (1 \notin Nat)
 const N = 3
-var x114: bool = not 1 >= 0
+var y114: bool = not 1 >= 0
 
 (-1 \notin Nat)
 const N = 3
-var x115: bool = not -1 >= 0
+var y115: bool = not -1 >= 0
 
 (N \notin STRING \cup {3})
 Terms.tla: error: the value that may be in this set can be of several kinds
@@ -646,15 +646,15 @@ Terms.tla: error: the value that may be in this set can be of several kinds
 
 ("p" \in STRING)
 const N = 3
-var x117: bool = true
+var y117: bool = true
 
 ("p" \in STRING \ {"q"})
 const N = 3
-var x118: bool = true
+var y118: bool = true
 
 ({"p"} \subseteq STRING)
 const N = 3
-var x119: bool = true
+var y119: bool = true
 
 ((IF N = 3 THEN {1, 2} ELSE {2, 3}) \cup {{} : i \in {}})
 Terms.tla: error: Qedo has no type for values of several kinds yet
@@ -663,63 +663,159 @@ Terms.tla: error: Qedo has no type for values of several kinds yet
 ([k \in {2, 5} |-> k])
 const N = 3
 const Keys = {2, 5}
-var x121: map Keys to int = {k: k for k in {2, 5}}
+var y121: map Keys to int = {k: k for k in {2, 5}}
 
 ([k \in {{1}, {2}} |-> k])
 const N = 3
 const Keys = {{1}, {2}}
-var x122: map Keys to set of int = {k: k for k in {{1}, {2}}}
+var y122: map Keys to set of int = {k: k for k in {{1}, {2}}}
 
 (<<One(4), One(5)>>)
 const N = 3
 const Keys = {4}
 const Keys_2 = {5}
-var x123: (map Keys to int, map Keys_2 to int) = (One(4), One(5))
+var y123: (map Keys to int, map Keys_2 to int) = (One(4), One(5))
 def One(k: int) = {i: i for i in {k}}
 
 ({} \in {{}, {1}})
 const N = 3
-var x124: bool = {} in {{}, {1}}
+var y124: bool = {} in {{}, {1}}
 
 ((N = 3 /\ (N = 3 /\ (N = 3 /\ (N = 4 \/ N = 3)))))
 const N = 3
-var x125: bool = N == 3 and N == 3 and N == 3 and (N == 4 or N == 3)
+var y125: bool = N == 3 and N == 3 and N == 3 and (N == 4 or N == 3)
 
 (1 .. 3 \cup {5})
 const N = 3
-var x126: set of int = (1..3) | {5}
+var y126: set of int = (1..3) | {5}
 
 (CHOOSE t \in {<<1, 2>>, <<3, 4>>} : t[1] = 3)
 const N = 3
-var x127: (int, int) = choose t in {(1, 2), (3, 4)}: t[0] == 3
+var y127: (int, int) = choose t in {(1, 2), (3, 4)}: t[0] == 3
 
 ({t \in {<<1, 2>>, <<3, 4>>} : t = two})
 const N = 3
-var x128: set of (int, int) = {t for t in {(1, 2), (3, 4)} if t == two}
+var y128: set of (int, int) = {t for t in {(1, 2), (3, 4)} if t == two}
 def two = (1, 2) if N > 2 else (3, 4)
 
 (UNION {{{1}}, {{}}})
 const N = 3
-var x129: set of set of int = {x for s in {{{1}}, {{}}} for x in s}
+var y129: set of set of int = {x for s in {{{1}}, {{}}} for x in s}
 
 (UNION {{<<1, 2>>}, {lst}})
 const N = 3
-var x130: set of list of int = {x for s in {{[1, 2]}, {lst}} for x in s}
+var y130: set of list of int = {x for s in {{[1, 2]}, {lst}} for x in s}
+def lst = [4, 5] if N > 2 else []
+
+(DOMAIN (IF N = 3 THEN <<>> ELSE [k \in {5} |-> 1]))
+const N = 3
+var y131: set of int = keys({} if N == 3 else {k: 1 for k in {5}})
+
+(DOMAIN (IF N = 4 THEN <<>> ELSE [k \in {5} |-> 1]))
+const N = 3
+var y132: set of int = keys({} if N == 4 else {k: 1 for k in {5}})
+
+([k \in {[a |-> 1], [a |-> 2]} |-> 3])
+const N = 3
+const Keys = {A { a: 1 }, A { a: 2 }}
+const Names = {a}
+type A = { a: int }
+var y133: map Keys to int = {k: 3 for k in {A { a: 1 }, A { a: 2 }}}
+
+([k \in {<<1, "p">>, <<2, "q">>} |-> 3])
+const N = 3
+const Keys = {(1, p), (2, q)}
+type Names = p | q
+var y134: map Keys to int = {k: 3 for k in {(1, p), (2, q)}}
+
+([k \in {[u \in {5} |-> 1]} |-> 3])
+const N = 3
+const Keys = {{5: 1}}
+var y135: map Keys to int = {k: 3 for k in {{u: 1 for u in {5}}}}
+
+(Hk([1..2 -> Nat]))
+const N = 3
+var y136: bool = (
+    some k in {[(t[1], t[2]) for t in [{i: 5 for i in 1..2}]][0], (1, -1)}: (
+        all k_2 in 1..2: k[k_2 - 1] >= 0
+    )
+)
+
+(Hk([1..2 -> 5..6]))
+const N = 3
+var y137: bool = Hk(maps(1..2, 5..6))
+def Hk(T: set of map 1..2 to int) = (
+    some k in {[(t[1], t[2]) for t in [{i: 5 for i in 1..2}]][0], (1, -1)}: (
+        {1: k[0], 2: k[1]} in T
+    )
+)
+
+(Hs({z \in Nat : z < 9}))
+const N = 3
+var y138: bool = some x in {1, 2}: all v in {{x, 3}}: all x_2 in v: x_2 >= 0 and x_2 < 9
+
+([a |-> L([a |-> {1}, c |-> 1])])
+const N = 3
+type A = { a: A_c }
+type A_c = { a: set of int, c: int }
+var y139: A = A { a: L(A_c { a: {1}, c: 1 }) }
+def L(v: A_c) = w(v)
+def w(v: A_c) = v
+
+(<<[a |-> <<1, {2}>>], [a |-> <<1, {}>>]>>)
+const N = 3
+type A = { a: (int, set of int) }
+var y140: (A, A) = (A { a: (1, {2}) }, A { a: (1, {}) })
+
+(<<[a |-> [k \in {5} |-> {1}]], [a |-> [k \in {5} |-> {}]]>>)
+const N = 3
+const Keys = {5}
+type A = { a: map Keys to set of int }
+var y141: (A, A) = (A { a: {k: {1} for k in {5}} }, A { a: {k: {} for k in {5}} })
+
+(<<[a |-> <<1, 2>>], [a |-> <<1, {2}>>]>>)
+Terms.tla: error: Qedo has no type for values of several kinds yet
+    = help: a variable can only hold one kind of value for now, such as numbers or names
+
+(<<[a |-> <<1, 2>>], [a |-> <<{1}, 2>>]>>)
+Terms.tla: error: Qedo has no type for values of several kinds yet
+    = help: a variable can only hold one kind of value for now, such as numbers or names
+
+(<<[a |-> [k \in {5} |-> 1]], [a |-> [k \in {5} |-> TRUE]]>>)
+Terms.tla: error: Qedo has no type for values of several kinds yet
+    = help: a variable can only hold one kind of value for now, such as numbers or names
+
+(<<[a |-> [k \in {5} |-> 1]], [a |-> [k \in {TRUE} |-> 1]]>>)
+Terms.tla: error: Qedo has no type for functions with different keys yet
+    = help: a variable can only hold lists for now, or functions that all have the same keys, which have to be clear from the constants
+
+(<<[a |-> 1], [a |-> TRUE]>>)
+Terms.tla: error: Qedo has no type for values of several kinds yet
+    = help: a variable can only hold one kind of value for now, such as numbers or names
+
+(<<[a |-> 1], [a |-> {}]>>)
+Terms.tla: error: Qedo has no type for values of several kinds yet
+    = help: a variable can only hold one kind of value for now, such as numbers or names
+
+(<<[a |-> <<>>], [a |-> <<1>>], [a |-> lst]>>)
+const N = 3
+type A = { a: list of int }
+var y148: (A, A, A) = (A { a: [] }, A { a: [1] }, A { a: lst })
 def lst = [4, 5] if N > 2 else []
 
 (UNION {})
 const N = 3
-var x131: set of int = {}
+var y149: set of int = {}
 
 (UNION {{}})
 const N = 3
-var x132: set of int = {x for s in {{}} for x in s}
+var y150: set of int = {x for s in {{}} for x in s}
 
 (SUBSET {})
 const N = 3
-var x133: set of set of int = powerset({})
+var y151: set of set of int = powerset({})
 
 (SUBSET {{}})
 const N = 3
-var x134: set of set of set of int = powerset({{}})
+var y152: set of set of set of int = powerset({{}})
 

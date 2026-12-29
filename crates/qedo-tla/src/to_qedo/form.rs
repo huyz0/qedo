@@ -6,7 +6,7 @@
 
 use super::code::*;
 use super::names::Locals;
-use crate::types::{FunctionOf, Kinds, Name, Plain, TypeId, NOTHING};
+use crate::types::{FunctionOf, Kinds, Name, Plain, Type, TypeId, NOTHING};
 use std::rc::Rc;
 
 /// One part for each kind of value.
@@ -188,25 +188,13 @@ pub fn is_one_kind(a: &Form, b: &Form) -> bool {
             }
             _ => false,
         },
-        (a, b) => a.is_none() && b.is_none(),
+        (a, b) => a == b,
     };
     (a.bool, a.int, a.names) == (b.bool, b.int, b.names) && sets && functions
 }
 
 fn are_same(from: &[Form], to: &[Form]) -> bool {
     from.iter().zip(to).all(|(from, to)| is_same(from, to))
-}
-
-/// How many kinds of values both have.
-fn kinds_of_both(from: &Form, to: &Form) -> usize {
-    let both = [
-        from.bool && to.bool,
-        from.int && to.int,
-        from.names && to.names,
-        from.set.is_some() && to.set.is_some(),
-        from.function.is_some() && to.function.is_some(),
-    ];
-    both.into_iter().filter(|is_there| *is_there).count()
 }
 
 /// `code` in another form. Its value has both.
@@ -226,7 +214,8 @@ pub fn convert(names: &Locals, code: Code, from: &Form, to: &Form) -> Result<Cod
         Node::Def(Callee::Helper(Helper::NoValue), _) => return Ok(code),
         _ => {}
     }
-    if kinds_of_both(from, to) > 1 {
+    // Only sets and functions have several forms, so another kind is one too many.
+    if from.bool && to.bool || from.int && to.int || from.names && to.names {
         return Err(MIXED);
     }
     if let (Some(from), Some(to)) = (&from.set, &to.set) {
@@ -482,6 +471,17 @@ fn to_record(names: &Locals, code: Code, from: &Function, to: &Rc<Shape>) -> Res
     })
 }
 
+/// Whether a type has numbers, names and so on.
+pub fn kinds_of(kind: &Type) -> [bool; 5] {
+    [
+        kind.bool != Plain::No,
+        kind.int != Plain::No,
+        !kind.names.is_empty(),
+        kind.set.is_some(),
+        kind.function.is_some(),
+    ]
+}
+
 /// Whether no value has both types, and whether TLC could tell them apart. It stops with a mistake
 /// when it compares a number with a set, but a model value is just another value.
 pub fn are_apart(kinds: &Kinds, a: TypeId, b: TypeId) -> Option<bool> {
@@ -489,13 +489,9 @@ pub fn are_apart(kinds: &Kinds, a: TypeId, b: TypeId) -> Option<bool> {
     if a == NOTHING || b == NOTHING {
         return Some(false);
     }
-    let is_same_kind = (one.bool != Plain::No && other.bool != Plain::No)
-        || (one.int != Plain::No && other.int != Plain::No)
-        || (!one.names.is_empty() && !other.names.is_empty())
-        || (one.set.is_some() && other.set.is_some())
-        || (one.function.is_some() && other.function.is_some())
-        || one.is_unknown
-        || other.is_unknown;
+    let mut both = kinds_of(one).into_iter().zip(kinds_of(other));
+    let is_unknown = one.is_unknown || other.is_unknown;
+    let is_same_kind = is_unknown || both.any(|both| both == (true, true));
     let has_model = |names: &std::collections::BTreeSet<Name>| {
         names.iter().any(|name| matches!(name, Name::Model(_)))
     };
@@ -512,10 +508,14 @@ pub fn never_equal(kinds: &Kinds, a: TypeId, b: TypeId) -> bool {
     if one.is_unknown || other.is_unknown {
         return false;
     }
-    let is_same_plain = (one.bool != Plain::No && other.bool != Plain::No)
-        || (one.int != Plain::No && other.int != Plain::No)
-        || !one.names.is_disjoint(&other.names)
-        || (one.set.is_some() && other.set.is_some());
+    let [mut one_has, mut other_has] = [kinds_of(one), kinds_of(other)];
+    // Names can be others, and functions can have other parts.
+    for has in [&mut one_has, &mut other_has] {
+        has[2] = !one.names.is_disjoint(&other.names);
+        has[4] = false;
+    }
+    let mut both = one_has.into_iter().zip(other_has);
+    let is_same_plain = both.any(|both| both == (true, true));
     let differ = |one: &FunctionOf, other: &FunctionOf| {
         let (Some(one), Some(other)) = (&one.tuple, &other.tuple) else {
             return false;

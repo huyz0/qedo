@@ -1,5 +1,5 @@
-State of x1:
-/\ x1 = << 1,
+State of y1:
+/\ y1 = << 1,
    TRUE,
    "p",
    {1},
@@ -26,402 +26,456 @@ State of x1:
    {[a |-> 1], [d |-> 1]},
    {[a |-> 1], [c |-> TRUE]} >>
 
-State of x10:
-/\ x10 = <<{[a |-> 1], [c |-> 1]}, {[a |-> 1], [c |-> {1}]}>>
+State of y10:
+/\ y10 = <<{[a |-> 1], [c |-> 1]}, {[a |-> 1], [c |-> {1}]}>>
 
-State of x100:
-/\ x100 = TRUE
+State of y100:
+/\ y100 = TRUE
 
-State of x101:
-/\ x101 = TRUE
+State of y101:
+/\ y101 = TRUE
 
-State of x102:
-/\ x102 = FALSE
+State of y102:
+/\ y102 = FALSE
 
-State of x103:
-/\ x103 = TRUE
+State of y103:
+/\ y103 = TRUE
 
-State of x104:
-/\ x104 = TRUE
+State of y104:
+/\ y104 = TRUE
 
-State of x105:
-/\ x105 = 1
+State of y105:
+/\ y105 = 1
 
-State of x106:
-/\ x106 = 1
+State of y106:
+/\ y106 = 1
 
-State of x107:
-/\ x107 = 3
+State of y107:
+/\ y107 = 3
 
-State of x108:
-/\ x108 = 1
+State of y108:
+/\ y108 = 1
 
-State of x109:
-/\ x109 = -1
+State of y109:
+/\ y109 = -1
 
-State of x11:
-/\ x11 = <<{[a |-> 1], [c |-> 1]}, {[a |-> 1], [d |-> 1]}>>
+State of y11:
+/\ y11 = <<{[a |-> 1], [c |-> 1]}, {[a |-> 1], [d |-> 1]}>>
 
-State of x110:
-/\ x110 = -2
+State of y110:
+/\ y110 = -2
 
-State of x111:
-/\ x111 = -1
+State of y111:
+/\ y111 = -1
 
-State of x112:
-/\ x112 = -2
+State of y112:
+/\ y112 = -2
 
-State of x113:
-/\ x113 = 1
+State of y113:
+/\ y113 = 1
 
-State of x114:
-/\ x114 = FALSE
+State of y114:
+/\ y114 = FALSE
 
-State of x115:
-/\ x115 = TRUE
+State of y115:
+/\ y115 = TRUE
 
-State of x116:
-/\ x116 = FALSE
+State of y116:
+/\ y116 = FALSE
 
-State of x117:
-/\ x117 = TRUE
+State of y117:
+/\ y117 = TRUE
 
-State of x118:
-/\ x118 = TRUE
+State of y118:
+/\ y118 = TRUE
 
-State of x119:
-/\ x119 = TRUE
+State of y119:
+/\ y119 = TRUE
 
-State of x12:
-/\ x12 = <<{1}, {}>>
+State of y12:
+/\ y12 = <<{1}, {}>>
 
-State of x120:
-/\ x120 = {1, 2}
+State of y120:
+/\ y120 = {1, 2}
 
-State of x121:
-/\ x121 = (2 :> 2 @@ 5 :> 5)
+State of y121:
+/\ y121 = (2 :> 2 @@ 5 :> 5)
 
-State of x122:
-/\ x122 = ({1} :> {1} @@ {2} :> {2})
+State of y122:
+/\ y122 = ({1} :> {1} @@ {2} :> {2})
 
-State of x123:
-/\ x123 = <<(4 :> 4), (5 :> 5)>>
+State of y123:
+/\ y123 = <<(4 :> 4), (5 :> 5)>>
 
-State of x124:
-/\ x124 = TRUE
+State of y124:
+/\ y124 = TRUE
 
-State of x125:
-/\ x125 = TRUE
+State of y125:
+/\ y125 = TRUE
 
-State of x126:
-/\ x126 = {1, 2, 3, 5}
+State of y126:
+/\ y126 = {1, 2, 3, 5}
 
-State of x127:
-/\ x127 = <<3, 4>>
+State of y127:
+/\ y127 = <<3, 4>>
 
-State of x128:
-/\ x128 = {<<1, 2>>}
+State of y128:
+/\ y128 = {<<1, 2>>}
 
-State of x129:
-/\ x129 = {{}, {1}}
+State of y129:
+/\ y129 = {{}, {1}}
 
-State of x13:
-/\ x13 = <<(5 :> {1}), (5 :> {})>>
+State of y13:
+/\ y13 = <<(5 :> {1}), (5 :> {})>>
 
-State of x130:
-/\ x130 = {<<1, 2>>, <<4, 5>>}
+State of y130:
+/\ y130 = {<<1, 2>>, <<4, 5>>}
 
-State of x131:
-/\ x131 = {}
+State of y131:
+/\ y131 = {}
 
-State of x132:
-/\ x132 = {}
+State of y132:
+/\ y132 = {5}
 
-State of x133:
-/\ x133 = {{}}
+State of y133:
+/\ y133 = ([a |-> 1] :> 3 @@ [a |-> 2] :> 3)
 
-State of x134:
-/\ x134 = {{}, {{}}}
+State of y134:
+/\ y134 = (<<1, "p">> :> 3 @@ <<2, "q">> :> 3)
 
-State of x14:
-/\ x14 = <<<<1, {}>>, <<1, {2}>>>>
+State of y135:
+/\ y135 = ((5 :> 1) :> 3)
 
-State of x15:
-/\ x15 = <<[a |-> 1], <<1>>>>
+State of y136:
+/\ y136 = TRUE
 
-State of x16:
-/\ x16 = <<{1}, <<1>>>>
+State of y137:
+/\ y137 = TRUE
 
-State of x17:
-/\ x17 = <<{1}, (5 :> 1)>>
+State of y138:
+/\ y138 = TRUE
 
-State of x18:
-/\ x18 = <<5, {5}>>
+State of y139:
+/\ y139 = [a |-> [a |-> {1}, c |-> 1]]
 
-State of x19:
-/\ x19 = <<<<4, 5>>, <<1, 2>>>>
+State of y14:
+/\ y14 = <<<<1, {}>>, <<1, {2}>>>>
 
-State of x2:
-/\ x2 = <<<<1, 2>>, <<1, 2, 3>>>>
+State of y140:
+/\ y140 = <<[a |-> <<1, {2}>>], [a |-> <<1, {}>>]>>
 
-State of x20:
-/\ x20 = <<<<1, 2>>, <<4, 5>>>>
+State of y141:
+/\ y141 = <<[a |-> (5 :> {1})], [a |-> (5 :> {})]>>
 
-State of x21:
-/\ x21 = <<[a |-> {1}, c |-> 1], [a |-> {}, c |-> 2]>>
+State of y142:
+/\ y142 = <<[a |-> <<1, 2>>], [a |-> <<1, {2}>>]>>
 
-State of x22:
-/\ x22 = <<[a |-> {1}, c |-> 1], [a |-> {}, c |-> {2}]>>
+State of y143:
+/\ y143 = <<[a |-> <<1, 2>>], [a |-> <<{1}, 2>>]>>
 
-State of x23:
-/\ x23 = FALSE
+State of y144:
+/\ y144 = <<[a |-> (5 :> 1)], [a |-> (5 :> TRUE)]>>
 
-State of x24:
-/\ x24 = TRUE
+State of y145:
+/\ y145 = <<[a |-> (5 :> 1)], [a |-> (TRUE :> 1)]>>
 
-State of x25:
-/\ x25 = FALSE
+State of y146:
+/\ y146 = <<[a |-> 1], [a |-> TRUE]>>
 
-State of x26:
-/\ x26 = (0 :> 4 @@ 1 :> 5)
+State of y147:
+/\ y147 = <<[a |-> 1], [a |-> {}]>>
 
-State of x27:
-/\ x27 = (-1 :> 4 @@ 0 :> 5)
+State of y148:
+/\ y148 = <<[a |-> <<>>], [a |-> <<1>>], [a |-> <<4, 5>>]>>
 
-State of x28:
-/\ x28 = (-2 :> 4 @@ -1 :> 5)
+State of y149:
+/\ y149 = {}
 
-State of x29:
-/\ x29 = (2 :> 4 @@ 3 :> 5)
+State of y15:
+/\ y15 = <<[a |-> 1], <<1>>>>
 
-State of x3:
-/\ x3 = <<<<1, {2}>>, <<1, 2>>>>
+State of y150:
+/\ y150 = {}
 
-State of x30:
-/\ x30 = (2 :> 4 @@ 3 :> 5)
+State of y151:
+/\ y151 = {{}}
 
-State of x31:
-/\ x31 = (2 :> 4 @@ 3 :> 5)
+State of y152:
+/\ y152 = {{}, {{}}}
 
-State of x32:
-/\ x32 = (0 :> 4 @@ 1 :> 5)
+State of y16:
+/\ y16 = <<{1}, <<1>>>>
 
-State of x33:
-/\ x33 = (0 :> 4 @@ 1 :> 5)
+State of y17:
+/\ y17 = <<{1}, (5 :> 1)>>
 
-State of x34:
-/\ x34 = {2, 3}
+State of y18:
+/\ y18 = <<5, {5}>>
 
-State of x35:
-/\ x35 = {2, 3, 4}
+State of y19:
+/\ y19 = <<<<4, 5>>, <<1, 2>>>>
 
-State of x36:
-/\ x36 = {1, 2}
+State of y2:
+/\ y2 = <<<<1, 2>>, <<1, 2, 3>>>>
 
-State of x37:
-/\ x37 = {3}
+State of y20:
+/\ y20 = <<<<1, 2>>, <<4, 5>>>>
 
-State of x38:
-/\ x38 = {3}
+State of y21:
+/\ y21 = <<[a |-> {1}, c |-> 1], [a |-> {}, c |-> 2]>>
 
-State of x39:
-/\ x39 = <<1, 5>>
+State of y22:
+/\ y22 = <<[a |-> {1}, c |-> 1], [a |-> {}, c |-> {2}]>>
 
-State of x4:
-/\ x4 = <<<<{1}, 2>>, <<1, 2>>>>
+State of y23:
+/\ y23 = FALSE
 
-State of x40:
-/\ x40 = <<{1}, {}>>
+State of y24:
+/\ y24 = TRUE
 
-State of x41:
-/\ x41 = <<<<1, 2>>, <<4, 5>>>>
+State of y25:
+/\ y25 = FALSE
 
-State of x42:
-/\ x42 = <<<<1, 2>>, <<3, 4>>>>
+State of y26:
+/\ y26 = (0 :> 4 @@ 1 :> 5)
 
-State of x43:
-/\ x43 = {1, 2}
+State of y27:
+/\ y27 = (-1 :> 4 @@ 0 :> 5)
 
-State of x44:
-/\ x44 = (FALSE :> 1 @@ TRUE :> 2)
+State of y28:
+/\ y28 = (-2 :> 4 @@ -1 :> 5)
 
-State of x45:
-/\ x45 = (FALSE :> 5 @@ TRUE :> 2)
+State of y29:
+/\ y29 = (2 :> 4 @@ 3 :> 5)
 
-State of x46:
-/\ x46 = 1
+State of y3:
+/\ y3 = <<<<1, {2}>>, <<1, 2>>>>
 
-State of x47:
-/\ x47 = 1
+State of y30:
+/\ y30 = (2 :> 4 @@ 3 :> 5)
 
-State of x48:
-/\ x48 = 1
+State of y31:
+/\ y31 = (2 :> 4 @@ 3 :> 5)
 
-State of x49:
-/\ x49 = 1
+State of y32:
+/\ y32 = (0 :> 4 @@ 1 :> 5)
 
-State of x5:
-/\ x5 = <<(5 :> 1), (5 :> {1})>>
+State of y33:
+/\ y33 = (0 :> 4 @@ 1 :> 5)
 
-State of x50:
-/\ x50 = 1
+State of y34:
+/\ y34 = {2, 3}
 
-State of x51:
-/\ x51 = FALSE
+State of y35:
+/\ y35 = {2, 3, 4}
 
-State of x52:
-/\ x52 = FALSE
+State of y36:
+/\ y36 = {1, 2}
 
-State of x53:
-/\ x53 = TRUE
+State of y37:
+/\ y37 = {3}
 
-State of x54:
-/\ x54 = <<1, 2, 5>>
+State of y38:
+/\ y38 = {3}
 
-State of x55:
-/\ x55 = <<1, 2, 3>>
+State of y39:
+/\ y39 = <<1, 5>>
 
-State of x56:
-/\ x56 = <<2>>
+State of y4:
+/\ y4 = <<<<{1}, 2>>, <<1, 2>>>>
 
-State of x57:
-/\ x57 = {<<1, 2>>, <<2, 3>>, <<4, 5>>}
+State of y40:
+/\ y40 = <<{1}, {}>>
 
-State of x58:
-/\ x58 = {<<1, 2>>, <<4, 5>>}
+State of y41:
+/\ y41 = <<<<1, 2>>, <<4, 5>>>>
 
-State of x59:
-/\ x59 = <<<<1, 2>>, <<4, 5>>>>
+State of y42:
+/\ y42 = <<<<1, 2>>, <<3, 4>>>>
 
-State of x6:
-/\ x6 = <<(5 :> 1), (TRUE :> 1)>>
+State of y43:
+/\ y43 = {1, 2}
 
-State of x60:
-/\ x60 = <<<<3, 4>>, <<4, 5>>>>
+State of y44:
+/\ y44 = (FALSE :> 1 @@ TRUE :> 2)
 
-State of x61:
-/\ x61 = <<<<1, 2>>, <<3, 4>>, <<4, 5>>>>
+State of y45:
+/\ y45 = (FALSE :> 5 @@ TRUE :> 2)
 
-State of x62:
-/\ x62 = <<<<1, 2>>, <<3, 4>>, <<4, 5>>>>
+State of y46:
+/\ y46 = 1
 
-State of x63:
-/\ x63 = <<<<4, 5>>, <<3, 4>>>>
+State of y47:
+/\ y47 = 1
 
-State of x64:
-/\ x64 = (5 :> <<1, 2>>)
+State of y48:
+/\ y48 = 1
 
-State of x65:
-/\ x65 = (5 :> <<5, 2>>)
+State of y49:
+/\ y49 = 1
 
-State of x66:
-/\ x66 = (5 :> <<1, 2>>)
+State of y5:
+/\ y5 = <<(5 :> 1), (5 :> {1})>>
 
-State of x67:
-/\ x67 = (5 :> <<1, 2>>)
+State of y50:
+/\ y50 = 1
 
-State of x68:
-/\ x68 = [a |-> <<1, 2>>]
+State of y51:
+/\ y51 = FALSE
 
-State of x69:
-/\ x69 = {[a |-> <<1, 2>>], [a |-> <<4, 5>>]}
+State of y52:
+/\ y52 = FALSE
 
-State of x7:
-/\ x7 = <<[a |-> 1], [c |-> 1]>>
+State of y53:
+/\ y53 = TRUE
 
-State of x70:
-/\ x70 = {[a |-> <<1, 2>>]}
+State of y54:
+/\ y54 = <<1, 2, 5>>
 
-State of x71:
-/\ x71 = ({} :> 1)
+State of y55:
+/\ y55 = <<1, 2, 3>>
 
-State of x72:
-/\ x72 = {(<<1, 2>> :> 1), (<<1, 2>> :> 2)}
+State of y56:
+/\ y56 = <<2>>
 
-State of x73:
-/\ x73 = FALSE
+State of y57:
+/\ y57 = {<<1, 2>>, <<2, 3>>, <<4, 5>>}
 
-State of x74:
-/\ x74 = FALSE
+State of y58:
+/\ y58 = {<<1, 2>>, <<4, 5>>}
 
-State of x75:
-/\ x75 = FALSE
+State of y59:
+/\ y59 = <<<<1, 2>>, <<4, 5>>>>
 
-State of x76:
-/\ x76 = FALSE
+State of y6:
+/\ y6 = <<(5 :> 1), (TRUE :> 1)>>
 
-State of x77:
-/\ x77 = FALSE
+State of y60:
+/\ y60 = <<<<3, 4>>, <<4, 5>>>>
 
-State of x78:
-/\ x78 = FALSE
+State of y61:
+/\ y61 = <<<<1, 2>>, <<3, 4>>, <<4, 5>>>>
 
-State of x79:
-/\ x79 = FALSE
+State of y62:
+/\ y62 = <<<<1, 2>>, <<3, 4>>, <<4, 5>>>>
 
-State of x8:
-/\ x8 = <<[a |-> 1], [a |-> {1}]>>
+State of y63:
+/\ y63 = <<<<4, 5>>, <<3, 4>>>>
 
-State of x80:
-/\ x80 = FALSE
+State of y64:
+/\ y64 = (5 :> <<1, 2>>)
 
-State of x81:
-/\ x81 = FALSE
+State of y65:
+/\ y65 = (5 :> <<5, 2>>)
 
-State of x82:
-/\ x82 = FALSE
+State of y66:
+/\ y66 = (5 :> <<1, 2>>)
 
-State of x83:
-/\ x83 = FALSE
+State of y67:
+/\ y67 = (5 :> <<1, 2>>)
 
-State of x84:
-/\ x84 = FALSE
+State of y68:
+/\ y68 = [a |-> <<1, 2>>]
 
-State of x85:
-/\ x85 = FALSE
+State of y69:
+/\ y69 = {[a |-> <<1, 2>>], [a |-> <<4, 5>>]}
 
-State of x86:
-/\ x86 = TRUE
+State of y7:
+/\ y7 = <<[a |-> 1], [c |-> 1]>>
 
-State of x87:
-/\ x87 = FALSE
+State of y70:
+/\ y70 = {[a |-> <<1, 2>>]}
 
-State of x88:
-/\ x88 = FALSE
+State of y71:
+/\ y71 = ({} :> 1)
 
-State of x89:
-/\ x89 = FALSE
+State of y72:
+/\ y72 = {(<<1, 2>> :> 1), (<<1, 2>> :> 2)}
 
-State of x9:
-/\ x9 = <<{[a |-> 1], [c |-> 1]}, {[a |-> 1]}>>
+State of y73:
+/\ y73 = FALSE
 
-State of x90:
-/\ x90 = FALSE
+State of y74:
+/\ y74 = FALSE
 
-State of x91:
-/\ x91 = FALSE
+State of y75:
+/\ y75 = FALSE
 
-State of x92:
-/\ x92 = FALSE
+State of y76:
+/\ y76 = FALSE
 
-State of x93:
-/\ x93 = FALSE
+State of y77:
+/\ y77 = FALSE
 
-State of x94:
-/\ x94 = FALSE
+State of y78:
+/\ y78 = FALSE
 
-State of x95:
-/\ x95 = FALSE
+State of y79:
+/\ y79 = FALSE
 
-State of x96:
-/\ x96 = TRUE
+State of y8:
+/\ y8 = <<[a |-> 1], [a |-> {1}]>>
 
-State of x97:
-/\ x97 = TRUE
+State of y80:
+/\ y80 = FALSE
 
-State of x98:
-/\ x98 = {2}
+State of y81:
+/\ y81 = FALSE
 
-State of x99:
-/\ x99 = FALSE
+State of y82:
+/\ y82 = FALSE
+
+State of y83:
+/\ y83 = FALSE
+
+State of y84:
+/\ y84 = FALSE
+
+State of y85:
+/\ y85 = FALSE
+
+State of y86:
+/\ y86 = TRUE
+
+State of y87:
+/\ y87 = FALSE
+
+State of y88:
+/\ y88 = FALSE
+
+State of y89:
+/\ y89 = FALSE
+
+State of y9:
+/\ y9 = <<{[a |-> 1], [c |-> 1]}, {[a |-> 1]}>>
+
+State of y90:
+/\ y90 = FALSE
+
+State of y91:
+/\ y91 = FALSE
+
+State of y92:
+/\ y92 = FALSE
+
+State of y93:
+/\ y93 = FALSE
+
+State of y94:
+/\ y94 = FALSE
+
+State of y95:
+/\ y95 = FALSE
+
+State of y96:
+/\ y96 = TRUE
+
+State of y97:
+/\ y97 = TRUE
+
+State of y98:
+/\ y98 = {2}
+
+State of y99:
+/\ y99 = FALSE
 
