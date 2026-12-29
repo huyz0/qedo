@@ -603,19 +603,19 @@ def q = [4, 5, 6] if big else []
 
 (IF big THEN Zero ELSE q)
 Terms.tla: error: Qedo has no type for functions with different keys yet
-   = help: a variable can only hold functions that all have the same keys for now, or lists
+   = help: a variable can only hold lists for now, or functions that all have the same keys, which have to be clear from the constants
 
 (IF big THEN Zero ELSE pair)
 Terms.tla: error: Qedo has no type for functions with different keys yet
-   = help: a variable can only hold functions that all have the same keys for now, or lists
+   = help: a variable can only hold lists for now, or functions that all have the same keys, which have to be clear from the constants
 
 (IF big THEN pair ELSE Zero)
 Terms.tla: error: Qedo has no type for functions with different keys yet
-   = help: a variable can only hold functions that all have the same keys for now, or lists
+   = help: a variable can only hold lists for now, or functions that all have the same keys, which have to be clear from the constants
 
 (IF big THEN q ELSE Zero)
 Terms.tla: error: Qedo has no type for functions with different keys yet
-   = help: a variable can only hold functions that all have the same keys for now, or lists
+   = help: a variable can only hold lists for now, or functions that all have the same keys, which have to be clear from the constants
 
 {pair, q}
 const N = 3
@@ -626,7 +626,7 @@ def big = N > 2
 
 {pair, Zero}
 Terms.tla: error: Qedo has no type for functions with different keys yet
-   = help: a variable can only hold functions that all have the same keys for now, or lists
+   = help: a variable can only hold lists for now, or functions that all have the same keys, which have to be clear from the constants
 
 ({q} \cup {pair})
 const N = 3
@@ -950,7 +950,7 @@ def Zero_2 = {i: i + 5 for i in {0, 1}}
 
 (q @@ (4 :> 7))
 Terms.tla: error: Qedo has no type for functions with different keys yet
-   = help: a variable can only hold functions that all have the same keys for now, or lists
+   = help: a variable can only hold lists for now, or functions that all have the same keys, which have to be clear from the constants
 
 (q @@ q)
 const N = 3

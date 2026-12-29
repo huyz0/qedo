@@ -1,0 +1,146 @@
+x1 = ([[a |-> <<1>>, b |-> {1}] EXCEPT !.a = <<2>>, !.b = {2}])
+    [a: <<2>>, b: set {2}]
+x2 = ([[a |-> {}, b |-> <<>>, c |-> 0] EXCEPT !.a = @ \cup {1}, !.c = 1, !.b = Append(@, 1)])
+    [a: set {1}, b: list of (1), c: 1]
+x3 = ([<<{1}, <<1>>>> EXCEPT ![1] = {2}, ![2] = <<3>>])
+    <<set {2}, <<3>>>>
+x4 = (Pow(30))
+    int
+x5 = (MaxS([i \in 1..30 |-> i % 7]))
+    int
+x6 = (Two([i \in 1..30 |-> i]))
+    list of (int)
+x7 = (Loopy(1..25))
+    set of (int)
+x8 = (AndR(30))
+    bool
+x9 = (Cs(20))
+    int
+x10 = (LET g[n \in 0..60] == IF n = 0 THEN 1 ELSE LET h == g[n-1] IN IF h > 0 THEN h + 1 ELSE h IN g[50])
+    int
+x11 = ([val |-> 1, kids |-> <<[val |-> 2, kids |-> <<>>]>>])
+    [kids: <<[kids: <<>>, val: 2]>>, val: 1]
+x12 = ([l |-> {[l |-> {}]}])
+    [l: set {("l" :> {})}]
+x13 = (<<[a |-> {}], [a |-> {[b |-> {}]}], [b |-> {[a |-> {}]}]>>)
+    <<[a: set {}], [a: set {("b" :> {})}], [b: set {("a" :> {})}]>>
+x14 = (LET f == [i \in 1..30 |-> i] IN {[f EXCEPT ![k+0] = @ + 1, ![k+1] = @ + 1, ![k+2] = @ + 1][1] : k \in 1..2})
+    set of (int)
+x15 = ({1} \in (SUBSET (1..17) \ {{}}))
+    bool
+x16 = ({1} \in {S \in SUBSET (1..60) : S # {}})
+    bool
+x17 = ({{1,2}} \in SUBSET SUBSET (1..60))
+    bool
+x18 = (Append([i \in 1..19 |-> 1], 1) \in [1..20 -> 1..3])
+    bool
+x19 = ([a |-> 1, b |-> 2] \in [{"a", "b"} -> 1..100000])
+    bool
+x20 = (\A f \in {[i \in 1..15 |-> 1]} : f \in {g \in [1..15 -> 1..4] : g[1] = 1})
+    bool
+x21 = (fi \in Nat \X Nat)
+    bool
+x22 = (fl \in Nat \X Nat)
+    bool
+x23 = (<<1, 2, 3>> \in Nat \X Nat)
+    bool
+x24 = (fl \in Nat \X Nat \X Nat)
+    bool
+x25 = ([x \in {"a", "b"} |-> 1] \in [a : Nat, b : Nat])
+    bool
+x26 = ([x \in {"a", "c"} |-> 1] \in [a : Nat, b : Nat])
+    bool
+x27 = (Ap(\in, 1, Nat))
+    bool
+x28 = (Ap(\subseteq, {1}, Nat))
+    bool
+x29 = (Ap(In1, 1, Nat))
+    bool
+x30 = (Ap1(LAMBDA S : 1 \in S, Nat))
+    bool
+x31 = (Ap1(LAMBDA S : \A z \in {1, -1} : z \in S, Nat))
+    bool
+x32 = (Sw(3, 4))
+    int
+x33 = (Sw(2, 11))
+    int
+x34 = (Hi(25))
+    set of (int)
+x35 = (Lo(1..25))
+    bool
+x36 = (Ex(1..25))
+    bool
+x37 = (Mp(1..25))
+    int
+x38 = (Du(9))
+    int
+x39 = (Or2(30))
+    bool
+x40 = (Im(30))
+    bool
+x41 = (Ch(25))
+    int
+x42 = (Lazy(-1))
+    int
+x43 = (Lazy(5))
+    int
+x44 = ({Lazy(z) : z \in {1, 2}})
+    set of (int)
+x45 = (LET P == Pow(3) Q == P + 1 IN <<Q, P, Q>>)
+    <<int, int, int>>
+x46 = (LET P == Pow(3) IN [z \in 1..2 |-> IF z = 1 THEN P ELSE P + P])
+    map {1, 2} to (int)
+x47 = (LET P(z) == Pow(z) IN P(1) + P(1))
+    int
+x48 = ({1, 2} \in (SUBSET (1..30) \cap SUBSET {1, 2, 3}))
+    bool
+x49 = ({1, 40} \in (SUBSET (1..30) \cup SUBSET {1, 40}))
+    bool
+x50 = ({{1}, {2}} \subseteq (SUBSET (1..30) \ {{}}))
+    bool
+x51 = ({} \in (SUBSET (1..30) \ {{}}))
+    bool
+x52 = (<<{1}, 2>> \in (SUBSET (1..30)) \X (1..5))
+    bool
+x53 = (\E f \in {fi, [i \in 1..2 |-> 5]} : f \in [1..2 -> 1..100000])
+    bool
+x54 = ([z \in 1..3 |-> z] \in [1..3 -> Nat])
+    bool
+x55 = (fl \in [1..2 -> Nat])
+    bool
+x56 = (fl \in [1..3 -> Nat])
+    bool
+x57 = (fl \in [1..2 -> 1..100000])
+    bool
+x58 = (<<1, 2>> \in [1..2 -> 1..100000])
+    bool
+x59 = (fl \in Seq(1..5))
+    bool
+x60 = (fi \in Seq(1..5))
+    bool
+x61 = (fi \in Nat \X {1})
+    bool
+x62 = ([a |-> {1}, b |-> 2] \in [a : SUBSET (1..40), b : 1..5])
+    bool
+x63 = ([x \in {"a", "b"} |-> 1] \in [a : Nat, b : {5}])
+    bool
+x64 = ([a |-> 1] \in [a : Nat, b : Nat])
+    bool
+x65 = (Ap(\notin, 1, Nat))
+    bool
+x66 = (Ap(LAMBDA y, T : y \in T /\ y + 1 \in T, -1, Nat))
+    bool
+x67 = (Ap(\in, 1, 1..3))
+    bool
+x68 = (Ap(\cup, {1}, {2}))
+    set {1, 2}
+x69 = (Out(LAMBDA z : z \in Nat, -1))
+    bool
+x70 = (Out(LAMBDA z : In1(z, Nat3), 2))
+    bool
+x71 = ([[a |-> 1, b |-> [c |-> 2, d |-> 3]] EXCEPT !.b.c = 5, !.a = @ + 1, !.b.d = @ + 2])
+    [a: 2, b: [c: 5, d: 5]]
+x72 = (LET k == Pow(1) IN [[i \in 1..3 |-> i] EXCEPT ![k] = 7, ![k + 1] = @ + 1, ![2] = @ * 5])
+    map {1, 2, 3} to (int)
+x73 = (LET k == Pow(1) IN [[i \in 1..3 |-> <<i, i>>] EXCEPT ![k][1] = 7, ![2][k] = @ + 1, ![k][1] = @ + 1])
+    map {1, 2, 3} to (<<int, int>>)

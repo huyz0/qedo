@@ -164,6 +164,12 @@ fn written() {
     compare("types/written", 230);
 }
 
+/// Values that TLC computes once, or not at all.
+#[test]
+fn shared() {
+    compare("types/shared", 73);
+}
+
 /// Strings and names that the import would like to give loops and helpers.
 #[test]
 fn clashes() {

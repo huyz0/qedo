@@ -7,6 +7,7 @@ use super::code::*;
 use super::expr::is_about_sets;
 use super::expr::{Arg, Bound, CaseKey, Closure, Def, Env, Waiting, Writer, Written};
 use super::form::{form, is_one_kind};
+use super::member::with_all;
 use super::names::short;
 use crate::cfg::Value;
 use crate::flat::{FlatBody, Given, Spec};
@@ -208,14 +209,17 @@ impl<'a> Writer<'a> {
     }
 
     fn begin(&mut self, def: DefId, params: Vec<(Rc<str>, TypeId)>, found: TypeId, case: CaseKey) {
+        let flat = &self.spec.defs[def.at()];
+        let is_value = !case.1 && flat.params.is_empty();
         self.cases.insert(case, self.defs.len());
         self.defs.push(Def {
-            name: short(&self.spec.defs[def.at()].name).to_string(),
+            name: short(&flat.name).to_string(),
             params,
             body: None,
             found,
             same: None,
-            place: self.spec.defs[def.at()].place,
+            is_value,
+            place: flat.place,
         });
     }
 
@@ -348,6 +352,7 @@ impl<'a> Writer<'a> {
         let is_endless = |arg: &Arg<'a>| match arg {
             Arg::Term(arg) => self.is_endless(arg, env),
             Arg::Value(_) => false,
+            Arg::Endless(..) => true,
         };
         if args.iter().any(is_endless) || self.needs_endless(def, &args, env) {
             let inner = self.inside(term, def, args, env)?;
@@ -411,6 +416,7 @@ impl<'a> Writer<'a> {
         match arg {
             Arg::Term(term) => self.write(term, env),
             Arg::Value(value) => Ok(value),
+            Arg::Endless(outer, _) => Err(self.endless(outer.term, &outer.env)),
         }
     }
 
@@ -442,6 +448,7 @@ impl<'a> Writer<'a> {
                     let of = self.type_of(term, env)?;
                     Bound::Endless(self.closure(term, env), of)
                 }
+                Arg::Endless(outer, of) => Bound::Endless(outer, of),
                 arg => Bound::Value(self.value(arg, env)?),
             };
             all.push((*id, bound));
@@ -614,7 +621,18 @@ impl<'a> Writer<'a> {
         term: &'a Term,
         env: &Env<'a>,
     ) -> Out<Written> {
-        let args = self.values(args, env)?;
+        let mut all = Vec::new();
+        for arg in args {
+            all.push(match arg {
+                Arg::Term(term) if self.is_endless(term, env) => {
+                    let of = self.type_of(term, env)?;
+                    Arg::Endless(self.closure(term, env), of)
+                }
+                Arg::Term(term) => Arg::Value(self.write(term, env)?),
+                arg => arg,
+            });
+        }
+        let args = all;
         let level = self.next_level(env.level.max(outer.env.level), term, env)?;
         let mut inner = outer.env.clone();
         inner.level = level;
@@ -628,6 +646,13 @@ impl<'a> Writer<'a> {
                 );
                 let mut names = Vec::new();
                 for (id, arg) in params.iter().zip(args) {
+                    let arg = match arg {
+                        Arg::Endless(outer, of) => {
+                            inner.names.push((*id, Bound::Endless(outer, of)));
+                            continue;
+                        }
+                        arg => self.value(arg, env)?,
+                    };
                     let (short, around) = self.with_name(arg, &self.name_of(*id), &inner);
                     inner.names.push((*id, Bound::Value(short)));
                     names.push(around);
@@ -639,17 +664,24 @@ impl<'a> Writer<'a> {
                 Ok(found)
             }
             _ if args.is_empty() => self.write(outer.term, &inner),
-            TermKind::Use { def, .. } => {
-                let args = args.into_iter().map(Arg::Value).collect();
-                self.call(outer.term, *def, args, &inner)
+            TermKind::Use { def, .. } => self.call(outer.term, *def, args, &inner),
+            TermKind::Op(op, _) => {
+                if let (true, [Arg::Value(left), Arg::Endless(set, _)]) =
+                    (is_about_sets(op.name), &args[..])
+                {
+                    let inner = with_all(&set.env, env);
+                    return self.about_sets(op.name, left.clone(), set.term, set.term, &inner);
+                }
+                let args = self.values(args, env)?;
+                match (is_about_sets(op.name), &args[..]) {
+                    (true, [a, b]) => self.between_sets(op.name, a.clone(), b.clone(), term, env),
+                    _ => self.operator(op.name, args, term, env),
+                }
             }
-            TermKind::Op(op, _) => match (is_about_sets(op.name), &args[..]) {
-                (true, [a, b]) => self.between_sets(op.name, a.clone(), b.clone(), term, env),
-                _ => self.operator(op.name, args, term, env),
-            },
             TermKind::Symbol(id, _) => {
                 let given = self.spec.constants.iter().find(|(own, _)| own == id);
                 let given = given.expect("a constant has a value").1.clone();
+                let args = self.values(args, env)?;
                 self.given(given, None, args, term, env)
             }
             _ => unreachable!("this is no operator"),
@@ -700,6 +732,7 @@ impl<'a> Writer<'a> {
                         body: Some(value.code),
                         found: value.of,
                         same: None,
+                        is_value: true,
                         place: self.spec.defs[def.at()].place,
                     });
                 }
@@ -774,10 +807,8 @@ impl<'a> Writer<'a> {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Sets {
     Endless,
-    /// Also those with records or tuples in them, which may be many. Whether a value is in such a
-    /// set is found faster by a look at its fields.
-    WithParts,
-    /// Also all sets of functions and sets, whose members Qedo does not have to list for `in`.
+    /// Also those whose members may be many: sets of records, tuples, functions and sets. Whether a
+    /// value is in such a set is found faster by a look at its parts.
     Large,
 }
 
@@ -826,7 +857,7 @@ impl Look<'_, '_> {
                     }
                     FlatBody::Given(_) => return false,
                     // Only what is no recursive definition can be written out.
-                    FlatBody::Term(_) if flat.recursive && self.what != Sets::Endless => {
+                    FlatBody::Term(_) if flat.recursive && self.what == Sets::Large => {
                         return false;
                     }
                     FlatBody::Term(body) => body,
@@ -873,8 +904,11 @@ impl Look<'_, '_> {
                 "SUBSET" => self.is(&args[0]),
                 _ => false,
             },
-            TermKind::Product(_) | TermKind::Records(_) if self.what != Sets::Endless => true,
-            TermKind::Functions(..) if self.what == Sets::Large => true,
+            TermKind::Product(_) | TermKind::Records(_) | TermKind::Functions(..)
+                if self.what == Sets::Large =>
+            {
+                true
+            }
             TermKind::Product(sets) => sets.iter().any(|set| self.is(set)),
             TermKind::Functions(from, into) => self.is(from) || self.is(into),
             TermKind::Records(fields) => fields.iter().any(|(_, set)| self.is(set)),

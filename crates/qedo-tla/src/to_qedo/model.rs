@@ -33,7 +33,8 @@ const KINDS: Refused = (
 
 const KEYS: Refused = (
     "Qedo has no type for functions with different keys yet",
-    "a variable can only hold functions that all have the same keys for now, or lists",
+    "a variable can only hold lists for now, or functions that all have the same keys, which have \
+     to be clear from the constants",
 );
 
 /// The names of types and of sets of keys.
@@ -83,10 +84,12 @@ struct Records {
 
 impl<'a> Writer<'a> {
     /// The text of the model. `at` is for mistakes that belong to no place of their own.
-    pub fn model(&mut self, parts: &Parts, at: &Term, env: &Env<'a>) -> Out<String> {
+    pub fn model(&mut self, mut parts: Parts, at: &Term, env: &Env<'a>) -> Out<String> {
         let constants = self.constants(at, env)?;
-        self.look_at_all(parts, at, env);
         self.join_defs();
+        self.share_values(&mut parts);
+        let parts = &parts;
+        self.look_at_all(parts, at, env);
         let records = self.kinds_of_records(at, env)?;
         let mut taken = self.locals.others();
         let (order, helpers) = self.needed_defs(parts);
@@ -394,6 +397,7 @@ impl<'a> Writer<'a> {
                     pairs.all(|(own, both)| is_same(own, both))
                 };
                 let is_one = both.iter().all(|part| self.is_one_kind(*part));
+                let is_one = is_one && !self.is_in_itself(&own, at_kind, &both, &found);
                 if is_one && is_like(&own) && kind.shapes.iter().all(is_like) {
                     place = Some((at_kind, both));
                     break;
@@ -415,6 +419,50 @@ impl<'a> Writer<'a> {
         }
         found.sort_by(|a, b| a.shapes[0].names.cmp(&b.shapes[0].names));
         Ok(found)
+    }
+
+    /// Whether a kind of record would have records of its own kind in it, with one more shape and
+    /// these types of its fields. Qedo has no such types.
+    fn is_in_itself(
+        &self,
+        own: &Rc<Shape>,
+        at: usize,
+        parts: &[TypeId],
+        found: &[Records],
+    ) -> bool {
+        let mut waiting = parts.to_vec();
+        let mut known = HashSet::new();
+        while let Some(of) = waiting.pop() {
+            if !known.insert(of) {
+                continue;
+            }
+            let kind = self.find.kinds.get(of);
+            waiting.extend(kind.set.iter().map(|set| set.of));
+            let Some(function) = &kind.function else {
+                continue;
+            };
+            waiting.extend([function.key, function.value]);
+            waiting.extend(function.tuple.iter().flat_map(|parts| parts.iter()));
+            waiting.extend(
+                function
+                    .shapes
+                    .iter()
+                    .flat_map(|all| all.values())
+                    .flat_map(|parts| parts.iter()),
+            );
+            let form = self.form_of(function);
+            let Ok(super::form::Function::Records(shapes)) = form else {
+                continue;
+            };
+            for shape in &shapes {
+                if shape == own || found[at].shapes.contains(shape) {
+                    return true;
+                }
+                let kind = found.iter().find(|kind| kind.shapes.contains(shape));
+                waiting.extend(kind.iter().flat_map(|kind| &kind.parts));
+            }
+        }
+        false
     }
 
     /// Whether Qedo has a type for this.

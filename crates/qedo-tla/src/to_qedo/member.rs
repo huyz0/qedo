@@ -2,12 +2,12 @@
 
 use super::code::*;
 use super::expr::{Arg, Bound, Env, Writer, Written};
-use super::form::{is_never, never_equal, Function};
+use super::form::{form, is_never, never_equal, Function};
 use super::uses::{row_of_sets, Sets};
 use crate::flat::FlatBody;
 use crate::names::{Names as Binder, *};
 use crate::types::find::Out;
-use crate::types::{Plain, TypeId, NOTHING};
+use crate::types::{Constant, Name, Plain, TypeId, NOTHING};
 use std::rc::Rc;
 
 impl<'a> Writer<'a> {
@@ -220,7 +220,7 @@ impl<'a> Writer<'a> {
         if value.of == NOTHING {
             return Ok(value.code);
         }
-        if !self.is_like(Sets::WithParts, set, env) {
+        if !self.is_like(Sets::Large, set, env) || self.is_direct(&value, set, env) {
             let set = self.write(set, env)?;
             return match self.find.kinds.set_in(set.of) {
                 Some(_) => self.is_in(value, set, at, env),
@@ -270,8 +270,7 @@ impl<'a> Writer<'a> {
             }
             TermKind::Word("STRING") => {
                 only.names = Default::default();
-                let is_string =
-                    |name: &crate::types::Name| matches!(name, crate::types::Name::String(_));
+                let is_string = |name: &Name| matches!(name, Name::String(_));
                 if !self.is_nothing(only) || !kind.names.iter().all(is_string) {
                     return Err(self.mixed(set, env));
                 }
@@ -332,10 +331,18 @@ impl<'a> Writer<'a> {
                         .is_some_and(|parts| parts.len() == sets.len())
                 };
                 only.function = None;
-                if !self.is_nothing(only) || !kind.function.as_ref().is_some_and(is_tuple) {
+                let is_tuple = kind.function.as_ref().is_some_and(is_tuple);
+                if !self.is_nothing(only) || (!is_tuple && !is_endless) {
                     return self.whole(value, set, is_endless, at, env);
                 }
                 let mut tests = Vec::new();
+                if !is_tuple {
+                    let places = (1..=sets.len() as i64).map(Constant::Int);
+                    match self.has_keys(&value, places, at, env)? {
+                        Some(test) => tests.push(test),
+                        None => return Ok(truth(false)),
+                    }
+                }
                 for (set, place) in sets.iter().zip(1..) {
                     let part = self.part(value.clone(), place, at, env)?;
                     tests.push(self.member(part, set, at, env)?);
@@ -344,22 +351,28 @@ impl<'a> Writer<'a> {
             }
             TermKind::Records(fields) => {
                 only.function = None;
-                let shapes = kind.function.as_ref().filter(|of| of.is_record);
-                let shapes = shapes.and_then(|of| of.shapes.clone());
-                let (true, Some(shapes)) = (self.is_nothing(only), shapes) else {
+                if !self.is_nothing(only) {
                     return self.whole(value, set, is_endless, at, env);
-                };
+                }
                 let mut names: Vec<_> = fields.iter().map(|(name, _)| name.clone()).collect();
                 names.sort();
-                if !shapes.contains_key(&names[..]) {
-                    return Ok(truth(false));
-                }
-                if shapes.len() > 1 {
-                    return self.whole(value, set, is_endless, at, env);
-                }
+                let function = kind.function.as_ref();
+                let shapes = function.filter(|of| of.is_record);
                 let mut tests = Vec::new();
+                match shapes.and_then(|of| of.shapes.clone()) {
+                    Some(shapes) if !shapes.contains_key(&names[..]) => return Ok(truth(false)),
+                    Some(shapes) if shapes.len() == 1 => {}
+                    None if is_endless => {
+                        let names = names.into_iter().map(Name::String);
+                        match self.has_keys(&value, names.map(Constant::Name), at, env)? {
+                            Some(test) => tests.push(test),
+                            None => return Ok(truth(false)),
+                        }
+                    }
+                    _ => return self.whole(value, set, is_endless, at, env),
+                }
                 for (name, set) in fields {
-                    let key = self.name(crate::types::Name::String(name.clone()));
+                    let key = self.name(Name::String(name.clone()));
                     let part = self.index(value.clone(), key, at, env)?;
                     tests.push(self.member(part, set, at, env)?);
                 }
@@ -391,6 +404,50 @@ impl<'a> Writer<'a> {
                 Ok(join(Op::And, tests))
             }
             _ => Err(self.endless(set, env)),
+        }
+    }
+
+    /// Whether the keys of a function are these, or nothing if they never are.
+    fn has_keys(
+        &mut self,
+        value: &Written,
+        keys: impl Iterator<Item = Constant>,
+        at: &Term,
+        env: &Env,
+    ) -> Out<Option<Code>> {
+        if self.find.kinds.function_in(value.of).is_none() {
+            return Ok(Some(self.no_value(NOTHING).code));
+        }
+        let keys: std::collections::BTreeSet<_> = keys.collect();
+        let domain = self.domain(value.clone(), at, env)?;
+        let known = self.find.kinds.set_in(domain.of);
+        if let Some(known) = known.and_then(|set| set.exact) {
+            return Ok((*known == keys).then(|| truth(true)));
+        }
+        let codes = keys.iter().map(|key| match key {
+            Constant::Int(number) => int(*number),
+            Constant::Name(name) => Rc::new(Node::Name(name.clone())),
+            _ => unreachable!("a key is a place or the name of a field"),
+        });
+        let code = Rc::new(Node::Set(codes.collect()));
+        let of = self.find.kinds.constant(&Constant::Set(keys.into()));
+        let test = self.equal(domain, Written { code, of }, at, env)?;
+        Ok((*test != Node::Bool(false)).then_some(test))
+    }
+
+    /// Whether Qedo can ask for the value in the set `[S -> T]` or `SUBSET S` without listing its
+    /// members.
+    fn is_direct(&self, value: &Written, set: &Term, env: &Env<'a>) -> bool {
+        let is_large = |set| self.is_like(Sets::Large, set, env);
+        match &*set.kind {
+            TermKind::Op(op, args) => op.name == "SUBSET" && !is_large(&args[0]),
+            TermKind::Functions(from, into) => {
+                let own = form(&self.find.kinds, value.of);
+                let function = own.ok().and_then(|own| own.function);
+                let is_map = matches!(function.as_deref(), Some(Function::Map(..)));
+                is_map && !is_large(from) && !is_large(into)
+            }
+            _ => false,
         }
     }
 
@@ -476,7 +533,7 @@ impl<'a> Writer<'a> {
 
 /// The names of `own`. Those of `env` cannot be used, but they may stand in the code, so that new
 /// ones have to be others.
-fn with_all<'a>(own: &Env<'a>, env: &Env<'a>) -> Env<'a> {
+pub fn with_all<'a>(own: &Env<'a>, env: &Env<'a>) -> Env<'a> {
     let hidden = env.names.iter();
     let hidden = hidden.map(|(_, bound)| (LocalId(u32::MAX), bound.clone()));
     Env {

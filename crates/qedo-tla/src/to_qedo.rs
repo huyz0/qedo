@@ -7,6 +7,7 @@ mod library;
 mod member;
 mod model;
 mod names;
+mod share;
 mod uses;
 
 use crate::flat::{FlatBody, Spec};
@@ -127,5 +128,5 @@ fn written<'a>(writer: &mut Writer<'a>, name: &str, starts: &'a [Part]) -> Out<S
     let Some(first) = starts.first() else {
         return Ok(String::new());
     };
-    writer.model(&parts, &first.term, &env(first.file))
+    writer.model(parts, &first.term, &env(first.file))
 }

@@ -17,6 +17,10 @@ use std::rc::Rc;
 /// How deep the code for a long row of operators may get.
 const MAX_DEPTH: usize = 50;
 
+/// How many keys before another one in an `EXCEPT` may be the same key. The value of each has those
+/// of all before it in its text.
+const MAX_KEYS: usize = 6;
+
 /// The code for a term, and its type.
 #[derive(Clone, Debug)]
 pub struct Written {
@@ -71,6 +75,8 @@ impl<'a> Env<'a> {
 pub enum Arg<'a> {
     Term(&'a Term),
     Value(Written),
+    /// A set without end from another place.
+    Endless(Rc<Closure<'a>>, TypeId),
 }
 
 /// A definition in Qedo.
@@ -84,6 +90,8 @@ pub struct Def {
     pub found: TypeId,
     /// One with the same text, which is used instead.
     pub same: Option<usize>,
+    /// Whether it has no parameters in TLA+, as most names of a `LET`.
+    pub is_value: bool,
     /// Where it is in TLA+.
     pub place: Option<Place>,
 }
@@ -1038,6 +1046,7 @@ impl<'a> Writer<'a> {
         let mut of = old.of;
         for (path, change) in changes {
             let key = path[depth].clone();
+            let mut maybe = 0;
             let mut before = {
                 let base = Written {
                     code: old.code.clone(),
@@ -1047,17 +1056,25 @@ impl<'a> Writer<'a> {
             };
             for (other, new) in &news {
                 let is_same = self.is_same_key(&key, other, at, env)?;
+                if *is_same == Node::Bool(false) {
+                    continue;
+                }
+                maybe += usize::from(*is_same != Node::Bool(true));
                 let all = self.find.kinds.join(before.of, new.of);
                 let (one, two) = (new.clone(), before);
                 let new = self.to(one, all, at, env)?;
                 before = match &*is_same {
                     Node::Bool(true) => Written { code: new, of: all },
-                    Node::Bool(false) => two,
                     _ => Written {
                         code: choice(is_same, new, self.to(two, all, at, env)?),
                         of: all,
                     },
                 };
+            }
+            if maybe > MAX_KEYS {
+                let help = "write several `EXCEPT` inside of each other, with a name for each";
+                let message = "this changes too many keys that may be the same";
+                return Err(self.problem(at, env, message, help));
             }
             let new = if depth + 1 < path.len() {
                 if self.find.kinds.function_in(before.of).is_none() {
