@@ -10,7 +10,7 @@ use crate::explore::{
 };
 use crate::fxhash::FxBuild;
 use crate::ir::{Delivery, Model};
-use crate::ty::Ty;
+use crate::ty::{Keys, Ty};
 use crate::value::Value;
 use qedo_core::{Diagnostic, ParseResult};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -592,10 +592,7 @@ fn some_value(ty: &Ty, now: &Value, rng: &mut Rng) -> Option<Value> {
             }
             Value::list(all)
         }
-        (Ty::Map(..), Value::Map(entries)) => {
-            let Ty::Map(_, of) = ty else {
-                return None;
-            };
+        (Ty::Map(_, of, Keys::All), Value::Map(entries)) => {
             let mut entries: Vec<_> = entries
                 .iter()
                 .map(|(k, v)| (k.clone(), v.clone()))

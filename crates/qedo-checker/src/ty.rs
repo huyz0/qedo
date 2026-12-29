@@ -23,7 +23,7 @@ pub enum Ty {
     Set(Box<Ty>),
     /// A list and its `max`, which is [`ANY_LENGTH`] if it has none.
     List(Box<Ty>, usize),
-    Map(Box<Ty>, Box<Ty>),
+    Map(Box<Ty>, Box<Ty>, Keys),
     Optional(Box<Ty>),
     /// Values of several types. Only [`Ty::either`] makes one.
     Either(Arc<Either>),
@@ -32,6 +32,15 @@ pub enum Ty {
         actor: u32,
         copies: u32,
     },
+}
+
+/// Which keys a map has.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Keys {
+    /// Every value of the key type.
+    All,
+    /// Some of them, or none: `partial map K to V`.
+    Some,
 }
 
 /// Two or more types of which a value has one. None of them is an `or none`,
@@ -221,7 +230,9 @@ impl Ty {
             }
             (Ty::Actor { actor: a, .. }, Ty::Actor { actor: b, .. }) => a != b,
             // `{}` is a set, and a map from no keys.
-            (Ty::Set(_), Ty::Map(k, _)) | (Ty::Map(k, _), Ty::Set(_)) => k.cardinality() != Some(0),
+            (Ty::Set(_), Ty::Map(k, _, keys)) | (Ty::Map(k, _, keys), Ty::Set(_)) => {
+                *keys == Keys::All && k.cardinality() != Some(0)
+            }
             (Ty::Optional(a), b) | (b, Ty::Optional(a)) => !fits(b, &Value::None) && a.apart(b),
             (Ty::Either(e), t) | (t, Ty::Either(e)) => e.types.iter().all(|x| x.apart(t)),
             (Ty::Int | Ty::Range(..), Ty::Int | Ty::Range(..)) => false,
@@ -244,7 +255,8 @@ impl Ty {
         };
         match (self, v) {
             // `{}` is both the empty set and the empty map.
-            (Ty::Map(k, _), Value::Set(s)) if s.is_empty() => {
+            (Ty::Map(_, _, Keys::Some), Value::Set(s)) if s.is_empty() => Ok(()),
+            (Ty::Map(k, _, Keys::All), Value::Set(s)) if s.is_empty() => {
                 ok(k.cardinality().is_none_or(|n| n == 0))
             }
             (Ty::Bool, Value::Bool(_)) => Ok(()),
@@ -311,12 +323,15 @@ impl Ty {
                 }
                 beyond
             }
-            (Ty::Map(k, t), Value::Map(vals)) => {
+            (Ty::Map(k, t, keys), Value::Map(vals)) => {
                 for (key, x) in vals.iter() {
                     part(k, key)?;
                     part(t, x)?;
                 }
-                // A map is total: every key of a finite key type is present.
+                if *keys == Keys::Some {
+                    return beyond;
+                }
+                // Every key of a finite key type is present.
                 match k.cardinality() {
                     Some(n) if n != vals.len() as u128 => Err(Misfit::Outside),
                     _ => beyond,
@@ -409,9 +424,13 @@ impl Ty {
                 }
                 sum
             }
-            Ty::Map(k, t) => {
-                let (keys, n) = (k.count()?, t.count());
-                product(&mut std::iter::repeat_n(n, keys))?
+            Ty::Map(k, t, keys) => {
+                // A key that may be missing has one more choice.
+                let n = match keys {
+                    Keys::All => t.count(),
+                    Keys::Some => t.count().map(|n| n.saturating_add(1)),
+                };
+                product(&mut std::iter::repeat_n(n, k.count()?))?
             }
             // A constant set can have `none` already.
             Ty::Optional(t) => {
@@ -446,7 +465,7 @@ impl Ty {
             Ty::Tuple(ts) => all(&mut ts.iter())?,
             Ty::Set(t) => t.count()?.saturating_mul(t.largest()?).saturating_add(1),
             Ty::List(t, max) => max.saturating_mul(t.largest()?).saturating_add(1),
-            Ty::Map(k, t) => {
+            Ty::Map(k, t, _) => {
                 let one = k.largest()?.saturating_add(t.largest()?);
                 k.count()?.saturating_mul(one).saturating_add(1)
             }
@@ -546,7 +565,33 @@ impl Ty {
                 out.sort();
                 out
             }
-            Ty::Map(k, v) => {
+            Ty::Map(k, v, Keys::Some) => {
+                let keys = k.values()?;
+                let values = match keys.is_empty() {
+                    true => vec![],
+                    false => v.values()?,
+                };
+                let mut maps: Vec<Vec<(Value, Value)>> = vec![vec![]];
+                for key in keys {
+                    if maps.len().saturating_mul(values.len() + 1) > MAX_ENUMERATION {
+                        return Err(too_big());
+                    }
+                    let with = |m: &Vec<(Value, Value)>, v: &Value| {
+                        let mut m = m.clone();
+                        m.push((key.clone(), v.clone()));
+                        m
+                    };
+                    let more = maps
+                        .iter()
+                        .flat_map(|m| values.iter().map(move |v| with(m, v)));
+                    let more: Vec<_> = more.collect();
+                    maps.extend(more);
+                }
+                let mut out: Vec<Value> = maps.into_iter().map(Value::map).collect();
+                out.sort();
+                out
+            }
+            Ty::Map(k, v, Keys::All) => {
                 let keys = k.values()?;
                 let tys = vec![(**v).clone(); keys.len()];
                 product(&tys)?
@@ -601,14 +646,20 @@ impl Ty {
                     Value::List(l)
                 }
             }
-            (Ty::Map(kt, vt), Value::Map(m)) => {
+            (Ty::Map(kt, vt, _), Value::Map(m)) => {
                 if m.iter().any(|(k, x)| needed(k) || needed(x)) {
-                    Value::map(m.iter().map(|(k, x)| {
+                    let stored = Value::map(m.iter().map(|(k, x)| {
                         (
                             kt.coerce(k.clone(), key, mixed),
                             vt.coerce(x.clone(), key, mixed),
                         )
-                    }))
+                    }));
+                    // A copy and its element were two keys: nobody can tell
+                    // which value the one key should have.
+                    match &stored {
+                        Value::Map(new) if new.len() < m.len() => Value::Map(m),
+                        _ => stored,
+                    }
                 } else {
                     Value::Map(m)
                 }
@@ -682,7 +733,13 @@ impl Ty {
                 true => format!("list of ({}) max {max}", t.show(n)),
                 false => format!("list of {} max {max}", t.show(n)),
             },
-            Ty::Map(k, v) => format!("map {} to {}", k.show(n), v.show(n)),
+            Ty::Map(k, v, keys) => {
+                let map = match keys {
+                    Keys::All => "map",
+                    Keys::Some => "partial map",
+                };
+                format!("{map} {} to {}", k.show(n), v.show(n))
+            }
             Ty::Optional(t) => match **t {
                 Ty::Set(_) | Ty::List(..) | Ty::Map(..) => format!("({}) or none", t.show(n)),
                 _ => format!("{} or none", t.show(n)),
@@ -699,11 +756,25 @@ impl Ty {
         }
     }
 
+    /// Whether a value of this type can hold a `partial map`.
+    pub fn may_lack_keys(&self) -> bool {
+        let fields = |fs: &[(Sym, Ty)]| fs.iter().any(|f| f.1.may_lack_keys());
+        match self {
+            Ty::Map(k, v, keys) => *keys == Keys::Some || k.may_lack_keys() || v.may_lack_keys(),
+            Ty::Set(t) | Ty::List(t, _) | Ty::Optional(t) => t.may_lack_keys(),
+            Ty::Tuple(ts) => ts.iter().any(Ty::may_lack_keys),
+            Ty::Either(e) => e.types.iter().any(Ty::may_lack_keys),
+            Ty::Record(fs) => fields(fs),
+            Ty::Union(vs) => vs.iter().any(|v| fields(&v.1)),
+            Ty::Bool | Ty::Int | Ty::Range(..) | Ty::OneOf(_) | Ty::Actor { .. } => false,
+        }
+    }
+
     /// Whether a `max` written after the type would belong to a list in it.
     fn takes_max(&self) -> bool {
         match self {
             Ty::List(_, max) => *max == ANY_LENGTH,
-            Ty::Set(t) | Ty::Map(_, t) => t.takes_max(),
+            Ty::Set(t) | Ty::Map(_, t, _) => t.takes_max(),
             _ => false,
         }
     }
@@ -775,7 +846,7 @@ fn pair_up<T>(
 
 /// Whether `v` is `x`, or would be with some of its copies of an `actor A in S`
 /// as their elements of `S`.
-fn stands_for(v: &Value, x: &Value, key: &dyn Fn(u32, u32) -> Option<Value>) -> bool {
+pub fn stands_for(v: &Value, x: &Value, key: &dyn Fn(u32, u32) -> Option<Value>) -> bool {
     let all = |vs: &[Value], xs: &[Value]| {
         vs.len() == xs.len() && vs.iter().zip(xs).all(|(v, x)| stands_for(v, x, key))
     };
@@ -907,6 +978,19 @@ mod tests {
     }
 
     #[test]
+    fn a_partial_map_is_no_set() {
+        let some = |k, v| Ty::Map(Box::new(k), Box::new(v), Keys::Some);
+        let ty = some(Ty::Bool, Ty::Bool);
+        assert!(ty.check(&Value::set(vec![]), Reach::ALL).is_ok());
+        assert!(ty.check(&Value::set(vec![int(1)]), Reach::ALL).is_err());
+
+        // `{}` counts too: one value less than the most of them.
+        let many = |n: usize| some(Ty::Range(0, 0), Ty::Range(1, n as i64)).values();
+        assert_eq!(many(MAX_ENUMERATION - 1).unwrap().len(), MAX_ENUMERATION);
+        assert!(many(MAX_ENUMERATION).is_err());
+    }
+
+    #[test]
     fn check_rejects_mismatched_shapes() {
         let b = Reach::default();
         let union = Ty::Union(Arc::new(vec![(0, vec![(1, Ty::Range(0, 1))]), (2, vec![])]));
@@ -931,7 +1015,7 @@ mod tests {
         assert!(record.check(&Value::Record(Arc::new(vec![])), b).is_err());
         // A map from no keys is `{}`, and no other set.
         let no_keys = Ty::OneOf(Arc::new([].into_iter().collect()));
-        let map = |k: Ty| Ty::Map(Box::new(k), Box::new(Ty::Bool));
+        let map = |k: Ty| Ty::Map(Box::new(k), Box::new(Ty::Bool), Keys::All);
         assert!(map(no_keys.clone()).check(&Value::set([]), b).is_ok());
         assert!(map(no_keys).check(&Value::set([int(1)]), b).is_err());
         assert!(map(Ty::Range(0, 1)).check(&Value::set([]), b).is_err());
@@ -1045,7 +1129,7 @@ mod tests {
     #[test]
     fn an_empty_map_is_the_empty_set() {
         let set = Ty::Set(Box::new(Ty::Bool));
-        let map = |keys: Ty| Ty::Map(Box::new(keys), Box::new(Ty::Bool));
+        let map = |keys: Ty| Ty::Map(Box::new(keys), Box::new(Ty::Bool), Keys::All);
         let no_keys = map(Ty::Range(1, 0));
         let empty = Value::map([]);
         assert_eq!(empty, Value::empty_set());
@@ -1135,7 +1219,7 @@ mod tests {
         let list = |max| Ty::List(Box::new(Ty::Range(0, 1)), max);
         let bool_or = |t| Ty::either(vec![Ty::Bool, t]);
         let set = |t| Ty::Set(Box::new(t));
-        let no_keys = Ty::Map(Box::new(Ty::Range(1, 0)), Box::new(Ty::Bool));
+        let no_keys = Ty::Map(Box::new(Ty::Range(1, 0)), Box::new(Ty::Bool), Keys::All);
         let one_or_none = Ty::OneOf(Arc::new([int(1), Value::None].into()));
         let maybe_bool = Ty::Optional(Box::new(Ty::Bool));
         let pair = |t| Ty::Tuple(vec![t, Ty::Range(0, 0)]);
@@ -1192,7 +1276,7 @@ mod tests {
         // One that fits nowhere stays as it is, for the message.
         assert_eq!(ty.coerce(copy.clone(), &named, true), copy);
         // An empty map only if no type has the empty set.
-        let map = Ty::Map(Box::new(Ty::Range(1, 0)), Box::new(Ty::Bool));
+        let map = Ty::Map(Box::new(Ty::Range(1, 0)), Box::new(Ty::Bool), Keys::All);
         let no_map = Value::map([]);
         let ty = Ty::either(vec![map.clone(), set(Ty::Bool)]);
         assert_eq!(ty.coerce(no_map.clone(), &named, true), Value::empty_set());
@@ -1250,7 +1334,7 @@ mod tests {
         let plain = Value::Actor(0, 0);
         assert_eq!(Ty::Bool.coerce(copy.clone(), &key, true), Value::Sym(10));
         assert_eq!(Ty::Bool.coerce(plain.clone(), &key, true), plain);
-        let map = Ty::Map(Box::new(Ty::Bool), Box::new(Ty::Bool));
+        let map = Ty::Map(Box::new(Ty::Bool), Box::new(Ty::Bool), Keys::All);
         assert_eq!(map.coerce(Value::empty_set(), &key, true), Value::map([]));
         assert_eq!(
             map.coerce(Value::map([(copy.clone(), copy.clone())]), &key, true),
@@ -1324,7 +1408,7 @@ mod tests {
     #[test]
     fn maps_are_total_and_copies_belong_to_their_actor() {
         let b = Reach::default();
-        let map = Ty::Map(Box::new(Ty::Range(0, 1)), Box::new(Ty::Bool));
+        let map = Ty::Map(Box::new(Ty::Range(0, 1)), Box::new(Ty::Bool), Keys::All);
         let t = Value::Bool(true);
         assert!(map.check(&Value::map([(int(0), t.clone())]), b).is_err());
         assert!(map
@@ -1410,7 +1494,8 @@ mod tests {
             all.extend((0..=5).map(|max| Ty::List(boxed(a), max)));
             for b in &small {
                 all.push(Ty::Tuple(vec![a.clone(), b.clone()]));
-                all.push(Ty::Map(boxed(a), boxed(b)));
+                all.push(Ty::Map(boxed(a), boxed(b), Keys::All));
+                all.push(Ty::Map(boxed(a), boxed(b), Keys::Some));
                 all.push(Ty::Record(Arc::new(vec![(0, a.clone()), (1, b.clone())])));
                 let one = (0, vec![(0, a.clone())]);
                 let two = (2, vec![(0, b.clone()), (1, b.clone())]);
@@ -1435,7 +1520,7 @@ mod tests {
         // A number of keys or places that would take long to go through.
         let empty = Ty::Range(0, -1);
         assert_eq!(Ty::List(boxed(&empty), usize::MAX).count(), Ok(1));
-        let one = Ty::Map(boxed(&Ty::Range(1, 20)), boxed(&Ty::Bool));
+        let one = Ty::Map(boxed(&Ty::Range(1, 20)), boxed(&Ty::Bool), Keys::All);
         assert_eq!(one.count(), Ok(MAX_ENUMERATION));
     }
 
@@ -1467,6 +1552,9 @@ mod tests {
             "(1..2, bool or int) or (list of int max 2)",
             "(list of int) or (map 1..2 to int) or none",
             "map 1..2 or bool to int or bool",
+            "partial map int to 0..1",
+            "(partial map 1..2 to set of int) or (partial map bool to int) or none",
+            "list of (partial map 1..2 to list of int) max 2",
             "list of int or bool max 2",
         ] {
             let src = format!("const E = {{}}\nvar x: {ty} = any of E\n");
@@ -1535,11 +1623,11 @@ mod tests {
     #[test]
     fn coercion_leaves_other_shapes_alone() {
         let key = |_: u32, _: u32| None;
-        let map = Ty::Map(Box::new(Ty::Bool), Box::new(Ty::Bool));
+        let map = Ty::Map(Box::new(Ty::Bool), Box::new(Ty::Bool), Keys::All);
         let full = Value::set([int(1)]);
         assert_eq!(map.coerce(full.clone(), &key, true), full);
         // A value that needs coercion under a key that does not.
-        let nested = Ty::Map(Box::new(Ty::Bool), Box::new(map.clone()));
+        let nested = Ty::Map(Box::new(Ty::Bool), Box::new(map.clone()), Keys::All);
         assert_eq!(
             nested.coerce(
                 Value::map([(Value::Bool(true), Value::empty_set())]),

@@ -17,7 +17,7 @@ mod step;
 mod types;
 
 use crate::ir::*;
-use crate::ty::Ty;
+use crate::ty::{Keys, Ty};
 use crate::value::{Sym, Value};
 use expr::{quoted, Cx, AND, COMPARE, IMPLIES, NOT, OPEN, OPERATOR, OR, X};
 use qedo_core::ast::{BinaryOp, QuantKind};
@@ -925,7 +925,7 @@ impl<'m> Writer<'m> {
             Ty::Optional(t) => Ty::Optional(wide(t)),
             Ty::Set(t) => Ty::Set(wide(t)),
             Ty::List(t, _) => Ty::List(wide(t), usize::MAX),
-            Ty::Map(k, t) => Ty::Map(k.clone(), wide(t)),
+            Ty::Map(k, t, _) => Ty::Map(k.clone(), wide(t), Keys::All),
             Ty::Tuple(ts) => Ty::Tuple(ts.iter().map(|t| self.widen(t)).collect()),
             _ => t,
         }
@@ -1596,6 +1596,9 @@ fn is_progress(c: &Check) -> bool {
 
 /// Writes model `m` as the TLA+ module `name`.
 pub fn export(m: &Model, name: &str) -> R<Export> {
+    if let Some(span) = m.partial {
+        return Err(Why::new(span, "a `partial map` has no translation yet"));
+    }
     let mut own;
     let mut m = m;
     if module::mixes_names(m) {

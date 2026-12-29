@@ -54,6 +54,7 @@ To try an example, write `model "Try it"` above it. If it has no action, Qedo re
 | [some of them, in no order](#set)                  | `set of Flavour`                    | `{lemon, vanilla}`       |
 | [some of them, in order](#list)                    | `list of Flavour max 3`             | `[lemon, lemon]`         |
 | [something about each of them](#map)               | `map Flavour to 0..3`               | `{lemon: 1, vanilla: 0}` |
+| [something about some of them](#partial-map)       | `partial map Flavour to 0..3`       | `{lemon: 1}`             |
 | [something that can also be missing](#optional)    | `Flavour or none`                   | `none`                   |
 | [one of several kinds of things](#several)         | `Flavour or 1..3`                   | `lemon`                  |
 | [who it is](#actor)                                | the name of an actor, such as `Kid` | `Kid[1]`                 |
@@ -504,7 +505,7 @@ done when all f in Flavour: jar[f] == 0
 
 `jar[lemon]` reads the value of one key, and `jar[lemon] = 2` changes it.
 
-A map always has a value for **every** key. If you forget one, Qedo refuses to start:
+A map has a value for **every** key, unless you call it [a partial map](#partial-map). If you forget one, Qedo refuses to start:
 
 ```qedo
 type Flavour = chocolate | lemon
@@ -540,6 +541,51 @@ var jar: map Flavour to 0..3 = {chocolate: 3, lemon: 1}
 | `all f in Flavour: jar[f] > 0` | `true`               | is there one of each?            |
 
 **Watch out:** `for`, `all`, `in` and the like go through the **keys** of a map, not through its values. The keys can’t be `int`, because Qedo has to list them all.
+
+## About some of them: a partial map {#partial-map}
+
+A **partial map** has a value for some of the keys, or for none. It starts empty and grows, like a `HashMap` or a dictionary in your program. Here it remembers who took how many cookies. Who took none isn’t in it:
+
+```qedo
+type Kid = ana | ben
+
+var took: partial map Kid to 1..3 = {}
+
+action Take(k: Kid):
+    if k not in took:
+        took[k] = 1
+    else:
+        when took[k] < 3
+        took[k] += 1
+
+action GiveBack(k: Kid):
+    when k in took
+    took = without(took, k)
+```
+
+- `took[ana] = 1` adds the key `ana`, or changes its value if it’s there.
+- `ana in took` asks whether the key is there.
+- `without(took, ana)` is the map without that key.
+
+```qedo
+type Kid = ana | ben
+var took: partial map Kid to 1..3 = {ben: 2}
+```
+
+| Write                | You get   | In words                            |
+| -------------------- | --------- | ----------------------------------- |
+| `ana in took`        | `false`   | ana took nothing                    |
+| `took[ben]`          | `2`       | ben took two                        |
+| `keys(took)`         | `{ben}`   | everyone who took some              |
+| `len(took)`          | `1`       | how many of them?                   |
+| `without(took, ben)` | `{}`      | nobody is left                      |
+| `sum k in took: took[k]` | `2`   | all cookies that somebody took      |
+
+**Watch out:** `took[ana]` is an error while `ana` isn’t in the map, and so is `took[ana] += 1`. Ask `ana in took` first.
+
+If the keys are pairs with an id in them, as in `partial map (Kid, 1..2) to bool`, write `me.id` and not `me` in an actor, also with `in` and `without`: `(me.id, 1) in took`. A pair with the copy itself is another key, which the map never has.
+
+**Good to know:** the keys can also be `int` or lists of any length, because Qedo only looks at the keys that are there. [`qedo induct`](../checking.md#proofs-for-every-size), [`qedo export --tla`](../checking.md#a-second-opinion-from-tlc) and the simpler model of [`refines`](../checking.md#following-a-simpler-model) can’t work with partial maps yet. They tell you so. There you can write `map Kid to 1..3 or none`, with `none` for each key that is missing.
 
 ## Maybe nothing: `or none` {#optional}
 

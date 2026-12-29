@@ -11,6 +11,7 @@ mod fair_values;
 mod golden;
 mod json;
 mod mixed_types;
+mod partial_maps;
 mod promises;
 mod reduce;
 mod relies;

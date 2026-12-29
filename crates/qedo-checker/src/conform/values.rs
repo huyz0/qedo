@@ -6,7 +6,7 @@
 use super::jsonv::Json;
 use crate::ir::Model;
 use crate::sorted::{SortedMap as BTreeMap, SortedSet as BTreeSet};
-use crate::ty::{Misfit, Reach, Ty};
+use crate::ty::{Keys, Misfit, Reach, Ty};
 use crate::value::{Names, Sym, Value};
 use std::sync::Arc;
 
@@ -87,7 +87,7 @@ fn write(m: &Model, t: Option<&Ty>, v: &Value) -> Json {
         }
         Value::Map(entries) => {
             let (keys, of) = match t {
-                Some(Ty::Map(k, x)) => (Some(&**k), Some(&**x)),
+                Some(Ty::Map(k, x, _)) => (Some(&**k), Some(&**x)),
                 _ => (None, None),
             };
             let all = entries.iter();
@@ -159,7 +159,7 @@ pub fn describe(m: &Model, t: &Ty) -> Json {
         ),
         Ty::Set(x) => one("set", describe(m, x)),
         Ty::List(x, _) => one("list", describe(m, x)),
-        Ty::Map(k, v) => one("map", Json::Arr(vec![describe(m, k), describe(m, v)])),
+        Ty::Map(k, v, _) => one("map", Json::Arr(vec![describe(m, k), describe(m, v)])),
         Ty::Optional(x) => one("optional", describe(m, x)),
         Ty::Actor { .. } => s("actor"),
         // There is no set in it, so runners compare it as it is. `same_text`
@@ -188,7 +188,7 @@ fn within(t: &Ty, test: &dyn Fn(&Ty) -> bool) -> bool {
             Ty::Tuple(ts) => any(&mut ts.iter()),
             Ty::Either(e) => any(&mut e.types.iter()),
             Ty::Set(t) | Ty::List(t, _) | Ty::Optional(t) => within(t, test),
-            Ty::Map(k, v) => within(k, test) || within(v, test),
+            Ty::Map(k, v, _) => within(k, test) || within(v, test),
         }
 }
 
@@ -451,17 +451,21 @@ fn decode_raw(m: &Model, t: &Ty, j: &Json, unclear: &mut Option<Unclear>) -> Res
                 .map(|e| decode_raw(m, x, e, unclear))
                 .collect::<Result<BTreeSet<_>, _>>()?,
         ))),
-        (Ty::Map(k, x), Json::Obj(fields)) => {
+        (Ty::Map(k, x, some), Json::Obj(fields)) => {
             let mut keys = None;
             let mut out = BTreeMap::new();
             for (key, val) in fields {
                 let key = decode_key(m, k, key, &mut keys)?;
                 out.insert(key, decode_raw(m, x, val, unclear)?);
             }
+            // A map with all keys would lack one then.
+            if *some == Keys::Some && keys.is_none() && out.len() < fields.len() {
+                return Err(bad());
+            }
             Unclear::add(unclear, Unclear::of_keys(keys, k, out.len(), fields.len()));
             Ok(Value::from_map(out))
         }
-        (Ty::Map(k, x), Json::Arr(pairs)) => {
+        (Ty::Map(k, x, some), Json::Arr(pairs)) => {
             let mut keys = None;
             let mut out = BTreeMap::new();
             for p in pairs {
@@ -471,6 +475,10 @@ fn decode_raw(m: &Model, t: &Ty, j: &Json, unclear: &mut Option<Unclear>) -> Res
                 };
                 let key = decode_raw(m, k, key, &mut keys)?;
                 out.insert(key, decode_raw(m, x, val, unclear)?);
+            }
+            // A map with all keys would lack one then.
+            if *some == Keys::Some && keys.is_none() && out.len() < pairs.len() {
+                return Err(bad());
             }
             Unclear::add(unclear, Unclear::of_keys(keys, k, out.len(), pairs.len()));
             Ok(Value::from_map(out))

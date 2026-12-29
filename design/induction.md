@@ -339,6 +339,7 @@ It does not cover:
 - pools, and timers with a type that starts above 0 or leaves out a number on
   the way down to it
 - types like `0..3 or bool`, with values of several types
+- `partial map K to V`, and `without(m, k)` for a map
 - monitors, and with one in the model, `no step fails`
 - a second `for` in a map, or in a set where the values that it goes through
   have no known list, such as `{x for s in Sets for x in s}` with a variable

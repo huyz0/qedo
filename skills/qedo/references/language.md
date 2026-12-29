@@ -31,6 +31,7 @@ One model per `.qed` file. 4-space indentation (tabs rejected), `#` comments. To
 | `set of T` | `{}`, `{1, 2}` | each value once, no order |
 | `list of T max N` | `[]`, `[a, b]` | at most N long; `list of T` has any length, followed up to 1,000 items (then the result is incomplete); in `list of list of T max N`, `max` is for the inner list; `l[0]` is the first item |
 | `map K to V` | `{a: 0, b: 3}`, `map k in K: e`, `{k: 0 for k in K}` | total: every key of K has a value |
+| `partial map K to V` | `{}`, `{a: 0}` | some keys of K, or none; `m[k] = v` adds the key, `k in m` asks for it, `without(m, k)` takes it out; `m[k]` and `m[k] += 1` are errors while it is missing; for a key such as `(S, 0..1)` write `(me.id, 1)`, not `(me, 1)`, which is another key: an error to set, and never `in m`; K may be `int`; not yet in `qedo induct`, `qedo export --tla` and the simpler model of `refines` (write `map K to V or none` there) |
 | `T or none` | `none` or a T | optional |
 | `T or U`, `0..3 or Colour or none` | those of each type | one of several types; ask with `x in Colour` or `match`; `none` comes last; `or` binds to the nearest `set of`, `list of` or `map … to`, so write `(set of T) or U`; not yet in `qedo induct`; `qedo export --tla` takes names next to anything and records with different fields, but not `0..3 or bool`; the simpler model of `refines` takes no sets, lists, maps, tuples or `int` in such a type, also no records or messages with an `int` or a list without `max` |
 | an actor name, `A` | `A[1]`, `Clerk[ana]`, `me` | a reference to one copy |
@@ -88,7 +89,7 @@ Comprehensions look like Python: `{f(x) for x in S if P}`, `[x * 2 for x in l]`,
 | `first(l)`, `last(l)` | first or last list item; smallest or largest set element (error if empty) |
 | `rest(l)` | list without its first item |
 | `append(l, x)` | list with x added (error past `max`) |
-| `with(s, x)`, `without(s, x)` | set with x added or removed |
+| `with(s, x)`, `without(s, x)` | set with x added or removed; `without(m, k)` is a map without the key k |
 | `keys(m)`, `values(m)` | set of keys; list of values in key order |
 | `range(a, b)` | list `[a, …, b-1]` (half-open) |
 | `powerset(S)` | set of all subsets, of at most 16 values, or any number after `in` |

@@ -691,7 +691,7 @@ impl<'m> Writer<'m> {
             K::Binary(..) => false,
             K::Field(a, _) => is(a, &|t| matches!(t, Ty::Record(_) | Ty::Actor { .. }))?,
             K::Index(a, i) => match (ty(self, a)?, ty(self, i)?) {
-                (Some(Ty::Map(k, _)), Some(i)) => !self.may_misfit(&i, &k),
+                (Some(Ty::Map(k, _, _)), Some(i)) => !self.may_misfit(&i, &k),
                 _ => false,
             },
             // Checked where it is written.
@@ -1015,7 +1015,7 @@ impl<'m> Writer<'m> {
                     let bare = X::tight("", cur.ty.clone());
                     let key = self.element(bare, &i, span)?.s;
                     let known = match super::types::present(&cur.ty) {
-                        Ty::Map(k, _) => !self.may_misfit(&i.ty, k),
+                        Ty::Map(k, _, _) => !self.may_misfit(&i.ty, k),
                         Ty::Tuple(ts) => {
                             let fixed = i.s.parse::<usize>().is_ok_and(|n| n < ts.len());
                             if !fixed && ts.iter().any(|t| *t != ts[0]) {

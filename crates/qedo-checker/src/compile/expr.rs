@@ -1089,7 +1089,7 @@ impl Compiler<'_> {
                     PathStep::Index(_) => false,
                 })
             }
-            (Ty::Map(_, t) | Ty::List(t, _), PathStep::Index(_)) => self.reaches_copy(t, rest),
+            (Ty::Map(_, t, _) | Ty::List(t, _), PathStep::Index(_)) => self.reaches_copy(t, rest),
             (Ty::Tuple(ts), PathStep::Index(i)) => match &i.k {
                 K::Lit(Value::Int(i)) => ts
                     .get(*i as usize)

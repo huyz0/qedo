@@ -61,6 +61,7 @@ const CASES: Case[] = [
   { name: "none", value: { k: "none" } },
   { name: "grid of lists", value: list(list(en("a"), int(5)), list({ k: "none" }, en("b"))), hint: hint("grid", { a: "#eee", 5: "#111" }) },
   { name: "grid of maps", value: map([int(1), map([int(1), int(7)], [int(2), int(8)])], [int(2), map([int(1), int(9)])]), hint: hint("grid") },
+  { name: "grid of maps, one without keys", value: map([int(1), map([int(1), int(7)])], [int(2), { k: "set", items: [] }]), hint: hint("grid") },
   { name: "grid of pairs", value: map([at(1, 1), int(7)], [at(1, 2), int(8)], [at(2, 2), int(9)]), hint: hint("grid") },
   { name: "grid of maps with gaps", value: map([int(1), map([int(10), int(7)])], [int(2), map([int(2), int(8)], [int(10), int(9)])]), hint: hint("grid") },
   { name: "grid of pairs with gaps", value: map([tuple(int(1), en("c")), int(1)], [tuple(int(2), en("a")), int(2)], [tuple(int(2), en("b")), int(3)], [tuple(int(2), en("c")), int(4)]), hint: hint("grid") },
