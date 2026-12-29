@@ -108,6 +108,20 @@ pub struct Writer<'a> {
     pub depth: usize,
 }
 
+/// Which definitions something uses.
+#[derive(Default)]
+pub struct Uses {
+    names: HashSet<DefId>,
+    /// The definitions whose bodies are in it.
+    read: HashSet<DefId>,
+}
+
+impl Uses {
+    pub fn has(&self, def: DefId) -> bool {
+        self.names.contains(&def)
+    }
+}
+
 impl<'a> Writer<'a> {
     pub fn new(spec: &'a mut Spec, goal: Goal) -> Self {
         let mut marked = vec![false; spec.defs.len()];
@@ -141,9 +155,13 @@ impl<'a> Writer<'a> {
             Some(left) => self.left = left,
             None => {
                 let help = format!(
-                    "definitions with {} are written out where they are used, and here that makes \
-                     too much",
-                    self.goal.signs()
+                    "definitions with {} are written out where they are used{}, and here that \
+                     makes too much",
+                    self.goal.signs(),
+                    match self.goal {
+                        Goal::Time => "",
+                        Goal::Steps => ", and an `IF` in front of a condition is read for each arm",
+                    }
                 );
                 return self.problem(span, "this formula is too large for Qedo", &help);
             }
@@ -167,12 +185,12 @@ impl<'a> Writer<'a> {
     pub fn part(&mut self, term: &Term) -> Result<Part> {
         let mut part = term.clone();
         if !self.lets.is_empty() {
-            let mut uses = HashSet::new();
+            let mut uses = Uses::default();
             self.uses(term, &mut uses)?;
             for at in (0..self.lets.len()).rev() {
                 let defs = self.lets[at].clone();
                 self.spend(defs.len(), term.span)?;
-                if !defs.iter().any(|def| uses.contains(def)) {
+                if !defs.iter().any(|def| uses.has(*def)) {
                     continue;
                 }
                 for def in defs.iter() {
@@ -193,15 +211,14 @@ impl<'a> Writer<'a> {
     }
 
     /// Adds the definitions that `term` names, also in the `LET`s in it.
-    fn uses(&mut self, term: &Term, uses: &mut HashSet<DefId>) -> Result<()> {
+    pub fn uses(&mut self, term: &Term, uses: &mut Uses) -> Result<()> {
         let mut waiting = vec![term.clone()];
-        let mut count = 0;
         while let Some(term) = waiting.pop() {
-            count += 1;
+            self.spend(1, term.span)?;
             match &*term.kind {
-                TermKind::Use { def, .. } => drop(uses.insert(*def)),
+                TermKind::Use { def, .. } => drop(uses.names.insert(*def)),
                 TermKind::Let { defs, .. } => {
-                    for def in defs.iter() {
+                    for def in defs.iter().filter(|def| uses.read.insert(**def)) {
                         if let FlatBody::Term(body) = &self.spec.defs[def.at()].body {
                             waiting.push(body.clone());
                         }
@@ -211,10 +228,11 @@ impl<'a> Writer<'a> {
             }
             waiting.extend(term.kind.inside().into_iter().cloned());
         }
-        self.spend(count, term.span)
+        Ok(())
     }
 
-    fn uses_of(&mut self, def: DefId, uses: &mut HashSet<DefId>) -> Result<()> {
+    /// The same for the text of a definition. Nothing asks twice for one.
+    pub fn uses_of(&mut self, def: DefId, uses: &mut Uses) -> Result<()> {
         match &self.spec.defs[def.at()].body {
             FlatBody::Term(body) => {
                 let body = body.clone();
@@ -320,7 +338,18 @@ impl<'a> Writer<'a> {
         defs.iter().any(has_params)
     }
 
-    fn add_def(&mut self, def: Flat) -> DefId {
+    /// A copy of `def`, in which all names are new.
+    pub fn copy(&mut self, def: DefId, span: Span) -> Result<DefId> {
+        let file = place_of(self.spec, def).file;
+        let copies = Copier::new(self, &[], &[], file).let_defs(&[def], span)?;
+        Ok(copies[0])
+    }
+
+    pub fn is_marked_def(&self, def: DefId) -> bool {
+        self.marked[def.at()]
+    }
+
+    pub fn add_def(&mut self, def: Flat) -> DefId {
         let id = DefId(self.spec.defs.len() as u32);
         self.marked.push(false);
         self.spec.defs.push(def);
@@ -424,7 +453,7 @@ impl<'w, 'a> Copier<'w, 'a> {
             TermKind::Local(name, args) => {
                 let args = self.all(args)?;
                 match self.meaning(*name) {
-                    Some(meaning) => with_args(&meaning, args),
+                    Some(meaning) => with_args(&meaning, args, term.span),
                     None => TermKind::Local(*name, args),
                 }
             }
@@ -587,8 +616,8 @@ fn is_name(term: &Term) -> bool {
     }
 }
 
-/// `name` with `args`, which it does not have yet.
-fn with_args(name: &Term, args: Vec<Term>) -> TermKind {
+/// `name` with `args`, which it does not have yet. It stands at `span` then, maybe in another file.
+fn with_args(name: &Term, args: Vec<Term>, span: Span) -> TermKind {
     match &*name.kind {
         TermKind::Symbol(id, _) => TermKind::Symbol(*id, args),
         TermKind::Local(id, _) => TermKind::Local(*id, args),
@@ -598,7 +627,14 @@ fn with_args(name: &Term, args: Vec<Term>) -> TermKind {
             args,
         },
         TermKind::Op(op, operands) if operands.is_empty() => TermKind::Op(op, args),
-        TermKind::Op(op, operands) => TermKind::Op(op, operands.clone()),
+        TermKind::Op(op, operands) => {
+            let operands = operands.iter();
+            let operands = operands.map(|operand| match &*operand.kind {
+                TermKind::Symbol(id, args) => Term::new(TermKind::Symbol(*id, args.clone()), span),
+                _ => operand.clone(),
+            });
+            TermKind::Op(op, operands.collect())
+        }
         TermKind::Number(text) => TermKind::Number(text.clone()),
         TermKind::String(text) => TermKind::String(text.clone()),
         TermKind::Word(word) => TermKind::Word(word),

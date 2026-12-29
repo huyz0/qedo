@@ -3,6 +3,7 @@
 use qedo_tla::branches::{split, Branch, Item};
 use qedo_tla::flat::Spec;
 use qedo_tla::names::*;
+use qedo_tla::ops::OPS;
 use qedo_tla::time::{Part, Time};
 
 /// Takes the steps of the model and the actions of its promises apart and puts them together again.
@@ -23,6 +24,13 @@ fn join(branches: &[Branch]) -> Term {
         for item in branch.items.iter().rev() {
             match item {
                 Item::Part(Part { term, .. }) => items.insert(0, term.clone()),
+                Item::Fail(_) => {
+                    let texts = ["1".into(), "a".into()];
+                    let [number, text] = texts;
+                    let same = OPS.iter().find(|op| op.name == "=").unwrap();
+                    let sides = vec![new(TermKind::Number(number)), new(TermKind::String(text))];
+                    items.insert(0, new(TermKind::Op(same, sides)));
+                }
                 Item::Some(bounds) => {
                     let copy = |bound: &Bound| Bound {
                         names: bound.names.clone(),

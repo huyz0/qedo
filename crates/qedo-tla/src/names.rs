@@ -223,12 +223,17 @@ impl Term {
     /// right to left. So the reverse order has operands first. A row may be longer than the stack
     /// is deep, so walk over this list and not over the operands themselves.
     pub fn row(&self) -> Vec<&Term> {
+        self.row_with(&|_| true)
+    }
+
+    /// The same, but the operands of an operator only if `goes_on` says so for its name.
+    pub fn row_with(&self, goes_on: &dyn Fn(&str) -> bool) -> Vec<&Term> {
         let mut row = Vec::new();
         let mut waiting = vec![self];
         while let Some(term) = waiting.pop() {
             row.push(term);
             match &*term.kind {
-                TermKind::Op(_, operands) => waiting.extend(operands),
+                TermKind::Op(op, operands) if goes_on(op.name) => waiting.extend(operands),
                 TermKind::Index(base, _) | TermKind::Field(base, _) => waiting.push(base),
                 _ => {}
             }
