@@ -180,6 +180,11 @@ impl<'a> Writer<'a> {
                     match own.function.as_deref() {
                         Some(Function::Tuple(parts)) => int(parts.len() as i64),
                         Some(Function::Records(_)) => return Ok(self.no_value(found)),
+                        // Its keys may be others than `1..n`, and then it has no length.
+                        Some(Function::Map(..)) => {
+                            let list = self.list(list, NOTHING, at, env)?;
+                            call("len", vec![list.expect("it has functions").code])
+                        }
                         _ => call("len", vec![list.code]),
                     }
                 }
@@ -433,14 +438,25 @@ impl<'a> Writer<'a> {
             bind(&self.locals, g, "g", &[f], |g| {
                 let name = self.locals.fresh("k", &[f, g]);
                 let key = local(&name);
-                let value = choice(
-                    row(Op::In, key.clone(), f.clone()),
-                    index(f.clone(), key.clone()),
-                    index(g.clone(), key.clone()),
-                );
-                let keys = [f, g].map(|map| call("keys", vec![map.clone()]));
-                let [one, other] = keys;
-                let keys = row(Op::Union, one, other);
+                let one = |map: &Code| match &**map {
+                    Node::Map(items) if items.len() == 1 => Some(items[0].clone()),
+                    _ => None,
+                };
+                // One key does not need a map of its own.
+                let keys = |map: &Code| match one(map) {
+                    Some((key, _)) => Rc::new(Node::Set(vec![key])),
+                    None => call("keys", vec![map.clone()]),
+                };
+                let test = match one(f) {
+                    Some((own, _)) => row(Op::Equal, key.clone(), own),
+                    None => row(Op::In, key.clone(), f.clone()),
+                };
+                let [first, rest] = [f, g].map(|map| match one(map) {
+                    Some((_, value)) => value,
+                    None => index(map.clone(), key.clone()),
+                });
+                let value = choice(test, first, rest);
+                let keys = row(Op::Union, keys(f), keys(g));
                 Ok(each(Group::Map, Some(key), value, vec![over(&name, keys)]))
             })
         });

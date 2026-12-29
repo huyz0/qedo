@@ -1664,3 +1664,405 @@ action Next_3 (unfair):
     x += 1
 
 =====
+\* TLC: 81 states
+EXTENDS Integers, Sequences, FiniteSets, TLC
+CONSTANTS A, B, None
+VARIABLES took, seen, both
+vars == <<took, seen, both>>
+Kid == {A, B}
+Init == took = [k \in {} |-> 1] /\ seen = [p \in {} |-> 0] /\ both = [k \in {A} |-> None]
+Take(k) == /\ k \notin DOMAIN took
+           /\ took' = took @@ (k :> 1)
+           /\ UNCHANGED <<seen, both>>
+More(k) == /\ k \in DOMAIN took /\ took[k] < 2
+           /\ took' = [took EXCEPT ![k] = @ + 1]
+           /\ seen' = (<<k, took[k]>> :> took[k]) @@ seen
+           /\ both' = [x \in DOMAIN took |-> IF x = k THEN took[x] ELSE None]
+Lose(k) == /\ took' = [x \in DOMAIN took \ {k} |-> took[x]]
+           /\ took # took'
+           /\ UNCHANGED <<seen, both>>
+Miss(k) == /\ took' = [took EXCEPT ![k] = 2] /\ UNCHANGED <<seen, both>>
+Next == \E k \in Kid : Take(k) \/ More(k) \/ Lose(k) \/ Miss(k)
+Inv == /\ took \in UNION {[S -> 1..2] : S \in SUBSET Kid}
+       /\ \A p \in DOMAIN seen : p[2] = seen[p]
+       /\ Cardinality(DOMAIN took) <= 2
+       /\ (took = <<>>) = (DOMAIN took = {})
+\* cfg
+CONSTANTS A = A B = B None = None
+INIT Init
+NEXT Next
+INVARIANTS Inv
+CHECK_DEADLOCK FALSE
+-----
+type Names = A | B
+const Both_value = {None}
+
+var took: partial map Names to int = {}
+var seen: partial map (Names, int) to int = {}
+var both: partial map Names to int or Both_value = {k: None for k in {A}}
+
+def Kid = {A, B}
+
+action Take (unfair):
+    pick k from Kid
+    when k not in keys(took)
+    took = {k_2: took[k_2] if k_2 in took else 1 for k_2 in keys(took) | {k}}
+
+action More (unfair):
+    pick k from Kid
+    when k in keys(took)
+    when took[k] < 2
+    seen[(k, took[k])] = took[k]
+    both = {x: took[x] if x == k else None for x in keys(took)}
+    took = {k_2: took[k] + 1 if k_2 == k else took[k_2] for k_2 in keys(took)}
+
+action Lose (unfair):
+    pick k from Kid
+    let new_took = {x: took[x] for x in keys(took) - {k}}
+    when took != new_took
+    took = new_took
+
+action Miss (unfair):
+    pick k from Kid
+    took = {k_2: 2 if k_2 == k else took[k_2] for k_2 in keys(took)}
+
+expect "Inv": always (
+    (some S in powerset(Kid): took in maps(S, 1..2))
+    and (all p in keys(seen): p[1] == seen[p])
+    and len(keys(took)) <= 2
+    and (took == {}) == (keys(took) == {})
+)
+
+    deadlock off
+=====
+\* TLC: 670 states
+EXTENDS Integers, Sequences, FiniteSets, TLC
+CONSTANTS A, B
+VARIABLES log, deep, m
+Init == log = <<>> /\ deep = [k \in {A, B} |-> <<>>] /\ m \in [{A} -> 0..1] \cup [{A, B} -> 0..1]
+Grow == \E k \in {A, B}, n \in 1..2 :
+          /\ n \notin DOMAIN deep[k]
+          /\ deep' = [deep EXCEPT ![k] = (n :> <<n, k>>) @@ @]
+          /\ log' = (Cardinality(DOMAIN deep[k]) :> m) @@ log
+          /\ m' = m
+Change == \E k \in DOMAIN m : m' = [m EXCEPT ![k] = 1 - @] /\ UNCHANGED <<log, deep>>
+Next == Grow \/ Change
+Inv == \A n \in DOMAIN log : A \in DOMAIN log[n]
+\* cfg
+CONSTANTS A = A B = B
+INIT Init
+NEXT Next
+INVARIANTS Inv
+CHECK_DEADLOCK FALSE
+-----
+type Deep_value = A | B
+
+var log: partial map int to partial map Deep_value to int = {}
+var deep: map Deep_value to partial map int to (int, Deep_value) = {k: {} for k in {A, B}}
+var m: partial map Deep_value to int = any of maps({A}, 0..1) | maps({A, B}, 0..1)
+
+action Grow (unfair):
+    pick k from {A, B}
+    pick n from 1..2
+    when n not in keys(deep[k])
+    log[len(keys(deep[k]))] = m
+    deep[k][n] = (n, k)
+
+action Change (unfair):
+    pick k from keys(m)
+    m = {k_2: 1 - m[k] if k_2 == k else m[k_2] for k_2 in keys(m)}
+
+expect "Inv": always all n in keys(log): A in keys(log[n])
+
+    deadlock off
+=====
+\* TLC: stops
+EXTENDS Integers, TLC
+CONSTANTS A, B
+VARIABLES f
+Init == f = (A :> 0)
+Next == \/ f' = [f EXCEPT ![A] = (@ + 1) % 3]
+        \/ f' = (B :> f[A]) @@ f
+        \/ f[A] = 2 /\ f' = [f EXCEPT ![A] = f[B]]
+\* cfg
+CONSTANTS A = A B = B
+INIT Init
+NEXT Next
+-----
+type Names = A | B
+
+var f: partial map Names to int = {A: 0}
+
+action Next (unfair):
+    f = {k: (f[A] + 1) mod 3 if k == A else f[k] for k in keys(f)}
+
+action Next_2 (unfair):
+    f[B] = f[A]
+
+action Next_3 (unfair):
+    when f[A] == 2
+    f = {k: f[B] if k == A else f[k] for k in keys(f)}
+
+=====
+\* TLC: 1008 states
+EXTENDS Integers, TLC, Sequences
+CONSTANTS A, B
+VARIABLES f, g, r
+Init == /\ f \in [{"x"} -> 0..1] /\ g = <<>> /\ r = [in |-> <<>>, n |-> 0]
+Next == \/ \E s \in {"x", "y", "z"} : f' = (s :> 2) @@ f /\ UNCHANGED <<g, r>>
+        \/ \E s \in SUBSET {1, 3} : g' = [i \in s |-> i * i] /\ UNCHANGED <<f, r>>
+        \/ /\ r.n < 2 /\ UNCHANGED <<f, g>>
+           /\ r' = [r EXCEPT !.n = @ + 1, !.in = @ @@ (<<r.n, {r.n}>> :> g)]
+Inv == /\ g \in [DOMAIN g -> {1, 9}]
+       /\ DOMAIN g \subseteq {1, 3} /\ (3 \in DOMAIN g => g[3] = 9)
+       /\ \A k \in DOMAIN r.in : k[1] \in k[2]
+\* cfg
+CONSTANTS A = A B = B
+INIT Init
+NEXT Next
+INVARIANTS Inv
+-----
+type Names = x | y | z
+type In_n_2 = { in_: partial map (int, set of int) to partial map int to int, n: int }
+
+var f: partial map Names to int = any of maps({x}, 0..1)
+var g: partial map int to int = {}
+var r: In_n_2 = In_n_2 { in_: {}, n: 0 }
+
+action Next (unfair):
+    pick s from {x, y, z}
+    f[s] = 2
+
+action Next_2 (unfair):
+    pick s from powerset({1, 3})
+    g = {i: i * i for i in s}
+
+action Next_3 (unfair):
+    when r.n < 2
+    r = In_n_2 {
+        in_: {k: r.in_[k] if k in r.in_ else g for k in keys(r.in_) | {(r.n, {r.n})}},
+        n: r.n + 1
+    }
+
+expect "Inv": always (
+    g in maps(keys(g), {1, 9})
+    and keys(g) subset of {1, 3}
+    and (3 in keys(g) implies g[3] == 9)
+    and (all k in keys(r.in_): k[0] in k[1])
+)
+
+=====
+\* TLC: 4 states
+\* The loop that adds keys to `f[k]` may not use the name `k`.
+EXTENDS Integers, TLC
+CONSTANTS A, B
+VARIABLES f, g
+Init == f = [p \in {A, B} |-> (p :> 1)] /\ g = (A :> 5) @@ (B :> 6)
+Next == \E k \in {A, B} : /\ g' = g
+                         /\ f' = [f EXCEPT ![k] = @ @@ g]
+Inv == \A p \in {A, B} : f[p][p] = 1 /\ (f[p] = (p :> 1) \/ DOMAIN f[p] = {A, B})
+\* cfg
+CONSTANTS A = A B = B
+INIT Init
+NEXT Next
+INVARIANTS Inv
+-----
+type Names = A | B
+
+var f: map Names to partial map Names to int = {p: {p: 1} for p in {A, B}}
+var g: map Names to int = {A: 5, B: 6}
+
+action Next (unfair):
+    pick k from {A, B}
+    f[k] = {k_2: f[k][k_2] if k_2 in f[k] else g[k_2] for k_2 in keys(f[k]) | keys(g)}
+
+expect "Inv": always (
+    all p in {A, B}: f[p][p] == 1 and (f[p] == {p: 1} or keys(f[p]) == {A, B})
+)
+
+=====
+\* TLC: stops
+EXTENDS Integers, TLC, Sequences
+VARIABLES log
+Init == log = <<>>
+Next == \/ Len(log) < 2 /\ log' = (Len(log) + 1 :> 5) @@ log
+        \/ 1 \in DOMAIN log /\ log' = [i \in DOMAIN log \ {1} |-> log[i]]
+\* cfg
+INIT Init
+NEXT Next
+-----
+var log: partial map int to int = {}
+
+action Next (unfair):
+    when len([log[i] for i in 1..len(log)]) < 2
+    log[len([log[i] for i in 1..len(log)]) + 1] = 5
+
+action Next_2 (unfair):
+    when 1 in keys(log)
+    log = {i: log[i] for i in keys(log) - {1}}
+
+=====
+\* TLC: 12 states
+\* An empty function in one of two kinds of records.
+EXTENDS Integers, TLC
+CONSTANTS None
+VARIABLES m, f, k
+Init == m = [t |-> "p", log |-> <<>>] /\ f = (<<1, 1>> :> 1) /\ k = None
+Next == \/ m' = [t |-> "p", log |-> ("x" :> 1) @@ m.log] /\ UNCHANGED <<f, k>>
+        \/ m' = [t |-> "q", log |-> m.log, n |-> 1] /\ UNCHANGED <<f, k>>
+        \/ /\ \E s \in {<<1>>, <<1, 1>>, <<1, 1, 1>>} : s \in DOMAIN f /\ k' = f[s]
+           /\ f' = [f EXCEPT ![<<1, 1>>] = 2] /\ m' = m
+Inv == /\ m.log = <<>> \/ m.log = [x \in {"x"} |-> 1]
+       /\ \A y \in DOMAIN m : m[y] # None
+       /\ m \in [t : {"p"}, log : UNION {[S -> 0..1] : S \in {{"x"}, {}}}] \cup [t : {"q"}, log : UNION {[S -> 1..1] : S \in SUBSET {"x"}}, n : Nat]
+\* cfg
+CONSTANTS None = None
+INIT Init
+NEXT Next
+INVARIANTS Inv
+-----
+const Keys = {(1, 1)}
+type M_value = p | q
+const Names = {x}
+const K_value = {None}
+type Names_2 = log_name | t_name | n_name
+type Log_n_t = { log: partial map Names to int, n: int, t: M_value }
+type Log_t_2 = { log: partial map Names to int, t: M_value }
+
+var m: Log_n_t or Log_t_2 = Log_t_2 { log: {}, t: p }
+var f: map Keys to int = {(1, 1): 1}
+var k: int or K_value = None
+
+# ends the run with a mistake
+def no_value = first([])
+
+action Next (unfair):
+    m = Log_t_2 {
+        log: {k_2: 1 if k_2 == x else m.log[k_2] for k_2 in {x} | keys(m.log)},
+        t: p
+    }
+
+action Next_2 (unfair):
+    m = Log_n_t { log: m.log, n: 1, t: q }
+
+action Next_3 (unfair):
+    pick s from {[1], [1, 1], [1, 1, 1]}
+    when s in {[x_2[0], x_2[1]] for x_2 in keys(f)}
+    k = f[(s[0], s[1]) if len(s) == 2 else no_value]
+    f[(1, 1)] = 2
+
+expect "Inv": always (
+    (m.log == {} or m.log == {x_2: 1 for x_2 in {x}})
+    and (all y in ({log_name, n_name, t_name} if m.t == q else {log_name, t_name}): true)
+    and (
+        (some S in powerset({x}): m.log in maps(S, 1..1)) and m.n >= 0 if m.t == q
+        else m.t == p and (some S in {{x}, {}}: m.log in maps(S, 0..1))
+    )
+)
+
+=====
+\* TLC: 12 states
+\* `r` is no record at first, and `None` is no place of `q`.
+EXTENDS Integers, TLC
+CONSTANTS A, None
+VARIABLES r, q, n
+Init == r = <<>> /\ q = (1 :> 0) /\ n = None
+Next == \/ r' = [data |-> [x \in {A} |-> 0], id |-> 1] /\ UNCHANGED <<q, n>>
+        \/ r # <<>> /\ r' = [r EXCEPT !.data = [x \in {} |-> 0]] /\ UNCHANGED <<q, n>>
+        \/ n # 1 /\ n' = 1 /\ q' = q /\ r' = r
+        \/ n = 1 /\ q' = [q EXCEPT ![n] = (@ + 1) % 3] /\ n' = n /\ r' = r
+Inv == n = None => q = [q EXCEPT ![2] = 5] /\ q[1] = 0
+\* cfg
+CONSTANTS A = A None = None
+INIT Init
+NEXT Next
+INVARIANTS Inv
+-----
+type Names = data_name | id_name
+const Names_2 = {A}
+const N_value = {None}
+
+var r: partial map Names to int or (partial map Names_2 to int) = {}
+var q: list of int = [{1: 0}[i] for i in 1..len({1: 0})]
+var n: int or N_value = None
+
+action Next (unfair):
+    r = {data_name: {x: 0 for x in {A}}, id_name: 1}
+
+action Next_2 (unfair):
+    when r != {}
+    r = {k: {} if k == data_name else r[k] for k in keys(r)}
+
+action Next_3 (unfair):
+    when n != 1
+    n = 1
+
+action Next_4 (unfair):
+    when n == 1
+    q = [(q[n - 1] + 1) mod 3 if i + 1 == n else q[i] for i in range(0, len(q))]
+
+expect "Inv": always (
+    n == None implies q == [5 if i == 1 else q[i] for i in range(0, len(q))] and q[0] == 0
+)
+
+=====
+\* TLC: 88 states
+\* Only the first of these changes is one new key. The keys of `h` are of two kinds.
+EXTENDS Integers, TLC
+CONSTANTS A, B, None
+VARIABLES f, g, y, h
+Init == f = (B :> 0) /\ g = (A :> 1) /\ y = A /\ h = <<>>
+Rest == UNCHANGED <<g, y, h>>
+Next == \/ f' = [x \in {A} \cup DOMAIN f |-> IF x = A THEN 5 ELSE f[x]] /\ Rest
+        \/ B \in DOMAIN f /\ f' = [x \in {A} \cup DOMAIN f |-> IF x = B THEN 6 ELSE f[B]] /\ Rest
+        \/ B \in DOMAIN f /\ f' = [x \in {A} \cup DOMAIN g |-> IF x = A THEN 7 ELSE f[x]] /\ Rest
+        \/ DOMAIN f = {B} /\ f' = [x \in {A} \cup DOMAIN f |-> IF x = A THEN 8 ELSE g[A]] /\ Rest
+        \/ y = A /\ f' = [x \in {A} \cup DOMAIN f |-> IF y = A THEN 9 ELSE f[x]] /\ Rest
+        \/ A \in DOMAIN f /\ f' = [x \in {A} \cup DOMAIN f |-> IF x = A THEN f[x] % 3 ELSE f[x]] /\ Rest
+        \/ \E k \in {1, None} : h' = (k :> 1) @@ h /\ UNCHANGED <<f, g, y>>
+Inv == \A k \in DOMAIN h : k = None \/ k = 1
+\* cfg
+CONSTANTS A = A B = B None = None
+INIT Init
+NEXT Next
+INVARIANTS Inv
+-----
+const Keys = {A}
+type Y_value = A | B
+const Names = {None}
+
+var f: partial map Y_value to int = {B: 0}
+var g: map Keys to int = {A: 1}
+var y: Y_value = A
+var h: partial map (int or Names) to int = {}
+
+action Rest (unfair):
+    f[A] = 5
+
+action Rest_2 (unfair):
+    when B in keys(f)
+    f = {x: 6 if x == B else f[B] for x in {A} | keys(f)}
+
+action Rest_3 (unfair):
+    when B in keys(f)
+    f = {x: 7 if x == A else f[x] for x in {A} | keys(g)}
+
+action Rest_4 (unfair):
+    when keys(f) == {B}
+    f = {x: 8 if x == A else g[A] for x in {A} | keys(f)}
+
+action Rest_5 (unfair):
+    when y == A
+    f = {x: 9 if y == A else f[x] for x in {A} | keys(f)}
+
+action Rest_6 (unfair):
+    when A in keys(f)
+    f = {x: f[x] mod 3 if x == A else f[x] for x in {A} | keys(f)}
+
+action Next (unfair):
+    pick k from {1, None}
+    h[k] = 1
+
+expect "Inv": always all k in keys(h): k == None or k == 1
+
+=====
