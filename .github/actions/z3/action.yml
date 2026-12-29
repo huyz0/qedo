@@ -1,0 +1,22 @@
+name: Z3
+description: >
+  Installs the version of Z3 that crates/qedo-checker/z3.txt names, and puts it
+  on PATH.
+
+inputs:
+  path:
+    description: Whether to put it on PATH. It is in $RUNNER_TEMP/z3 either way.
+    default: "true"
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        ON_PATH: ${{ inputs.path }}
+      run: |
+        python3 "$GITHUB_WORKSPACE/tools/z3/z3.py" install "$RUNNER_TEMP/z3"
+        "$RUNNER_TEMP/z3/z3" --version
+        if [ "$ON_PATH" = true ]; then
+          echo "$RUNNER_TEMP/z3" >> "$GITHUB_PATH"
+        fi
