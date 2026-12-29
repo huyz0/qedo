@@ -259,7 +259,7 @@ impl<'a> Conditioner<'a> {
                 Shape::One(key, of) => Shape::Map(key, of, Box::new(shape(value))),
                 _ => Shape::Other,
             },
-            TypeKind::List { .. } | TypeKind::Tuple(_) => Shape::Other,
+            TypeKind::List { .. } | TypeKind::Tuple(_) | TypeKind::Either(_) => Shape::Other,
         }
     }
 

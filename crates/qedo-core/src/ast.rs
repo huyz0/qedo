@@ -418,6 +418,9 @@ pub enum TypeKind {
     },
     /// `T or none`
     Optional(Box<TypeExpr>),
+    /// `T or U`, for two or more types. With `none` among them, this is inside
+    /// of an [`TypeKind::Optional`].
+    Either(Vec<TypeExpr>),
 }
 
 // ---------------------------------------------------------------------------

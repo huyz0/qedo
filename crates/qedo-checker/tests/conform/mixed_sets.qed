@@ -1,0 +1,24 @@
+# A log cannot say whether `[0, 1]` is the set or the tuple.
+model "Mixed sets"
+
+type Colour = red | blue
+type Pair = (0..1, 0..1)
+type Unclear = (set of 0..1) or Pair
+const Both = {(0, 1), [0, 1], [1]}
+
+var a: Unclear or bool = false
+var b: set of Unclear = {}
+var c: (list of Unclear max 1) or none = none
+# `red` leaves only the pair.
+var d: (Unclear, 0..1) or (Pair, Colour) or none = none
+var e: Both = [1]
+var f: map Colour to Both = map k in Colour: [1]
+var g: (Unclear, 0..1) = ({}, 0)
+var h: map Both to bool = map k in Both: false
+
+action change:
+    when d == none
+    d = ((0, 1), red)
+
+check:
+    deadlock off

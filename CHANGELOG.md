@@ -15,6 +15,7 @@ If you used the repository before this release, these names, results and rules c
 
 ### Verdicts that were wrong
 
+- The empty map and the empty set are equal inside other values too: `[{}] == [m]` holds for an empty map `m`. Only `{} == m` did. A step that put `{}` into a tuple of a constant set could stop with an error, although the set had that value. `m - m` is `{}` now, where it was an error. `qedo export --tla` writes `{}` as the empty map wherever a map belongs.
 - A run may now stop for good where only unfair steps are possible: `(unfair)` steps, all steps of a `may pause` actor, crashes, restarts, and losing or duplicating a message. The checker used to force one of them, so rules such as `eventually x` could wrongly pass. If such a rule now fails with "nothing more happens", make the step that must happen fair, or change the rule. Rules with `eventually`, `leads to`, `until`, `next` or `pending when` can change. Rules about single states or steps, state counts and deadlock checks give the same results as before.
 - These rules, and `(progress)`, no longer fail because of a fair step that leaves the `int` range or hits an error. The checker took that step as impossible, so it reported runs that stay there or go round without it.
 - A `possible` rule or a scenario no longer fails when it was not found in a check that explored only a part, for example because of a time limit. The result is now undecided, and `qedo check` exits 3.
@@ -70,6 +71,8 @@ If you used the repository before this release, these names, results and rules c
 
 ### Mistakes that are now errors
 
+- `qedo verify` refuses a logged tuple with too many values and a logged record or message with a field that its type does not have, such as `[1,0,1]` for `(0..1, 0..1)`. It used to skip what is too much. For a variant without fields, such as `Empty`, it reads `"Empty"`, and `{"Empty": …}` with `{}`, `[]` or `null`.
+- `qedo verify` stops (exit 2) at a value that can be two values of a constant set, such as `[0,1]` for `{(0, 1), [0, 1]}`. It used to take the first. `qedo tests` refuses parameters and variables that have two values with the same text, and maps with two such keys.
 - `qedo verify` refuses an event with more than one of `step`, `init` and `end`. `init` used to win. `end` is new: a record that already had a field of that name in its `qedo` object needs another name for it.
 - `qedo verify` refuses a run in which two events have the same `seq` or only some steps have one (exit 2). It used to guess the order, so a correct run could fail and a wrong one pass. Share one tracer in a run, and name the runs if a log holds several. An `init` event may go without `seq`: it comes before the numbered steps.
 - Comparisons that can never be true (`light == 3`), and patterns that never match (`on Pong` from a channel that only carries `Ping`).
@@ -89,6 +92,8 @@ If you used the repository before this release, these names, results and rules c
 
 ### Added
 
+- A type can be one of several: `var order: Flavour or 1..3 or none`. Any types can stand side by side, also inside sets, lists, maps, messages and parameters. It works in `qedo check`, `verify`, the editor and Studio. `qedo induct`, `qedo export --tla` and the simpler model of `refines` do not support it yet and say so. `qedo tests` refuses such types with a set in them, and two values that a test would write the same way, such as `[1, 2]` and `(1, 2)`.
+- The editor in Studio suggests `or` after a type, and types after `or`, `set of`, `list of` and `to`.
 - Symmetry reduction also works for names, as in `type Flavour = chocolate | lemon` or `const Acceptors = {a1, a2, a3}`: states that differ only in which of these names is which are checked once, if nothing in the model tells them apart. The results stay the same, unless a note already says that `ignore` can hide or invent failures. The number of states can be smaller than before, and the note about symmetry says if not all of these states could be left out. Each step of a run in `qedo check --json` has `at`, the number of its state in the graph. `symmetry off` checks every state. A definition that compares numbers, such as `def low(a: int, b: int) = a < b`, no longer switches it off for everything: what counts is the values that it is called with.
 - `ignore all but (x, y mod 2)` in `check:` says what tells states apart, as TLA+'s `VIEW` does. All other variables, also those of actors, are left out. A note names the variables that a step or rule reads, if it is not plain to see that they are kept as a whole. `qedo export --tla` writes it as a `VIEW`. `ignore` without a value is an error; it did nothing before.
 - A deadlock now says what each one waits for: ``Phil[1] at take_second waits for `free(right(me))` (line 12), but holder[2] = Phil[2] since step 2 (Phil[2])``. If every value in the lines of some copies is about the next one in a circle, a last line names them. In `qedo check --json`, these lines are `waiting` in the trace. `explore` of `qedo mcp`, the Inspector in Studio, the VS Code extension and `QedoViewer` of `@qedo/react` show them too.

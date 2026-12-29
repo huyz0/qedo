@@ -184,12 +184,12 @@ here, so a mistake in them shows only in that check.
 Its `explore only where`, `max depth` and the other lines that end a search
 early do not count: a step is one of its steps wherever it could happen.
 
-It cannot have channels, timers, pools, `use` or its own `refines`, and an actor
-that may crash cannot have variables or a process. If a loop ends in a `match`
-where each case ends the step, one case must take everything, or the value must
-be a variable whose type is not a constant. Only then is it clear if a pass
-needs a step of its own at the end. The command names the line that it cannot
-translate.
+It cannot have types like `0..3 or bool`, channels, timers, pools, `use` or its
+own `refines`, and an actor that may crash cannot have variables or a process.
+If a loop ends in a `match` where each case ends the step, one case must take
+everything, or the value must be a variable whose type is not a constant. Only
+then is it clear if a pass needs a step of its own at the end. The command names
+the line that it cannot translate.
 
 The `always` and `never` rules of the simpler model appear as rules of the
 detailed one, with the file in parentheses. They follow from the other two, and

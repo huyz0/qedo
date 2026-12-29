@@ -13,6 +13,8 @@ Person == {"ana", "ben"}
 VARIABLES e, m, msg, x, said, pc
 vars == <<e, m, msg, x, said, pc>>
 
+no_entries == {}
+
 TypeOK ==
     /\ e \in SUBSET (0..2)
     /\ m \in [0..1 -> 0..1]
@@ -74,7 +76,8 @@ step_in_an_if == TypeOK => ~(pc = "inside")
 \* map with a filter
 map_with_a_filter == [k \in {k \in {0, 1}: k = 1} |-> 1] = (1 :> 1)
 
-\* Left out: "an empty map is the empty set": this mixes different kinds of values, which TLA+ tools cannot compare.
+\* an empty map is the empty set
+an_empty_map_is_the_empty_set == no_entries = {} /\ {} = no_entries /\ e \ no_entries = e
 ======================================================
 
 ---- values.cfg
@@ -86,6 +89,7 @@ INVARIANT empty_is_empty
 INVARIANT a_full_map_is_not_empty
 INVARIANT variant_field
 INVARIANT map_with_a_filter
+INVARIANT an_empty_map_is_the_empty_set
 
 ---- values_step_in_an_if.cfg: step in an if
 SPECIFICATION Spec
@@ -93,5 +97,3 @@ CONSTANT none = none
 CHECK_DEADLOCK FALSE
 CONSTRAINT TypeOK
 INVARIANT step_in_an_if
-
----- left out: an empty map is the empty set: this mixes different kinds of values, which TLA+ tools cannot compare

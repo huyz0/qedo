@@ -1,7 +1,7 @@
 //! Steps with the arguments that lead to them. The graph keeps only which
 //! action was taken, so the arguments are found by running the action again.
 
-use super::{encode, real_edges, Json, Path, Taken};
+use super::{encode, real_edges, same_text, Json, Path, Taken};
 use crate::exec::{call, Outcome};
 use crate::explore::{Edge, Graph};
 use crate::fxhash::FxHashMap;
@@ -63,6 +63,22 @@ pub fn different_names(m: &Model, u: usize) -> Result<(), String> {
         )),
         None => Ok(()),
     }
+}
+
+/// Refuses a parameter with two values that a test writes the same way.
+pub fn different_values(m: &Model, u: usize) -> Result<(), String> {
+    for (name, values) in parameters(m, u) {
+        if let Some((a, b, text)) = same_text(m, None, values) {
+            return Err(format!(
+                "{}: a test writes {} and {} in `{name}` the same way, as {text}. \
+                 Give them actions of their own",
+                m.units[u].name,
+                m.show(&a),
+                m.show(&b)
+            ));
+        }
+    }
+    Ok(())
 }
 
 impl<'a> Calls<'a> {

@@ -27,6 +27,8 @@ pub enum Value {
     Record(Arc<Vec<(Sym, Value)>>),
     Set(Arc<BTreeSet<Value>>),
     List(Arc<Vec<Value>>),
+    /// A map with at least one key. The empty map is the empty set, `{}`:
+    /// [`Value::from_map`] and [`Value::map`] give that.
     Map(Arc<BTreeMap<Value, Value>>),
 }
 
@@ -58,7 +60,15 @@ impl Value {
     }
 
     pub fn map(items: impl IntoIterator<Item = (Value, Value)>) -> Value {
-        Value::Map(Arc::new(items.into_iter().collect()))
+        Value::from_map(items.into_iter().collect())
+    }
+
+    /// The map with these entries, which is `{}` without any.
+    pub fn from_map(entries: BTreeMap<Value, Value>) -> Value {
+        match entries.is_empty() {
+            true => Value::empty_set(),
+            false => Value::Map(Arc::new(entries)),
+        }
     }
 
     pub fn empty_set() -> Value {

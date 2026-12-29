@@ -461,7 +461,7 @@ pub fn initial_values(
     };
     let mut out = Vec::with_capacity(raw.len());
     for v in raw {
-        let v = slot.ty.coerce(v, &key);
+        let v = slot.ty.coerce(v, &key, m.either.is_some());
         if let Err(misfit) = slot.ty.check(&v, m.settings.reach) {
             let span = match init {
                 Init::Value(e) | Init::AnyOf(e) => e.span,

@@ -6,7 +6,7 @@
 
 use super::events::{self, Event, Kind, Runs};
 use super::jsonv::Json;
-use super::values::decode;
+use super::values::{decode, Unread};
 use crate::exec::{successors, Outcome};
 use crate::explore::{self, State, Trace, TraceStep};
 use crate::fxhash::FxHashSet;
@@ -49,6 +49,8 @@ pub enum Conformance {
     Breaks(Deviation),
     /// Every event fits the model, but some may be missing.
     Incomplete(String),
+    /// An event has a value that can mean two things.
+    Unclear(Deviation),
     /// Could not be decided (too many matching states).
     Unknown(String),
 }
@@ -104,6 +106,8 @@ struct Target {
     units: Vec<u32>,
     label: Option<u32>,
     observed: Vec<(usize, Value, Json)>,
+    /// The first value that can mean two things. It is not in `observed`.
+    unclear: Option<String>,
     what: String,
 }
 
@@ -155,8 +159,9 @@ impl<'a> Checker<'a> {
         let mut outcome = Conformance::Conforms;
         for (i, e) in events.iter().enumerate() {
             checked = i + 1;
+            let unclear;
             match self.event(&layer, e, i.checked_sub(1).map(|p| &events[p])) {
-                Ok(next) => layer = next,
+                Ok(next) => (layer, unclear) = next,
                 Err(o) => {
                     outcome = o;
                     break;
@@ -171,6 +176,17 @@ impl<'a> Checker<'a> {
                         reason: format!("it breaks \"{name}\""),
                     });
                 }
+            }
+            if let Some(reason) = unclear {
+                if outcome == Conformance::Conforms {
+                    outcome = Conformance::Unclear(Deviation {
+                        file: e.file,
+                        line: e.line,
+                        event: describe_event(e),
+                        reason,
+                    });
+                }
+                break;
             }
         }
         if self.opts.complete && outcome == Conformance::Conforms {
@@ -241,6 +257,7 @@ impl<'a> Checker<'a> {
                 "the run follows the model, but at {} {}",
                 d.event, d.reason
             )),
+            Conformance::Unclear(d) => Some(d.reason.clone()),
             Conformance::Incomplete(why) | Conformance::Unknown(why) => Some(why.clone()),
         };
         Trace {
@@ -251,13 +268,14 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// Checks one event; returns the states that agree with it.
+    /// Checks one event; returns the states that agree with it, and what is
+    /// unclear about it. That counts only if nothing is wrong for sure.
     fn event(
         &mut self,
         layer: &[usize],
         e: &Event,
         before: Option<&Event>,
-    ) -> Result<Vec<usize>, Conformance> {
+    ) -> Result<(Vec<usize>, Option<String>), Conformance> {
         let deviate = |what: &str, reason: String| {
             Conformance::Deviates(Deviation {
                 file: e.file,
@@ -292,7 +310,7 @@ impl<'a> Checker<'a> {
                     format!("no initial state of the model fits: {diff}"),
                 ));
             }
-            return Ok(kept);
+            return Ok((kept, t.unclear));
         }
         let layer = self.unlogged(layer)?;
         if e.kind == Kind::End {
@@ -308,7 +326,7 @@ impl<'a> Checker<'a> {
                     format!("no logged step explains the last state: {diff}"),
                 ));
             }
-            return Ok(kept);
+            return Ok((kept, t.unclear));
         }
         // Every way the named step can happen from a matching state.
         let mut next = Vec::new();
@@ -354,11 +372,12 @@ impl<'a> Checker<'a> {
             return Err(deviate(&t.what, format!("after this step {diff}")));
         }
         if let Some(step) = e.step() {
-            if kept.iter().all(|n| self.hides_change(*n, &t.observed)) {
+            let hides = |n: &usize| self.hides_change(*n, &t.observed);
+            if t.unclear.is_none() && kept.iter().all(hides) {
                 self.blind.push(step.to_string());
             }
         }
-        Ok(self.dedupe(kept))
+        Ok((self.dedupe(kept), t.unclear))
     }
 
     /// An invariant that every state in the layer breaks.
@@ -510,6 +529,7 @@ impl<'a> Checker<'a> {
         };
         let who = owner.map(|(a, c)| m.actor_copy(a, c));
         let mut observed = Vec::new();
+        let mut unclear = None;
         for (key, j) in &e.state {
             let slot = m
                 .slots
@@ -520,7 +540,14 @@ impl<'a> Checker<'a> {
                     m.slots.iter().position(|s| s.name == own)
                 })
                 .ok_or_else(|| format!("the model has no variable `{key}`"))?;
-            let v = decode(m, &m.slots[slot].ty, j).map_err(|why| format!("`{key}`: {why}"))?;
+            let v = match decode(m, &m.slots[slot].ty, j) {
+                Ok(v) => v,
+                Err(Unread::Other(why)) => return Err(format!("`{key}`: {why}")),
+                Err(Unread::Several(why)) => {
+                    unclear = unclear.or(Some(format!("`{key}`: {why}")));
+                    continue;
+                }
+            };
             observed.push((slot, v, j.clone()));
         }
         let what = describe_event(e);
@@ -529,6 +556,7 @@ impl<'a> Checker<'a> {
                 units: vec![],
                 label: None,
                 observed,
+                unclear,
                 what,
             });
         };
@@ -575,6 +603,7 @@ impl<'a> Checker<'a> {
             units,
             label,
             observed,
+            unclear,
             what,
         })
     }
@@ -647,21 +676,29 @@ pub fn blind_steps(results: &[RunResult]) -> Option<String> {
 pub fn render(m: &Model, files: &[String], results: &[RunResult]) -> String {
     use std::fmt::Write as _;
     let mut out = String::new();
-    let bad = results
-        .iter()
-        .filter(|r| r.outcome != Conformance::Conforms)
-        .count();
+    let (mut failed, mut open) = (0, 0);
+    for r in results {
+        match r.outcome {
+            Conformance::Conforms => {}
+            Conformance::Unclear(_) | Conformance::Unknown(_) => open += 1,
+            Conformance::Deviates(_) | Conformance::Breaks(_) | Conformance::Incomplete(_) => {
+                failed += 1;
+            }
+        }
+    }
+    let says = match (failed, open) {
+        (0, 0) => "all conform to the model".to_string(),
+        (_, 0) => format!("{failed} failed"),
+        (0, _) => format!("{open} not to the end"),
+        _ => format!("{failed} failed, {open} not to the end"),
+    };
     let runs = if results.len() == 1 { "run" } else { "runs" };
     let _ = writeln!(
         out,
         "{}: {} {runs} checked, {}",
         m.name,
         results.len(),
-        if bad == 0 {
-            "all conform to the model".to_string()
-        } else {
-            format!("{bad} failed")
-        }
+        says
     );
     for r in results {
         let name = match &r.run {
@@ -701,6 +738,14 @@ pub fn render(m: &Model, files: &[String], results: &[RunResult]) -> String {
                     r.events
                 );
             }
+            Conformance::Unclear(d) => {
+                let (file, line) = (&files[d.file], d.line);
+                let _ = writeln!(
+                    out,
+                    "  ? {name} could not be checked beyond {file} line {line}: {}",
+                    d.reason
+                );
+            }
             Conformance::Unknown(why) => {
                 let _ = writeln!(
                     out,
@@ -732,6 +777,7 @@ pub fn report(m: &Model, results: &[RunResult]) -> crate::Report {
                     Conformance::Deviates(_) | Conformance::Breaks(_) => {
                         Verdict::Fails(r.trace.clone())
                     }
+                    Conformance::Unclear(d) => Verdict::Unknown(d.reason.clone()),
                     Conformance::Incomplete(why) | Conformance::Unknown(why) => {
                         Verdict::Unknown(why.clone())
                     }

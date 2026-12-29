@@ -1077,6 +1077,7 @@ impl Compiler<'_> {
         };
         match (t, step) {
             (Ty::Optional(t), _) => self.reaches_copy(t, path),
+            (Ty::Either(e), _) => e.types.iter().any(|t| self.reaches_copy(t, path)),
             (Ty::Actor { actor, .. }, PathStep::Field(f)) => has(*actor, f),
             // Any copy inside these values may be the one.
             (Ty::OneOf(s), _) => {
@@ -1192,7 +1193,9 @@ impl Compiler<'_> {
                         });
                     }
                     lv.open |= match ty {
-                        Some(Ty::OneOf(_)) | None => self.may_reach_copy(cx, &lv, sym),
+                        Some(Ty::OneOf(_) | Ty::Either(_)) | None => {
+                            self.may_reach_copy(cx, &lv, sym)
+                        }
                         Some(_) => false,
                     };
                     lv.path.push(PathStep::Field(sym));
@@ -1642,6 +1645,7 @@ fn is_number(t: &Ty) -> bool {
     match t {
         Ty::Int | Ty::Range(..) => true,
         Ty::OneOf(s) => s.iter().all(|v| matches!(v, Value::Int(_))),
+        Ty::Either(e) => e.types.iter().all(is_number),
         _ => false,
     }
 }
@@ -1650,7 +1654,12 @@ fn is_number(t: &Ty) -> bool {
 /// checked sizes it may have others.
 fn may_vary(t: &Ty) -> bool {
     let mixes = |v: &Value| matches!(v, Value::Int(_) | Value::Actor(..));
-    matches!(infer::present(t.clone()), Ty::OneOf(s) if s.iter().any(mixes))
+    match t {
+        Ty::Optional(t) => may_vary(t),
+        Ty::OneOf(s) => s.iter().any(mixes),
+        Ty::Either(e) => e.types.iter().any(may_vary),
+        _ => false,
+    }
 }
 
 #[test]

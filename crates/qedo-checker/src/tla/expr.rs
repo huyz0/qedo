@@ -335,7 +335,6 @@ impl Writer<'_> {
             Value::List(l) => {
                 format!("<<{}>>", all(&mut l.iter()))
             }
-            Value::Map(kvs) if kvs.is_empty() => "<<>>".into(),
             Value::Map(kvs) => {
                 let pairs: Vec<(X, X)> = kvs
                     .iter()
@@ -517,7 +516,10 @@ impl Writer<'_> {
         match self.known_expr(e, cx, want) {
             // It may be fine once all types are known, in the next round.
             Err(_) if self.guessed => Ok(X::tight("none", nothing())),
-            x => x,
+            x => Ok(match want {
+                Some(t) => self.as_map(&x?, t),
+                None => x?,
+            }),
         }
     }
 
@@ -2318,6 +2320,7 @@ impl Writer<'_> {
     pub fn set_of(&mut self, t: &Ty) -> Option<X> {
         let set = |s: String, level| X::new(s, level, Ty::Set(Box::new(nothing())));
         Some(match t {
+            Ty::Either(_) => return None,
             Ty::Bool => set("BOOLEAN".into(), TIGHT),
             Ty::Int => set("Int".into(), TIGHT),
             Ty::Range(lo, hi) => set(format!("{}..{}", whole(*lo), whole(*hi)), OPERATOR),

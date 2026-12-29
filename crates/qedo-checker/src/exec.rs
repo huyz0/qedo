@@ -874,7 +874,7 @@ fn initial_values(m: &Model, a: u32, c: u32, var: u32) -> R<Vec<Value>> {
     match &v.init {
         Init::Value(e) => {
             let x = eval(&env, e, &mut frame)?;
-            Ok(vec![v.ty.coerce(x, &key_fn(m))])
+            Ok(vec![v.ty.coerce(x, &key_fn(m), m.either.is_some())])
         }
         Init::Any => {
             v.ty.values()
@@ -885,7 +885,7 @@ fn initial_values(m: &Model, a: u32, c: u32, var: u32) -> R<Vec<Value>> {
             let all = elements(&env, &x, e.span)?;
             Ok(all
                 .into_iter()
-                .map(|x| v.ty.coerce(x, &key_fn(m)))
+                .map(|x| v.ty.coerce(x, &key_fn(m), m.either.is_some()))
                 .collect())
         }
     }
@@ -1679,6 +1679,11 @@ impl Run<'_> {
                         }
                     }
                 }
+                (PathStep::Index(_), Some(k), Value::Set(s)) if s.is_empty() => {
+                    let shown = self.m.show(k);
+                    let message = format!("{shown} is not a key of this map");
+                    return Err(EvalError::new(span, message));
+                }
                 (_, _, other) => {
                     let shown = self.m.show(other);
                     return Err(EvalError::new(
@@ -1740,14 +1745,15 @@ impl Run<'_> {
             }
             text
         };
-        // A part of a value from a constant set has no type of its own: the
-        // whole value, found after this many steps, must be in the set.
+        // A part of a value from a constant set, or of a type like
+        // `A or B`, has no type of its own: the whole value, found after this
+        // many steps, must be one of the set or type.
         let mut whole = None;
         for (i, (p, k)) in path.iter().zip(keys).enumerate() {
             while let Ty::Optional(t) = ty {
                 ty = t;
             }
-            if let Ty::OneOf(_) = ty {
+            if let Ty::OneOf(_) | Ty::Either(_) = ty {
                 whole = Some(i);
                 break;
             }
@@ -1825,7 +1831,7 @@ impl Run<'_> {
             })
         };
         if whole.is_none() {
-            v = ty.coerce(v, &key_fn(self.m));
+            v = ty.coerce(v, &key_fn(self.m), self.m.either.is_some());
             ty.check(&v, self.reach)
                 .map_err(|e| misfit(&v, e, path.len()))?;
         }
@@ -1833,7 +1839,7 @@ impl Run<'_> {
         if let Some(n) = whole {
             let (path, keys) = (&path[..n], &keys[..n]);
             let v = part_at(&env(self, st!(w)), slot, path, keys, span)?;
-            let v = ty.coerce(v, &key_fn(self.m));
+            let v = ty.coerce(v, &key_fn(self.m), self.m.either.is_some());
             ty.check(&v, self.reach).map_err(|e| misfit(&v, e, n))?;
             *self.place(w, slot, path, keys, span)? = v;
         }
@@ -1860,7 +1866,9 @@ impl Run<'_> {
     fn send(&self, w: &mut Work, c: &ChanRef, msg: &E, broadcast: bool, span: Span) -> R<bool> {
         let ch = &self.m.channels[c.chan as usize];
         let v = { eval(&env(self, st!(w)), msg, &mut w.frame)? };
-        let v = ch.msg_ty.coerce(v, &key_fn(self.m));
+        let v = ch
+            .msg_ty
+            .coerce(v, &key_fn(self.m), self.m.either.is_some());
         let misfit = |misfit| {
             EvalError::misfit(span, misfit, || {
                 format!(
@@ -1960,7 +1968,7 @@ impl Run<'_> {
         for (var, e) in args {
             let v = { eval(&env(self, st!(w)), e, &mut w.frame)? };
             let ty = &actor.vars[*var as usize].ty;
-            let v = ty.coerce(v, &key_fn(self.m));
+            let v = ty.coerce(v, &key_fn(self.m), self.m.either.is_some());
             if let Err(misfit) = ty.check(&v, self.reach) {
                 let error = EvalError::misfit(span, misfit, || {
                     format!(

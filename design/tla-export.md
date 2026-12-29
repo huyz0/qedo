@@ -107,8 +107,8 @@ from `last step is` outside of it, as in
 `last step is A receives Hi(n: k) implies x == k`. A model with a step that has
 no translation is refused, with the line (and the file, for a part of the model
 that comes from another one) or the name of the variable. That happens for a
-variable whose type is a constant set that mixes different kinds of values, as
-in `{0, true}`, and for a monitor that changes a variable of a copy, which is an
+type like `0..3 or bool`, for a variable whose type is a constant set that mixes
+different kinds of values, as in `{0, true}`, and for a monitor that changes a variable of a copy, which is an
 error in Qedo. It also happens when a loop inside one step goes through a
 collection that changes and may hold more than 32 values (which counts for
 ranges up to a `sum`, and for most collections that a definition builds by using
@@ -173,8 +173,6 @@ Some differences remain, because TLC works in another way:
   For TLC such a run stops there, so a rule like `eventually n == 5` fails.
 - Qedo ends the search with an error where a definition calls itself several
   hundred times in a row. TLC goes on for longer.
-- Inside a set or list, Qedo takes `{}` and an empty map such as
-  `{k: 1 for k in K if false}` for two different values. For TLC they are equal.
 - TLC has no numbers above 2,147,483,647 and stops with an error at one.
 - TLC looks at `done when` in every state, Qedo only where no step is
   possible. A condition that has no value in some state stops TLC there.

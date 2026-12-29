@@ -23,6 +23,8 @@ struct Index {
     names: HashMap<String, HashMap<String, Id>>,
     fields: HashMap<String, Vec<(String, Ty)>>,
     aliases: HashMap<String, String>,
+    /// The names of types like `A or B`, and of sets, lists and maps of them.
+    mixed: HashSet<String>,
     literals: HashSet<String>,
     /// Variables that get their first value again later, so it cannot use other
     /// variables.
@@ -99,6 +101,18 @@ fn ty(t: &TypeExpr) -> Ty {
     }
 }
 
+/// Whether [`ty`] gives nothing because the values are of several types.
+fn mixed(t: &TypeExpr) -> bool {
+    match &t.kind {
+        TypeKind::Either(_) => true,
+        TypeKind::Optional(t)
+        | TypeKind::List { elem: t, .. }
+        | TypeKind::Set(t)
+        | TypeKind::Map { value: t, .. } => mixed(t),
+        _ => false,
+    }
+}
+
 impl Index {
     fn add(&mut self, span: Span, kind: &'static str, ty: Ty) -> Id {
         let id = self.symbols.len();
@@ -151,6 +165,8 @@ impl Index {
                     TypeDef::Alias(t) => {
                         if let Some(to) = ty(t) {
                             self.aliases.insert(name.name.clone(), to);
+                        } else if mixed(t) {
+                            self.mixed.insert(name.name.clone());
                         }
                     }
                 }
@@ -263,6 +279,10 @@ impl Index {
                 break;
             };
             owner = next.clone();
+        }
+        if self.mixed.contains(&owner) {
+            self.unknown.insert(n.name.clone());
+            return None;
         }
         if let Some(fs) = self.fields.get(&owner) {
             return fs.iter().find(|(k, _)| k == &n.name)?.1.clone();
@@ -653,7 +673,7 @@ impl Index {
                 self.expr(cx, lo);
                 self.expr(cx, hi);
             }
-            T::Tuple(ts) => {
+            T::Tuple(ts) | T::Either(ts) => {
                 for t in ts {
                     self.ty(cx, t);
                 }
@@ -988,6 +1008,33 @@ mod tests {
             groups(src, "x").iter().map(Vec::len).collect::<Vec<_>>(),
             [3, 2]
         );
+    }
+    #[test]
+    fn types_in_a_type_of_several() {
+        let src = "type Phase = 0..1\nvar x: Phase or (set of Phase) or bool = 0";
+        assert_eq!(groups(src, "Phase"), vec![vec![1, 2, 2]]);
+    }
+    #[test]
+    fn a_field_of_a_named_type_of_several() {
+        let ambiguous = |ty: &str, name: &str| {
+            let src = format!(
+                "actor P count 2:\n    var v: 0..2 = 0\ntype N = 0..3\ntype S = {ty}\n\
+                 type T = S\nvar x: T = P[1]\naction A:\n    x.v = 1\n"
+            );
+            let all = resolve(&src).unwrap();
+            let named = |s: &&Symbol| {
+                &src[s.declaration.start as usize..s.declaration.end as usize] == name
+            };
+            all.iter().find(named).unwrap().ambiguous
+        };
+        // Which `v` this is depends on the value.
+        for ty in ["P or bool", "(P or bool) or none", "bool or N"] {
+            assert!(ambiguous(ty, "v"), "{ty}");
+            assert!(!ambiguous(ty, "x"), "{ty}");
+        }
+        for ty in ["P", "P or none", "0..3"] {
+            assert!(!ambiguous(ty, "v"), "{ty}");
+        }
     }
     #[test]
     fn unstable_receiver_and_invalid_syntax() {

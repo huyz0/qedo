@@ -168,7 +168,8 @@ impl<'t> Both<'t> {
                 self.exprs(a, b)?;
                 self.exprs(c, d)
             }
-            (TypeKind::Tuple(a), TypeKind::Tuple(b)) => {
+            (TypeKind::Tuple(a), TypeKind::Tuple(b))
+            | (TypeKind::Either(a), TypeKind::Either(b)) => {
                 only(a.len() == b.len())?;
                 all_same(a.iter().zip(b).map(|(a, b)| self.types(a, b)))
             }

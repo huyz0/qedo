@@ -814,6 +814,8 @@ pub struct Model {
     /// Where each `refines` is, which is also where the parts of its rules are,
     /// apart from the meanings in it.
     pub refined: Vec<Span>,
+    /// The first type like `A or B`, which the export does not know yet.
+    pub either: Option<Span>,
     /// Variants without fields of types that also have variants with fields.
     pub constants: HashSet<Sym>,
     /// Interchangeable actor copies and names, when the check uses symmetry reduction

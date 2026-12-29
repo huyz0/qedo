@@ -1,0 +1,27 @@
+# Values of several types in one place, as code logs them.
+model "Mixed"
+
+type Colour = red | green
+type Point = { x: 0..1 }
+type Shape = Dot(x: 0..1) | Empty
+
+var a: 0..1 or Colour or none = none
+var b: (0..1, bool) or (list of 0..1 max 2) = []
+var c: Point or Shape = Empty
+var d: map 0..1 to Colour or 0..1 = {0: 0, 1: 1}
+var e: Person or Colour = red
+
+actor Person count 2:
+    action point:
+        c = Point { x: 1 }
+
+action change:
+    when a == none
+    a = green
+    b = (1, true)
+    c = Dot(x: 1)
+    d[1] = red
+    e = Person[2]
+
+check:
+    deadlock off

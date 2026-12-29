@@ -1,0 +1,32 @@
+# `{}` as the empty map, where TLA+ writes it in another way than a set.
+const K = {k for k in 1..1 if k > 1}
+const C = map k in K: 0
+type R = {m: map K to 0..1, n: 0..1}
+var x: map K to 0..1 = {}
+var r: R = R {m: {}, n: 0}
+var s: set of 0..1 = {}
+var o: (map K to 0..1) or none = none
+var n: 0..1 = 0
+action Turn:
+    x = map k in K: 0
+    s = s | {n}
+    r.n = n
+    n = 1 - n
+action Constant:
+    when n == 1
+    x = C
+    o = {}
+    r.m = C
+action Plain:
+    x = {}
+    r.m = {}
+action Take:
+    when x == {} and r.m == x
+    o = x
+    r = R {m: {}, n: 1}
+expect "maps": always x == {} and (o == none or o == {})
+expect "sets": always s != {} or n == 0
+expect "constant": always x == C and [x] == [r.m]
+expect "taken": always o == none
+check:
+    deadlock off

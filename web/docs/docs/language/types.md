@@ -55,6 +55,7 @@ To try an example, write `model "Try it"` above it. If it has no action, Qedo re
 | [some of them, in order](#list)                    | `list of Flavour max 3`             | `[lemon, lemon]`         |
 | [something about each of them](#map)               | `map Flavour to 0..3`               | `{lemon: 1, vanilla: 0}` |
 | [something that can also be missing](#optional)    | `Flavour or none`                   | `none`                   |
+| [one of several kinds of things](#several)         | `Flavour or 1..3`                   | `lemon`                  |
 | [who it is](#actor)                                | the name of an actor, such as `Kid` | `Kid[1]`                 |
 
 Qedo has no text and no numbers with a decimal point. [What you can’t write](#not-types) says what to use instead.
@@ -587,6 +588,53 @@ var table: 1..3 or none = none
 | `table == 1`    | `false`                              |
 | `table + 1`     | error: `expected a number, got none` |
 
+## One of several types: `or` {#several}
+
+Sometimes one place holds different kinds of things: a flavour or a number, a name or a list. Write `or` between the types. Then each value of one of them is allowed:
+
+```qedo
+type Flavour = chocolate | lemon
+
+# an order by name, or by its number on the menu
+var order: Flavour or 1..3 or none = none
+
+action ByName(f: Flavour):
+    when order == none
+    order = f
+
+action ByNumber(n: 1..3):
+    when order == none
+    order = n
+
+action LookUp:
+    when order in 1..3
+    order = lemon if order == 1 else chocolate
+
+done when order in Flavour
+
+expect "always from the menu": always order == none or order in 1..3 or order in Flavour
+```
+
+Ask with `in` which kind it is, as in `order in 1..3` or `order in Flavour`. For a longer type, such as a set or a pair, give it a name first: with `type Pair = (Flavour, 1..3)`, you can ask `order in Pair`. That needs a type with a small number of values, so not `int`. In a `match`, each choice of a type can have a case, and `case other:` takes the rest.
+
+Values of different kinds are never the same: `order == lemon` is `false` if `order` is 1. The only exception is a copy with a name: with `actor Kid in Names`, `Kid[ana]` is the same as `ana`. But you can only calculate with a number:
+
+```qedo
+type Flavour = chocolate | lemon
+var order: Flavour or 1..3 = lemon
+```
+
+| Write              | You get                               |
+| ------------------ | ------------------------------------- |
+| `order == lemon`   | `true`                                |
+| `order == 1`       | `false`                               |
+| `order in Flavour` | `true`                                |
+| `order + 1`        | error: `expected a number, got lemon` |
+
+`none` comes last, and one is enough for all of them: `Flavour or 1..3 or none`.
+
+**Good to know:** if the kinds have a meaning, [a union](#union) is often easier to read. `ByName(f: lemon)` says more than `lemon`, and `match` can take it apart. Use `or` if your program does the same, for example a field that holds a number or the word `unlimited`. [`qedo induct`](../checking.md#proofs-for-every-size), [`qedo export --tla`](../checking.md#a-second-opinion-from-tlc) and the simpler model of [`refines`](../checking.md#following-a-simpler-model) can’t work with such types yet. They tell you so.
+
 ## Who it is: a copy of an actor {#actor}
 
 An **actor** is somebody who takes steps. `actor Kid count 2` makes two of them, `Kid[1]` and `Kid[2]`. Each one is a **copy** of `Kid`, with variables of its own.
@@ -690,7 +738,7 @@ done when all r, c in 1..2: board[r][c] != none
 
 Read them from left to right: `board` is a map from rows to a map from columns to a mark or `none`.
 
-`or none` belongs to the type just before it. So `set of Flavour or none` is a set that can have `none` in it. If the whole set may be missing, use parentheses. With a list, it depends on the place:
+`or` belongs to the type just before it. So `set of Flavour or none` is a set that can have `none` in it. If the whole set may be missing, use parentheses. The same goes for a map, and for `or` with another type. With a list, it depends on the place:
 
 | Type                            | A value         | In words                          |
 | ------------------------------- | --------------- | --------------------------------- |
@@ -700,6 +748,8 @@ Read them from left to right: `board` is a map from rows to a map from columns t
 | `list of Flavour max 2 or none` | `none`          | the whole list can be missing     |
 | `list of Flavour or none`       | `[none, lemon]` | a thing in the list can be `none` |
 | `(list of Flavour) or none`     | `none`          | the whole list can be missing     |
+| `set of Flavour or 1..3`        | `{1, lemon}`    | flavours and numbers in one set   |
+| `(set of Flavour) or 1..3`      | `2`             | a set of flavours, or a number    |
 
 ## How many values is that? {#size}
 
@@ -712,12 +762,14 @@ type Bag = set of Flavour
 type Queue = list of Flavour max 2
 type Jar = map Flavour to 0..3
 type Maybe = Flavour or none
+type Order = Flavour or 1..5
 ```
 
 | Write          | You get | Why                                          |
 | -------------- | ------- | -------------------------------------------- |
 | `len(Flavour)` | `3`     | one for each choice                          |
 | `len(Maybe)`   | `4`     | the three flavours and `none`                |
+| `len(Order)`   | `8`     | 3 flavours and 5 numbers                     |
 | `len(Pair)`    | `8`     | 2 times 4                                    |
 | `len(Bag)`     | `8`     | each flavour is in or out: 2 × 2 × 2         |
 | `len(Queue)`   | `13`    | 1 empty list, 3 with one flavour, 9 with two |

@@ -661,10 +661,11 @@ fn writes(m: &Model, l: &LVal, how: u8, me: Option<(u32, u32)>, out: &mut Access
     }
 }
 
-/// The part `key` of a variable. The value of a constant set is one whole:
-/// whether a part may change depends on the others.
+/// The part `key` of a variable. The value of a constant set, or of a type like
+/// `A or B`, is one whole: whether a part may change depends on the others.
 fn part(m: &Model, slot: usize, key: Option<Value>, how: u8, out: &mut Access) {
-    let whole = matches!(infer::present(m.slots[slot].ty.clone()), Ty::OneOf(_));
+    let ty = infer::present(m.slots[slot].ty.clone());
+    let whole = matches!(ty, Ty::OneOf(_) | Ty::Either(_));
     out.add(slot, key.filter(|_| !whole), how);
 }
 

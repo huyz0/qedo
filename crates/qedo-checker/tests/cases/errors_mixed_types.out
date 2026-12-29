@@ -1,0 +1,25 @@
+error: these can never be equal: the left side is {red, blue} or 0..2 or (set of bool), the right side is (1, 2)
+  --> 10:32
+   |
+10 |     when a == 5 or a == {1} or b[0] == (1, 2)
+   |                                ^^^^^^^^^^^^^^
+error: this case can never match: the value is always one of {red, blue} or 0..2 or (set of bool)
+  --> 21:14
+   |
+21 |         case green:
+   |              ^^^^^
+error: a parameter needs a type with a small, fixed set of values, but this type is unbounded
+  --> 26:16
+   |
+26 | action Free(n: int or Colour):
+   |                ^^^^^^^^^^^^^
+error: a timer counts down to 0, so it needs a range with a 0, like `0..3`
+  --> 30:14
+   |
+30 |     timer t: 1..3 or Colour
+   |              ^^^^^^^^^^^^^^
+error: these can never be equal: the left side is {red, blue} or 0..2 or (set of bool), the right side is green
+  --> 32:30
+   |
+32 | expect "never equal": always b[0] != green
+   |                              ^^^^^^^^^^^^^
