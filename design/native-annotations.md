@@ -403,7 +403,8 @@ It takes files and folders, and prints one line of JSON. For the jar above, that
 | --- | --- |
 | `name` | the name of the model, or `null` if it has none |
 | `text` | the text of this model. Only there if its file has more than one. |
-| `digest` | changes when the text of the model changes, or that of a file that it reads. Compare digests of one version of Qedo only. |
+| `textLine` | the line of the file where `text` starts, with the comments and annotations above the model. `line` is that of `model`. |
+| `digest` | changes when the text of the model changes, or that of a file that it reads. Comments at the end of the model do not count. Compare digests of one version of Qedo only. |
 | `reads` | the files that the model takes in with `use` and `refines`, also through others |
 | `link` | how the model says which code belongs to it: `annotations`, `mapping` for [a mapping](attached-models.md) in the model file, `service` for [a service](#a-service), or `null` if it does not |
 | `actions` | each action with the method that belongs to it as `code`, or with an `error` that says why there is none |
@@ -415,7 +416,7 @@ It takes files and folders, and prints one line of JSON. For the jar above, that
 - It does not look for all mistakes in a model. Use `qedo check` for that. If a model has `errors`, its `reads` and `digest` can leave out files.
 - A model whose files are longer than 1 MB together, or that reads more than 256, is an error.
 - Paths start at the folder where you run it, or at that of `--within`.
-- `--within DIR` is for a repository that you do not trust. The command then reads nothing outside of `DIR`, whatever a model names, also not through a link. It does not follow a link to code inside of `DIR` either. A model or its code can still be made so that the command takes long, so give it a time limit.
+- `--within DIR` is for a repository that you do not trust. The command then reads nothing outside of `DIR`, whatever a model names, also not through a link. It does not follow a link to code inside of `DIR` either. A model or its code can still be made so that the command takes long or needs much memory, so set limits for both.
 
 ## Discovery
 

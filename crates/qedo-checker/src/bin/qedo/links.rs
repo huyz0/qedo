@@ -2,10 +2,7 @@
 //! to it, as JSON for other tools. A mistake in one model hides none of the others.
 use super::{attach, models, parse_args, usage, ExitCode};
 use qedo_checker::conform::{native, sources::Disk};
-use qedo_core::{
-    ast::{ItemKind, Model},
-    diagnostic::Severity,
-};
+use qedo_core::{ast::Model, diagnostic::Severity};
 use serde_json::{json, Value};
 use std::{
     cell::RefCell,
@@ -151,14 +148,25 @@ fn models_in(places: &Places, path: &Path) -> Result<Vec<Value>, String> {
     let (_, source) = places.read(path)?;
     let sections = models::sections(&source);
     if sections.is_empty() {
-        return Ok(vec![model(places, path, &source, 0..source.len(), None)]);
+        return Ok(vec![model(places, path, &source, None, 1)]);
     }
     let several = sections.len() > 1;
+    // From one to the next, as a file can have thousands.
+    let (mut line, mut at) = (1, 0);
+    let mut line_at = |offset: usize| {
+        line += models::line_of(&source[at..offset], offset - at) - 1;
+        at = offset;
+        line
+    };
     let all = sections.into_iter().map(|section| {
-        let line = models::line_of(&source, section.header);
-        let mut report = model(places, path, &source, section.range.clone(), Some(line));
+        let first = line_at(section.range.start);
+        let line = line_at(section.header);
+        let text = &source[section.range];
+        let mut report = model(places, path, text, Some(&section.name), first);
+        report["line"] = line.into();
         if several {
-            report["text"] = source[section.range].into();
+            report["text"] = text.into();
+            report["textLine"] = first.into();
         }
         report
     });
@@ -194,15 +202,9 @@ impl Read {
     }
 }
 
-fn model(
-    places: &Places,
-    path: &Path,
-    source: &str,
-    range: std::ops::Range<usize>,
-    header: Option<usize>,
-) -> Value {
-    let above = models::line_of(source, range.start) - 1;
-    let text = &source[range];
+/// A model with this text, whose first line is line `first` of the file.
+fn model(places: &Places, path: &Path, text: &str, name: Option<&str>, first: usize) -> Value {
+    let line = |offset: usize| models::line_of(text, offset) + first - 1;
     let read = RefCell::new(Read::default());
     let folder = path.parent().unwrap_or(Path::new(""));
     let load = |name: &str| read.borrow_mut().load(places, folder, name);
@@ -214,14 +216,12 @@ fn model(
     if errors.is_empty() {
         let wrong = whole.diagnostics.iter();
         let wrong = wrong.filter(|d| d.severity == Severity::Error);
-        errors.extend(wrong.map(|d| {
-            let line = models::line_of(text, d.span.start as usize) + above;
-            format!("line {line}: {}", d.message)
-        }));
+        errors
+            .extend(wrong.map(|d| format!("line {}: {}", line(d.span.start as usize), d.message)));
     }
     let mut digest = DefaultHasher::new();
-    // Another model below it changes only the space at the end.
-    text.trim_end().hash(&mut digest);
+    // Comments at the end can belong to another model that follows.
+    content(text).hash(&mut digest);
     // With names from the model on, so that it can move with its modules.
     read.texts.hash(&mut digest);
 
@@ -232,29 +232,36 @@ fn model(
         match bound(places, path, text, &own, &whole.model) {
             Ok((bindings, results)) => {
                 plan = bindings;
-                let line = |offset: u32| models::line_of(text, offset as usize) + above;
                 actions = results
                     .into_iter()
-                    .map(|(name, found)| action(places, &plan, line, name, found))
+                    .map(|(name, found)| action(places, &plan, &line, name, found))
                     .collect();
             }
-            Err(e) => errors.push(places.tidy(&e)),
+            Err(e) => errors.push(places.tidy(&native::with_lines(&e, line))),
         }
     }
     if let (Some("mapping"), Err(e)) = (link, attach::header(text)) {
         errors.push(e);
     }
-    let name = own.items.iter().find_map(|item| match &item.kind {
-        ItemKind::Model(name) => Some(name.value.as_str()),
-        _ => None,
-    });
     let reads: Vec<_> = read.files.iter().map(|file| places.show(file)).collect();
     json!({
-        "name": name, "file": places.show(path), "line": header.unwrap_or(1),
+        "name": name, "file": places.show(path), "line": first,
         "digest": format!("{:016x}", digest.finish()), "reads": reads,
         "link": link, "actions": actions, "fields": plan.fields, "ignored": plan.ignored,
         "errors": errors,
     })
+}
+
+/// A text without the comments and empty lines at its end.
+fn content(text: &str) -> &str {
+    let mut text = text.trim_end();
+    while let Some(line) = text.lines().next_back() {
+        if !line.trim_start().starts_with('#') {
+            break;
+        }
+        text = text[..text.len() - line.len()].trim_end();
+    }
+    text
 }
 
 /// How the model says which code belongs to it.
@@ -297,12 +304,12 @@ fn bound(
 fn action(
     places: &Places,
     plan: &native::Bindings,
-    line: impl Fn(u32) -> usize,
+    line: &dyn Fn(usize) -> usize,
     name: String,
     found: Result<(), String>,
 ) -> Value {
     let target = &plan.actions[&name];
-    let mut report = json!({"name": name, "line": line(target.offset)});
+    let mut report = json!({"name": name, "line": line(target.offset as usize)});
     match (found, target.files.first(), target.definition) {
         (Ok(()), Some(file), Some(offset)) => {
             let code = fs::read_to_string(file).unwrap_or_default();

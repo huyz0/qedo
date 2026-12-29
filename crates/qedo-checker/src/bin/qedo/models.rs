@@ -14,8 +14,12 @@ struct Entry {
     line: usize,
     default: bool,
     catalog: usize,
-    standalone: Option<String>,
+    /// The text of a model in a `.qed` file, and its first line there.
+    standalone: Option<(String, usize)>,
 }
+
+/// The most lines of an annotation above a model after a mistake.
+const MOST_LINES: usize = 50;
 
 /// A model in a file that can have several.
 pub(super) struct Section {
@@ -73,31 +77,73 @@ pub(super) fn sections(src: &str) -> Vec<Section> {
 }
 
 /// The lines of a text, each with where it starts.
-fn lines(src: &str) -> impl DoubleEndedIterator<Item = (usize, &str)> {
+fn lines(src: &str) -> impl Iterator<Item = (usize, &str)> {
     let mut at = 0;
-    let lines: Vec<_> = src
-        .split_inclusive('\n')
-        .map(|line| {
-            at += line.len();
-            (at - line.len(), line)
-        })
-        .collect();
-    lines.into_iter()
+    src.split_inclusive('\n').map(move |line| {
+        at += line.len();
+        (at - line.len(), line)
+    })
 }
 
-/// Where the comments and annotations start that end at `end`. An annotation
-/// stands directly above its model.
+/// The lines before `end`, from the last one, each with where it starts.
+fn lines_before(src: &str, end: usize) -> impl Iterator<Item = (usize, &str)> {
+    let mut end = end;
+    std::iter::from_fn(move || {
+        let start = src[..end.checked_sub(1)?]
+            .rfind('\n')
+            .map_or(0, |at| at + 1);
+        let line = &src[start..end];
+        end = start;
+        Some((start, line))
+    })
+}
+
+/// Where the comments and annotations start that end at `end`.
 fn above(src: &str, end: usize) -> usize {
-    let (mut start, mut apart) = (end, false);
-    for (at, line) in lines(&src[..end]).rev() {
-        match line.trim_start().chars().next() {
-            None => apart = true,
-            Some('@') if apart => break,
-            Some('#' | '@') => start = at,
-            Some(_) => break,
+    let (mut start, mut from, mut apart) = (end, end, false);
+    while let Some((at, line)) = lines_before(src, from).next() {
+        from = at;
+        let line = line.trim();
+        if line.is_empty() {
+            apart = true;
+            continue;
         }
+        if !line.starts_with('#') {
+            match annotation(src, at + src[at..].find(line).unwrap_or(0) + line.len()) {
+                Some(first) => from = first,
+                // One without its end is a mistake of the model that it touches.
+                None if line.starts_with('@') && !apart => (),
+                None => break,
+            }
+        }
+        start = from;
     }
     start
+}
+
+/// Where the annotation starts that ends at `end`. It can have several lines.
+fn annotation(src: &str, end: usize) -> Option<usize> {
+    let mut lines = lines_before(src, end).take(MOST_LINES);
+    let (start, _) = lines.find(|(_, line)| line.trim_start().starts_with('@'))?;
+    let (mut open, mut quoted, mut escaped) = (0, false, false);
+    let text = src[start..end].trim();
+    for (at, c) in text.char_indices() {
+        match c {
+            _ if escaped => escaped = false,
+            '\\' if quoted => escaped = true,
+            '"' => quoted = !quoted,
+            '(' if !quoted => open += 1,
+            ')' if !quoted => {
+                open -= 1;
+                if open == 0 {
+                    return (at + 1 == text.len()).then_some(start);
+                }
+            }
+            '\n' if open == 0 => return None,
+            _ => (),
+        }
+    }
+    (open == 0).then_some(start)
 }
 
 fn standalone(path: &Path) -> Result<Vec<Entry>, String> {
@@ -108,7 +154,10 @@ fn standalone(path: &Path) -> Result<Vec<Entry>, String> {
         line: line_of(&src, section.header),
         default: false,
         catalog: 0,
-        standalone: Some(src[section.range].into()),
+        standalone: Some((
+            src[section.range.clone()].into(),
+            line_of(&src, section.range.start),
+        )),
     });
     Ok(entries.collect())
 }
@@ -125,7 +174,7 @@ pub fn exact(path: &str, name: &str) -> Result<String, ExitCode> {
         .into_iter()
         .filter(|e| e.name == name);
     match (selected.next(), selected.next()) {
-        (Some(entry), None) => Ok(entry.standalone.unwrap()),
+        (Some(entry), None) => Ok(entry.standalone.unwrap().0),
         _ => Err(failure(format!("{path}: expected one model named {name}"))),
     }
 }
@@ -214,17 +263,17 @@ pub fn sources(args: &Args) -> Result<Vec<Source>, ExitCode> {
     let (catalogs, entries) = select(args).map_err(failure)?;
     let mut result = vec![];
     for e in entries {
-        let text = match e.standalone {
-            Some(s) => s,
+        // The lines in messages count from there.
+        let (text, first) = match e.standalone {
+            Some((text, 1)) => (text, e.line),
+            Some(later) => later,
             None => {
-                catalogs[e.catalog]
-                    .load(Some(&e.name))
-                    .map_err(failure)?
-                    .model
+                let loaded = catalogs[e.catalog].load(Some(&e.name));
+                (loaded.map_err(failure)?.model, e.line)
             }
         };
         let path = e.path.display().to_string();
-        let label = format!("{path}:{} ({})", e.line, e.name);
+        let label = format!("{path}:{first} ({})", e.name);
         result.push(Source { label, path, text });
     }
     Ok(result)

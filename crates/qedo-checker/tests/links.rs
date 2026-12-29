@@ -132,6 +132,7 @@ fn several_models_in_one_file() {
     assert_eq!(models[1]["link"], "annotations");
     assert_eq!(models[1]["text"], MODEL);
     assert_eq!(models[1]["line"], 5);
+    assert_eq!(models[1]["textLine"], 4);
     assert_eq!(models[1]["actions"][0]["line"], 10);
     assert_eq!(models[1]["actions"][0]["code"]["line"], 7);
     // The same model by itself.
@@ -169,6 +170,61 @@ fn an_open_bracket_hides_no_later_model() {
 }
 
 #[test]
+fn a_mistake_leaves_a_later_model_its_annotations() {
+    let dir = Folder::new("later");
+    dir.write("in/jar.go", CODE);
+    let plain = MODEL.split_once('\n').unwrap().1;
+    for tag in [
+        "@location(\"jar.go\")\n",
+        "@location(\"jar.go\")\n\n",
+        "@location(\"jar.go\")\n# with a note\n\n",
+        "@location(\n  \"jar.go\")\n",
+        "@location(\n  \"jar.go\"\n)\n\n@bind(\"Jar\")\n",
+    ] {
+        let digest = |first: &str| {
+            let text = format!("model \"A\"\n{first}\n{tag}{plain}");
+            dir.write("in/two.qed", &text);
+            let report = dir.links(&["two.qed"]);
+            let later = &report["models"][1];
+            assert_eq!(later["name"], "Jar");
+            assert_eq!(later["actions"][0]["code"]["method"], "Take", "{text}");
+            assert_eq!(later["textLine"], 3, "{text}");
+            later["digest"].clone()
+        };
+        assert_eq!(digest("var x: 0..1 = 0"), digest("var x: (0..1 = 0"));
+    }
+    // An annotation of a variable is not one of the model below it.
+    let field = "model \"A\"\nvar x: (0..1 = 0\n@field(\"y\")\nvar y: 0..1 = 0\n";
+    dir.write("in/two.qed", &format!("{field}{plain}"));
+    let report = dir.links(&["two.qed"]);
+    assert_eq!(report["models"][1]["link"], Value::Null);
+    // A mistake in a header or right above it leaves the name.
+    for wrong in ["model \"B\" junk\n", "@location(\"a\"\nmodel \"B\"\n"] {
+        dir.write(
+            "in/two.qed",
+            &format!("model \"A\"\nvar x: 0..1 = 0\n{wrong}"),
+        );
+        let report = dir.links(&["two.qed"]);
+        assert_eq!(report["models"][0]["errors"], serde_json::json!([]));
+        assert_eq!(report["models"][1]["name"], "B");
+        assert_ne!(report["models"][1]["errors"], serde_json::json!([]));
+    }
+}
+
+#[test]
+fn errors_have_the_line_in_the_file() {
+    let dir = Folder::new("lines");
+    let gone = MODEL.replace("jar.go", "gone.go");
+    dir.write(
+        "in/two.qed",
+        &format!("model \"A\"\nvar x: 0..1 = 0\n\n{gone}"),
+    );
+    let report = dir.links(&["two.qed"]);
+    let why = "no matching source for @location on line 4 (gone.go, package *)";
+    assert_eq!(texts(&report["models"][1]["errors"]), [why]);
+}
+
+#[test]
 fn a_model_below_changes_nothing_above() {
     let dir = Folder::new("below");
     dir.write("in/jar.go", CODE);
@@ -179,6 +235,8 @@ fn a_model_below_changes_nothing_above() {
     let report = dir.links(&["two.qed"]);
     let (first, second) = (&report["models"][0], &report["models"][1]);
     assert_eq!(first["digest"], alone["digest"]);
+    let comment = format!("{MODEL}        # inside\n\n# at the end\n");
+    assert_eq!(dir.model(&comment)["digest"], alone["digest"]);
     assert_eq!(first["actions"], alone["actions"]);
     // Its comments and its mapping are its own.
     assert!(second["text"].as_str().unwrap().starts_with("# About B\n"));
