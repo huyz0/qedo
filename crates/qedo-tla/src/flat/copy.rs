@@ -825,6 +825,7 @@ impl<'a> Copier<'a> {
             recursive: false,
             level: Level::default(),
             place: def.place,
+            source: Source::Model,
         }))
     }
 
@@ -939,6 +940,7 @@ impl<'a> Copier<'a> {
             recursive: false,
             level: Level::default(),
             place: Some(place),
+            source: Source::Model,
         };
         let job = Job {
             flat,
