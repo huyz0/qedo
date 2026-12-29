@@ -433,7 +433,7 @@ qedo instrument examples/native-bank.qed --impl Bank --action Teller.transfer --
 Add `--lower`, and Qedo proves the method as the compiler sees it. This accepts nearly ordinary code:
 local variables, calls of other methods, early returns, pointers, loops with an end and locks.
 It works for Go, Java, Kotlin, Rust and TypeScript, and needs Z3 and the compiler of the language: Go 1.25, JDK 17 or
-later, `rustc`, or Node.js with the package `typescript`, version 5 or 6, in your project. The lesson
+later, `rustc`, or Node.js with the package `typescript`, version 5, 6, or 7.1 or newer, in your project. The lesson
 [Prove a method](https://huyz0.github.io/qedo/docs/connect/prove/) shows it step by step.
 [Build Kotlin first](flow-format.md#java-and-kotlin).
 

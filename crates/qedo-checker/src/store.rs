@@ -109,7 +109,8 @@ fn put_seq<'a>(out: &mut Vec<u8>, tag: u8, xs: impl ExactSizeIterator<Item = &'a
 
 /// The order in which a state's slots are encoded. Slots left out of state
 /// identity (`ignore x`) come last, so a state's identity is a prefix of its
-/// encoding (its *view*).
+/// encoding (its *view*). With `ignore all but e` the value of `e` comes
+/// before the slots ([`put_key`]), as part of the view.
 #[derive(Clone, Debug)]
 pub struct Layout {
     order: Vec<usize>,
@@ -119,6 +120,8 @@ pub struct Layout {
     pos: Vec<u32>,
     /// How many slots there are besides those of the model.
     marks: usize,
+    /// Whether a key comes before the slots.
+    keyed: bool,
 }
 
 impl Layout {
@@ -139,7 +142,23 @@ impl Layout {
             view,
             pos,
             marks,
+            keyed: false,
         }
+    }
+
+    /// The same with a key before the slots of each state, if `keyed`.
+    pub fn with_key(self, keyed: bool) -> Layout {
+        Layout { keyed, ..self }
+    }
+
+    /// The encoding of a state without the key.
+    pub fn slots_of<'b>(&self, bytes: &'b [u8]) -> &'b [u8] {
+        if !self.keyed {
+            return bytes;
+        }
+        let mut r = Reader { bytes, pos: 0 };
+        let len = r.varint() as usize;
+        &bytes[r.pos + len..]
     }
 
     pub fn slots(&self) -> usize {
@@ -164,6 +183,20 @@ impl Layout {
     pub fn whole(&self) -> bool {
         self.view == self.order.len()
     }
+}
+
+/// Appends the key of a state to `out`, if the states have one, and returns the
+/// length of what it added. The encoding of the state follows.
+pub fn put_key(key: Option<&Value>, out: &mut Vec<u8>) -> usize {
+    let Some(key) = key else {
+        return 0;
+    };
+    let start = out.len();
+    let mut bytes = Vec::new();
+    put_value(&mut bytes, key);
+    put_varint(out, bytes.len() as u64);
+    out.extend(bytes);
+    out.len() - start
 }
 
 /// Appends the encoding of a state to `out`, and returns the length of its
@@ -401,7 +434,7 @@ pub fn encode_slots(
     view
 }
 
-/// Decodes a state encoded with `layout` into `out` (which is empty), and
+/// Decodes a state encoded with `layout`, without its key, into `out` (which is empty), and
 /// pushes to `ends` where each slot's bytes end, as [`encode_slots`] does.
 pub fn decode_into(bytes: &[u8], layout: &Layout, out: &mut Vec<Value>, ends: &mut Vec<usize>) {
     let mut r = Reader { bytes, pos: 0 };
@@ -448,8 +481,9 @@ pub(crate) fn decode_next(
     debug_assert_eq!(r.pos, bytes.len());
 }
 
-/// Decodes a state encoded with `layout`.
+/// Decodes a state encoded with `layout`, with its key.
 pub fn decode(bytes: &[u8], layout: &Layout) -> Vec<Value> {
+    let bytes = layout.slots_of(bytes);
     let mut r = Reader { bytes, pos: 0 };
     if layout.whole() {
         let mut out = Vec::with_capacity(layout.slots());

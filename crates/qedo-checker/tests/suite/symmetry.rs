@@ -121,7 +121,7 @@ fn one_state_is_kept_per_class() {
         let mut m = model(src);
         let sym = symmetry_of(&m).expect("copies are interchangeable");
         let full = states(&m);
-        let classes: HashSet<Vec<Value>> = full.iter().map(|s| sym.canon(s.clone())).collect();
+        let classes: HashSet<Vec<Value>> = full.iter().map(|s| sym.canon(&m, s.clone())).collect();
         m.symmetry = Some(Arc::new(sym));
         let reduced: HashSet<Vec<Value>> = states(&m).into_iter().collect();
         assert!(reduced.len() < full.len());
@@ -190,11 +190,11 @@ fn the_form_of_a_state_does_not_depend_on_its_arrangement() {
         let all = orders(n);
         assert_eq!(all.len(), (1..=n as usize).product::<usize>());
         for s in states(&m) {
-            let c = sym.canon(s.clone());
-            assert_eq!(sym.canon(c.clone()), c);
+            let c = sym.canon(&m, s.clone());
+            assert_eq!(sym.canon(&m, c.clone()), c);
             for p in &all {
                 let t = sym.permute(0, &s, p);
-                assert_eq!(sym.canon(t.clone()), c);
+                assert_eq!(sym.canon(&m, t.clone()), c);
                 let mut inv = vec![0; p.len()];
                 for (i, &x) in p.iter().enumerate() {
                     inv[x as usize] = i as u32;

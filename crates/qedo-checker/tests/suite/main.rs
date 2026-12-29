@@ -1,5 +1,6 @@
 //! The checker's integration tests, in one binary so they build and link once.
 
+mod all_but;
 mod calls;
 mod cli;
 mod compile_errors;

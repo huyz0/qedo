@@ -3,10 +3,12 @@
 //! [`parse`] gives the same tree as SANY, the reader that TLC uses, for the files that both
 //! accept. `tests/sany` compares the two. [`cfg::parse`] reads the `.cfg` file, which says what TLC
 //! has to check, and is compared with TLC's own reader. [`names::resolve`] finds what every name
-//! means over all modules, and [`flat::flatten`] makes one model of them and the `.cfg` file. This
+//! means over all modules, and [`flat::flatten`] makes one model of them and the `.cfg` file.
+//! [`time::read`] takes its behaviour and its properties apart, and [`branches::split`] a step. This
 //! crate needs no Java, so it also works in a browser.
 
 pub mod ast;
+pub mod branches;
 pub mod cfg;
 mod expr;
 pub mod flat;
@@ -15,5 +17,7 @@ pub mod names;
 pub mod ops;
 mod parser;
 mod proof;
+pub mod time;
+mod write_out;
 
 pub use parser::parse;

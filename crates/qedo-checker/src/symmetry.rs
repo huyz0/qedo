@@ -94,7 +94,8 @@ pub struct Symmetry {
     pub groups: Vec<Group>,
     /// Slots that hold lists kept sorted (channels that reorder).
     sorted: Vec<bool>,
-    /// Slots that are not part of a state's identity (`ignore x`).
+    /// Slots that are not part of a state's identity (`ignore x`). The last
+    /// one is that of [`with_kept`].
     ignored: Vec<bool>,
 }
 
@@ -130,7 +131,7 @@ pub fn detect(m: &Model, init: &[Vec<Value>]) -> Found {
     let groups: Vec<Group> = copies
         .chain(names.map(|all| group_of_names(m, all)))
         .collect();
-    let sorted = (0..m.slots.len())
+    let sorted = (0..=m.slots.len())
         .map(|s| {
             m.channels.iter().any(|ch| {
                 ch.delivery == Delivery::Reorder
@@ -139,12 +140,17 @@ pub fn detect(m: &Model, init: &[Vec<Value>]) -> Found {
         })
         .collect();
     let ignored = m.settings.ignored();
-    let ignored = (0..m.slots.len() as Slot).map(|s| ignored.contains(&s));
+    let ignored = (0..=m.slots.len() as Slot).map(|s| ignored.contains(&s));
     let mut sym = Symmetry {
         groups,
         sorted,
         ignored: ignored.collect(),
     };
+    if m.settings.view().is_some() {
+        for g in &mut sym.groups {
+            g.refs.push(m.slots.len() as u32);
+        }
+    }
     // The initial states must be closed under swapping copies.
     let set: HashSet<&[Value]> = init.iter().map(|s| s.as_slice()).collect();
     let mut gi = 0;
@@ -216,14 +222,18 @@ pub fn detect(m: &Model, init: &[Vec<Value>]) -> Found {
 /// At most this many names of a group are written out.
 const SHOWN: usize = 4;
 
-/// The members of the groups, for people: ``the copies of `A`, and the names
-/// `red` and `green` ``.
-fn describe(m: &Model, groups: &[Group]) -> String {
-    let list = |all: Vec<String>| match &all[..] {
+/// `a, b and c`.
+pub(crate) fn list(all: &[String]) -> String {
+    match all {
         [one] => one.clone(),
         [first @ .., last] => format!("{} and {last}", first.join(", ")),
         [] => String::new(),
-    };
+    }
+}
+
+/// The members of the groups, for people: ``the copies of `A`, and the names
+/// `red` and `green` ``.
+fn describe(m: &Model, groups: &[Group]) -> String {
     let mut actors = vec![];
     let mut parts = vec![];
     for g in groups {
@@ -236,7 +246,7 @@ fn describe(m: &Model, groups: &[Group]) -> String {
                 if all.len() > shown {
                     names.push(format!("{} more", all.len() - shown));
                 }
-                parts.push(format!("the names {}", list(names)));
+                parts.push(format!("the names {}", list(&names)));
             }
         }
     }
@@ -411,6 +421,51 @@ struct Scan<'a> {
     calls: Vec<Vec<Vec<Option<Ty>>>>,
     /// Those that wait for that.
     waiting: Vec<(u32, Vec<Option<Ty>>)>,
+    /// If somebody asks for them, see [`owners`].
+    owners: Option<Owners>,
+    /// The actor whose program is looked at, for that.
+    me: Option<u32>,
+    /// What was looked at, for that.
+    seen: HashSet<*const E>,
+}
+
+/// The types of `q` for each `q.x` in a model, by its address: one for each way
+/// that the definition around it is called.
+pub(crate) type Owners = HashMap<*const E, Vec<Option<Ty>>>;
+
+/// The actor that program `i` belongs to.
+fn actor_of(m: &Model, i: u32) -> Option<u32> {
+    let mut units = m.units.iter();
+    let unit = units.find(|u| matches!(u.kind, UnitKind::Program { prog, .. } if prog == i));
+    let of = |a: &Actor| a.process.as_ref().is_some_and(|p| p.prog == i);
+    match unit {
+        Some(unit) => Some(unit.owner?.0),
+        None => (0..).zip(&m.actors).find(|(_, a)| of(a)).map(|(a, _)| a),
+    }
+}
+
+pub(crate) fn owners(m: &Model) -> Owners {
+    let mut scan = Scan::new(m);
+    scan.owners = Some(Owners::new());
+    scan.model();
+    // Whatever else reads variables, such as the conditions of `fair` lines: a
+    // place that is left out would hide what it calls a definition with.
+    scan.types.clear();
+    let defs: HashSet<*const E> = m.defs.iter().map(|d| &d.body as _).collect();
+    crate::visit::model(m, &mut |e, _| {
+        if !scan.seen.contains(&(e as *const E)) && !defs.contains(&(e as *const E)) {
+            scan.expr(e);
+        }
+    });
+    scan.bodies();
+    scan.owners.unwrap_or_default()
+}
+
+/// Whether a value of type `t` can be or have a copy of an actor.
+pub(crate) fn may_have_copies(t: &Ty) -> bool {
+    let mut held = Held::default();
+    held.of_type(t);
+    held.copies()
 }
 
 /// After this many different calls of one definition, nothing is known of its
@@ -470,6 +525,9 @@ impl<'a> Scan<'a> {
             types: HashMap::new(),
             calls: vec![vec![]; m.defs.len()],
             waiting: vec![],
+            owners: None,
+            me: None,
+            seen: HashSet::new(),
         }
     }
 
@@ -518,8 +576,11 @@ impl<'a> Scan<'a> {
                 self.names.apart.extend(names);
             }
         }
-        for p in &m.programs {
+        for (i, p) in (0..).zip(&m.programs) {
             self.types.clear();
+            if self.owners.is_some() {
+                self.me = actor_of(m, i);
+            }
             for ins in &p.code {
                 match &ins.i {
                     I::ForInit(_, dom) => self.order(dom),
@@ -538,11 +599,20 @@ impl<'a> Scan<'a> {
                     self.expr(weights);
                 }
                 self.binds(&ins.i);
+                if self.owners.is_some() {
+                    self.goes_through(&ins.i);
+                }
+                if let I::Assign { target, .. } = &ins.i {
+                    if let Root::ActorVar(q, _) = &target.root {
+                        self.owner(q);
+                    }
+                }
                 crate::visit::instruction(&ins.i, &mut |e, _| self.expr(e));
             }
         }
         // Each expression from here on counts its locals from 0.
         self.types.clear();
+        self.me = None;
         for slot in &m.slots {
             self.ty(&slot.ty);
             if let SlotInit::Var(Init::Value(e) | Init::AnyOf(e), _) = &slot.init {
@@ -558,6 +628,7 @@ impl<'a> Scan<'a> {
             .chain(&m.done_when)
             .chain(&m.settings.constraint)
             .chain(&m.settings.step_limits)
+            .chain(&m.settings.all_but)
         {
             self.expr(e);
         }
@@ -718,6 +789,10 @@ impl<'a> Scan<'a> {
 
     /// The type of `e`, where it is plain to see.
     fn ty_of(&self, e: &E) -> Option<Ty> {
+        if let (K::Me, Some(actor)) = (&e.k, self.me) {
+            let copies = self.m.actors[actor as usize].copies;
+            return Some(Ty::Actor { actor, copies });
+        }
         infer::wide_ty_of(self.m, e, &|l| self.types.get(&l).cloned())
     }
 
@@ -747,6 +822,26 @@ impl<'a> Scan<'a> {
             _ => return,
         };
         self.types.extend(ty.map(|t| (local, t)));
+    }
+
+    /// Notes the types of the names of a `for`.
+    fn goes_through(&mut self, i: &I) {
+        match i {
+            I::ForInit(iter, domain) => {
+                let ty = self.small_ty_of(domain);
+                self.know(*iter, ty);
+            }
+            I::ForNext { iter, vars, .. } => {
+                let item = self.types.get(iter).cloned().and_then(members);
+                let types = match vars.len() {
+                    1 => item.map(|t| vec![t]),
+                    _ => item.and_then(infer::part_types),
+                };
+                let types = types.into_iter().flatten();
+                self.types.extend(vars.iter().copied().zip(types));
+            }
+            _ => {}
+        }
     }
 
     fn pattern(&mut self, p: &Pat, t: Ty) {
@@ -806,7 +901,22 @@ impl<'a> Scan<'a> {
         }
     }
 
+    /// Notes the type of `q` in `q.x`.
+    fn owner(&mut self, q: &E) {
+        if self.owners.is_some() {
+            let ty = self.ty_of(q);
+            let owners = self.owners.get_or_insert_default();
+            owners.entry(q).or_default().push(ty);
+        }
+    }
+
     fn expr(&mut self, e: &E) {
+        if self.owners.is_some() {
+            self.seen.insert(e);
+        }
+        if let K::Field(q, _) = &e.k {
+            self.owner(q);
+        }
         if let Some(v) = written_out(e) {
             return self.lit(&v);
         }
@@ -1170,23 +1280,27 @@ impl Symmetry {
     }
 
     /// The representative of the class of `s`.
-    pub fn canon(&self, mut s: Vec<Value>) -> Vec<Value> {
+    pub fn canon(&self, m: &Model, s: Vec<Value>) -> Vec<Value> {
+        let mut s = with_kept(m, s);
         for gi in 0..self.groups.len() {
             if let Some((_, t)) = self.canon_group(gi, &s) {
                 s = t;
             }
         }
+        s.truncate(m.slots.len());
         s
     }
 
     /// The same, and what each copy of each group is called there.
-    fn canon_names(&self, mut s: Vec<Value>) -> (Vec<Value>, Names) {
+    fn canon_names(&self, m: &Model, s: Vec<Value>) -> (Vec<Value>, Names) {
+        let mut s = with_kept(m, s);
         let mut names = self.same_names();
         for (gi, own) in names.iter_mut().enumerate() {
             if let Some((p, t)) = self.canon_group(gi, &s) {
                 (*own, s) = (p, t);
             }
         }
+        s.truncate(m.slots.len());
         (s, names)
     }
 
@@ -1298,6 +1412,17 @@ impl Symmetry {
     }
 }
 
+/// The state with what `ignore all but` keeps of it as one more value, as that
+/// is what tells it apart. It is renamed like the others.
+fn with_kept(m: &Model, mut s: Vec<Value>) -> Vec<Value> {
+    if m.settings.view().is_some() {
+        let kept = crate::ignored::kept(m, (&s[..]).into());
+        // The step to a state without a value is an error.
+        s.push(kept.and_then(Result::ok).unwrap_or(Value::None));
+    }
+    s
+}
+
 /// For each group, the new name of each copy.
 type Names = Vec<Vec<u32>>;
 
@@ -1366,7 +1491,7 @@ pub fn real_run(m: &Model, sym: &Symmetry, t: &Trace, rule: Option<&Instance>) -
         // and after it.
         let next = |limited: bool, same: &dyn Fn(&[Value], &[Value]) -> bool| {
             let leads = |state: &[Value]| {
-                let (stored, new) = sym.canon_names(state.to_vec());
+                let (stored, new) = sym.canon_names(m, state.to_vec());
                 same(&stored, &step.state).then_some((stored, new))
             };
             let real = || real.iter().filter(|x| x.2 || !limited);

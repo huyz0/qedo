@@ -1,0 +1,35 @@
+# `ignore all but e`: of the variables, only the value of `e` tells states
+# apart. Positions of processes and messages still do. `jar` is kept as a
+# whole, so there is no note about it, only about `Kid.eaten`.
+model "Ignore all but"
+
+type Msg = Ask(who: Kid)
+
+var jar: 0..2 = 2
+var baked: 0..20 = 0
+channel door: Msg max 1
+
+actor Kid count 2:
+    var eaten: 0..20 = 0
+    action Eat:
+        when jar > 0 and eaten < 20
+        jar -= 1
+        eaten += 1
+    action Knock (unfair):
+        when jar == 0
+        send Ask(who: me) on door
+
+actor Oven:
+    process:
+        loop:
+            receive Ask(_) from door
+            then bake
+            jar = 2
+            baked = min(baked + 1, 20)
+
+expect "not too many": always jar <= 2
+expect "warm": possible jar == 0 and Oven is at bake
+expect "wrong": always Kid[1].eaten < 2
+
+check:
+    ignore all but (jar, map k in Kid: k.eaten mod 2)

@@ -1,0 +1,122 @@
+Spec == Init
+=====
+Spec == Init /\ Next
+=====
+Spec == Init /\ [][Next]_vars /\ [][Next]_x
+=====
+Spec == Init /\ [][Next]_x /\ WF_x(Next)
+=====
+Spec == Init /\ [][Next]_vars /\ [](x < 2)
+=====
+Spec == Init /\ [][Next]_vars /\ \A i \in 0..1 : x < 2 /\ WF_x(Next /\ x = i)
+=====
+Spec == Init /\ \A i \in 0..1 : [][Next /\ x = i]_vars
+=====
+Spec == Init /\ (c = 1 => [][Next]_vars)
+=====
+Spec == Init /\ [][Next]_vars /\ \A i \in {x} : WF_x(Next /\ x = i)
+=====
+Spec == Init /\ [][Next]_vars /\ (x = 0 => [][Next]_x)
+=====
+Spec == Init /\ [][Next]_vars /\ x' = 1
+=====
+Prop == x' = 1
+=====
+Prop == [Next]_x
+=====
+Prop == [](x' = 1)
+=====
+Prop == []<<Next>>_x
+=====
+Prop == <>(x' = 1)
+=====
+Prop == <>[Next]_x
+=====
+Prop == <><<Next>>_x
+=====
+Prop == []<>(x' = 1)
+=====
+Prop == [][Next]_x \/ <>(x = 1)
+=====
+Prop == x = 0 => [][Next]_x
+=====
+Prop == []([][Next]_x /\ <>(x = 1))
+=====
+Prop == x' = 1 ~> x = 0
+=====
+Prop == <>(x = 1) /\ ~(x' = 1)
+=====
+Prop == <>(x = 1) <=> x = 0
+=====
+Prop == <>(x = 1) -+-> <>(x = 0)
+=====
+Prop == CASE x = 0 -> <>(x = 1) [] OTHER -> TRUE
+=====
+Prop == \EE z : <>(z = x)
+=====
+Prop == \A z : <>(z = x)
+=====
+Prop == \E z \in {x, 1} : <>(z = x)
+=====
+Prop == \A z \in 0..1 : \A w \in {z, y} : <>(w = x)
+=====
+RECURSIVE Later(_)
+Later(n) == IF n = 0 THEN <>(x = 0) ELSE Later(n - 1)
+Prop == Later(2)
+=====
+RECURSIVE Same(_)
+Same(n) == IF n = 0 THEN 0 ELSE Same(n - 1)
+Prop == <>(x = Same(2))
+Spec == Init /\ [][Next]_x
+=====
+I(k) == INSTANCE A WITH z <- x + k
+Prop == I(1)!Goes
+\* A
+EXTENDS Naturals
+VARIABLE z
+Go == z' = 1
+Goes == TRUE => WF_z(Go)
+=====
+F(P) == <>P /\ P
+Prop == F(x' = 1)
+=====
+Prop == [](ENABLED Next) /\ <>(ENABLED (x' = 1 /\ y' = 0) /\ x' = 1)
+=====
+F(v) == <>[][Next]_v
+Prop == F(x')
+=====
+G(p) == <>(ENABLED (p' = 1))
+Prop == G(x')
+=====
+Spec == Init /\ [][Next]_vars /\ IF c = 1 THEN WF_x(Next) ELSE x = 0
+=====
+Prop == \E i \in 0..1 : (Spec => <>(x = i))
+=====
+Prop == (Spec => <>(x = 1)) \/ <>(x = 2)
+=====
+Prop == ~((Spec => <>(x = 1)) /\ <>(x = 2))
+=====
+RECURSIVE Step(_)
+Step(n) == [n = 0 \/ Step(n - 1)]_x
+Prop == <>[]Step(2)
+=====
+Prop == \EE z : z = x
+=====
+F(P) == x < 9
+Prop == [](x < 9) /\ (x + F(<>(x = 1)) = 1)
+=====
+F(P) == x < 9
+Prop == Assert(F(<>(x = 1)), "no")
+=====
+Spec == Init /\ [][Next]_vars /\ ((x = 1 /\ <>(y = 0)) \/ (x = 2 /\ <>(y = 0)))
+=====
+Spec == Init /\ [][Next]_vars /\ IF x = 1 THEN <>(y = 0) ELSE x = 2
+=====
+Other == Spec
+Prop == Other => <>(x = 1)
+=====
+Spec == Init /\ [][Next]_vars /\ IF c = 1 THEN WF_x(Next) ELSE TRUE \/ TRUE
+=====
+Spec == Init /\ [][Next]_vars /\ \A i \in 0..1 : i > 0 /\ WF_x(Next /\ x = i)
+=====
+Spec == Init /\ [][Next]_vars /\ ((c = 1 /\ WF_x(Next)) \/ (c = 2 /\ SF_x(Next)))

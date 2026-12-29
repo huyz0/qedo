@@ -724,6 +724,30 @@ fn limits_on_steps_with_ignored_variables() {
     assert_eq!(limited(src), (5, vec![], true));
 }
 
+/// The same with `ignore all but`: a step changes something if it changes what
+/// that keeps, or anything else that is no variable.
+#[test]
+fn limits_on_steps_with_what_counts() {
+    let src = |keeps: &str, more: &str| {
+        let within = if more.is_empty() {
+            ""
+        } else {
+            " or last step is One"
+        };
+        format!(
+            "var x: 0..5 = 0\naction Two:\n    when x < 4\n    x += 2\n{more}\
+             check:\n    ignore all but {keeps}\n    deadlock off\n    \
+             explore only where x == was x{within}\n"
+        )
+    };
+    let one = "action One:\n    when x < 5\n    x += 1\n";
+    assert_eq!(limited(&src("x mod 2", "")), (1, vec![], false));
+    assert_eq!(limited(&src("x mod 2", one)), (2, vec![], false));
+    // 0 to 5, and 2 to 5 again past the limit.
+    assert_eq!(limited(&src("x", one)), (10, vec![], true));
+    assert_eq!(limited(&src("x", "")), (2, vec![], true));
+}
+
 /// Random runs stop at a limit on steps too.
 #[test]
 fn a_simulation_stops_at_a_limit_on_steps() {
@@ -778,9 +802,11 @@ fn the_graph_with_limits_on_steps() {
         "Far:\n    when x < 2\n",
         "Far:\n    when x < 2\n    n += 1\n",
     );
-    let ignored = format!("var n: 0..9 = 0\n{ignored}    ignore n\n");
-    let report = qedo_checker::check(&ignored).unwrap().remove(0);
-    assert_eq!((report.states, report.graph.unwrap().states.len()), (5, 3));
+    for setting in ["ignore n", "ignore all but x"] {
+        let ignored = format!("var n: 0..9 = 0\n{ignored}    {setting}\n");
+        let report = qedo_checker::check(&ignored).unwrap().remove(0);
+        assert_eq!((report.states, report.graph.unwrap().states.len()), (5, 3));
+    }
     let report = qedo_checker::check(src).unwrap().remove(0);
     assert_eq!(report.states, 5);
     let graph = report.graph.unwrap();

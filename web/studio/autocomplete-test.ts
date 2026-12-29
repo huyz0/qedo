@@ -27,6 +27,12 @@ export async function testAutocomplete(page: Page) {
   await labels();
   await menu.locator("li").first().click();
   assert.match(await cm.innerText(), /Client\[1\]\.ready$/);
+  await set("var jar: 0..2 = 0\ncheck:\n    ");
+  await keys.type("ign");
+  assert.ok((await labels()).includes("ignore all but"));
+  await set("var jar: 0..2 = 0\ncheck:\n    ignore all but ");
+  await keys.press("Control+Space");
+  assert.ok((await labels()).includes("jar"));
   await set(base + "action Begin:\n    when phase ");
   await keys.type("== ");
   const values = await labels();

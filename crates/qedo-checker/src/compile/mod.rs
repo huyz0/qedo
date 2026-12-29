@@ -1206,8 +1206,15 @@ impl<'a> Compiler<'a> {
                             (["strategy"], _) => self.m.note(*span,
                                 "Only the `random` simulation strategy is available yet; it was used.".into(),
                             ),
-                            (["ignore"], _) => {
+                            (["ignore"] | ["ignore", "all", "but"], _) => {
                                 // Resolved once variables are laid out.
+                                if value.is_none() {
+                                    self.error_help(
+                                        *span,
+                                        format!("`{}` needs a value", key.join(" ")),
+                                        "write `ignore x` to leave the variable `x` out, or `ignore all but (x, y mod 2)` to say what counts",
+                                    );
+                                }
                             }
                             (["memory"], Some("exact")) => {}
                             (["memory"], _) => self.m.note(*span,
@@ -1216,7 +1223,7 @@ impl<'a> Compiler<'a> {
                             _ => self.error_help(
                                 *span,
                                 format!("unknown check setting `{}`", key.join(" ")),
-                                "settings are: max depth, max states, deadlock on/off, explore only where, ignore, symmetry, skip orders on/off, engine, runs, seed, strategy, memory, int in a..b",
+                                "settings are: max depth, max states, deadlock on/off, explore only where, ignore, ignore all but, symmetry, skip orders on/off, engine, runs, seed, strategy, memory, int in a..b",
                             ),
                         }
                     }
@@ -2341,13 +2348,17 @@ impl<'a> Compiler<'a> {
                                 cx.property = true;
                                 let c = self.expr(&mut cx, v);
                                 self.limit(&c, &mut HashSet::new());
+                            } else if key == ["ignore", "all", "but"] {
+                                self.all_but(v);
                             } else if key == ["ignore"] {
                                 let mut cx = Cx::new(None);
                                 cx.property = true;
                                 let c = self.expr(&mut cx, v);
                                 match c.k {
                                     K::Global(slot) => {
-                                        if !self.m.settings.ignore.contains(&slot) {
+                                        if self.m.settings.all_but.is_some() {
+                                            self.both_ignores(v.span);
+                                        } else if !self.m.settings.ignore.contains(&slot) {
                                             self.m.settings.ignore.push(slot);
                                             self.ignore_spans.insert(slot, v.span);
                                         }
@@ -2375,6 +2386,52 @@ impl<'a> Compiler<'a> {
         self.progress_property();
         self.questions_in_steps();
         self.m.has_processes = self.m.actors.iter().any(|a| a.process.is_some());
+    }
+
+    /// `ignore all but e`: of the variables, only the value of `e` counts.
+    fn all_but(&mut self, e: &ast::Expr) {
+        let mut cx = Cx::new(None);
+        cx.property = true;
+        let c = self.expr(&mut cx, e);
+        if self.m.settings.all_but.is_some() {
+            return self.error_help(
+                e.span,
+                "only one `ignore all but` is allowed",
+                "list what counts, like `ignore all but (x, y mod 2)`",
+            );
+        }
+        if !self.m.settings.ignore.is_empty() {
+            return self.both_ignores(e.span);
+        }
+        self.state_only(&c, "`ignore all but`");
+        if crate::explore::asks_enabled(&self.m.defs, &c) {
+            self.error(
+                e.span,
+                "`ignore all but` cannot ask what is `enabled`: it says which values count",
+            );
+        }
+        let settings = &mut self.m.settings;
+        settings.all_but = Some(c);
+        // Timers go down by themselves, and a monitor is no part of the model.
+        let shared = (0..)
+            .zip(&self.m.slots)
+            .filter(|(_, slot)| slot.is_shared());
+        settings.ignore = shared.map(|(i, _)| i).collect();
+        for a in &self.m.actors {
+            let own = (0..a.vars.len() as u32).filter(|v| !a.timers.contains(v));
+            for v in own {
+                let copies = (0..a.copies).map(|c| a.slot(c, v) as Slot);
+                settings.ignore.extend(copies);
+            }
+        }
+    }
+
+    fn both_ignores(&mut self, span: Span) {
+        self.error_help(
+            span,
+            "`ignore all but` already leaves out all other variables",
+            "use either `ignore x` lines or one `ignore all but`",
+        );
     }
 
     /// Reports a condition that looks at the last step, itself or through a
@@ -2485,7 +2542,28 @@ impl<'a> Compiler<'a> {
         self.sync_model();
         self.fold_constant_defs();
         self.note_lossy_receives();
-        for slot in self.m.settings.ignore.clone() {
+        let loose = crate::visit::loose(&self.m);
+        if !loose.is_empty() {
+            let span = self
+                .m
+                .settings
+                .all_but
+                .as_ref()
+                .map_or(Span::default(), |e| e.span);
+            let names = crate::symmetry::list(&loose);
+            let what = match loose.len() {
+                1 => "its whole value is kept",
+                _ => "their whole values are kept",
+            };
+            self.m.note(span, format!(
+                "`ignore all but`: a step or rule reads {names}, and it is not plain to see that {what}. If not, states that it treats as the same may behave differently, and treating them as the same, as every check but `engine simulate` does, can hide or invent failures."
+            ));
+        }
+        let named = match self.m.settings.all_but {
+            None => self.m.settings.ignore.clone(),
+            Some(_) => vec![],
+        };
+        for slot in named {
             if crate::visit::steers(&self.m, slot) {
                 let name = &self.m.slots[slot as usize].name;
                 self.m.note(self.ignore_spans[&slot], format!(

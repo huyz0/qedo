@@ -8,9 +8,10 @@ use crate::column::{Column, Plain};
 use crate::eval::{self, as_bool, eval, Env, EvalError};
 use crate::exec::{Patience, Step};
 use crate::fxhash::{FxHashMap, FxHashSet};
+use crate::ignored::key;
 use crate::ir::*;
 use crate::reduce::Plan;
-use crate::store::StateStore;
+use crate::store::{put_key, StateStore};
 use crate::ty::{Beyond, Misfit};
 use crate::value::Value;
 use std::cell::Cell;
@@ -118,7 +119,12 @@ impl Graph {
             return all.collect();
         }
         let mut first = FxHashMap::default();
-        all.map(|s| *first.entry(layout.identity(&self.state(s))).or_insert(s))
+        let identity = |s| {
+            let bytes = self.states.bytes(s);
+            let key = bytes.len() - layout.slots_of(bytes).len();
+            (&bytes[..key], layout.identity(&self.state(s)))
+        };
+        all.map(|s| *first.entry(identity(s)).or_insert(s))
             .collect()
     }
 
@@ -522,7 +528,12 @@ pub fn initial_states(m: &Model) -> Result<Vec<Vec<Value>>, InitError> {
                 ));
             }
             match state? {
-                Some(state) if assumed(m, &state).map_err(InitError)? => out.push(state),
+                Some(state) if assumed(m, &state).map_err(InitError)? => {
+                    if let Some(kept) = crate::ignored::kept(m, (&state).into()) {
+                        kept.map_err(InitError)?;
+                    }
+                    out.push(state)
+                }
                 _ => {}
             }
         }
@@ -688,8 +699,9 @@ pub fn holds<'a>(
 }
 
 /// Whether `explore only where` lets steps from this state count.
-pub fn explored(m: &Model, state: &[Value]) -> bool {
-    let holds = |e: &E| matches!(holds(m, e, 0, state, state, &[], false), Ok(true));
+pub fn explored<'a>(m: &'a Model, state: impl Into<eval::St<'a>>) -> bool {
+    let state = state.into();
+    let holds = |e: &E| matches!(holds(m, e, 0, state.base, state, &[], false), Ok(true));
     m.settings.constraint.iter().all(holds)
 }
 
@@ -712,7 +724,9 @@ pub fn followed(
     let holds = |e: &E| matches!(holds(m, e, 0, before, after, events, progress), Ok(true));
     let same =
         |(slot, v): &(u32, Value)| before[*slot as usize] == *v || m.settings.ignore.contains(slot);
-    limits.iter().all(holds) || changes.iter().all(same)
+    let kept = |state| crate::ignored::kept(m, state).and_then(Result::ok);
+    let nothing = || changes.iter().all(same) && kept(before.into()) == kept(after);
+    limits.iter().all(holds) || nothing()
 }
 
 /// [`followed`] for a step that leads to the state `after`.
@@ -1333,7 +1347,7 @@ fn expand_run(
         ends.clear();
         let mut previous = None;
         for i in range {
-            let bytes = g.states.bytes(i as u32);
+            let bytes = cx.layout.slots_of(g.states.bytes(i as u32));
             if let Some(prev) = previous {
                 crate::store::decode_next(prev, bytes, cx.layout, &mut s, ends);
             } else {
@@ -1537,13 +1551,21 @@ fn add_step(
             }
             // Only the search knows the mark, so it is no part of the state.
             let mark = full.split_off(m.slots.len());
-            let mut full = sym.canon(full);
+            let mut full = sym.canon(m, full);
+            let key = put_key(key(m, (&full).into()).as_ref(), &mut b.bytes);
             full.extend(mark);
-            let view = parent.encode_next(&full, &mut b.bytes);
+            let view = key + parent.encode_next(&full, &mut b.bytes);
             crate::exec::pool::give(full);
             view
         }
-        None => parent.encode_changes(&mut changes, &mut b.bytes),
+        None => {
+            let after = eval::St {
+                base: s,
+                over: &changes,
+            };
+            let key = put_key(key(m, after).as_ref(), &mut b.bytes);
+            key + parent.encode_changes(&mut changes, &mut b.bytes)
+        }
     };
     let end = b.bytes.len();
     crate::exec::pool::give_changes(changes);
@@ -1687,7 +1709,8 @@ impl<'m> Builder<'m> {
             }
         }
         let marks = usize::from(!m.settings.step_limits.is_empty());
-        let layout = crate::store::Layout::new(m.slots.len(), marks, m.settings.ignored());
+        let layout = crate::store::Layout::new(m.slots.len(), marks, m.settings.ignored())
+            .with_key(m.settings.view().is_some());
         let keep_steps = needs_steps(m, &init);
         let mut b = Builder {
             m,
@@ -1732,12 +1755,13 @@ impl<'m> Builder<'m> {
         let mut buf = Vec::new();
         for s in init {
             let mut s = match &m.symmetry {
-                Some(sym) => sym.canon(s),
+                Some(sym) => sym.canon(m, s),
                 None => s,
             };
             s.extend((0..marks).map(|_| WITHIN));
             buf.clear();
-            let view = crate::store::encode(&s, b.g.states.layout(), &mut buf);
+            let key = put_key(key(m, (&s).into()).as_ref(), &mut buf);
+            let view = key + crate::store::encode(&s, b.g.states.layout(), &mut buf);
             let (id, new) =
                 b.g.states
                     .insert(&buf, view, crate::store::hash(&buf[..view]));
@@ -2526,7 +2550,7 @@ fn walk(m: &Model, init: &[State], cx: &Ctx, seed: u64, r: usize, depth: usize) 
     // The same representative as `Builder::new` stored. That of a
     // representative can be another one, so `init` may hold others.
     if let Some(sym) = &m.symmetry {
-        s = sym.canon(s);
+        s = sym.canon(m, s);
     }
     s.resize(cx.layout.slots(), WITHIN);
     let mut out = Vec::new();

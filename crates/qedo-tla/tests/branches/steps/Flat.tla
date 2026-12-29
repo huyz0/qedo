@@ -1,0 +1,12 @@
+---- MODULE Flat ----
+EXTENDS Naturals, Integers, Sequences, FiniteSets, Bags, TLC
+VARIABLES queue_0, x_1
+D5_Init_0 == ((((queue_0) = (<<>>))) /\ (((x_1) = (0))))
+D7_vars_0 == <<queue_0, x_1>>
+D25_Spec_0 == ((D5_Init_0) /\ (([] ([((((((queue_0) # (<<>>))) /\ ((\E ln_7 \in ((0) .. (Head(queue_0))) : (((((x_1)') = (ln_7))) /\ ((((queue_0)') = (Tail(queue_0))))))))) \/ ((((\E ln_6 \in ((1) .. (2)) : ((((Len(queue_0)) < (2))) /\ ((((queue_0)') = (Append(queue_0, ln_6)))) /\ ((UNCHANGED (x_1)))))))) \/ ((((\E ln_6 \in ((1) .. (2)) : ((((Len(queue_0)) < (2))) /\ ((((queue_0)') = (Append(queue_0, ln_6)))) /\ ((((x_1)') = (ln_6)))))))) \/ (((((queue_0) = (<<>>))) /\ ((((x_1)') = (0))) /\ ((UNCHANGED (queue_0))))) \/ ((((~ (((queue_0) = (<<>>))))) /\ ((((queue_0)') = (<<>>))) /\ ((((x_1)') = (1))))) \/ ((((~ (((queue_0) = (<<>>))))) /\ ((((queue_0)') = (Tail(queue_0)))) /\ ((UNCHANGED (x_1))))) \/ (((((x_1) = (0))) /\ ((((x_1)') = (1))) /\ ((UNCHANGED (queue_0))))) \/ (((((x_1) = (0))) /\ ((((x_1)') = (2))) /\ ((UNCHANGED (queue_0))))) \/ ((((~ (((x_1) = (0))))) /\ (((x_1) < (2))) /\ ((((x_1)') = (0))) /\ ((UNCHANGED (queue_0))))) \/ ((((~ (((x_1) = (0))))) /\ ((~ (((x_1) < (2))))) /\ ((UNCHANGED (D7_vars_0))))) \/ ((((IF ((x_1) = (1)) THEN (((x_1)') = (2)) ELSE (((x_1)') = (1)))) /\ (((((x_1) = (1))) \/ (((x_1) = (2))))) /\ ((\A li_8 \in {1} : (((queue_0)') = (queue_0)))))) \/ (((((x_1) > (1))) /\ ((((x_1)') = (0))) /\ ((((queue_0)') = (<<x_1>>))) /\ ((~ ((UNCHANGED (queue_0))))))) \/ ((((UNCHANGED (x_1))) /\ ((((queue_0)') = (<<x_1>>))) /\ ((~ ((UNCHANGED (queue_0))))))) \/ (((((x_1) < (2))) /\ ((LET D23_next_0 == ((x_1) + (1))  IN (((x_1)') = (D23_next_0)))) /\ ((UNCHANGED (queue_0))))) \/ (((((x_1) < (2))) /\ ((((x_1)') = (0))) /\ ((UNCHANGED (queue_0))))))]_(D7_vars_0)))) /\ (WF_(D7_vars_0)(((((((queue_0) # (<<>>))) /\ ((\E ln_10 \in ((0) .. (Head(queue_0))) : (((((x_1)') = (ln_10))) /\ ((((queue_0)') = (Tail(queue_0)))))))))))) /\ ((\A ln_0 \in ((1) .. (2)) : SF_(D7_vars_0)(((((((Len(queue_0)) < (2))) /\ ((((queue_0)') = (Append(queue_0, ln_0)))) /\ ((UNCHANGED (x_1))))) \/ (((((Len(queue_0)) < (2))) /\ ((((queue_0)') = (Append(queue_0, ln_0)))) /\ ((((x_1)') = (ln_0))))))))))
+R_14_SPECIFICATION == D25_Spec_0
+D26_Moves_0 == ([] ((<> (((queue_0) # (<<>>))))))
+R_0_PROPERTY == D26_Moves_0
+D27_Limits_0 == ([] (((((x_1) < (3))) /\ (((Len(queue_0)) < (3))))))
+R_1_PROPERTY == D27_Limits_0
+====

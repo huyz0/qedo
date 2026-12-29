@@ -203,7 +203,7 @@ fn run_inner(
             let mut seen = std::collections::HashSet::new();
             init = init
                 .into_iter()
-                .map(|s| sym.canon(s))
+                .map(|s| sym.canon(&m, s))
                 .filter(|s| seen.insert(s.clone()))
                 .collect();
             m.symmetry = Some(std::sync::Arc::new(sym));
@@ -280,13 +280,17 @@ fn run_inner(
         if let Some(sym) = &m.symmetry {
             return symmetry::real_run(&m, sym, &t, rule);
         }
-        if m.settings.ignored().is_empty() {
+        if !m.settings.ignores() {
             return t;
         }
         ignored::real_run(&m, &t, rule).unwrap_or_else(|why| {
+            let (setting, left_out) = match m.settings.all_but {
+                None => ("ignore", "the ignored variables"),
+                Some(_) => ("ignore all but", "the other variables"),
+            };
             unreal.push(format!(
-                "`ignore`: the run shown for \"{name}\" leaves out what happens to the ignored \
-                 variables, and {why}. Without `ignore`, the result may be another one."
+                "`{setting}`: the run shown for \"{name}\" leaves out what happens to {left_out}, \
+                 and {why}. Without `{setting}`, the result may be another one."
             ));
             Trace {
                 waiting: vec![],

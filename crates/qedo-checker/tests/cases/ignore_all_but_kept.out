@@ -1,0 +1,10 @@
+Checking "Kept"
+  ✓ "y is behind" holds
+  ✓ "all up" holds; it is reached in 2 steps:
+    0. initial state: x = 0, y = 0, log = [], P[1].up = false, P[2].up = false
+    1. P[1].Flip: P[1].up = true
+    2. P[2].Flip: P[2].up = true
+  ✓ no runtime errors
+  ✓ no deadlock
+All 4 properties hold in all 27 reachable states.
+Note: symmetry: the copies of `P` are interchangeable, so states that differ only in which copy is which were checked once (`symmetry off` checks every one).
