@@ -113,6 +113,8 @@ fn context(parents: &[T], line: &[T]) -> (&'static str, &'static [&'static str])
                     "symmetry",
                     "skip orders",
                     "explore only where",
+                    "ignore",
+                    "ignore all but",
                 ],
             ),
             Some(T::Match) => ("case", &["case"]),
@@ -226,10 +228,14 @@ fn context(parents: &[T], line: &[T]) -> (&'static str, &'static [&'static str])
             ],
         );
     }
-    if matches!(
-        last,
-        Some(T::Ident | T::RParen | T::RBracket | T::True | T::False | T::Int)
-    ) {
+    // `ignore all but`
+    let words = parent == Some(T::Check) && line == [T::Ident, T::All, T::Ident];
+    if !words
+        && matches!(
+            last,
+            Some(T::Ident | T::RParen | T::RBracket | T::True | T::False | T::Int)
+        )
+    {
         return match first {
             Some(T::Send | T::Broadcast) if !line.contains(&T::On) => ("operator", &["on"]),
             Some(T::Receive | T::On) if !line.contains(&T::From) => ("operator", &["from"]),
@@ -958,6 +964,22 @@ mod tests {
             "{base}type S = set of Mix\nvar x: map Phase to S = {{ready: "
         ));
         assert!(q.expected.is_none() && has(&q, "ready"));
+    }
+    #[test]
+    fn what_ignore_all_but_keeps() {
+        let base = "var jar: 0..2 = 0\nactor Kid count 2:\n    var eaten: 0..2 = 0\ncheck:\n    ";
+        let q = query(base);
+        assert!(q.keywords.contains(&"ignore") && q.keywords.contains(&"ignore all but"));
+        for before in ["ignore all but ", "ignore all but (jar, "] {
+            let q = query(&format!("{base}{before}"));
+            assert_eq!(q.context, "expression");
+            assert!(has(&q, "jar"));
+        }
+        let q = query(&format!("{base}ignore all but jar "));
+        assert_eq!(q.context, "operator");
+        let q = query(&format!("{base}ignore all but (all k in Kid: k."));
+        assert_eq!(q.context, "member");
+        assert!(has(&q, "eaten"));
     }
     #[test]
     fn incomplete_members_and_expected_type() {

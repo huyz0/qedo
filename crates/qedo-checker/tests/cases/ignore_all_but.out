@@ -1,0 +1,16 @@
+Checking "Ignore all but"
+  ✓ "not too many" holds
+  ✓ "warm" holds; it is reached in 4 steps:
+    0. initial state: jar = 2, baked = 0, Kid[1].eaten = 0, Kid[2].eaten = 0, Oven is at start, door = []
+    1. Kid[1].Eat: jar = 1, Kid[1].eaten = 1
+    2. Kid[1].Eat: jar = 0, Kid[1].eaten = 2
+    3. Kid[1].Knock, sent Ask(who: Kid[1]): door = [Ask(who: Kid[1])]
+    4. Oven ran step start, Oven received Ask(who: Kid[1]): Oven is at bake, door = []
+  ✗ "wrong" fails after 2 steps:
+    0. initial state: jar = 2, baked = 0, Kid[1].eaten = 0, Kid[2].eaten = 0, Oven is at start, door = []
+    1. Kid[1].Eat: jar = 1, Kid[1].eaten = 1
+    2. Kid[1].Eat: jar = 0, Kid[1].eaten = 2
+  ✓ no runtime errors
+  ✓ no deadlock
+56 reachable states, 124 steps, longest shortest path 17.
+Note: `ignore all but`: a step or rule reads `Kid.eaten`, and it is not plain to see that its whole value is kept. If not, states that it treats as the same may behave differently, and treating them as the same, as every check but `engine simulate` does, can hide or invent failures.

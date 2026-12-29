@@ -241,6 +241,7 @@ check:
 | [save work if the steps don’t depend on each other](#skip-orders) | `skip orders on`              | `skip orders off`    |
 | [try random stories only](#simulate)                              | `engine simulate`             | `engine explore`     |
 | [leave a variable out of the comparison](#ignore)                 | `ignore eaten`                | nothing              |
+| [compare only what matters](#ignore-all-but)                      | `ignore all but jar`          | everything           |
 
 ### Several sizes: `Size in 1..3` {#sweep}
 
@@ -581,6 +582,42 @@ All 3 properties hold in all 3 reachable states.
 Without `ignore`, there would be over a hundred.
 
 **Watch out:** nothing else may depend on this variable, neither a `when` nor a rule. Otherwise Qedo can miss a mistake, or report one that isn’t there. It warns you with a `Note` if something reads the variable.
+
+It doesn’t warn you about errors in the variable’s own next value: if `eaten` were `0..5` and went to 6, Qedo could miss that.
+
+### Say what counts: `ignore all but` {#ignore-all-but}
+
+Sometimes it is easier to say what matters than what doesn’t. This lamp has one button. Only one thing matters: was it pressed an odd number of times?
+
+```qedo
+model "A lamp with one button"
+
+var presses: int = 0
+
+action Press:
+    presses += 1
+
+expect "can be on": possible presses mod 2 == 1
+
+check:
+    ignore all but presses mod 2
+```
+
+```text
+All 3 properties hold in all 2 reachable states.
+```
+
+Here `presses` goes on forever, but there are only two kinds of states: odd and even. Once Qedo has seen both, it is done. For more than one thing, use brackets: `ignore all but (jar, presses mod 2)`.
+
+This is only about variables with `var`, also those of actors. All else always counts: messages on their way, timers, where a process is, who has crashed, and what a [monitor](events.md#monitors) remembers.
+
+- To keep a variable of every copy, write `map k in Kid: k.eaten`. For two of them: `map k in Kid: (k.eaten, k.mood)`.
+- The value is about one state. So it can’t use `was`, `last step is` or `enabled`.
+- If it has no value, for example because of `1 / x` with `x == 0`, the step to that state is an error. `qedo tests` can’t use such a step. `qedo verify` and `qedo induct` don’t look at this line.
+- For a [`fair` line](properties.md#fair-lines), a step that only changes what you don’t keep changes nothing.
+- There is one `ignore all but`, and no `ignore x` beside it.
+
+**Watch out:** states that count as the same must also behave the same. Qedo can’t check that. It prints a `Note` if a step or rule reads a variable and it can’t see that you keep all of it, as above: it reads `presses`, and you keep only odd or even. Here that is right, because nothing else about `presses` matters. If it were wrong, Qedo could miss a mistake, or report one that isn’t there. As with `ignore`, there is no `Note` for a variable that you leave out completely and that only its own next value depends on (unless a rule asks what is `enabled`). Qedo can miss an error in that value, and a `fair` line doesn’t count its changes.
 
 ### Settings that do nothing yet {#no-effect}
 

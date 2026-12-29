@@ -1,0 +1,10 @@
+# Mixed with `ignore x`, and without a value.
+var x: 0..3 = 0
+action A:
+    x = (x + 1) mod 4
+check:
+    ignore x
+    ignore all but z
+    ignore all but
+    ignore
+    ignore all x

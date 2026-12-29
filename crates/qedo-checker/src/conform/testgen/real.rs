@@ -28,7 +28,7 @@ pub(super) struct Real<'a> {
 impl<'a> Real<'a> {
     pub fn new(calls: &'a Calls<'a>) -> Self {
         let mut m = calls.m.clone();
-        let ignores = !m.settings.ignored().is_empty();
+        let ignores = m.settings.ignores();
         if ignores {
             m.settings.reach = Reach::ALL;
         }

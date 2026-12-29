@@ -352,7 +352,7 @@ fn possible(m: &Model) -> Result<(), &'static str> {
     if s.max_depth.is_some() {
         return Err("`max depth` counts the steps of every order");
     }
-    if !s.ignored().is_empty() {
+    if s.ignores() {
         return Err("`ignore` leaves variables out of the states");
     }
     let mut asks = false;

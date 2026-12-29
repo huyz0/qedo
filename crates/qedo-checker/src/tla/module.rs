@@ -153,6 +153,11 @@ pub(super) fn write(
         Some(c) => Some(w.condition(c, &mut Cx::new(View::now(), None, &[]))?.s),
         None => None,
     };
+    // The value of `ignore all but`, which counts beside the other variables.
+    let kept = match &m.settings.all_but {
+        Some(e) => Some(w.expr(e, &mut Cx::new(View::now(), None, &[]), None)?.s),
+        None => None,
+    };
     let fields = m.variant_fields.values().flatten();
     let fields: Vec<String> = fields.map(|f| w.field_name(*f)).collect();
     // TLC compares records field by field, and orders the fields by where it
@@ -223,7 +228,8 @@ pub(super) fn write(
         let hidden = watches.chain(m.settings.ignore.iter().copied());
         let hidden: HashSet<usize> = hidden.map(|s: Slot| w.slots[s as usize].0).collect();
         let own = (0..).zip(&w.vars).filter(|(i, _)| !hidden.contains(i));
-        let own: Vec<&str> = own.map(|(_, v)| v.name.as_str()).collect();
+        let own = own.map(|(_, v)| v.name.as_str());
+        let own: Vec<&str> = kept.as_deref().into_iter().chain(own).collect();
         out += &format!(
             "\n\\* What a step has to change to count for a `fair` line.\n{model} == <<{}>>\n",
             own.join(", ")
@@ -306,7 +312,7 @@ pub(super) fn write(
         out += &format!("\nExplored == {c}\n");
         config += "CONSTRAINT Explored\n";
     }
-    if !m.settings.ignore.is_empty() {
+    if !m.settings.ignore.is_empty() || kept.is_some() {
         let hidden: HashSet<usize> = m
             .settings
             .ignore
@@ -327,6 +333,10 @@ pub(super) fn write(
         let seen = match seen.as_slice() {
             [] => "vars = vars".into(),
             seen => seen.join(", "),
+        };
+        let seen = match &kept {
+            Some(kept) => format!("{kept}, {seen}"),
+            None => seen,
         };
         out += &format!("\n{note}View == <<{seen}>>\n");
         config += "VIEW View\n";

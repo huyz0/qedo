@@ -130,6 +130,7 @@ export const elements: Record<string, Record<string, Record<string, string>>> = 
       "`skip orders on` / `skip orders off`": "checking#skip-orders",
       "`engine explore` / `engine simulate`": "checking#simulate",
       "`ignore x`": "checking#ignore",
+      "`ignore all but (x, y mod 2)`": "checking#ignore-all-but",
       "`memory`, `strategy`": "checking#no-effect",
     },
   },

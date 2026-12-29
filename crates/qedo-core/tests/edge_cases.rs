@@ -435,3 +435,50 @@ fn a_channel_of_lists_needs_two_limits() {
         assert!(message.contains(want), "{ty}: {message}");
     }
 }
+
+/// Where the words of a setting end and its value starts.
+#[test]
+fn values_of_ignore() {
+    let of = |line: &str| {
+        let src = format!("check:\n    {line}\n");
+        let r = parse(&src);
+        assert!(!r.has_errors(), "{line}: {:?}", r.diagnostics);
+        let qedo_core::ast::ItemKind::Check(items) = &r.model.items[0].kind else {
+            panic!("{line}")
+        };
+        let qedo_core::ast::CheckItem::Setting { words, value, .. } = &items[0] else {
+            panic!("{line}")
+        };
+        let words: Vec<_> = words.iter().map(|w| w.name.as_str()).collect();
+        let value = value
+            .as_ref()
+            .map(|v| &src[v.span.start as usize..v.span.end as usize]);
+        format!("{}|{}", words.join(" "), value.unwrap_or_default())
+    };
+    for (line, parts) in [
+        ("ignore x", "ignore|x"),
+        ("ignore but", "ignore|but"),
+        ("ignore all but x", "ignore all but|x"),
+        ("ignore all but but", "ignore all but|but"),
+        ("ignore all but x mod 2", "ignore all but|x mod 2"),
+        ("ignore all but (x, y)", "ignore all but|(x, y)"),
+        (
+            "ignore all but map k in K: k.n",
+            "ignore all but|map k in K: k.n",
+        ),
+        ("ignore all but not x", "ignore all but|not x"),
+        ("ignore", "ignore|"),
+        ("ignore all but", "ignore all but|"),
+        ("ignore all x", "ignore all|x"),
+        ("other all but x", "other all but|x"),
+        ("ignore some but x", "ignore some but|x"),
+        ("ignore all other x", "ignore all other|x"),
+        ("forget x", "forget|x"),
+        ("ignore all", "ignore all|"),
+    ] {
+        assert_eq!(of(line), parts, "{line}");
+    }
+    // Only after `ignore` is `all` a word of the setting.
+    let error = "expected an expression, found the keyword 'all'";
+    assert_eq!(errors("check:\n    forget all\n"), [error]);
+}
