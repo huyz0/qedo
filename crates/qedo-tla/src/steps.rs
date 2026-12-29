@@ -963,6 +963,14 @@ impl<'a> Steps<'a> {
             Err(Stop::Fail(span, message)) => match &*term.kind {
                 TermKind::Op(own, sides) if own.name == "\\/" => self.or(sides),
                 TermKind::List { and: false, items } => self.or(items),
+                TermKind::Action {
+                    changes: false,
+                    action,
+                    sub,
+                } => {
+                    let same = op("UNCHANGED", vec![sub.clone()], term.span);
+                    self.or(&[action.clone(), same])
+                }
                 TermKind::Op(own, sides) if own.name == "=>" => {
                     let yes = Term::new(TermKind::Word("TRUE"), term.span);
                     let arms = [sides[1].clone(), yes].map(|arm| self.todo(What::Term(arm)));

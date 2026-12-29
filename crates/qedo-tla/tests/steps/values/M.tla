@@ -23,10 +23,13 @@ Named == other' = 1 /\ x' = other' /\ f' = <<x, x'>>
 Boxes == x' = 1 /\ y' = 0 /\ f' = f /\ [FALSE]_f /\ <<x = 0>>_x /\ [x' = 0]_other
 Marked == x' = 1 /\ ~<<y = 5>>_x /\ ([x' = 0]_x => x = 1) /\ y' = Last(x)' /\ f' = f
 Implied == (x = 0 => x' = 1) /\ x = 0 /\ (x' = 1 => y = y) /\ UNCHANGED <<y, f>>
+Stays == /\ x = 1 => [x' = 2 /\ y = 0]_x
+         /\ x # 1 => x' = 0
+         /\ UNCHANGED <<y, f>>
 
 Next == \/ Simple \/ Reads \/ Twice \/ Turned \/ Set \/ Behind \/ Some \/ Named
         \/ x = 0 /\ UNCHANGED vars /\ UNCHANGED vars
-        \/ Implied \/ Marked
+        \/ Implied \/ Marked \/ Stays
 Spec == Init /\ [][Next]_vars
 Limits == [](x < 3 /\ y < 3)
 ====

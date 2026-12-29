@@ -226,6 +226,10 @@ fn shapes() {
         ("y' = 1 /\\ x = y' /\\ x' = 0", "new_y . y x"),
         ("y' = 1 /\\ x \\in {y'} /\\ x' = 0", "new_y . y x"),
         ("y' = 1 /\\ DOMAIN x = {y'} /\\ x' = 0", "new_y . y x"),
+        (
+            "y' = 0 /\\ (x = 0 => [x' = 1 /\\ y = 2]_x) /\\ x' < 9",
+            ". new_x . . y x | . . y | . ! `x'` has no value here yet",
+        ),
         // What TLC stops at.
         (
             "Same(1)' = 3 /\\ x' = 1 /\\ y' = 0",
