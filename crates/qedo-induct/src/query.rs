@@ -35,6 +35,9 @@ pub struct Limits {
     /// A question about an example with more bytes than this stays without an
     /// answer. The solver has no time limit while it reads one.
     pub text: usize,
+    /// How long the solver looks for an answer to one question. `ask` sees to
+    /// that. Here it only says whether a first try can be shorter.
+    pub question: Duration,
     /// Asks about each rule whether it holds at the start, and whether steps keep
     /// it if all rules about single states hold before them, also those that are
     /// not proved. So the rules are proved only if the report says that of every
@@ -60,6 +63,7 @@ impl Default for Limits {
             named: vec![],
             writing: Duration::from_secs(10),
             text: 16 << 20,
+            question: Duration::MAX,
             together: None,
         }
     }
@@ -1154,29 +1158,12 @@ impl<'a> Search<'_, 'a> {
         asked: Vec<(usize, Question)>,
         find: bool,
     ) -> Vec<(usize, Question, Answer)> {
-        let mut out = self.answers(proof, asked, find, !find);
+        let quick = !find && self.limits.question > division::FIRST;
+        let mut out = self.answers(proof, asked, find, quick);
         if !find {
-            let (open, done): (Vec<_>, _) = out
-                .into_iter()
-                .partition(|a| matches!(a.2, Answer::Unknown(_)));
-            out = done;
-            let asked: Vec<_> = open.iter().map(|a| &a.1).collect();
-            let proved = self.divided(proof, &asked);
-            let mut again = vec![];
-            for ((i, q, answer), proved) in open.into_iter().zip(proved) {
-                match proved {
-                    Some(true) => out.push((i, q, Answer::Unsat)),
-                    Some(false) => again.push((i, q)),
-                    None => out.push((i, q, answer)),
-                }
-            }
-            out.extend(self.answers(proof, again, false, false));
+            self.settle_divisions(proof, &mut out, quick);
         }
-        let sat = out.iter().filter(|a| matches!(a.2, Answer::Sat(_)));
-        let settled: BTreeSet<_> = sat.map(|a| a.0).collect();
-        let unknown = out.iter().filter(|a| matches!(a.2, Answer::Unknown(_)));
-        let open = unknown.filter(|a| !settled.contains(&a.0));
-        let open: BTreeSet<_> = open.map(|a| (a.0, a.1.place)).collect();
+        let open: BTreeSet<_> = open(&out).map(|n| (out[n].0, out[n].1.place)).collect();
         let mut again = vec![];
         for i in open.iter().map(|(i, _)| *i).collect::<BTreeSet<_>>() {
             let write = |proof: &mut _| with_lists(proof, parts[i], known, find);
@@ -1188,13 +1175,31 @@ impl<'a> Search<'_, 'a> {
             let questions = questions.into_iter().map(|q| (i, q));
             again.extend(questions.filter(|(i, q)| open.contains(&(*i, q.place))));
         }
-        for (i, q, answer) in self.answers(proof, again, find, false) {
-            let same = |a: &&mut (usize, Question, Answer)| (a.0, a.1.place) == (i, q.place);
-            if let Some(old) = out.iter_mut().find(same) {
-                *old = (i, q, answer);
+        replace(&mut out, self.answers(proof, again, find, false));
+        out
+    }
+
+    /// Asks open questions that divide by an unknown number with facts about
+    /// divisions. Those without a proof are asked again as they are, if they
+    /// were only tried for a short time (`quick`).
+    fn settle_divisions(
+        &mut self,
+        proof: &Proof,
+        out: &mut [(usize, Question, Answer)],
+        quick: bool,
+    ) {
+        let open: Vec<_> = open(out).collect();
+        let asked: Vec<_> = open.iter().map(|n| &out[*n].1).collect();
+        let proved = self.divided(proof, &asked);
+        let mut again = vec![];
+        for (n, proved) in open.into_iter().zip(proved) {
+            match proved {
+                Some(true) => out[n].2 = Answer::Unsat,
+                Some(false) if quick => again.push((out[n].0, out[n].1.clone())),
+                _ => {}
             }
         }
-        out
+        replace(out, self.answers(proof, again, false, false));
     }
 
     /// Which of some questions have a proof with the facts of [`division`], or
@@ -1246,6 +1251,25 @@ impl<'a> Search<'_, 'a> {
             questions = open.collect();
         }
         out
+    }
+}
+
+/// Where the questions are that have no answer, about parts that no other
+/// question settles.
+fn open(out: &[(usize, Question, Answer)]) -> impl Iterator<Item = usize> + '_ {
+    let sat = out.iter().filter(|a| matches!(a.2, Answer::Sat(_)));
+    let settled: BTreeSet<_> = sat.map(|a| a.0).collect();
+    let unknown = |n: &usize| matches!(out[*n].2, Answer::Unknown(_));
+    (0..out.len()).filter(move |n| unknown(n) && !settled.contains(&out[*n].0))
+}
+
+/// Puts later answers in the place of those that the same questions had.
+fn replace(out: &mut [(usize, Question, Answer)], later: Vec<(usize, Question, Answer)>) {
+    for (i, q, answer) in later {
+        let same = |a: &&mut (usize, Question, Answer)| (a.0, a.1.place) == (i, q.place);
+        if let Some(old) = out.iter_mut().find(same) {
+            *old = (i, q, answer);
+        }
     }
 }
 

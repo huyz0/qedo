@@ -1,5 +1,7 @@
 //! SMT terms as text, folded where both sides are known.
 
+use std::time::Duration;
+
 /// The value of a literal number.
 pub fn number(term: &str) -> Option<i64> {
     match term.strip_prefix("(- ").and_then(|t| t.strip_suffix(')')) {
@@ -10,19 +12,19 @@ pub fn number(term: &str) -> Option<i64> {
 
 const LIMIT: &str = "(set-option :timeout ";
 
-/// A script that has at most this many milliseconds. It can be used as it is:
-/// the option counts instead of the limit that the solver starts with.
-pub fn within(ms: u32, script: &str) -> String {
-    format!("{LIMIT}{ms})\n{script}")
+/// A script that has at most this much time. It can be used as it is: the option
+/// counts instead of the limit that the solver starts with.
+pub fn within(time: Duration, script: &str) -> String {
+    format!("{LIMIT}{})\n{script}", time.as_millis())
 }
 
 /// The milliseconds that a script from [`within`] has, and the script itself.
-pub fn limit(script: &str) -> (u32, &str) {
+pub fn limit(script: &str) -> (Option<u32>, &str) {
     let own = script.strip_prefix(LIMIT).and_then(|rest| {
         let (ms, script) = rest.split_once(")\n")?;
         Some((ms.parse().ok()?, script))
     });
-    own.unwrap_or((u32::MAX, script))
+    own.map_or((None, script), |(ms, script)| (Some(ms), script))
 }
 
 pub fn int(n: i64) -> String {
@@ -311,8 +313,11 @@ mod tests {
     #[test]
     fn scripts_with_a_limit() {
         let script = "(assert a)\n(check-sat)\n";
-        assert_eq!(limit(script), (u32::MAX, script));
-        assert_eq!(limit(&within(300, script)), (300, script));
+        assert_eq!(limit(script), (None, script));
+        assert_eq!(
+            limit(&within(Duration::from_millis(300), script)),
+            (Some(300), script)
+        );
     }
 
     #[test]

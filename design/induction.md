@@ -292,7 +292,7 @@ The command names the line for anything else that it cannot translate.
 
 Solvers often have no answer about `x mod N` or `x / N` when `N` stands for any
 number. So a question of a proof with such a division has only 0.3 seconds at
-first. If that gives no answer, the command asks another one, for at most two
+first. If that gives no answer, the command asks another one, for at most three
 seconds. In it `mod` and `/` are functions without a meaning, with a few facts
 about them:
 

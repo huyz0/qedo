@@ -165,6 +165,7 @@ pub(super) fn run(rest: &[String]) -> ExitCode {
         },
         writing: Duration::from_millis(ms.into()),
         text: Limits::default().text,
+        question: Duration::from_millis(ms.into()),
         together: None,
     };
     let live = suggest && std::io::stderr().is_terminal();
@@ -188,7 +189,11 @@ pub(super) fn run(rest: &[String]) -> ExitCode {
         let left = until.map(|until| until.saturating_duration_since(Instant::now()));
         ask_for(scripts, first, left.unwrap_or(Duration::MAX))
     };
-    let proved = prove(&src, &parsed.model, limits.clone(), &mut ask, &mut confirm);
+    let short = Limits {
+        question: Duration::from_millis(first.into()),
+        ..limits.clone()
+    };
+    let proved = prove(&src, &parsed.model, short, &mut ask, &mut confirm);
     let mut report = match unpacked(proved) {
         Ok(report) => report,
         Err(stop) => return stopped(stop),
@@ -222,6 +227,7 @@ pub(super) fn run(rest: &[String]) -> ExitCode {
                 named: q.sizes.to_vec(),
                 writing: Duration::from_millis(ms.into()),
                 text: Limits::default().text,
+                question: Duration::from_millis(ms.into()),
                 together: q.together,
             };
             let mut ask = |scripts: &[String]| {

@@ -7,10 +7,11 @@
 //! in the first one too. An answer other than that says nothing.
 
 use crate::smt;
+use std::time::Duration;
 
 /// The two functions, and facts about them for a divisor above 0: what they
-/// are for a number that is less than two divisors away from 0, and how they
-/// change from one number to another that is about as near.
+/// are for a number from one divisor below 0 to two above, and how they change
+/// from one number to another that is about as near.
 const FACTS: &str = "\
 (declare-fun mod! (Int Int) Int)
 (declare-fun div! (Int Int) Int)
@@ -40,13 +41,13 @@ const FACTS: &str = "\
 :pattern ((div! x b) (div! y b)))))
 ";
 
-/// Milliseconds for a question itself before the facts are tried. Most answers
-/// that need no facts take less.
-const FIRST: u32 = 300;
+/// The time for a question itself before the facts are tried. Most answers that
+/// need no facts take less.
+pub const FIRST: Duration = Duration::from_millis(300);
 
-/// Milliseconds for a question with the facts. Most proofs with them take less
-/// than a hundred, and none of those known takes a thousand.
-const WITH_FACTS: u32 = 2000;
+/// The time for a question with the facts. Most proofs with them take less than
+/// a tenth of a second, and the slowest one known takes 1.7 seconds.
+const WITH_FACTS: Duration = Duration::from_secs(3);
 
 /// The script, with little time if it divides by a number that is not known.
 pub fn quickly(script: String) -> String {
@@ -147,7 +148,7 @@ mod tests {
     fn facts_come_before_what_uses_them() {
         let script = "(declare-const n Int)\n(assert (= (mod 7 n) 1))\n(check-sat)\n";
         let want = format!(
-            "(set-option :timeout 2000)\n(declare-const n Int)\n{FACTS}\
+            "(set-option :timeout 3000)\n(declare-const n Int)\n{FACTS}\
              (assert (= (mod! 7 n) 1))\n(check-sat)\n"
         );
         assert_eq!(with_facts(script), Some(want));
