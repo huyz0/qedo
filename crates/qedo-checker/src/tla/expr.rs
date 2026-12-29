@@ -13,8 +13,9 @@ use std::collections::BTreeSet;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The text as an element between `{` and `}`: TLA+ would read `{a \in b}`
-/// as the start of `{a \in b: test}`.
+/// The text as an element between `{` and `}`, or a key between `[` and `]`:
+/// TLA+ would read `{a \in b}` as the start of `{a \in b: test}`, and
+/// `m[a \in b]` as that of `[a \in b |-> value]`.
 pub(super) fn element_text(s: &str) -> String {
     let name = |c: char| c.is_ascii_alphanumeric() || c == '_';
     let filter = match s.starts_with("<<") {
@@ -408,7 +409,10 @@ impl Writer<'_> {
     pub fn read(&self, var: usize, copy: Option<&str>, src: Src, changes: &Changes) -> X {
         let v = &self.vars[var];
         let ty = v.ty.clone();
-        let key: Vec<String> = copy.iter().map(|c| format!("[{c}]")).collect();
+        let key: Vec<String> = copy
+            .iter()
+            .map(|c| format!("[{}]", element_text(c)))
+            .collect();
         let base = match src {
             Src::Now => match changes.get(&var) {
                 Some(changed) => {
@@ -1044,7 +1048,7 @@ impl Writer<'_> {
         let (at, ty) = match &self.main(&x.ty) {
             Some(Ty::Map(k, t, _)) => {
                 self.takes(&i.ty, k, span)?;
-                (format!("[{}]", i.s), (**t).clone())
+                (format!("[{}]", element_text(&i.s)), (**t).clone())
             }
             Some(Ty::List(t, _)) => {
                 self.number(i, span)?;
@@ -1062,7 +1066,7 @@ impl Writer<'_> {
                 (place(i), ty)
             }
             // An element of `{}`, which TLC never looks at.
-            _ => (format!("[{}]", i.s), nothing()),
+            _ => (format!("[{}]", element_text(&i.s)), nothing()),
         };
         Ok(X::tight(x.atom() + &at, ty))
     }

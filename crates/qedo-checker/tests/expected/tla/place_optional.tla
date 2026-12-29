@@ -17,11 +17,14 @@ Init ==
     /\ l = <<>>
 
 actA ==
+    /\ (o # none => Assert(o # none, "o has no such place"))
     /\ o' = (IF o # none THEN [o EXCEPT !.a = 1] ELSE o)
     /\ UNCHANGED l
 
 actA2 ==
+    /\ ((o # none /\ o.l # <<>>) => Assert(o # none, "o has no such place"))
     /\ ((o # none /\ o.l # <<>>) => Assert(1 \in DOMAIN o.l, "o has no such place"))
+    /\ ((o # none /\ o.l # <<>>) => Assert([o EXCEPT !.l[1] = 0] # none, "o has no such place"))
     /\ ((o # none /\ o.l # <<>>) => Assert(1 \in DOMAIN [o EXCEPT !.l[1] = 0].l, "o has no such place"))
     /\ o' = (IF o # none /\ o.l # <<>> THEN [o EXCEPT !.l[1] = 1 - [o EXCEPT !.l[1] = 0].l[1]] ELSE o)
     /\ UNCHANGED l

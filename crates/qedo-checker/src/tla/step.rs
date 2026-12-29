@@ -782,7 +782,7 @@ impl<'m> Writer<'m> {
         let at = if single {
             vec![]
         } else {
-            vec![format!("[{copy}]")]
+            vec![format!("[{}]", element_text(copy))]
         };
         self.put(path, sink, self.actor_var(a, offset), at, x);
     }
@@ -973,10 +973,12 @@ impl<'m> Writer<'m> {
             true => self.place(path, sink, &[], c),
             false => c,
         });
-        let mut at: Vec<String> = copy.iter().map(|c| format!("[{c}]")).collect();
+        let mut at: Vec<String> = copy
+            .iter()
+            .map(|c| format!("[{}]", element_text(c)))
+            .collect();
         let mut cur = self.read(var, copy.as_deref(), Src::Now, &path.cx.view.changes);
         let mut sure = true;
-        let mut there = true;
         // Whether a message is on the way: its fields only lead on to copies.
         let mut fixed = false;
         for (n, step) in steps.iter().enumerate() {
@@ -987,6 +989,12 @@ impl<'m> Writer<'m> {
                 }
                 self.force(path, sink, &cur);
                 return self.assign_at((path, sink), start, &steps[n + 1..], op, value, span);
+            }
+            if let Some(there) = self.there(&cur) {
+                // TLC only notices if it needs the new value in the end.
+                let msg = format!("{} has no such place", self.vars[var].name);
+                self.insist(sink, &there, &msg);
+                sure = false;
             }
             // One of several types, apart from names and `none`, can stop
             // being any of them when a part changes.
@@ -999,11 +1007,9 @@ impl<'m> Writer<'m> {
                         "this changes a part of a value that can be of several types, give it a whole new value",
                     )
                 })?;
-                there = false;
+                sure = false;
                 cur.ty = ty;
             }
-            there &= !matches!(cur.ty, Ty::Optional(_));
-            sure &= there;
             let (next, key) = match step {
                 PathStep::Index(e) => {
                     let mut i = self.expr(e, &mut path.cx, None)?;
@@ -1060,9 +1066,6 @@ impl<'m> Writer<'m> {
         // Reading back the place itself is shorter than reading through it.
         let val = self.change(path, var);
         let now = val.at(&at);
-        if !there {
-            self.force(path, sink, &cur);
-        }
         let ty = cur.ty;
         path.cx.checked = op == AssignOp::Set;
         let place = (op == AssignOp::Set).then_some(&ty);
@@ -1124,7 +1127,7 @@ impl<'m> Writer<'m> {
                 true => self.force(path, sink, &x),
                 false => self.compute((path, sink), e, &x)?,
             }
-            at.push(format!("[{}]", x.s));
+            at.push(format!("[{}]", element_text(&x.s)));
         }
         Ok((var, if single { vec![] } else { at }))
     }

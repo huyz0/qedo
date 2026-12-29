@@ -15,6 +15,7 @@ If you used the repository before this release, these names, results and rules c
 
 ### Verdicts that were wrong
 
+- A rule about whole runs that is broken for good before the search ends no longer holds. With `explore only where x < 2`, `(eventually x == 5) and (always x < 2)` held although a step led to `x == 2`, where `always x < 2` alone failed. The same goes for `next` and `until`, and for the other limits of a search.
 - The empty map and the empty set are equal inside other values too: `[{}] == [m]` holds for an empty map `m`. Only `{} == m` did. A step that put `{}` into a tuple of a constant set could stop with an error, although the set had that value. `m - m` is `{}` now, where it was an error. `qedo export --tla` writes `{}` as the empty map wherever a map belongs.
 - A map that has a copy of `actor A in S` and its element of `S` as two keys, such as `{A[ana]: 1, ana: 0}`, is an error for a variable of type `map S to …`. One of the two values was dropped.
 - A run may now stop for good where only unfair steps are possible: `(unfair)` steps, all steps of a `may pause` actor, crashes, restarts, and losing or duplicating a message. The checker used to force one of them, so rules such as `eventually x` could wrongly pass. If such a rule now fails with "nothing more happens", make the step that must happen fair, or change the rule. Rules with `eventually`, `leads to`, `until`, `next` or `pending when` can change. Rules about single states or steps, state counts and deadlock checks give the same results as before.
