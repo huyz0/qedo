@@ -189,8 +189,8 @@ pub fn declaring(at: &dyn Sources, files: &[PathBuf], host: &str, seen: &mut See
         match seen.methods(at, file, host) {
             Ok(None) => continue,
             Ok(Some(_)) => found.push(file.clone()),
-            Err(_) if found.is_empty() => return vec![file.clone()],
-            Err(_) => return vec![found.remove(0), file.clone()],
+            // What it says about this one is the answer, whatever else there is.
+            Err(_) => return vec![file.clone()],
         }
         if found.len() == 2 {
             return found;
