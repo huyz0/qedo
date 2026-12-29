@@ -1,0 +1,7 @@
+# As with `none`: a name has no fields, though nothing keeps the result here.
+type R = { a: 0..2 }
+type Col = red | blue
+var o: R or Col = R { a: 0 }
+action Name:
+    o.a = 1
+    o = red

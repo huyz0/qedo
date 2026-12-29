@@ -71,6 +71,7 @@ fn usage_lists_all_commands() {
             "dap",
             "mcp",
             "bindings",
+            "links",
             "service",
             "verify",
             "tests",
@@ -906,4 +907,20 @@ fn output_that_cannot_be_written() {
         stderr.starts_with("qedo: cannot write the output: "),
         "{stderr}"
     );
+}
+
+/// A message counts lines from the one that its label names.
+#[test]
+fn a_later_model_has_the_lines_of_its_label() {
+    let file = std::env::temp_dir().join(format!("qedo-cli-later-{}.qed", std::process::id()));
+    let text = "model \"A\"\nvar x: 0..1 = 0\n\n# About B\n@location(\"a.go\")\nmodel \"B\"\nvar y: 0..Foo = 0\n";
+    std::fs::write(&file, text).unwrap();
+    let path = file.to_str().unwrap();
+    let (code, _, stderr) = qedo(&["check", "--model", "B", path]);
+    let (_, list, _) = qedo(&["models", path]);
+    std::fs::remove_file(&file).unwrap();
+    assert_eq!(code, 2);
+    assert!(stderr.contains(&format!("{path}:4 (B):")), "{stderr}");
+    assert!(stderr.contains("--> 4:"), "{stderr}");
+    assert!(list.contains(&format!("{path}:6")), "{list}");
 }

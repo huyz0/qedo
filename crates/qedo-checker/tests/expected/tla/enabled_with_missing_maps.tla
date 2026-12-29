@@ -10,19 +10,17 @@ vars == <<maybe, deep, full, n>>
 
 Can_Maybe ==
     /\ n = 1 /\ maybe # none
-    /\ (LET now == (0 :> 1) @@ maybe IN now = now)
-    /\ (LET now_1 == ((0 :> 1) @@ maybe)[0] IN now_1 = now_1)
-    /\ (LET now_2 == (1 :> ((0 :> 1) @@ maybe)[0]) @@ ((0 :> 1) @@ maybe) IN now_2 = now_2)
+    /\ maybe # none
+    /\ (0 :> 1) @@ maybe # none
+    /\ (LET now == ((0 :> 1) @@ maybe)[0] IN now = now)
 Can_Deep ==
     /\ \E i \in {0, 1}:
          /\ n = 1 /\ i \in DOMAIN deep
          /\ i \in DOMAIN deep
-         /\ (LET now == (0 :> 1) @@ deep[i] IN now = now)
 Can_Either ==
     /\ \E i \in {0, 1}:
          /\ (LET now == i \in DOMAIN deep IN now = now)
          /\ (i \in DOMAIN deep => i \in DOMAIN deep)
-         /\ (i \in DOMAIN deep => (LET now_1 == (0 :> 0) @@ deep[i] IN now_1 = now_1))
 Can_Full ==
     /\ \E i \in {0, 1}:
          /\ (IF n < 2 THEN n ELSE 0) \in 0..1

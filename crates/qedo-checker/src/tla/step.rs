@@ -782,7 +782,7 @@ impl<'m> Writer<'m> {
         let at = if single {
             vec![]
         } else {
-            vec![format!("[{copy}]")]
+            vec![format!("[{}]", element_text(copy))]
         };
         self.put(path, sink, self.actor_var(a, offset), at, x);
     }
@@ -974,10 +974,12 @@ impl<'m> Writer<'m> {
             true => self.place(path, sink, &[], c),
             false => c,
         });
-        let mut at: Vec<String> = copy.iter().map(|c| format!("[{c}]")).collect();
+        let mut at: Vec<String> = copy
+            .iter()
+            .map(|c| format!("[{}]", element_text(c)))
+            .collect();
         let mut cur = self.read(var, copy.as_deref(), Src::Now, &path.cx.view.changes);
         let mut sure = true;
-        let mut there = true;
         // Whether a message is on the way: its fields only lead on to copies.
         let mut fixed = false;
         // A map that may lack keys gets the last one.
@@ -991,11 +993,11 @@ impl<'m> Writer<'m> {
                 self.force(path, sink, &cur);
                 return self.assign_at((path, sink), start, &steps[n + 1..], op, value, span);
             }
-            // TLC does not look at what the step replaces later on.
-            let some = self.asks.is_none().then(|| self.there(&cur)).flatten();
-            if let Some(some) = some {
+            if let Some(there) = self.there(&cur) {
+                // TLC only notices if it needs the new value in the end.
                 let msg = format!("{} has no such place", self.vars[var].name);
-                self.insist(sink, &some, &msg);
+                self.insist(sink, &there, &msg);
+                sure = false;
             }
             // One of several types, apart from names and `none`, can stop
             // being any of them when a part changes.
@@ -1008,11 +1010,9 @@ impl<'m> Writer<'m> {
                         "this changes a part of a value that can be of several types, give it a whole new value",
                     )
                 })?;
-                there = false;
+                sure = false;
                 cur.ty = ty;
             }
-            there &= !matches!(cur.ty, Ty::Optional(_));
-            sure &= there;
             let (next, key) = match step {
                 PathStep::Index(e) => {
                     let i = self.expr(e, &mut path.cx, None)?;
@@ -1074,21 +1074,11 @@ impl<'m> Writer<'m> {
             ));
         }
         if let Some((key, of, ty)) = grown {
-            return self.grow(
-                (path, sink),
-                (var, at, sure),
-                cur,
-                (key, of, ty),
-                value,
-                span,
-            );
+            return self.grow((path, sink), (var, at, sure), (key, of, ty), value, span);
         }
         // Reading back the place itself is shorter than reading through it.
         let val = self.change(path, var);
         let now = val.at(&at);
-        if !there {
-            self.force(path, sink, &cur);
-        }
         let ty = cur.ty;
         path.cx.checked = op == AssignOp::Set;
         let place = (op == AssignOp::Set).then_some(&ty);
@@ -1128,14 +1118,13 @@ impl<'m> Writer<'m> {
         self.leave((path, sink), &placed, &ty, None, span)
     }
 
-    /// Sets the value of `key` in the map `map`, which is at the place `at`
+    /// Sets the value of `key` in the map at the place `at`
     /// of variable `var` and may lack that key: `EXCEPT` would skip it then.
     /// `of` and `ty` are the types of its keys and values.
     fn grow(
         &mut self,
         (path, sink): (&mut Path, &mut Sink),
         (var, at, sure): (usize, Vec<String>, bool),
-        map: X,
         (key, of, ty): (X, Ty, Ty),
         value: &E,
         span: Span,
@@ -1160,10 +1149,6 @@ impl<'m> Writer<'m> {
         };
         let s = format!("({} :> {}) @@ {}", one(&key), one(&x), old.atom());
         let new = X::new(s, OPERATOR, Ty::Bool);
-        if matches!(map.ty, Ty::Optional(_)) || !sure {
-            // There may be no map.
-            self.force(path, sink, &new);
-        }
         self.put(path, sink, var, at.clone(), &new);
         if !sure {
             if let Some(val) = Rc::make_mut(&mut path.cx.view.changes).get_mut(&var) {
@@ -1199,7 +1184,7 @@ impl<'m> Writer<'m> {
                 true => self.force(path, sink, &x),
                 false => self.compute((path, sink), e, &x)?,
             }
-            at.push(format!("[{}]", x.s));
+            at.push(format!("[{}]", element_text(&x.s)));
         }
         Ok((var, if single { vec![] } else { at }))
     }

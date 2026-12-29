@@ -187,7 +187,6 @@ fn module_names_are_not_those_of_tlc() {
 
 #[test]
 fn a_rule_about_runs_can_use_a_definition_without_an_end() {
-    // TLC gives up on this rule, so it is no model for the comparison.
     let src = "var x: 0..2 = 0
 def low = x < 3 or low
 action A:
@@ -196,7 +195,7 @@ expect \"again\": always eventually low
 ";
     let module = text(src, "again");
     assert!(
-        module.contains("again == [](<>(low /\\ vars = vars))"),
+        module.contains("again == [](<>(low = TRUE /\\ vars = vars))"),
         "{module}"
     );
 }
@@ -700,8 +699,8 @@ actor W pool 1:
         ( "o += 1" , "/\\ (LET now == o + 1 IN now = now)" ),
         ( "mm[x] += 1" , "/\\ x \\in DOMAIN mm" ),
         ( "m[first(l)] = 1" , "/\\ (LET now == Head(l) IN now = now)" ),
-        ( "ro.a = 1" , "/\\ (LET now == ro.a IN now = now)" ),
-        ( "mo[1] = 1" , "/\\ (LET now == mo[1] IN now = now)" ),
+        ( "ro.a = 1" , "/\\ ro # none" ),
+        ( "mo[1] = 1" , "/\\ mo # none" ),
         ( "P[first(l)].v = 1" , "/\\ (LET now == (IF Head(l) \\in P THEN Head(l) ELSE Assert(FALSE, \"there is no such copy of P\")) IN now = now)" ),
         ( "lp[0].v = 1" , "/\\ (LET now == lp[1] IN now = now)" ),
         ( "lo[0].v = 1" , "/\\ (LET now == lo[1] IN now = now) /\\ lo[1] # none" ),

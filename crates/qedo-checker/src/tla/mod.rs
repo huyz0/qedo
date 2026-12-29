@@ -1398,12 +1398,14 @@ impl<'m> Writer<'m> {
     /// A condition that TLC wants to look up in a state. Of one without
     /// variables, it gives wrong verdicts inside `[]` and `<>`, and it stops
     /// at a constraint that is false. It also takes `\A` and `\E` apart there
-    /// and gets those over an empty set wrong, but not what they equal.
+    /// and gets those over an empty set wrong, and definitions, of which one
+    /// that uses itself has no end. But it does not take apart what is equal to
+    /// something.
     fn condition(&mut self, e: &E, cx: &mut Cx) -> R<X> {
         let mut value = self.expr(e, cx, None)?;
         let mut reads = Reads::default();
         self.reads_of(e, &mut HashSet::new(), &mut reads);
-        if reads.each {
+        if reads.each || self.uses_itself(e) {
             value = X::new(format!("{} = TRUE", value.atom()), COMPARE, Ty::Bool);
         }
         Ok(match self.plainly_reads(e, &[], 9) != Some(true) {
@@ -1470,6 +1472,26 @@ impl<'m> Writer<'m> {
                 return Err(Why::new(Span::default(), "TLA+ has no `until`"));
             }
         })
+    }
+
+    /// Whether `e` uses a definition that uses itself.
+    fn uses_itself(&self, e: &E) -> bool {
+        // The definitions from `e` on that are not finished, and those that are.
+        fn found(m: &Model, e: &E, open: &mut Vec<u32>, done: &mut HashSet<u32>) -> bool {
+            let mut again = false;
+            crate::visit::walk(e, &mut |x| {
+                let K::Call(id, _) = x.k else { return };
+                again |= open.contains(&id);
+                if !again && !done.contains(&id) {
+                    open.push(id);
+                    again = found(m, &m.defs[id as usize].body, open, done);
+                    open.pop();
+                    done.insert(id);
+                }
+            });
+            again
+        }
+        found(self.m, e, &mut vec![], &mut HashSet::new())
     }
 
     /// Whether `e` contains a product, also in the definitions it uses.

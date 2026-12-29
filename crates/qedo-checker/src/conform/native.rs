@@ -98,7 +98,7 @@ fn matches_package(at: &dyn Sources, file: &Path, expected: &str) -> Result<bool
     Ok(package(file, &src)?.as_deref() == Some(expected))
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 struct Root {
     path: PathBuf,
     package: Option<String>,
@@ -227,10 +227,14 @@ fn select(
                 selected = true;
             }
             if selected {
-                roots.push(Root {
+                let root = Root {
                     path: absolute,
                     package: filter,
-                });
+                };
+                // Each one would be looked through again below.
+                if !roots.contains(&root) {
+                    roots.push(root);
+                }
                 found = true;
             }
         }
@@ -251,6 +255,27 @@ fn select(
     }
     result.insert(span.start, files.into_iter().collect());
     Ok(roots)
+}
+
+/// A message of this module with the line instead of the byte in the model,
+/// which `line` tells. Other messages quote names from the code, which can say
+/// anything.
+pub fn with_lines(message: &str, line: impl Fn(usize) -> usize) -> String {
+    let before = [
+        "no matching source for @location ",
+        "conflicting @location and @bind file ",
+        "ambiguous @bind file ",
+        "@action ",
+    ];
+    let Some((before, rest)) = before.iter().find_map(|text| {
+        let rest = message.strip_prefix(text)?;
+        Some((text, rest.strip_prefix("at byte ")?))
+    }) else {
+        return message.into();
+    };
+    let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+    let offset = rest[..digits].parse().unwrap_or_default();
+    format!("{before}on line {}{}", line(offset), &rest[digits..])
 }
 
 /// Resolve explicit locations by declaration start. Children without a

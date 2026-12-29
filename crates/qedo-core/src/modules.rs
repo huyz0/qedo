@@ -301,9 +301,35 @@ struct Module {
     items: Vec<Item>,
 }
 
+/// The longest name of a module, in bytes.
+const MOST_LETTERS: usize = 100;
+
+/// How far modules can use modules.
+const MOST_LEVELS: usize = 20;
+
+/// The most modules in a model, each counted as often as it is used.
+const MOST_MODULES: usize = 1000;
+
 impl Linker<'_> {
     fn error(&mut self, span: Span, message: impl Into<String>) {
         self.errors.push(Diagnostic::error(span, message));
+    }
+
+    /// Why the next module cannot be read. Each name in it gets the names of
+    /// all the modules around it, so a few long ones could fill the memory.
+    fn limit(&self, alias: &str) -> Option<String> {
+        if alias.len() > MOST_LETTERS {
+            return Some(format!(
+                "the name of a module has at most {MOST_LETTERS} letters"
+            ));
+        }
+        if self.open.len() == MOST_LEVELS {
+            return Some(format!(
+                "modules can use each other at most {MOST_LEVELS} levels deep"
+            ));
+        }
+        (self.files.len() >= MOST_MODULES)
+            .then(|| format!("a model can have at most {MOST_MODULES} modules"))
     }
 
     /// Replaces each `use` of the file at `from`. Gives the names of its
@@ -341,6 +367,10 @@ impl Linker<'_> {
             }
             if self.open.contains(&at) {
                 self.error(path.span, "this module uses itself");
+                continue;
+            }
+            if let Some(limit) = self.limit(&alias.name) {
+                self.error(alias.span, limit);
                 continue;
             }
             match source {

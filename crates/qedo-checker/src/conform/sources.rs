@@ -47,6 +47,44 @@ fn listed(path: &Path) -> bool {
 
 pub struct Disk;
 
+/// A file in a folder, or a folder that cannot be read and why.
+type Entry = Result<PathBuf, (PathBuf, String)>;
+
+impl Disk {
+    /// Like [`Sources::list`], but goes on after a folder that cannot be read
+    /// if `each` says so.
+    pub fn walk(
+        &self,
+        dir: &Path,
+        each: &mut dyn FnMut(Entry) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let error = |e| Err((dir.to_owned(), format!("{}: {e}", dir.display())));
+        let entries = match std::fs::read_dir(dir) {
+            Ok(entries) => entries,
+            Err(e) => return each(error(e)),
+        };
+        for entry in entries {
+            let found = entry.and_then(|entry| Ok((entry.file_type()?, entry)));
+            let (kind, entry) = match found {
+                Ok(found) => found,
+                Err(e) => {
+                    each(error(e))?;
+                    continue;
+                }
+            };
+            let path = entry.path();
+            if kind.is_dir() {
+                if !entry.file_name().to_str().is_some_and(skipped) {
+                    self.walk(&path, each)?;
+                }
+            } else if kind.is_file() && listed(&path) {
+                each(Ok(path))?;
+            }
+        }
+        Ok(())
+    }
+}
+
 impl Sources for Disk {
     fn canonical(&self, path: &Path) -> Result<PathBuf, String> {
         path.canonicalize().map_err(|e| e.to_string())
@@ -65,20 +103,10 @@ impl Sources for Disk {
         path.is_symlink()
     }
     fn list(&self, dir: &Path) -> Result<Vec<PathBuf>, String> {
-        let error = |e| format!("{}: {e}", dir.display());
         let mut out = vec![];
-        for entry in std::fs::read_dir(dir).map_err(error)? {
-            let entry = entry.map_err(error)?;
-            let kind = entry.file_type().map_err(error)?;
-            let path = entry.path();
-            if kind.is_dir() {
-                if !entry.file_name().to_str().is_some_and(skipped) {
-                    out.extend(self.list(&path)?);
-                }
-            } else if kind.is_file() && listed(&path) {
-                out.push(path)
-            }
-        }
+        self.walk(dir, &mut |found| {
+            found.map(|file| out.push(file)).map_err(|(_, e)| e)
+        })?;
         Ok(out)
     }
     fn read(&self, path: &Path) -> Result<String, String> {

@@ -67,7 +67,7 @@ Act14 ==
 
 Actor1_start(self) ==
     /\ pc[self] = "start"
-    /\ v5' = [v5 EXCEPT ![<<"green", self>> \in Closure({<<"green", "green">>, <<"green", self>>})] = 1]
+    /\ v5' = [v5 EXCEPT ![(<<"green", self>> \in Closure({<<"green", "green">>, <<"green", self>>}))] = 1]
     /\ pc' = [pc EXCEPT ![self] = "Done"]
     /\ UNCHANGED <<v6, w7, net8>>
 

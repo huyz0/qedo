@@ -15,6 +15,7 @@ If you used the repository before this release, these names, results and rules c
 
 ### Verdicts that were wrong
 
+- A rule about whole runs that is broken for good before the search ends no longer holds. With `explore only where x < 2`, `(eventually x == 5) and (always x < 2)` held although a step led to `x == 2`, where `always x < 2` alone failed. The same goes for `next` and `until`, and for the other limits of a search.
 - The empty map and the empty set are equal inside other values too: `[{}] == [m]` holds for an empty map `m`. Only `{} == m` did. A step that put `{}` into a tuple of a constant set could stop with an error, although the set had that value. `m - m` is `{}` now, where it was an error. `qedo export --tla` writes `{}` as the empty map wherever a map belongs.
 - `qedo export --tla` notices a step that makes a map with too few keys, as in `m = {k: 0 for k in s}` with a set `s` that lacks one, also if the step gives `m` another value later. The same goes for a pair, set or record that is not one of a constant set of them, as in `y = (a, 0)`, and for a change inside a value that is `none`, as in `x.a = 1`. TLC found no error where Qedo did.
 - A map that has a copy of `actor A in S` and its element of `S` as two keys, such as `{A[ana]: 1, ana: 0}`, is an error for a variable of type `map S to …`. One of the two values was dropped.
@@ -119,6 +120,9 @@ If you used the repository before this release, these names, results and rules c
 - `qedo mcp` lets AI agents check models, walk through runs, prove rules, compare logs and read about the language, over the Model Context Protocol.
 - The extension for VS Code checks models, steps through runs, marks steps that never happen and draws diagrams. It has the `qedo` command in it.
 - `qedo lsp` gives editors an outline of a model.
+- `qedo links` prints which code belongs to each model of a folder, as JSON for other tools. With `--within DIR` it reads nothing outside of that folder.
+- In a file with several models, annotations above a later model belong to that model. They used to go to the one before it. A bracket without its end no longer hides the models below it.
+- A model with many or very deep modules, or with very long names for them, is an error instead of filling the memory: at most 1,000 modules, 20 levels and 100 letters.
 - `qedo dap` steps through a run of a model in any editor that speaks the Debug Adapter Protocol: forwards, back, to breakpoints, or another way at any state.
 - `qedo tests … -o tests.json --bind binding_test.go -- go test ./...` takes a model to a passing or failing test in one command: it writes the cases and the adapter, then runs your tests in any language. It fails if a generated test did not run. With `--check` it fails if one of the files is old, for use in CI.
 - `qedo tests -o` refuses to replace a file that is not a file of test cases. It used to replace anything, even the model.

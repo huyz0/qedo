@@ -1,0 +1,22 @@
+# The search ends before the runs do. These rules are broken by then, whatever
+# comes next.
+var x: 0..5 = 0
+
+action Up:
+    when x < 5
+    x += 1
+
+done when x == 5
+
+expect "both": (eventually (x == 5)) and (always (x < 2))
+expect "not next": always (x == 1 implies next (x != 2))
+expect "until": (x < 2) until (x == 5)
+expect "at the start": (x == 1) and (eventually (x == 5))
+
+# Not these: a run could still go well.
+expect "still possible": eventually (x == 5)
+expect "one of them": (eventually (x == 5)) or (always (x < 2))
+expect "nothing asked": (eventually (x == 5)) and (always (x < 2 or (always (true))))
+
+check:
+    explore only where x < 2
