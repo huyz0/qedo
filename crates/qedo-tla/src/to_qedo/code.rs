@@ -799,3 +799,22 @@ impl Text<'_> {
         text
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A name and the loops that bind it get the new name, and no other loop.
+    #[test]
+    fn renamed() {
+        let of = |x: &str, y: &str| {
+            let (x, y) = (x.into(), y.into());
+            let mut own = over(&x, int(1));
+            own.names.push(y);
+            let body = row(Op::Less, local(&own.names[0]), local(&own.names[1]));
+            Rc::new(Node::Find("some", vec![own], body))
+        };
+        assert_eq!(of("x", "y").renamed("x", &"z".into()), of("z", "y"));
+        assert_eq!(of("x", "y").renamed("w", &"z".into()), of("x", "y"));
+    }
+}
