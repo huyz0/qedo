@@ -924,3 +924,99 @@ fn a_later_model_has_the_lines_of_its_label() {
     assert!(stderr.contains("--> 4:"), "{stderr}");
     assert!(list.contains(&format!("{path}:6")), "{list}");
 }
+
+#[test]
+fn the_rules_of_an_older_version() {
+    let dir = std::env::temp_dir().join(format!("qedo-suite-older-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = |name: &str, text: &str| {
+        let path = dir.join(name);
+        std::fs::write(&path, text).unwrap();
+        path.to_str().unwrap().to_owned()
+    };
+    let model = "var n: 0..5 = 0\n\naction Up:\n  when n < 5\n  n += 1\n\naction Down:\n  \
+                 when n > 0\n  n -= 1\n";
+    let rules = "def few = n <= 3\nexpect \"few\": always few\n\
+                 monitor \"up\":\n  assert n < 9\nexpect \"gone\": always m\n";
+    let old = file(
+        "old.qed",
+        &format!("var m: bool = true\n{model}fair: Up\n{rules}"),
+    );
+    let new = file(
+        "new.qed",
+        &format!(
+            "{model}done when n   == 5\n{}",
+            "def few = n <= 5\nexpect \"few\": always few\n"
+        ),
+    );
+
+    let (code, out, err) = qedo(&["check", "--rules-of", &old, &new]);
+    assert_eq!((code, err.as_str()), (1, ""));
+    let start = format!(
+        "Rules of {old} that the model does not have as they were:\n  \
+         \"few\": something that it uses is defined in another way now\n  \
+         \"up\": it is gone\n  \"gone\": it is gone\n    \
+         not checked: `m` is not in the model any more\n\
+         Also removed: `fair: Up` ({old}, line 11)\n\
+         Also added: `done when n == 5` (line 10)\n\n\
+         Checking model\n"
+    );
+    assert!(out.starts_with(&start), "{out}\n{start}");
+    assert!(out.contains("✗ \"few\" fails after 4 steps"), "{out}");
+    assert!(out.contains("✓ \"up: assertion\" holds"), "{out}");
+
+    let (code, out, _) = qedo(&["check", "--json", "--rules-of", &old, &new]);
+    assert_eq!(code, 1);
+    let (models, rules) = out.split_once(",\"olderRules\":").unwrap();
+    assert!(models.starts_with("{\"version\":1,\"models\":[{"), "{out}");
+    let old_json = old.replace('\\', "\\\\");
+    assert_eq!(
+        rules,
+        format!(
+            "[{{\"name\":\"few\",\"place\":\"{old_json}, line 13\",\
+             \"text\":\"expect \\\"few\\\": always few\",\"now\":\"redefined\",\
+             \"notChecked\":null}},\
+             {{\"name\":\"up\",\"place\":\"{old_json}, line 14\",\
+             \"text\":\"monitor \\\"up\\\":\\n  assert n < 9\",\"now\":\"removed\",\
+             \"notChecked\":null}},\
+             {{\"name\":\"gone\",\"place\":\"{old_json}, line 16\",\
+             \"text\":\"expect \\\"gone\\\": always m\",\"now\":\"removed\",\
+             \"notChecked\":\"`m` is not in the model any more\"}}],\
+             \"premises\":[{{\"place\":\"{old_json}, line 11\",\"text\":\"fair: Up\",\
+             \"now\":\"removed\"}},{{\"place\":\"line 10\",\"text\":\"done when n   == 5\",\
+             \"now\":\"added\"}}]}}\n"
+        )
+    );
+
+    let (code, out, _) = qedo(&["check", "--rules-of", &old, &old]);
+    let same = format!("The model still has every rule of {old} as it was.\n\n");
+    assert_eq!((code, out), (0, same));
+    let (code, out, _) = qedo(&["check", "--json", "--rules-of", &new, &new]);
+    let none = "{\"version\":1,\"models\":[],\"olderRules\":[],\"premises\":[]}\n";
+    assert_eq!((code, out.as_str()), (0, none));
+
+    // Which version has a mistake.
+    let bad = file("bad.qed", "var n: 0..5 = 0\nexpect always\n");
+    let (code, out, err) = qedo(&["check", "--rules-of", &bad, &new]);
+    assert_eq!((code, out.as_str()), (2, ""));
+    assert!(err.contains(&format!("{bad}, line 2: ")), "{err}");
+
+    let code_file = file("a.go", "package a\n");
+    let (code, _, err) = qedo(&["check", "--rules-of", &code_file, &new]);
+    let expected = format!("--rules-of: expected a .qed file, not `{code_file}`\n");
+    assert_eq!((code, err), (2, expected));
+    let (code, _, err) = qedo(&["check", "--rules-of", "no-such.qed", &new]);
+    assert_eq!(code, 2);
+    assert!(err.contains("no-such.qed"), "{err}");
+    for args in [
+        &["check", "--rules-of", &old][..],
+        &["check", "--rules-of", &old, &new, &new],
+        &["check", "--rules-of", &old, "--all", &new],
+        &["check", "--rules-of", &old, "--model", "a", &new],
+        &["check", "--rules-of", &old, "--exclude-model", "a", &new],
+    ] {
+        let (code, _, err) = qedo(args);
+        assert_eq!((code, err.as_str()), (2, USAGE), "{args:?}");
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}

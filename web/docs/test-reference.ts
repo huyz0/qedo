@@ -47,10 +47,11 @@ const promised: string[] = [];
 const shown = new Set<string>();
 
 /** What `qedo check` prints for a model: its lines, without indentation. */
-function check(source: string) {
+function check(source: string, ...options: string[]) {
   const path = join(folder, "example.qed");
   writeFileSync(path, source);
-  const run = spawnSync(qedo, ["check", path], { encoding: "utf8" });
+  const args = ["check", ...options, path];
+  const run = spawnSync(qedo, args, { encoding: "utf8", cwd: folder });
   if (run.error) throw run.error;
   assert.ok([0, 1, 2, 3].includes(run.status ?? -1), `qedo stopped\n${run.stderr}\n${source}`);
   const printed = `\n${run.stdout}\n${run.stderr}\n`.replace(/\n +/g, "\n");
@@ -387,7 +388,9 @@ view:
     } else if (answer && quoted.includes(block.body)) {
       count.printed++;
     } else if (answer) {
-      const { printed } = example();
+      // An older version is an example that the page shows before this one.
+      const [, older] = /^Rules of (\S+) /.exec(block.body) ?? [];
+      const { printed } = older ? check(source(), "--rules-of", older) : example();
       const text = `\n${block.body.replace(/^ +/gm, "").trim()}\n`;
       expect(printed.includes(text), `${place}:${text}Qedo prints:\n${printed}`);
       const [, rest = ""] = printed.split(text);

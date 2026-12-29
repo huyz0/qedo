@@ -9,6 +9,7 @@ use crate::ty::Beyond;
 use crate::value::Value;
 use crate::waiting::LINES;
 use crate::{ignored, relies, symmetry, unreached};
+use qedo_core::older::{Asked, Now};
 use std::fmt::Write as _;
 
 /// Everything found about one model (one combination of swept constants).
@@ -840,6 +841,38 @@ pub fn render(r: &Report) -> String {
     for n in &m.notes {
         let _ = writeln!(out, "Note: {n}");
     }
+    out
+}
+
+/// What became of the rules of the older version at `path`.
+pub fn older(asked: &Asked, path: &str) -> String {
+    let mut out = match asked.rules.len() {
+        0 => format!("The model still has every rule of {path} as it was.\n"),
+        _ => format!("Rules of {path} that the model does not have as they were:\n"),
+    };
+    for rule in &asked.rules {
+        let now = match rule.now {
+            Now::Removed => "it is gone",
+            Now::Reworded => "it says something else now",
+            Now::Redefined => "something that it uses is defined in another way now",
+        };
+        let _ = write!(out, "  \"{}\": {now}", rule.name);
+        if let Some(why) = &rule.why_not {
+            let _ = write!(out, "\n    not checked: {why}");
+        }
+        out.push('\n');
+    }
+    for (added, what) in [(false, "removed"), (true, "added")] {
+        let these = asked.premises.iter().filter(|p| p.added == added);
+        for premise in these {
+            let place = premise.piece.place.as_deref();
+            let place = place.map_or(String::new(), |place| format!(" ({place})"));
+            let text = premise.piece.text.split_whitespace();
+            let text = text.collect::<Vec<_>>().join(" ");
+            let _ = writeln!(out, "Also {what}: `{text}`{place}");
+        }
+    }
+    out.push('\n');
     out
 }
 

@@ -225,6 +225,7 @@ fn check(rest: &[String]) -> ExitCode {
             "--max-states",
             "--disk",
             "--checkpoint-every",
+            "--rules-of",
         ],
     ) else {
         return usage();
@@ -313,6 +314,22 @@ fn check(rest: &[String]) -> ExitCode {
     let bulk = args.flag("--all")
         || args.value("--model").is_some()
         || args.value("--exclude-model").is_some();
+    let older = match args.value("--rules-of") {
+        None => None,
+        Some(_) if bulk || args.files.len() != 1 => return usage(),
+        Some(path) if !path.ends_with(".qed") => {
+            eprintln!("--rules-of: expected a .qed file, not `{path}`");
+            return ExitCode::from(2);
+        }
+        Some(path) => match read(path) {
+            Ok(text) => Some(qedo_checker::Older {
+                path: path.to_owned(),
+                text,
+                load: std::sync::Arc::new(loader(path)),
+            }),
+            Err(code) => return code,
+        },
+    };
     #[cfg(target_family = "wasm")]
     let selected: Vec<(String, String, String)> = if bulk { return usage() } else { vec![] };
     #[cfg(not(target_family = "wasm"))]
@@ -348,13 +365,24 @@ fn check(rest: &[String]) -> ExitCode {
         {
             opts.made = host_source(&path) || std::path::Path::new(&path).is_dir();
         }
-        match qedo_checker::check_with(&src, &opts) {
-            Ok(reports) => {
+        let checked = match &older {
+            None => qedo_checker::check_with(&src, &opts).map(|reports| (reports, None)),
+            Some(older) => qedo_checker::check_older(&src, &opts, older)
+                .map(|(reports, asked)| (reports, Some(asked))),
+        };
+        match checked {
+            Ok((reports, asked)) => {
                 broken |= reports.iter().any(|r| r.breaks());
                 unfinished |= reports.iter().any(|r| r.cut_short() || !r.all_hold());
                 if json {
-                    docs.push(qedo_checker::json::document(&src, &reports));
+                    docs.push(match &asked {
+                        None => qedo_checker::json::document(&src, &reports),
+                        Some(asked) => qedo_checker::json::older_document(&src, &reports, asked),
+                    });
                     continue;
+                }
+                if let (Some(asked), Some(older)) = (&asked, &older) {
+                    print!("{}", qedo_checker::report::older(asked, &older.path));
                 }
                 for r in &reports {
                     print!("{}", qedo_checker::render(r));

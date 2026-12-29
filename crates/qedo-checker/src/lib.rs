@@ -63,6 +63,7 @@ mod workers;
 pub use explore::{PropResult, Trace, Verdict};
 pub use report::{render, Report};
 
+use qedo_core::older::{Asked, Rule};
 use qedo_core::Diagnostic;
 
 /// Parses, compiles and checks a model. A `check:` sweep gives one report per
@@ -79,7 +80,65 @@ pub fn check_with(src: &str, opts: &explore::Options) -> Result<Vec<Report>, Vec
     if parsed.has_errors() {
         return Err(parsed.diagnostics);
     }
-    let mut models = compile::compile(src, &parsed.model)?;
+    check_model(src, &parsed.model, opts)
+}
+
+/// Checks the rules that an older version of a model has, as far as the model
+/// at `src` does not have them as they were. They take the place of its own
+/// rules. There are no reports if there is no rule to check.
+pub fn check_older(
+    src: &str,
+    opts: &explore::Options,
+    older: &Older,
+) -> Result<(Vec<Report>, Asked), Vec<Diagnostic>> {
+    let load = opts.load.as_deref().map(|load| load as _);
+    let old = (older.text.as_str(), Some(&*older.load as _));
+    let mut asked = qedo_core::older::compare((src, load), &older.path, old)?;
+    if opts.made {
+        // Nobody has seen the lines of the model.
+        for premise in asked.premises.iter_mut().filter(|p| p.added) {
+            premise.piece.place = None;
+        }
+    }
+    // Mistakes in the model itself.
+    compile::compile(src, &asked.model(|_| false))?;
+    let fits = |r: &Rule| r.why_not.is_none();
+    if compile::compile(src, &asked.model(fits)).is_err() {
+        let whys = asked.rules.iter().map(|r| match &r.why_not {
+            Some(why) => Some(why.clone()),
+            None => {
+                let alone = asked.model(|other| std::ptr::eq(other, r));
+                let errors = compile::compile(src, &alone).err()?;
+                Some(errors.into_iter().next()?.message)
+            }
+        });
+        let whys = whys.collect::<Vec<_>>();
+        for (rule, why) in asked.rules.iter_mut().zip(whys) {
+            rule.why_not = why;
+        }
+    }
+    let reports = match asked.rules.iter().any(fits) {
+        true => check_model(src, &asked.model(fits), opts)?,
+        false => vec![],
+    };
+    Ok((reports, asked))
+}
+
+/// An older version of a model.
+pub struct Older {
+    /// What results call it.
+    pub path: String,
+    pub text: String,
+    /// Reads the modules that it uses.
+    pub load: explore::LoadFn,
+}
+
+fn check_model(
+    src: &str,
+    model: &qedo_core::ast::Model,
+    opts: &explore::Options,
+) -> Result<Vec<Report>, Vec<Diagnostic>> {
+    let mut models = compile::compile(src, model)?;
     if opts.made {
         for m in &mut models {
             std::sync::Arc::make_mut(&mut m.sources).made = true;
@@ -139,7 +198,7 @@ pub fn check_with(src: &str, opts: &explore::Options) -> Result<Vec<Report>, Vec
                 d.resume &= saved || !resumed;
                 let version = env!("CARGO_PKG_VERSION");
                 // With what `refines` stands for.
-                let outline = qedo_core::outline(&parsed.model);
+                let outline = qedo_core::outline(model);
                 let id = format!("{}\0{version}\0{k}\0{src}\0{outline}", d.model);
                 d.model = store::hash(id.as_bytes());
                 let opts = explore::Options {

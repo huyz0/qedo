@@ -18,6 +18,7 @@ pub mod diagnostic;
 pub mod lexer;
 pub mod library;
 pub mod modules;
+pub mod older;
 pub mod outline;
 pub mod parser;
 pub mod patterns;
