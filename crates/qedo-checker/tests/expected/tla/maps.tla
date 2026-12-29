@@ -108,7 +108,7 @@ a_copy == \A p \in P: (2 :> p) @@ (1 :> p) \in [{1, 2} -> P]
 constants == (2 :> 1) @@ (1 :> 0) \in [{1, 2} -> {0, 1}]
 
 \* or none
-or_none == {} \in SUBSET (IF some_of # none THEN some_of ELSE Assert(FALSE, "there is no set here")) /\ [i \in some_of |-> 0] \in [(IF some_of # none THEN some_of ELSE Assert(FALSE, "there is no set here")) -> (IF some_of \cup {0, 1} # none THEN some_of \cup {0, 1} ELSE Assert(FALSE, "there is no set here"))]
+or_none == {} \in SUBSET (IF some_of # none THEN some_of ELSE Assert(FALSE, "there is no set here")) /\ [i \in {i \in some_of: TRUE} |-> 0] \in [(IF some_of # none THEN some_of ELSE Assert(FALSE, "there is no set here")) -> (IF some_of # none THEN some_of ELSE Assert(FALSE, "there is no set here")) \cup {0, 1}]
 
 \* wrong
 wrong == plan \in [{1, 2} -> 0..1]

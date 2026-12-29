@@ -194,10 +194,11 @@ impl Kind {
         }
     }
 
-    /// The kinds that values of a mixed one have.
+    /// The kinds that values of a mixed one have. One that is not known stays
+    /// among them, so `A or B` does not look like `B` alone.
     pub fn parts(self) -> BTreeSet<Kind> {
         match self {
-            Kind::Mixed(all) => all,
+            Kind::Mixed(all) if !all.is_empty() => all,
             one => BTreeSet::from([one]),
         }
     }

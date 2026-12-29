@@ -1,0 +1,9 @@
+# A case for a name where only numbers can be.
+type Col = red | blue
+var x: 0..1 = 0
+action A:
+    match max(x, 1):
+        case red:
+            x = 0
+        case _:
+            x = 1

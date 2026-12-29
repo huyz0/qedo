@@ -1,0 +1,16 @@
+type Col = red | blue
+var x: 0..1 or Col = 0
+action Set(to: 0..1 or Col or bool or none):
+    when to != none and to != true
+    x = 1
+action Pick(to: 0..1 or Col):
+    x = to
+=====
+type Col = red | blue
+var x: 0..1 or Col = 0
+refines "simple.qed"
+=====
+type Col = red | blue
+var x: (0..1) or (Col) = 0
+expect "starts like simple.qed": (== x 0)
+expect "each step is a step of simple.qed": (always (or (or (== x (was x)) (some [to'1 in (| (| (| (.. 0 1) Col) (set false true)) (set none))] (and (and (!= (if true to'1 none) none) (!= to'1 true)) (and (or (in 1 (.. 0 1)) (in 1 Col)) (== x 1))))) (some [to'2 in (| (.. 0 1) Col)] (and (or (in to'2 (.. 0 1)) (in to'2 Col)) (== x to'2)))))

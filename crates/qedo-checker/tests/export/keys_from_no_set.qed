@@ -1,0 +1,8 @@
+# What is no set stops TLC too, also as the keys of a map.
+type Col = red | blue
+var x: (set of 0..1) or Col = {1}
+action A:
+    x = red
+expect "keys": always {k: 0 for k in x} != {5: 0}
+check:
+    deadlock off

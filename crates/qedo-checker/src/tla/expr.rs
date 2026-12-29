@@ -299,7 +299,7 @@ impl Writer<'_> {
             Value::Int(i) => i.to_string(),
             Value::None => "none".into(),
             Value::Sym(s) if self.m.constants.contains(s) => format!("[type |-> {}]", self.sym(*s)),
-            Value::Sym(s) => self.sym(*s),
+            Value::Sym(s) => self.name(*s),
             Value::Variant(s, vals) => {
                 let mut out = format!("[type |-> {}", self.sym(*s));
                 for (i, v) in vals.iter().enumerate() {
@@ -360,6 +360,34 @@ impl Writer<'_> {
 
     fn sym(&self, s: Sym) -> String {
         quoted(self.m.syms.name(s))
+    }
+
+    /// The value for the name `s` of an enum.
+    pub fn name(&self, s: Sym) -> String {
+        self.names.get(&s).cloned().unwrap_or_else(|| self.sym(s))
+    }
+
+    /// What is asked for a value of type `ty`, apart from `none` and names.
+    /// Those have no fields, sums and so on in Qedo or TLA+.
+    fn main(&self, ty: &Ty) -> Option<Ty> {
+        types::main(self.m, ty).map(|(t, _)| t)
+    }
+
+    /// The test that `x` is not `none` and no name, where its type has those
+    /// next to other values.
+    pub fn there(&self, x: &X) -> Option<X> {
+        let mut all = vec![];
+        if matches!(x.ty, Ty::Optional(_)) {
+            all.push(bool_x(format!("{} # none", x.at(OPERATOR)), COMPARE));
+        }
+        if let Some(Ty::OneOf(names)) = types::names_in(self.m, &x.ty) {
+            let names = self.value(&Value::Set(names)).s;
+            all.push(bool_x(
+                format!("{} \\notin {names}", x.at(OPERATOR)),
+                COMPARE,
+            ));
+        }
+        (!all.is_empty()).then(|| self.all(&all))
     }
 
     pub fn field_name(&self, f: Sym) -> String {
@@ -429,9 +457,8 @@ impl Writer<'_> {
 
     /// Stops at what is no number: TLA+ would count with the number of a copy.
     pub fn number(&self, x: &X, span: Span) -> R<()> {
-        let ty = types::plain(self.m, &x.ty);
-        let ty = ty.as_ref().map(present);
-        match ty.is_some_and(|t| numbers(t).is_some() || types::is_nothing(t)) {
+        let ty = self.main(&x.ty);
+        match ty.is_some_and(|t| numbers(&t).is_some() || types::is_nothing(&t)) {
             true => Ok(()),
             false => Err(super::Why::new(span, "a number is needed here")),
         }
@@ -450,12 +477,9 @@ impl Writer<'_> {
 
     /// Something about the copy `who`, which goes wrong if that is `none`.
     fn if_there(&self, who: &X, x: X) -> X {
-        match who.ty {
-            Ty::Optional(_) => {
-                let test = format!("{} # none", who.at(OPERATOR));
-                or_fail(&test, &x, "there is no copy here", x.ty.clone())
-            }
-            _ => x,
+        match self.there(who) {
+            Some(test) => or_fail(&test.s, &x, "there is no copy here", x.ty.clone()),
+            None => x,
         }
     }
 
@@ -478,10 +502,9 @@ impl Writer<'_> {
     /// `x`, which stands where another value has type `other`: `{}` is also
     /// the empty map.
     pub fn as_map(&self, x: &X, other: &Ty) -> X {
-        let kind = |t: &Ty| types::plain(self.m, t);
-        match (kind(&x.ty), kind(present(other))) {
-            (Some(Ty::Set(t)), Some(Ty::Map(..))) if types::is_nothing(&t) => {
-                X::tight("<<>>", present(other).clone())
+        match (types::plain(self.m, &x.ty), self.main(other)) {
+            (Some(Ty::Set(t)), Some(map @ Ty::Map(..))) if types::is_nothing(&t) => {
+                X::tight("<<>>", map)
             }
             _ => x.clone(),
         }
@@ -594,8 +617,8 @@ impl Writer<'_> {
             }
             K::Call(id, args) => {
                 let x = self.call(*id, args, cx, span)?;
-                let set = |t: Ty| matches!(present(&t), Ty::Set(_));
-                match !sought && self.by_parts(e) && types::plain(self.m, &x.ty).is_some_and(set) {
+                let set = |t: Ty| matches!(t, Ty::Set(_));
+                match !sought && self.by_parts(e) && self.main(&x.ty).is_some_and(set) {
                     true => self.made(x, cx),
                     false => x,
                 }
@@ -719,7 +742,7 @@ impl Writer<'_> {
             }
             K::IsAt(who, label) => {
                 let who = self.expr(who, cx, None)?;
-                let Ty::Actor { actor, .. } = *present(&who.ty) else {
+                let Some(Ty::Actor { actor, .. }) = self.main(&who.ty) else {
                     return fail("it is not clear which actor this is");
                 };
                 let a = &self.m.actors[actor as usize];
@@ -751,7 +774,7 @@ impl Writer<'_> {
             }
             K::IsDone(who) => {
                 let who = self.expr(who, cx, None)?;
-                let Ty::Actor { actor, .. } = *present(&who.ty) else {
+                let Some(Ty::Actor { actor, .. }) = self.main(&who.ty) else {
                     return fail("it is not clear which actor this is");
                 };
                 let done = self.done(actor, &who.s, cx);
@@ -896,7 +919,7 @@ impl Writer<'_> {
         if known {
             return Ok(X { ty, ..i });
         }
-        if matches!(present(&i.ty), Ty::Actor { actor: b, .. } if a != *b) {
+        if types::is_other(self.m, &i.ty, a) {
             return Err(super::Why::new(span, "this is a copy of another actor"));
         }
         // Variables of a single actor say nothing about the copy, so whoever
@@ -931,7 +954,41 @@ impl Writer<'_> {
     pub fn field(&mut self, x: X, f: Sym, cx: &Cx, span: Span) -> R<X> {
         let name = self.m.syms.name(f);
         let missing = || super::Why::new(span, format!("this has no field `{name}`"));
-        match types::plain(self.m, &x.ty).as_ref().map(present) {
+        let unlike = || {
+            let msg = format!("this may be a value without a field `{name}`");
+            super::Why::new(span, msg)
+        };
+        match &self.main(&x.ty) {
+            Some(Ty::Either(e)) => {
+                // Only records can be next to each other here. The ones
+                // without the field are an error for TLC too.
+                let mut found: Option<X> = None;
+                for t in e.types.iter() {
+                    let here = X {
+                        ty: t.clone(),
+                        ..x.clone()
+                    };
+                    let has = match t {
+                        Ty::Record(fs) => fs.iter().any(|(n, _)| *n == f),
+                        Ty::Union(vs) => vs.iter().any(|v| v.1.iter().any(|(n, _)| *n == f)),
+                        _ => return Err(unlike()),
+                    };
+                    if !has {
+                        continue;
+                    }
+                    let one = self.field(here, f, cx, span)?;
+                    found = Some(match found {
+                        None => one,
+                        // Written the same: only `type` has another name in a
+                        // variant, and a record with it is never next to one.
+                        Some(other) => X {
+                            ty: self.kept(&other.ty, &one.ty, span)?,
+                            ..one
+                        },
+                    });
+                }
+                found.ok_or_else(missing)
+            }
             Some(Ty::Record(fs)) => {
                 let (_, t) = fs.iter().find(|(n, _)| *n == f).ok_or_else(missing)?;
                 let s = format!("{}.{}", x.atom(), self.field_name(f));
@@ -978,16 +1035,13 @@ impl Writer<'_> {
                 format!("{}.{}", x.atom(), self.field_name(f)),
                 nothing(),
             )),
-            _ => {
-                let msg = format!("this may be a value without a field `{name}`");
-                Err(super::Why::new(span, msg))
-            }
+            _ => Err(unlike()),
         }
     }
 
     /// `x[i]`, counting lists and tuples from 0 as Qedo does.
     pub fn element(&self, x: X, i: &X, span: Span) -> R<X> {
-        let (at, ty) = match types::plain(self.m, &x.ty).as_ref().map(present) {
+        let (at, ty) = match &self.main(&x.ty) {
             Some(Ty::Map(k, t)) => {
                 self.takes(&i.ty, k, span)?;
                 (format!("[{}]", i.s), (**t).clone())
@@ -1011,6 +1065,18 @@ impl Writer<'_> {
             _ => (format!("[{}]", i.s), nothing()),
         };
         Ok(X::tight(x.atom() + &at, ty))
+    }
+
+    /// `x`, or an error where it is `none` or a name instead of a set.
+    fn no_set(&self, x: &X) -> X {
+        let Some(test) = self.there(x) else {
+            return x.clone();
+        };
+        let ty = match (present(&x.ty), self.main(&x.ty)) {
+            (Ty::Either(_), Some(ty)) => ty,
+            (ty, _) => ty.clone(),
+        };
+        or_fail(&test.s, x, "there is no set here", ty)
     }
 
     fn binary(
@@ -1067,14 +1133,12 @@ impl Writer<'_> {
         let mut x = self.expr(a, cx, None)?;
         cx.sought = matches!(op, In | NotIn | Subset);
         let mut y = self.expr(b, cx, None)?;
-        let set = types::plain(self.m, &y.ty).is_some_and(|t| matches!(present(&t), Ty::Set(_)));
-        if matches!(op, Subset | Intersect) || op == Sub && set {
-            // Where one side is empty, TLC does not look at the other.
+        let set = self.main(&y.ty).is_some_and(|t| matches!(t, Ty::Set(_)));
+        if matches!(op, Subset | Intersect | Union) || op == Sub && set {
+            // Where one side is empty, or has what is looked for, TLC does not
+            // look at the other.
             for side in [&mut x, &mut y] {
-                if let Ty::Optional(ty) = side.ty.clone() {
-                    let test = format!("{} # none", side.at(OPERATOR));
-                    *side = or_fail(&test, side, "there is no set here", *ty);
-                }
+                *side = self.no_set(side);
             }
         }
         let sign = |s: &str| format!("{} {s} {}", x.at(OPERATOR), y.at(OPERATOR));
@@ -1092,8 +1156,8 @@ impl Writer<'_> {
                 .collect();
             range(ends.and_then(|e| Some((*e.iter().min()?, *e.iter().max()?))))
         };
-        let kind = types::plain(self.m, &y.ty);
-        let kind = kind.as_ref().map(present);
+        let kind = self.main(&y.ty);
+        let kind = kind.as_ref();
         let lists = matches!(
             (op, kind),
             (Add, Some(Ty::List(..))) | (Sub, Some(Ty::Set(_)))
@@ -1114,14 +1178,15 @@ impl Writer<'_> {
         let op2 = |s: &str, ty: Ty| X::new(format!("{} {s} {}", x.atom(), y.atom()), OPERATOR, ty);
         Ok(match op {
             Lt | Le | Gt | Ge => {
-                let sizes = |t: &Ty| match types::plain(self.m, t).as_ref().map(present) {
+                let sizes = |t: &Ty| match self.main(t) {
                     Some(Ty::Tuple(ts)) => ts.iter().all(|t| numbers(t).is_some()),
-                    t => t.is_some_and(|t| numbers(t).is_some() || types::is_nothing(t)),
+                    t => t.is_some_and(|t| numbers(&t).is_some() || types::is_nothing(&t)),
                 };
                 if !(sizes(&x.ty) && sizes(&y.ty)) {
                     return Err(super::Why::new(span, "these have no size to compare"));
                 }
-                if numbers(present(&x.ty)).is_some() && numbers(present(&y.ty)).is_some() {
+                let number = |x: &X| self.main(&x.ty).is_some_and(|t| numbers(&t).is_some());
+                if number(&x) && number(&y) {
                     let s = match op {
                         Lt => "<",
                         Le => "<=",
@@ -1153,14 +1218,17 @@ impl Writer<'_> {
                         let s = if op == In { "\\in" } else { "\\notin" };
                         // TLC cannot tell whether `none` is in `SUBSET S`, so
                         // that looks for `{}`, as S may go wrong there too.
-                        match (&x.ty, present(of)) {
-                            (Ty::Optional(_), Ty::Set(_)) if !matches!(**of, Ty::Optional(_)) => {
-                                let x = x.at(OPERATOR);
-                                let some = format!("(IF {x} # none THEN {x} ELSE {{}})");
+                        match (self.there(&x), &**of) {
+                            (Some(test), Ty::Set(_)) => {
+                                let some = format!("(IF {} THEN {} ELSE {{}})", test.s, x.s);
                                 let held = format!("{some} {s} {}", y.at(OPERATOR));
-                                match op {
-                                    In => bool_x(format!("{held} /\\ {x} # none"), AND),
-                                    _ => bool_x(format!("{held} \\/ {x} = none"), OR),
+                                match (op, &x.ty) {
+                                    (In, _) => bool_x(format!("{held} /\\ {}", test.at(AND)), AND),
+                                    (_, Ty::Optional(t)) if !matches!(**t, Ty::Either(_)) => {
+                                        let x = x.at(OPERATOR);
+                                        bool_x(format!("{held} \\/ {x} = none"), OR)
+                                    }
+                                    _ => bool_x(format!("{held} \\/ ~{}", test.atom()), OR),
                                 }
                             }
                             _ => bool_x(sign(s), COMPARE),
@@ -1199,10 +1267,11 @@ impl Writer<'_> {
             }
             Add if matches!(kind, Some(Ty::List(..))) => {
                 let (to, by) = (self.placed(x.clone(), want), self.placed(y.clone(), want));
-                let Ty::List(t, _) = self.joined(&to.ty, &by.ty, span)? else {
+                let both = self.joined(&to.ty, &by.ty, span)?;
+                let Some(Ty::List(t, _)) = self.main(&both) else {
                     return Err(super::Why::new(span, "this adds a list to something else"));
                 };
-                let most = |t: &Ty| match types::plain(self.m, t) {
+                let most = |t: &Ty| match self.main(t) {
                     Some(Ty::List(_, n)) => n,
                     _ => usize::MAX,
                 };
@@ -1290,7 +1359,7 @@ impl Writer<'_> {
             _ => {
                 return Err(super::Why::new(
                     span,
-                    "this depends on the order of values that are not numbers or names",
+                    "this depends on the order of values that are not all numbers or all names",
                 ))
             }
         })
@@ -1356,33 +1425,35 @@ impl Writer<'_> {
     }
 
     /// Like `over`, but several names are one tuple. With `again`, the set is
-    /// also written where the names are bound.
+    /// also written where the names are bound. The last result is `false` if
+    /// `domain` may be `none` or a name.
     fn tuples(
         &mut self,
         binds: &[Local],
         domain: &E,
         again: bool,
         cx: &mut Cx,
-    ) -> R<(String, String, Ty)> {
-        let (names, set, ty) = self.over(binds, domain, again, cx)?;
+    ) -> R<(String, String, Ty, bool)> {
+        let (names, set, ty, there) = self.over(binds, domain, again, cx)?;
         Ok(match binds {
-            [_] => (names, set, ty),
+            [_] => (names, set, ty, there),
             many => {
                 let sets = vec![format!("({set})"); many.len()].join(" \\X ");
                 let ty = Ty::Tuple(vec![ty; many.len()]);
-                (format!("<<{names}>>"), sets, ty)
+                (format!("<<{names}>>"), sets, ty, there)
             }
         })
     }
 
-    /// A comma-separated list of bound names in `domain`.
+    /// A comma-separated list of bound names in `domain`, the set, the type of
+    /// its members and whether `domain` is a collection for sure.
     fn over(
         &mut self,
         binds: &[Local],
         domain: &E,
         again: bool,
         cx: &mut Cx,
-    ) -> R<(String, String, Ty)> {
+    ) -> R<(String, String, Ty, bool)> {
         cx.sought = true;
         let d = self.expr(domain, cx, None)?;
         let text = if again { d.s.as_str() } else { "" };
@@ -1391,12 +1462,13 @@ impl Writer<'_> {
             .iter()
             .map(|l| self.bind_around(cx, *l, ty.clone(), text))
             .collect();
-        Ok((names.join(", "), set.at(OPERATOR), ty))
+        let there = self.there(&d).is_none();
+        Ok((names.join(", "), set.at(OPERATOR), ty, there))
     }
 
     /// What `x in …` goes through, as a set, and the type of its members.
     pub fn as_set(&mut self, d: &X, span: Span) -> R<(X, Ty)> {
-        match types::plain(self.m, &d.ty).as_ref().map(present) {
+        match &self.main(&d.ty) {
             Some(Ty::Set(t)) => Ok((d.clone(), (**t).clone())),
             Some(Ty::Map(k, _)) => {
                 let ty = Ty::Set(k.clone());
@@ -1434,9 +1506,9 @@ impl Writer<'_> {
                 self.expr(domain, cx, None)?
             }
         };
-        let kind = types::plain(self.m, &d.ty);
-        let count = count(kind.as_ref().map(present), binds.len());
-        let (names, set, lets) = match kind.as_ref().map(present) {
+        let kind = self.main(&d.ty);
+        let count = count(kind.as_ref(), binds.len());
+        let (names, set, lets) = match kind.as_ref() {
             Some(Ty::List(t, _)) => {
                 let mut names = vec![];
                 let mut lets = String::from("LET ");
@@ -1483,7 +1555,7 @@ impl Writer<'_> {
     ) -> R<X> {
         match kind {
             QuantKind::All | QuantKind::Some => {
-                let (names, set, _) = self.over(binds, domain, false, cx)?;
+                let (names, set, ..) = self.over(binds, domain, false, cx)?;
                 let (sign, link) = match kind {
                     QuantKind::All => ("\\A", "=>"),
                     _ => ("\\E", "/\\"),
@@ -1535,16 +1607,19 @@ impl Writer<'_> {
                         "`map` with several names has no counterpart in TLA+",
                     ));
                 }
-                let (name, mut set, kt) = self.over(binds, domain, false, cx)?;
+                let (name, mut set, kt, there) = self.over(binds, domain, false, cx)?;
                 if let Some(f) = filter {
                     set = format!("{{{name} \\in {set}: {}}}", self.text(f, OPEN, cx)?);
+                } else if !there {
+                    // Nothing else would notice that this is no set.
+                    set = format!("{{{name} \\in {set}: TRUE}}");
                 }
                 let v = self.expr(body, cx, None)?;
                 let ty = Ty::Map(Box::new(kt), Box::new(v.ty));
                 Ok(X::tight(format!("[{name} \\in {set} |-> {}]", v.s), ty))
             }
             QuantKind::Choose => {
-                let (seq, ty, _) = self.in_order(binds, domain, cx)?;
+                let (seq, ty, ..) = self.in_order(binds, domain, cx)?;
                 let x = self.bind_around(cx, binds[0], ty.clone(), &seq);
                 let filter = filter.map(|f| self.text(f, NOT, cx)).transpose()?;
                 let fits = match filter {
@@ -1584,7 +1659,7 @@ impl Writer<'_> {
         // Then the key says what the names stand for.
         let whole = crate::symmetry::has_all(element, binds);
         let again = value.is_some() && !same;
-        let (name, all, kt) = self.tuples(binds, domain, again, cx)?;
+        let (name, all, kt, there) = self.tuples(binds, domain, again, cx)?;
         let some = |w: &mut Self, name: &str, cx: &mut Cx| match filter {
             Some(f) => Ok(format!("{{{name} \\in {all}: {}}}", w.text(f, OPEN, cx)?)),
             None => Ok(all.clone()),
@@ -1597,7 +1672,8 @@ impl Writer<'_> {
                 true if filter.is_some() => X::tight(set, ty),
                 true => {
                     let all = X::new(set, OPERATOR, ty);
-                    match self.by_parts(domain) {
+                    // Nothing else would notice that this is no set.
+                    match self.by_parts(domain) || !there {
                         true => self.made(all, cx),
                         false => all,
                     }
@@ -1628,6 +1704,10 @@ impl Writer<'_> {
         let v = self.expr(value, cx, None)?;
         let ty = Ty::Map(Box::new(x.ty.clone()), Box::new(v.ty));
         if same {
+            let set = match filter.is_none() && !there {
+                true => format!("{{{name} \\in {set}: TRUE}}"),
+                false => set,
+            };
             return Ok(X::tight(format!("[{name} \\in {set} |-> {}]", v.s), ty));
         }
         // Several elements may give the same key: the last one counts.
@@ -1638,7 +1718,7 @@ impl Writer<'_> {
             ));
         };
         if !matches!(
-            types::plain(self.m, &self.expr(domain, cx, None)?.ty),
+            self.expr(domain, cx, None).map(|d| self.main(&d.ty))?,
             Some(Ty::Set(_))
         ) {
             return Err(super::Why::new(
@@ -1698,21 +1778,27 @@ impl Writer<'_> {
     }
 
     /// The elements of `domain` as a sequence, in the order Qedo goes through
-    /// them, their type and how many there may be. Several names go through
-    /// tuples.
-    fn in_order(&mut self, binds: &[Local], domain: &E, cx: &mut Cx) -> R<(String, Ty, usize)> {
+    /// them, their type, how many there may be and whether `domain` is a
+    /// collection for sure. Several names go through tuples.
+    fn in_order(
+        &mut self,
+        binds: &[Local],
+        domain: &E,
+        cx: &mut Cx,
+    ) -> R<(String, Ty, usize, bool)> {
         cx.sought = true;
         let d = self.expr(domain, cx, None)?;
         // The order of a set that never changes is known now.
         if let ([_], Ty::Set(ty)) = (binds, &d.ty) {
             let all = self.fixed(domain).unwrap_or_default();
             if let Some(seq) = self.written_out(&all, cx) {
-                return Ok((seq, (**ty).clone(), all.len()));
+                return Ok((seq, (**ty).clone(), all.len(), true));
             }
         }
-        let kind = types::plain(self.m, &d.ty);
-        Ok(match (kind.as_ref().map(present), binds) {
-            (Some(Ty::List(t, n)), [_]) => (d.atom(), (**t).clone(), *n),
+        let there = self.there(&d).is_none();
+        let kind = self.main(&d.ty);
+        Ok(match (kind.as_ref(), binds) {
+            (Some(Ty::List(t, n)), [_]) => (d.atom(), (**t).clone(), *n, there),
             (Some(Ty::List(..)), _) => {
                 return Err(super::Why::new(
                     domain.span,
@@ -1722,14 +1808,24 @@ impl Writer<'_> {
             (_, [_]) => {
                 let (set, ty) = self.as_set(&d, domain.span)?;
                 let most = ty.values().map_or(usize::MAX, |vs| vs.len());
-                (self.sorted(&set.s, &ty, false, cx, domain.span)?, ty, most)
+                (
+                    self.sorted(&set.s, &ty, false, cx, domain.span)?,
+                    ty,
+                    most,
+                    there,
+                )
             }
             (_, many) => {
                 let (set, ty) = self.as_set(&d, domain.span)?;
                 let sets = vec![format!("({})", set.s); many.len()].join(" \\X ");
                 let ty = Ty::Tuple(vec![ty; many.len()]);
                 let most = ty.values().map_or(usize::MAX, |vs| vs.len());
-                (self.sorted(&sets, &ty, false, cx, domain.span)?, ty, most)
+                (
+                    self.sorted(&sets, &ty, false, cx, domain.span)?,
+                    ty,
+                    most,
+                    there,
+                )
             }
         })
     }
@@ -1760,7 +1856,7 @@ impl Writer<'_> {
     ) -> R<X> {
         let first_at = first.span;
         let first = self.expr(first, cx, None)?;
-        let (seq, of, _) = self.in_order(binds, domain, cx)?;
+        let (seq, of, ..) = self.in_order(binds, domain, cx)?;
         let step = |w: &mut Self, cx: &mut Cx, ty: &Ty| -> R<(String, Ty)> {
             let depth = cx.bound.len();
             let t = w.bind(cx, result, ty.clone());
@@ -1810,13 +1906,17 @@ impl Writer<'_> {
         filter: Option<&E>,
         cx: &mut Cx,
     ) -> R<X> {
-        let (mut seq, ty, most) = self.in_order(binds, domain, cx)?;
+        let (mut seq, ty, most, there) = self.in_order(binds, domain, cx)?;
         if let Some(f) = filter {
             let x = self.bind_element(binds, &ty, cx);
             let f = self.expr(f, cx, None)?;
             seq = format!("SelectSeq({seq}, LAMBDA {x}: {})", f.s);
         }
         if matches!((&element.k, binds), (K::Local(l), [b]) if l == b) {
+            if filter.is_none() && !there {
+                // Nothing else would notice that this is no list.
+                seq = format!("SubSeq({seq}, 1, Len({seq}))");
+            }
             return Ok(X::tight(seq, Ty::List(Box::new(ty), most)));
         }
         let name = self.binder(cx, "s");
@@ -1856,19 +1956,10 @@ impl Writer<'_> {
 
     /// A set, and the type of its members. For TLC, `none` could have subsets.
     fn whole_set(&self, x: &X) -> Option<(X, Box<Ty>)> {
-        let ty = types::plain(self.m, &x.ty)?;
-        let Ty::Set(of) = present(&ty) else {
+        let Ty::Set(of) = self.main(&x.ty)? else {
             return None;
         };
-        let of = of.clone();
-        let whole = match &x.ty {
-            Ty::Optional(ty) => {
-                let test = format!("{} # none", x.at(OPERATOR));
-                or_fail(&test, x, "there is no set here", ty.as_ref().clone())
-            }
-            _ => x.clone(),
-        };
-        Some((whole, of))
+        Some((self.no_set(x), of))
     }
 
     fn builtin(
@@ -1901,8 +1992,8 @@ impl Writer<'_> {
             })
             .collect::<R<_>>()?;
         let x = &xs[0];
-        let kind = types::plain(self.m, &x.ty);
-        let kind = kind.as_ref().map(present);
+        let kind = self.main(&x.ty);
+        let kind = kind.as_ref();
         Ok(match b {
             Len => match kind {
                 Some(Ty::Set(_)) => X::tight(format!("Cardinality({})", x.s), count(kind, 1)),
@@ -1998,7 +2089,8 @@ impl Writer<'_> {
                     _ => ("\\", x.ty.clone()),
                 };
                 let one = element_text(&xs[1].s);
-                X::new(format!("{} {sign} {{{one}}}", x.atom()), OPERATOR, ty)
+                let set = self.no_set(x);
+                X::new(format!("{} {sign} {{{one}}}", set.atom()), OPERATOR, ty)
             }
             Keys => match kind {
                 Some(Ty::Map(k, _)) => {
@@ -2141,16 +2233,41 @@ impl Writer<'_> {
             Pat::Variant(name, fields) => {
                 let ty = types::plain(self.m, &x.ty).unwrap_or_else(nothing);
                 let ty = self.as_elements(ty);
-                if matches!(ty, Ty::Optional(_)) {
-                    out.push(bool_x(format!("{} # none", x.at(OPERATOR)), COMPARE));
-                }
-                let known = match present(&ty) {
-                    Ty::Union(vs) => vs.iter().find(|(n, _)| n == name).map(|(_, fs)| fs.clone()),
-                    _ => None,
+                let parts = match present(&ty) {
+                    Ty::Either(e) => &e.types[..],
+                    one => std::slice::from_ref(one),
                 };
-                let s = match present(&ty) {
-                    Ty::Union(_) => format!("{}.type = {}", x.atom(), self.sym(*name)),
-                    Ty::OneOf(_) => format!("{} = {}", x.at(OPERATOR), self.sym(*name)),
+                let union = parts.iter().find_map(|t| match t {
+                    Ty::Union(vs) => Some(vs),
+                    _ => None,
+                });
+                let known = union.and_then(|vs| vs.iter().find(|(n, _)| n == name));
+                let known = known.map(|(_, fs)| fs.clone());
+                // A name is equal to nothing else, so it needs no other test.
+                let is_name = parts.len() > 1 && known.is_none();
+                if !is_name {
+                    let there = self.there(&X {
+                        ty: ty.clone(),
+                        ..x.clone()
+                    });
+                    out.extend(there);
+                }
+                if known.is_some() && parts.iter().any(|t| matches!(t, Ty::Record(_))) {
+                    out.push(bool_x(
+                        format!("\"type\" \\in DOMAIN {}", x.atom()),
+                        COMPARE,
+                    ));
+                }
+                // Next to other values, a string is not a name.
+                let names = parts.iter().any(|t| match t {
+                    Ty::OneOf(all) => !self.m.names_apart || all.contains(&Value::Sym(*name)),
+                    _ => false,
+                });
+                let s = match union {
+                    Some(_) if !is_name => {
+                        format!("{}.type = {}", x.atom(), self.sym(*name))
+                    }
+                    _ if names => format!("{} = {}", x.at(OPERATOR), self.name(*name)),
                     // Nothing else is this name.
                     _ => "FALSE".into(),
                 };
@@ -2196,7 +2313,7 @@ impl Writer<'_> {
                 let x = self.expr(e, cx, None)?;
                 // `none` took no step.
                 let x = self.with_copies(x);
-                let Ty::Actor { actor, .. } = *present(&x.ty) else {
+                let Some(Ty::Actor { actor, .. }) = self.main(&x.ty) else {
                     return Err(super::Why::new(
                         e.span,
                         "it is not clear which actor this is",
@@ -2282,6 +2399,7 @@ impl Writer<'_> {
     fn as_elements(&self, t: Ty) -> Ty {
         match t {
             Ty::Optional(t) => Ty::Optional(Box::new(self.as_elements(*t))),
+            Ty::Either(e) => Ty::either(e.types.iter().map(|t| self.as_elements(t.clone()))),
             Ty::Actor { actor, .. } => match &self.m.actors[actor as usize].keys {
                 Some(keys) => {
                     let keys = one_of(keys.iter().cloned());
@@ -2320,7 +2438,12 @@ impl Writer<'_> {
     pub fn set_of(&mut self, t: &Ty) -> Option<X> {
         let set = |s: String, level| X::new(s, level, Ty::Set(Box::new(nothing())));
         Some(match t {
-            Ty::Either(_) => return None,
+            // TLC cannot ask a set of sets for a name, so the names go first.
+            Ty::Either(_) => {
+                let parts = types::names_first(self.m, t);
+                let sets = parts.iter().map(|t| Some(self.set_of(t)?.atom()));
+                set(sets.collect::<Option<Vec<_>>>()?.join(" \\cup "), OPERATOR)
+            }
             Ty::Bool => set("BOOLEAN".into(), TIGHT),
             Ty::Int => set("Int".into(), TIGHT),
             Ty::Range(lo, hi) => set(format!("{}..{}", whole(*lo), whole(*hi)), OPERATOR),
@@ -2366,21 +2489,52 @@ impl Writer<'_> {
         })
     }
 
+    /// The same, if TLC can ask whether a value of the type is in it.
+    pub fn whole_type(&mut self, t: &Ty) -> Option<X> {
+        match types::asks_too_much(self.m, t, t) {
+            true => None,
+            false => self.set_of(t),
+        }
+    }
+
     /// Whether `x` is a value of type `t`.
     pub fn has_type(&mut self, x: &str, t: &Ty, cx: &mut Cx, span: Span) -> R<X> {
-        let known = self.set_of(t);
-        if let Some(s) = known {
-            return Ok(bool_x(format!("{x} \\in {}", s.at(OPERATOR)), COMPARE));
+        self.is_among(x, (t, t), cx, span)
+    }
+
+    /// Whether `x`, one of the values of type `all`, is one of type `t`. TLC
+    /// stops at a question about the members of a name, for example, so those
+    /// that `t` does not have are ruled out first.
+    fn is_among(&mut self, x: &str, (t, all): (&Ty, &Ty), cx: &mut Cx, span: Span) -> R<X> {
+        let mixed = types::asks_too_much(self.m, t, all);
+        if !mixed {
+            if let Some(s) = self.set_of(t) {
+                return Ok(bool_x(format!("{x} \\in {}", s.at(OPERATOR)), COMPARE));
+            }
         }
+        let (rest, others) = &types::looked_at(self.m, t, all);
+        let there = match others {
+            true => self.there(&X::tight(x, types::with_names(self.m, all))),
+            false => None,
+        };
+        let all = rest;
         let depth = cx.bound.len();
         let out = match t {
             Ty::List(e, n) => {
+                let of = match all {
+                    Ty::List(of, _) => of,
+                    _ => e,
+                };
                 let most = bool_x(format!("Len({x}) <= {n}"), COMPARE);
-                let each = match self.set_of(e) {
+                let set = match types::asks_too_much(self.m, e, of) {
+                    true => None,
+                    false => self.set_of(e),
+                };
+                let each = match set {
                     Some(s) => bool_x(format!("{x} \\in Seq({})", s.s), COMPARE),
                     None => {
                         let i = self.binder_around(cx, "i", x);
-                        let e = self.has_type(&format!("{x}[{i}]"), e, cx, span)?;
+                        let e = self.is_among(&format!("{x}[{i}]"), (e, of), cx, span)?;
                         bool_x(format!("\\A {i} \\in DOMAIN {x}: {}", e.s), OPEN)
                     }
                 };
@@ -2389,51 +2543,85 @@ impl Writer<'_> {
                     _ => self.all(&[most, each]),
                 }
             }
+            Ty::Either(_) => {
+                let parts = types::names_first(self.m, t);
+                let mut any = vec![];
+                for part in &parts {
+                    let test = self.is_among(x, (part, all), cx, span)?;
+                    let whole = !types::asks_too_much(self.m, part, all);
+                    // Another record may not have the fields that this asks for.
+                    let fields = match part {
+                        _ if whole && self.set_of(part).is_some() => None,
+                        Ty::Record(fs) => {
+                            let names = fs.iter().map(|f| quoted(&self.field_name(f.0)));
+                            let names = names.collect::<Vec<_>>().join(", ");
+                            Some(format!("DOMAIN {x} = {{{names}}}"))
+                        }
+                        Ty::Union(_) => Some(format!("\"type\" \\in DOMAIN {x}")),
+                        _ => None,
+                    };
+                    any.push(match fields {
+                        Some(fields) => format!("({fields} /\\ {})", test.at(NOT)),
+                        None => test.at(NOT),
+                    });
+                }
+                bool_x(any.join(" \\/ "), OR)
+            }
             Ty::Optional(t) => {
-                let t = self.has_type(x, t, cx, span)?;
+                let t = self.is_among(x, (t, all), cx, span)?;
                 bool_x(format!("{x} = none \\/ {}", t.at(NOT)), OR)
             }
             Ty::Set(e) => {
+                let of = match all {
+                    Ty::Set(of) => of,
+                    _ => e,
+                };
                 let i = self.binder(cx, "x");
-                let e = self.has_type(&i, e, cx, span)?;
+                let e = self.is_among(&i, (e, of), cx, span)?;
                 bool_x(format!("\\A {i} \\in {x}: {}", e.s), OPEN)
             }
             Ty::Map(k, v) => {
+                let of = match all {
+                    Ty::Map(_, of) => of,
+                    _ => v,
+                };
                 let set = self.set_of(k).ok_or_else(|| {
                     super::Why::new(span, "a map with lists as keys has no counterpart in TLA+")
                 })?;
                 let k = self.binder_around(cx, "k", x);
-                let v = self.has_type(&format!("{x}[{k}]"), v, cx, span)?;
+                let v = self.is_among(&format!("{x}[{k}]"), (v, of), cx, span)?;
                 let each = bool_x(format!("\\A {k} \\in DOMAIN {x}: {}", v.s), OPEN);
                 let keys = bool_x(format!("DOMAIN {x} = {}", set.at(OPERATOR)), COMPARE);
                 self.all(&[keys, each])
             }
             Ty::Tuple(ts) => {
+                let of = match all {
+                    Ty::Tuple(of) => of,
+                    _ => ts,
+                };
                 let mut all = vec![bool_x(format!("Len({x}) = {}", ts.len()), COMPARE)];
-                for (i, t) in ts.iter().enumerate() {
-                    all.push(self.has_type(&format!("{x}[{}]", i + 1), t, cx, span)?);
+                for (i, pair) in ts.iter().zip(of).enumerate() {
+                    all.push(self.is_among(&format!("{x}[{}]", i + 1), pair, cx, span)?);
                 }
                 self.all(&all)
             }
             Ty::Record(fs) => {
+                let of = types::same_fields(all, fs);
                 let mut all = vec![];
-                for (n, t) in fs.iter() {
-                    all.push(self.has_type(
-                        &format!("{x}.{}", self.field_name(*n)),
-                        t,
-                        cx,
-                        span,
-                    )?);
+                for ((n, t), of) in fs.iter().zip(of) {
+                    let field = format!("{x}.{}", self.field_name(*n));
+                    all.push(self.is_among(&field, (t, of), cx, span)?);
                 }
                 self.all(&all)
             }
             Ty::Union(vs) => {
                 let mut any = vec![];
                 for (v, fs) in vs.iter() {
+                    let of = types::same_variant(all, *v, fs);
                     let mut all = vec![bool_x(format!("{x}.type = {}", self.sym(*v)), COMPARE)];
-                    for (i, (_, t)) in fs.iter().enumerate() {
+                    for (i, ((_, t), of)) in fs.iter().zip(of).enumerate() {
                         let f = format!("{x}.{}", self.variant_field(*v, i));
-                        all.push(self.has_type(&f, t, cx, span)?);
+                        all.push(self.is_among(&f, (t, of), cx, span)?);
                     }
                     any.push(self.all(&all).at(NOT));
                 }
@@ -2442,7 +2630,10 @@ impl Writer<'_> {
             _ => unreachable!("written as a set"),
         };
         cx.bound.truncate(depth);
-        Ok(out)
+        Ok(match there {
+            Some(there) => self.all(&[there, out]),
+            None => out,
+        })
     }
 
     pub fn may_misfit(&self, from: &Ty, to: &Ty) -> bool {
