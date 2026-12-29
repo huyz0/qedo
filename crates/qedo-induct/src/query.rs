@@ -1143,9 +1143,9 @@ impl<'a> Search<'_, 'a> {
     /// of the members of sets can help it. It can also take much longer with
     /// one, so the questions without lists come first.
     ///
-    /// Proofs with facts about divisions take a moment or do not come at all, so
-    /// they are tried first for a short time, and again where nothing else has
-    /// an answer.
+    /// A question about a proof that divides by an unknown number has little
+    /// time at first. Without an answer, the solver gets facts about divisions,
+    /// then the question itself again.
     fn settle(
         &mut self,
         proof: &mut Proof,
@@ -1154,16 +1154,24 @@ impl<'a> Search<'_, 'a> {
         asked: Vec<(usize, Question)>,
         find: bool,
     ) -> Vec<(usize, Question, Answer)> {
-        let (mut out, mut open) = (vec![], asked);
+        let mut out = self.answers(proof, asked, find, !find);
         if !find {
-            let quick: Vec<_> = open.iter().map(|(_, q)| q).collect();
-            let mut proved = self.divided(proof, &quick, true).into_iter();
-            let (done, rest): (Vec<_>, _) =
-                open.into_iter().partition(|_| proved.next() == Some(true));
-            out.extend(done.into_iter().map(|(i, q)| (i, q, Answer::Unsat)));
-            open = rest;
+            let (open, done): (Vec<_>, _) = out
+                .into_iter()
+                .partition(|a| matches!(a.2, Answer::Unknown(_)));
+            out = done;
+            let asked: Vec<_> = open.iter().map(|a| &a.1).collect();
+            let proved = self.divided(proof, &asked);
+            let mut again = vec![];
+            for ((i, q, answer), proved) in open.into_iter().zip(proved) {
+                match proved {
+                    Some(true) => out.push((i, q, Answer::Unsat)),
+                    Some(false) => again.push((i, q)),
+                    None => out.push((i, q, answer)),
+                }
+            }
+            out.extend(self.answers(proof, again, false, false));
         }
-        out.extend(self.answers(proof, open, find));
         let sat = out.iter().filter(|a| matches!(a.2, Answer::Sat(_)));
         let settled: BTreeSet<_> = sat.map(|a| a.0).collect();
         let unknown = out.iter().filter(|a| matches!(a.2, Answer::Unknown(_)));
@@ -1180,54 +1188,48 @@ impl<'a> Search<'_, 'a> {
             let questions = questions.into_iter().map(|q| (i, q));
             again.extend(questions.filter(|(i, q)| open.contains(&(*i, q.place))));
         }
-        for (i, q, answer) in self.answers(proof, again, find) {
+        for (i, q, answer) in self.answers(proof, again, find, false) {
             let same = |a: &&mut (usize, Question, Answer)| (a.0, a.1.place) == (i, q.place);
             if let Some(old) = out.iter_mut().find(same) {
                 *old = (i, q, answer);
             }
         }
-        if !find {
-            let sat = out.iter().filter(|a| matches!(a.2, Answer::Sat(_)));
-            let settled: BTreeSet<_> = sat.map(|a| a.0).collect();
-            let unknown = out.iter_mut().filter(|a| matches!(a.2, Answer::Unknown(_)));
-            let open: Vec<_> = unknown.filter(|a| !settled.contains(&a.0)).collect();
-            let asked: Vec<_> = open.iter().map(|a| &a.1).collect();
-            let proved = self.divided(proof, &asked, false);
-            for (old, _) in open.into_iter().zip(proved).filter(|(_, proved)| *proved) {
-                old.2 = Answer::Unsat;
-            }
-        }
         out
     }
 
-    /// Which of some questions have a proof with [`division`]. With `quick`, the
-    /// solver gets little time for each.
-    fn divided(&mut self, proof: &Proof, asked: &[&Question], quick: bool) -> Vec<bool> {
-        let mut proved = vec![false; asked.len()];
-        for (asked, proved) in asked.chunks(BATCH).zip(proved.chunks_mut(BATCH)) {
-            let write = |q: &&Question| division::with_facts(&proof.script(q, false), quick);
-            let scripts = asked.iter().map(write).zip(proved);
-            let scripts = scripts.filter_map(|(script, proved)| Some((script?, proved)));
-            let (scripts, proved): (Vec<_>, Vec<_>) = scripts.unzip();
-            for (proved, answer) in proved.into_iter().zip(self.ask(&scripts)) {
-                *proved = answer == Answer::Unsat;
-            }
+    /// Which of some questions have a proof with the facts of [`division`], or
+    /// nothing for one that these say nothing about.
+    fn divided(&mut self, proof: &Proof, asked: &[&Question]) -> Vec<Option<bool>> {
+        let mut proved = vec![];
+        for asked in asked.chunks(BATCH) {
+            let write = |q: &&Question| division::with_facts(&proof.script(q, false));
+            let scripts: Vec<_> = asked.iter().map(write).collect();
+            let has_facts: Vec<_> = scripts.iter().map(Option::is_some).collect();
+            let scripts: Vec<_> = scripts.into_iter().flatten().collect();
+            let mut answers = self.ask(&scripts).into_iter();
+            let next = |has: bool| has.then(|| answers.next() == Some(Answer::Unsat));
+            proved.extend(has_facts.into_iter().map(next));
         }
         proved
     }
 
-    /// Asks about each part until one of its questions is satisfiable.
+    /// Asks about each part until one of its questions is satisfiable. With
+    /// `quick`, questions that divide by an unknown number get little time.
     fn answers(
         &mut self,
         proof: &Proof,
         mut questions: Vec<(usize, Question)>,
         find: bool,
+        quick: bool,
     ) -> Vec<(usize, Question, Answer)> {
         let mut out = vec![];
         let mut settled = BTreeSet::new();
         while !questions.is_empty() {
             let rest = questions.split_off(questions.len().min(BATCH));
-            let write = |(_, q): &(usize, Question)| proof.script(q, find);
+            let write = |(_, q): &(usize, Question)| match quick {
+                true => division::quickly(proof.script(q, find)),
+                false => proof.script(q, find),
+            };
             let write = || questions.iter().map(write).collect::<Vec<_>>();
             let scripts = match find {
                 true => self.timed(|_| write()),

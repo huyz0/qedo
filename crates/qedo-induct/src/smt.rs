@@ -8,6 +8,23 @@ pub fn number(term: &str) -> Option<i64> {
     }
 }
 
+const LIMIT: &str = "(set-option :timeout ";
+
+/// A script that has at most this many milliseconds. It can be used as it is:
+/// the option counts instead of the limit that the solver starts with.
+pub fn within(ms: u32, script: &str) -> String {
+    format!("{LIMIT}{ms})\n{script}")
+}
+
+/// The milliseconds that a script from [`within`] has, and the script itself.
+pub fn limit(script: &str) -> (u32, &str) {
+    let own = script.strip_prefix(LIMIT).and_then(|rest| {
+        let (ms, script) = rest.split_once(")\n")?;
+        Some((ms.parse().ok()?, script))
+    });
+    own.unwrap_or((u32::MAX, script))
+}
+
 pub fn int(n: i64) -> String {
     if n < 0 {
         format!("(- {})", n.unsigned_abs())
@@ -290,6 +307,13 @@ pub fn store(array: &str, index: &str, value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scripts_with_a_limit() {
+        let script = "(assert a)\n(check-sat)\n";
+        assert_eq!(limit(script), (u32::MAX, script));
+        assert_eq!(limit(&within(300, script)), (300, script));
+    }
 
     #[test]
     fn different_values_are_not_equal() {

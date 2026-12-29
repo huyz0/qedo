@@ -1,0 +1,5 @@
+#!/bin/sh
+# Shows the limit that it starts with, and the question.
+echo sat
+echo "$3"
+cat

@@ -1,6 +1,6 @@
 //! Runs questions with Z3.
 
-use crate::Answer;
+use crate::{smt, Answer};
 use std::io::{Error, Read, Result, Write};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
@@ -58,7 +58,9 @@ impl Z3 {
         if left == 0 {
             return Ok(Answer::Unknown("there was no time for it".into()));
         }
-        let timeout = self.timeout.min(left);
+        // The option in a script would count instead of a lower limit here.
+        let (own, script) = smt::limit(script);
+        let timeout = self.timeout.min(left).min(own);
         let mut child = Command::new(&self.program)
             .args(["-in", "-smt2", &format!("-t:{timeout}")])
             // Values in full, without names for parts of them.
@@ -81,7 +83,7 @@ impl Z3 {
         let _ = input.write_all(with_right_values(script).as_bytes());
         drop(input);
         // Some versions ignore the limit on a few questions.
-        let limit = (u64::from(self.timeout) * 2).min(left.into()) + 1000;
+        let limit = (u64::from(self.timeout.min(own)) * 2).min(left.into()) + 1000;
         let limit = Duration::from_millis(limit);
         let text = receive.recv_timeout(limit);
         // It stopped by itself, or never will.

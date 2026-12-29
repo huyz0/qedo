@@ -40,18 +40,29 @@ const FACTS: &str = "\
 :pattern ((div! x b) (div! y b)))))
 ";
 
-/// Gives the solver a second. Most proofs with the facts take a tenth of that.
-/// This counts instead of the limit that the solver starts with.
-const QUICK: &str = "(set-option :timeout 1000)\n";
+/// Milliseconds for a question itself before the facts are tried. Most answers
+/// that need no facts take less.
+const FIRST: u32 = 300;
+
+/// Milliseconds for a question with the facts. Most proofs with them take less
+/// than a hundred, and none of those known takes a thousand.
+const WITH_FACTS: u32 = 2000;
+
+/// The script, with little time if it divides by a number that is not known.
+pub fn quickly(script: String) -> String {
+    match hide(&script) {
+        Some(_) => smt::within(FIRST, &script),
+        None => script,
+    }
+}
 
 /// The script with facts in the place of divisions by numbers that are not
-/// known, or nothing if it has none. With `quick`, for a short time only.
-pub fn with_facts(script: &str, quick: bool) -> Option<String> {
+/// known, or nothing if it has none.
+pub fn with_facts(script: &str) -> Option<String> {
     let hidden = hide(script)?;
     let at = hidden.find("(assert ")?;
     let (start, rest) = hidden.split_at(at);
-    let limit = if quick { QUICK } else { "" };
-    Some(format!("{limit}{start}{FACTS}{rest}"))
+    Some(smt::within(WITH_FACTS, &format!("{start}{FACTS}{rest}")))
 }
 
 /// Puts `mod!` and `div!` in the place of `mod` and `div`, except where the
@@ -135,11 +146,15 @@ mod tests {
     #[test]
     fn facts_come_before_what_uses_them() {
         let script = "(declare-const n Int)\n(assert (= (mod 7 n) 1))\n(check-sat)\n";
-        let want =
-            format!("(declare-const n Int)\n{FACTS}(assert (= (mod! 7 n) 1))\n(check-sat)\n");
-        let quick = format!("{QUICK}{want}");
-        assert_eq!(with_facts(script, true), Some(quick));
-        assert_eq!(with_facts(script, false), Some(want));
-        assert_eq!(with_facts("(assert (= (mod 7 2) 1))", true), None);
+        let want = format!(
+            "(set-option :timeout 2000)\n(declare-const n Int)\n{FACTS}\
+             (assert (= (mod! 7 n) 1))\n(check-sat)\n"
+        );
+        assert_eq!(with_facts(script), Some(want));
+        let known = "(assert (= (mod 7 2) 1))";
+        assert_eq!(with_facts(known), None);
+        assert_eq!(quickly(known.into()), known);
+        let first = format!("(set-option :timeout 300)\n{script}");
+        assert_eq!(quickly(script.into()), first);
     }
 }
