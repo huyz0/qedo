@@ -821,11 +821,13 @@ impl<'a> Find<'a> {
     }
 
     fn join_names(&mut self, a: &Names, b: &Names) -> Option<Names> {
+        if a == b {
+            return Some(a.clone());
+        }
         let mut all = Vec::new();
         for ((name, a), (_, b)) in a.iter().zip(&**b) {
             let both = match (a, b) {
                 (Meaning::Value(a), Meaning::Value(b)) => Meaning::Value(self.kinds.join(*a, *b)),
-                (Meaning::Term(a), Meaning::Term(b)) if a == b => Meaning::Term(*a),
                 (Meaning::Term(a), Meaning::Term(b)) => {
                     let (a, b) = (self.terms[a.0].clone(), self.terms[b.0].clone());
                     if !Rc::ptr_eq(&a.term.kind, &b.term.kind) || a.place != b.place {
