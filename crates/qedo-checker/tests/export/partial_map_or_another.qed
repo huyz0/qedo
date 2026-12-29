@@ -1,0 +1,27 @@
+# A place for one of two maps, which have keys and values of other kinds.
+type K = ana | ben
+var one: (partial map 0..1 to 0..1) or (partial map K to K) = {}
+var boxed: ((partial map K to 0..1) or (partial map 0..1 to K), bool) = ({}, true)
+# TLC cannot look for the parts of a name, neither in a key nor in a value.
+var values: (partial map K to set of 0..1) or (partial map K to K) = {}
+var keyed: (partial map (0..1, bool) to 0..1) or (partial map K to 0..1) = {}
+var n: 0..1 = 0
+action Number:
+    when one == {} or 0 in one
+    one = {0: n}
+    n = 1 - n
+action Name(k: K):
+    one = {k: ana}
+action Swap(k: K):
+    boxed = ({n: k} if boxed[1] else {k: n}, not boxed[1])
+action Fill(k: K):
+    values = {k: {n}} if values == {} else {k: k}
+    keyed = {(n, true): n} if keyed == {} else {k: n}
+action Clear:
+    one = {}
+expect "numbers": possible one == {0: 1}
+expect "names": possible one == {ben: ana}
+expect "boxed": always boxed[0] == {} or (ana in boxed[0] or ben in boxed[0]) == boxed[1]
+expect "not equal": always one != boxed[0] or one == {}
+expect "a set": possible values == {ana: {1}}
+expect "a pair": possible keyed == {(1, true): 1}

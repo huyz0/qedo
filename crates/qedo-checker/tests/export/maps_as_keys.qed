@@ -1,0 +1,10 @@
+# The map `{{}: 1}` lacks most keys of `l`, also if the step replaces it.
+type Q = partial map 0..0 to 0..1
+var l: list of (map Q to 0..1) max 2 = []
+var t: map Q to 0..1 = {q: 0 for q in Q}
+action Set:
+    t[{}] = 1
+    t[{0: 1}] = t[{}]
+action Lacks:
+    l = [t, {{}: 1}]
+    l = []

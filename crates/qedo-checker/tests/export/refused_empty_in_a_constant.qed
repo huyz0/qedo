@@ -1,0 +1,9 @@
+# The `{}` of a message is a map, and in `Msgs` nothing says that.
+type Q = partial map 0..1 to 0..1
+type M = Go(f: Q) | Back
+const Msgs = {Go(f: {}), Back}
+var msg: Msgs = Back
+action Send:
+    msg = Go(f: {})
+action Clear:
+    msg = Back

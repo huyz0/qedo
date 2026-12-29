@@ -585,7 +585,7 @@ var took: partial map Kid to 1..3 = {ben: 2}
 
 If the keys are pairs with an id in them, as in `partial map (Kid, 1..2) to bool`, write `me.id` and not `me` in an actor, also with `in` and `without`: `(me.id, 1) in took`. A pair with the copy itself is another key, which the map never has.
 
-**Good to know:** the keys can also be `int` or lists of any length, because Qedo only looks at the keys that are there. [`qedo induct`](../checking.md#proofs-for-every-size), [`qedo export --tla`](../checking.md#a-second-opinion-from-tlc) and the simpler model of [`refines`](../checking.md#following-a-simpler-model) can’t work with partial maps yet. They tell you so. There you can write `map Kid to 1..3 or none`, with `none` for each key that is missing.
+**Good to know:** the keys can also be `int` or lists of any length, because Qedo only looks at the keys that are there. [`qedo induct`](../checking.md#proofs-for-every-size) and the simpler model of [`refines`](../checking.md#following-a-simpler-model) can’t work with partial maps yet. They tell you so. There you can write `map Kid to 1..3 or none`, with `none` for each key that is missing.
 
 ## Maybe nothing: `or none` {#optional}
 

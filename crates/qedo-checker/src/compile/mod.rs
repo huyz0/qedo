@@ -124,7 +124,6 @@ impl Model {
             variant_fields: HashMap::new(),
             refined: vec![],
             either: None,
-            partial: None,
             names_apart: false,
             constants: HashSet::new(),
             symmetry: None,
@@ -1015,7 +1014,6 @@ impl<'a> Compiler<'a> {
                 let k = self.ty(key)?;
                 let v = self.ty(value)?;
                 if *partial {
-                    self.m.partial.get_or_insert(t.span);
                     return Some(Ty::Map(Box::new(k), Box::new(v), Keys::Some));
                 }
                 if k.cardinality().is_none() {

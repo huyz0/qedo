@@ -43,6 +43,16 @@ pub enum Keys {
     Some,
 }
 
+impl Keys {
+    /// The keys of maps of which some have these and some `other`.
+    pub fn or(self, other: Keys) -> Keys {
+        match (self, other) {
+            (Keys::All, Keys::All) => Keys::All,
+            _ => Keys::Some,
+        }
+    }
+}
+
 /// Two or more types of which a value has one. None of them is an `or none`,
 /// which goes around all of them, or another [`Ty::Either`].
 #[derive(Debug)]

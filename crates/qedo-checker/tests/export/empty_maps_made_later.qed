@@ -1,0 +1,54 @@
+# Definitions, comprehensions and operators give `{}` for the empty map.
+type K = ana | ben
+type Q = partial map K to 0..1
+type M = Go(f: Q) | Stop
+var t: map K to Q = {k: {} for k in K}
+var p: (Q, 0..1) = start(0)
+var l: list of Q max 2 = [{} for i in 0..1]
+var s: set of (Q, 0..1) = {}
+var g: M = Stop
+var b: 0..1 = 0
+var begin: Starts = ({}, 1)
+def start(n: 0..1) = ({}, n)
+def get(q: Q or none) = {} if q == none else q
+def head(q: list of Q max 2) = {} if q == [] else q[0]
+const Starts = {({}, 1), ({}, 0)}
+def none_yet = {k: {} for k in K}
+action Grow(k: K):
+    t[k][k] = 1
+    p[0][k] = 1
+    b = 1 - b
+action Clear:
+    t = none_yet
+    p = start(b)
+    l = [{}] + rest(l)
+    s = {start(b)} | s
+action Send:
+    g = Go(f: {})
+    s = with(s, ({ana: 1}, 0))
+action Pick:
+    pick e from {start(b), ({ana: 1}, 0)}
+    when e not in s
+    p = e
+expect "in a list": always [start(b)] != [p] or p == ({}, b)
+expect "in a set": possible {start(b), p} == {start(0)}
+expect "as a key": always {{}: b} == {t[ana]: b} or t[ana] != {}
+expect "in a pair as a key": possible {({}, len(p[0])): 1} == {(t[ben], 0): 1}
+expect "pairs": always closure({(t[ana], {})}) != {} and reachable({(t[ana], {})}, t[ana], {})
+expect "folded": always (fold f from none_yet for k in K: t) == t
+expect "by value": always len({t[k]: k for k in t}) <= 2
+expect "keys and values": possible {b * k: k for k in {0: 1}} == {0: 0}
+action Fold:
+    t = (fold f from t for k in K: none_yet)
+action Start:
+    pick e from {begin, (t[ana], b)}
+    p = e
+    p = begin
+expect "for a wider one": always get(p[0] if b == 0 else none) != {ana: 0}
+expect "for none": always get(none) == {} and len(get(none)) == 0
+expect "for a list": always head(l) == {} and head([]) == {}
+expect "in alike": always p[0] in [{}] or ana in p[0] or ben in p[0]
+expect "in keys": always t[ana] in {{}: 0} or ana in t[ana]
+expect "at a key": always t[ana] != {} or {{}: 1}[t[ana]] == 1
+expect "without a key": always t[ana] != {} or without({{}: 1}, t[ana]) == {}
+expect "deep keys": always {({({}, b): 0}, b): 0} != {({(t[ana], b): 0}, b): 0} or t[ana] == {}

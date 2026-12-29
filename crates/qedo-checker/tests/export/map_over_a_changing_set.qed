@@ -1,0 +1,9 @@
+# In the middle of a step, a map has only the keys of `s`. That is an error
+# unless `s` has all of them.
+var s: set of 0..1 = {}
+var m: map 0..1 to 0..1 = {i: 0 for i in 0..1}
+var x: 0..1 = 0
+action A:
+    m = {i: 0 for i in s}
+    m = {i: 0 for i in 0..1}
+    x = 1 - x

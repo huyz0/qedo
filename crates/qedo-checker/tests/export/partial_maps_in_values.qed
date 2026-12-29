@@ -1,0 +1,21 @@
+# Maps that may lack keys next to maps that have all, and inside other values.
+const NO = {}
+var x: 0..1 = 0
+var mm: map 0..1 to 0..1 = {i: 0 for i in 0..1}
+var q: partial map 0..1 to 0..1 = {}
+action A:
+    x = 1 - x
+    q[x] = 1
+action B:
+    q = {}
+expect "a": always {mm, {}} != {}
+expect "b": always [{}, mm] != []
+expect "c": possible {q, {}} == {{}}
+expect "d": always {q, {}} == {{}}
+expect "e": possible [{}, q] == [q, {}]
+expect "f": always ({} if x == 0 else q) == q
+expect "g": always (1, {}) != (1, q)
+expect "h": always {0: {}} == {0: q}
+expect "i": possible {} in {q}
+expect "j": always {{}: 1, q: 1} == {q: 1}
+expect "k": always len({q, {}, {0: 1}}) == 2

@@ -816,8 +816,6 @@ pub struct Model {
     pub refined: Vec<Span>,
     /// The first type like `A or B`.
     pub either: Option<Span>,
-    /// The first `partial map`, which the export does not know yet.
-    pub partial: Option<Span>,
     /// In an export: names are written as values that TLC can compare with
     /// anything, not as strings.
     pub names_apart: bool,

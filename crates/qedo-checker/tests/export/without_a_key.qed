@@ -1,0 +1,20 @@
+# `without` takes a key out of any map.
+type N = ana | ben
+actor P count 2:
+    var got: partial map N to 0..1 = {ana: 0}
+    action Set(n: N):
+        when len(without(full, n)) == 1 and n not in without(full, n)
+        full[n] = 1
+        got = without(full, n)
+    action Drop:
+        got = without(got, ana)
+    action Copy(p: P):
+        by = without(by, p)
+        by[me] = len(got)
+var full: map N to 0..2 = {ana: 0, ben: 0}
+var by: partial map P to 0..2 = {}
+expect "others": always all p in P: len(p.got) <= 1
+expect "by": always all p in by: by[p] <= 1
+expect "none": possible P[1].got == {} and by == {P[1]: 0}
+check:
+    deadlock off

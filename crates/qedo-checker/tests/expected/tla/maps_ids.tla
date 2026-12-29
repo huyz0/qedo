@@ -29,13 +29,13 @@ Next ==
 Spec == Init /\ [][Next]_vars
 
 \* set
-set == {1} \in SUBSET {1} /\ {2} \notin SUBSET {1}
+set == (IF {1} \in Team THEN {1} ELSE Assert(FALSE, "there is no such copy of Team")) \in SUBSET {1} /\ (IF {2} \in Team THEN {2} ELSE Assert(FALSE, "there is no such copy of Team")) \notin SUBSET {1}
 
 \* map
 map == (1 :> 1) \in [{1} -> {1}] /\ (1 :> 0) \notin [{1} -> {1}]
 
 \* built
-built == {1} \in SUBSET {1} /\ (1 :> 1) \in {f \in [{1} -> {1}]: TRUE}
+built == (IF {1} \in Team THEN {1} ELSE Assert(FALSE, "there is no such copy of Team")) \in SUBSET {1} /\ (1 :> 1) \in {f \in [{1} -> {1}]: TRUE}
 ========================================================
 
 ---- maps_ids.cfg
