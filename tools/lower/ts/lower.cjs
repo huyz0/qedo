@@ -20,7 +20,7 @@ let ts;
 async function compiler(file) {
   for (const from of [file, path.join(process.cwd(), "index.js"), process.env.QEDO_TYPESCRIPT]) {
     if (!from) continue;
-    const load = createRequire(from);
+    const load = createRequire(path.resolve(from));
     let found;
     try {
       found = load("typescript");
@@ -509,7 +509,8 @@ class Body {
       return;
     }
     for (const part of name.elements) {
-      if (ts.isOmittedExpression(part)) continue;
+      // A hole, as in `[, b]`.
+      if (!part.name) continue;
       let from = ANY;
       const key = part.propertyName ?? part.name;
       const plain = ts.isObjectBindingPattern(name) && !part.dotDotDotToken && ts.isIdentifier(key);

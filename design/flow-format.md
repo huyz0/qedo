@@ -99,7 +99,7 @@ a crate with its own type named like `Mutex` or `Option`.
 The translator uses the package `typescript` that the project has installed, or
 the one next to the file named in `QEDO_TYPESCRIPT`. It needs version 5, 6,
 or 7.1 or newer, and the compiler option `strictNullChecks`. Version 7 needs
-Node.js 20.16 or newer. A file with a type error is refused.
+Node.js 20.16, 22.3 or newer. A file with a type error is refused.
 
 JavaScript runs a method without `await` to its end, so calls of it cannot
 interleave. Other code could run at an `await`, so a method that reaches one is

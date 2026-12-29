@@ -23,12 +23,14 @@ module.exports = async function native(require, version) {
   const { SyntaxKind } = ast;
   let api;
   const start = () => (api ??= new sync.API());
+  // Paths on Windows, as the compiler writes them.
+  const slashes = (file) => file.replaceAll(path.sep, "/");
 
   const createProgram = (names, options) => {
-    const program = start().createProgram(names, options);
+    const program = start().createProgram(names.map(slashes), options);
     return {
       getTypeChecker: () => program.getProject().checker,
-      getSourceFile: (file) => program.getSourceFile(file),
+      getSourceFile: (file) => program.getSourceFile(slashes(file)),
       getSourceFiles: () => program.getSourceFileNames().map((name) => program.getSourceFile(name)),
       getSyntacticDiagnostics: (file) => program.getSyntacticDiagnostics(file.fileName),
       getSemanticDiagnostics: (file) => program.getSemanticDiagnostics(file.fileName),
@@ -50,9 +52,9 @@ module.exports = async function native(require, version) {
         if (dir === path.dirname(dir)) return undefined;
       }
     },
-    readConfigFile: (file) => start().readConfigFile(file),
+    readConfigFile: (file) => start().readConfigFile(slashes(file)),
     parseJsonConfigFileContent: (json, _host, _dir, _options, file) =>
-      start().parseJsonConfigFileContent(json, { configFileName: file }),
+      start().parseJsonConfigFileContent(json, { configFileName: slashes(file) }),
     forEachChild: (node, visit) => node.forEachChild(visit),
     getDecorators: (node) => node.modifiers?.filter(ast.isDecorator),
     isAccessor: ast.isAccessorDeclaration,

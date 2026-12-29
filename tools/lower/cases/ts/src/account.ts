@@ -454,6 +454,15 @@ export class Account extends Base {
     return true;
   }
 
+  // expect: proved
+  holes(): boolean {
+    const [, , by = 1] = [0, 1];
+    if (this.n < 10) return false;
+    void by;
+    this.n -= 10;
+    return true;
+  }
+
   // expect: unsupported cannot tell which property
   loose(): boolean {
     const { n } = this as any;
