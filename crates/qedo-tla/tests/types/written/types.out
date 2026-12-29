@@ -1,0 +1,484 @@
+x1 = (-7 \div 2)
+    -3
+x2 = (7 \div (0 - 2))
+    int
+x3 = ((0 - 7) \div (0 - 2))
+    int
+x4 = (N \div 2)
+    1
+x5 = (-7 % 3)
+    2
+x6 = (2 ^ 5)
+    32
+x7 = (N ^ 0)
+    1
+x8 = (-N)
+    -3
+x9 = (- (N - 5))
+    2
+x10 = (1..N - 1)
+    set {1, 2}
+x11 = (((1..N) \ {2}) \ {3})
+    set {1}
+x12 = ({1, 2} \cup ({3} \cap {3}))
+    set {1, 2, 3}
+x13 = ((N - 1) - 1)
+    1
+x14 = (N - (1 - 1))
+    3
+x15 = (2 * (N + 1))
+    8
+x16 = ((N * 2) % 4)
+    2
+x17 = (-1..1)
+    set {-1, 0, 1}
+x18 = 5..1
+    set {}
+x19 = (big => N = 2)
+    bool
+x20 = ((big => FALSE) => TRUE)
+    bool
+x21 = (~(N = 3))
+    bool
+x22 = (~(N # 3))
+    bool
+x23 = (~(N \in {3}))
+    bool
+x24 = (~(N \notin {3}))
+    bool
+x25 = (~(big /\ N = 2))
+    bool
+x26 = ((big <=> TRUE) <=> FALSE)
+    bool
+x27 = (big /\ (N = 2 \/ N = 3) /\ TRUE)
+    bool
+x28 = ("a" = "b")
+    bool
+x29 = ("a" # "b")
+    bool
+x30 = (a = b)
+    bool
+x31 = (a = "a")
+    bool
+x32 = (<<a, 1>> = <<b, 1>>)
+    bool
+x33 = (<<a, 1>> \in {<<b, 1>>, <<a, N>>})
+    bool
+x34 = ([x |-> a] = [x |-> b])
+    bool
+x35 = (a \in {b})
+    bool
+x36 = (a \in {})
+    bool
+x37 = (a \in {b, IF big THEN a ELSE b})
+    bool
+x38 = (a \notin Proc)
+    bool
+x39 = ({a} \subseteq Proc)
+    bool
+x40 = ({} \subseteq Proc)
+    bool
+x41 = (1 \in Nat)
+    bool
+x42 = (-1 \in Nat)
+    bool
+x43 = (N - 4 \in Nat)
+    bool
+x44 = (-1 \in Int)
+    bool
+x45 = (2 \in Naturals2)
+    bool
+x46 = ({1, 2} \subseteq Naturals2)
+    bool
+x47 = ({1, 3} \subseteq Naturals2)
+    bool
+x48 = ({1, 2} \subseteq Nat \cup {-1})
+    bool
+x49 = ({1, -1} \subseteq Nat \cup {-1})
+    bool
+x50 = ({1, -2} \in SUBSET (Nat \cup {-1} \cup {-3}))
+    bool
+x51 = (3 \in Nat \cap Int \cap 1..5)
+    bool
+x52 = ({-1, 0, 1} \cap Nat)
+    set of (int)
+x53 = (Nat \cap {-1, 0, 1})
+    set of (int)
+x54 = ({-1, 0, 1} \ Nat)
+    set of (int)
+x55 = ({-1, 0, 1} \cap Int)
+    set of (int)
+x56 = Both({-3, 3}, Nat)
+    set of (int)
+x57 = Both(Nat, {-3, 3})
+    set of (int)
+x58 = ({} \cap Nat)
+    set of (nothing)
+x59 = ("a" \in STRING)
+    bool
+x60 = ({"a", "x y"} \subseteq STRING \ {"a"})
+    bool
+x61 = (q \in Seq(Nat))
+    bool
+x62 = (q \in Seq({4, 5}))
+    bool
+x63 = (<<>> \in Seq({}))
+    bool
+x64 = (<<1, 2>> \in Seq(1..2))
+    bool
+x65 = (<<1, "a">> \in Seq({1, 2, 3}) \cup {<<1, "a">>})
+    bool
+x66 = (<<1, "a">> \in Nat \X STRING)
+    bool
+x67 = (<<1, 2, 3>> \in Nat \X Nat \X {4})
+    bool
+x68 = (<<N, a>> \in (1..N) \X Proc)
+    bool
+x69 = ([i \in 1..N |-> i] \in Seq(Nat))
+    bool
+x70 = ([i \in 1..N |-> i] \in [1..3 -> Nat])
+    bool
+x71 = ([i \in 1..N |-> i] \in [1..4 -> Nat])
+    bool
+x72 = (Zero \in [0..1 -> 5..6])
+    bool
+x73 = (Zero \in [{0} -> Nat])
+    bool
+x74 = ({Zero} \subseteq [0..1 -> Nat])
+    bool
+x75 = ([p \in Proc |-> {N}] \in [Proc -> SUBSET Nat])
+    bool
+x76 = ([type |-> "req", from |-> a, n |-> N] \in Msg)
+    bool
+x77 = ([type |-> "ans", from |-> a, n |-> N] \in Msg)
+    bool
+x78 = ([from |-> a, n |-> N] \in Msg)
+    bool
+x79 = ({[type |-> "req", from |-> a, n |-> N]} \subseteq Msg)
+    bool
+x80 = ({[type |-> "req", from |-> a, n |-> -1]} \in SUBSET Msg)
+    bool
+x81 = [v : {1}, w : {}]
+    set of ([v: 1, w: nothing])
+x82 = [v : {1, 2}, w : {a}]
+    set of ([v: int, w: a])
+x83 = (3 \in {n \in Nat : n > 2})
+    bool
+x84 = ({x \in 1..4 : x \in {n \in Nat : n > 2}})
+    set of (int)
+x85 = (<<1, 2>> \in {<<x, y>> \in Nat \X Nat : x < y})
+    bool
+x86 = (1 \in (IF big THEN Nat ELSE Int))
+    bool
+x87 = (1 \in (LET S == Nat \ {1} IN S))
+    bool
+x88 = In(1, Nat)
+    bool
+x89 = In(-1, Nat)
+    bool
+x90 = (Small({1, 5}) \cup Small({2}))
+    set of (int)
+x91 = (2 \in Small(Nat))
+    bool
+x92 = (Len(Append(q, 7)))
+    int
+x93 = Append(q, "z")
+    list of (int | "z")
+x94 = Append(<<>>, a)
+    list of (a)
+x95 = Append(pair, 9)
+    list of (int)
+x96 = Append(<<1>>, 2)
+    list of (int)
+x97 = (pair \o q)
+    list of (int)
+x98 = (<<>> \o q)
+    list of (int)
+x99 = Tail(pair)
+    list of (int)
+x100 = Tail(q)
+    list of (int)
+x101 = Head(pair)
+    7
+x102 = Head(<<a, 1>>)
+    a
+x103 = Tail(<<a, 1>>)
+    list of (1 | a)
+x104 = SubSeq(q, 2, 3)
+    list of (int)
+x105 = SubSeq(q, 2, 1)
+    list of (int)
+x106 = SubSeq(pair \o pair, N - 1, 4)
+    list of (int)
+x107 = SelectSeq(q, LAMBDA x : x > 4)
+    list of (int)
+x108 = SelectSeq(pair, LAMBDA x : TRUE)
+    list of (int)
+x109 = Len(pair)
+    2
+x110 = Len(<<>>)
+    0
+x111 = Len("abc")
+    int
+x112 = (q[2])
+    int
+x113 = (q[N])
+    int
+x114 = (pair[N - 1])
+    8
+x115 = (<<1, a>>[N - 1])
+    a
+x116 = (<<1, 2, 3>>[2])
+    2
+x117 = <<a>>
+    <<a>>
+x118 = (<<a>>[1])
+    a
+x119 = {<<a>>, <<>>}
+    set {(), (1 :> a)}
+x120 = <<>>
+    <<>>
+x121 = {<<1>>, <<1, 2>>}
+    set {(1 :> 1), (1 :> 1, 2 :> 2)}
+x122 = <<{1}, {}>>
+    <<set {1}, set {}>>
+x123 = (IF big THEN <<1, 2>> ELSE q)
+    list of (int)
+x124 = (IF big THEN Zero ELSE q)
+    map some of (int) to (int)
+x125 = (IF big THEN Zero ELSE pair)
+    map some of (int) to (int)
+x126 = (IF big THEN pair ELSE Zero)
+    map some of (int) to (int)
+x127 = (IF big THEN q ELSE Zero)
+    map some of (int) to (int)
+x128 = {pair, q}
+    set of (list of (int))
+x129 = {pair, Zero}
+    set of (map some of (int) to (int))
+x130 = ({q} \cup {pair})
+    set of (list of (int))
+x131 = (q = <<4, 5, 6>>)
+    bool
+x132 = (pair = [i \in 1..2 |-> i + 6])
+    bool
+x133 = (Zero = pair)
+    bool
+x134 = (DOMAIN q)
+    set 1..n
+x135 = (DOMAIN pair)
+    set {1, 2}
+x136 = (DOMAIN Zero)
+    set {0, 1}
+x137 = (DOMAIN [x |-> 1, y |-> 2])
+    set {"x", "y"}
+x138 = (DOMAIN <<>>)
+    set {}
+x139 = ([x |-> 1, y |-> a].y)
+    a
+x140 = ([x |-> 1, y |-> 2]["x"])
+    1
+x141 = ([x |-> 1, y |-> 2][CHOOSE t \in {"x", "y"} : t # "x"])
+    int
+x142 = ([x |-> 1, y |-> 2] = [t \in {"x", "y"} |-> IF t = "x" THEN 1 ELSE 2])
+    bool
+x143 = (IF big THEN [x |-> 1, y |-> 2] ELSE [t \in {"x", "y"} |-> 3])
+    [x: int, y: int]
+x144 = ([x |-> [y |-> 1]].x.y)
+    1
+x145 = (<<[k |-> 1], [l |-> a]>>)
+    <<[k: 1], [l: a]>>
+x146 = (<<[k |-> 1, m |-> 1], [r |-> [k |-> {a}, m |-> 1]]>>)
+    <<[k: 1, m: 1], [r: [k: set {a}, m: 1]]>>
+x147 = Record(1)
+    [def: 2, n: 1]
+x148 = (Record(1).def)
+    2
+x149 = ([q EXCEPT ![2] = 9])
+    list of (int)
+x150 = ([q EXCEPT ![2] = @ + 1, ![2] = @ * 2])
+    list of (int)
+x151 = ([q EXCEPT ![N - 1] = 9, ![N] = @ + 1])
+    list of (int)
+x152 = ([q EXCEPT ![7] = 9])
+    list of (int)
+x153 = ([pair EXCEPT ![1] = a])
+    <<a, 8>>
+x154 = ([pair EXCEPT ![N - 2] = 9])
+    <<9, 8>>
+x155 = ([pair \o pair EXCEPT ![4] = 0])
+    list of (int)
+x156 = ([Zero EXCEPT ![0] = @ + 1])
+    map {0, 1} to (int)
+x157 = ([Zero EXCEPT ![N - 3] = 9, ![1] = @ + 1])
+    map {0, 1} to (int)
+x158 = ([Zero EXCEPT ![5] = 9])
+    map {0, 1} to (int)
+x159 = ([[x |-> 1, y |-> 2] EXCEPT !.x = @ + 5])
+    [x: 6, y: 2]
+x160 = ([[x |-> 1, y |-> 2] EXCEPT !["y"] = a])
+    [x: 1, y: a]
+x161 = ([[x |-> 1, y |-> 2] EXCEPT !.x = 3, !.y = @ + 1, !.x = @ + 1])
+    [x: 4, y: 3]
+x162 = ([[x |-> <<1, 2>>] EXCEPT !.x[2] = @ + 5])
+    [x: <<1, 7>>]
+x163 = ([[x |-> <<1, 2>>] EXCEPT !.x[2] = 5, !.x[1] = 6])
+    [x: <<6, 5>>]
+x164 = ([[p \in Proc |-> [m |-> 0]] EXCEPT ![a].m = @ + 1, ![b].m = 7])
+    map {a, b} to ([m: int])
+x165 = ([[p \in Proc |-> q] EXCEPT ![a][1] = @ + 1])
+    map {a, b} to (list of (int))
+x166 = ([f EXCEPT ![1, a] = <<b, 9>>])
+    map 6 members of <<int, a | b>> to (<<a | b, int>>)
+x167 = (1 :> 2)
+    <<2>>
+x168 = (1 :> 2 @@ 2 :> 3)
+    <<2, 3>>
+x169 = (3 :> 2 @@ 4 :> 3)
+    map {3, 4} to (int)
+x170 = (1 :> 2 @@ 1 :> 3)
+    <<2>>
+x171 = (N :> 2 @@ 4 :> 3)
+    map {3, 4} to (int)
+x172 = (Zero @@ (7 :> 1))
+    map {0, 1, 7} to (int)
+x173 = (q @@ (4 :> 7))
+    map some of (int) to (int)
+x174 = (q @@ q)
+    list of (int)
+x175 = (pair @@ <<1, 2, 3>>)
+    <<7, 8, 3>>
+x176 = ([x |-> 1] @@ [x |-> 2, y |-> a])
+    [x: 1, y: a]
+x177 = ([x |-> 1] @@ [y |-> {a}])
+    [x: 1, y: set {a}]
+x178 = (<<>> @@ (1 :> 2))
+    <<2>>
+x179 = (UNION {{1}, {2, 3}})
+    set {1, 2, 3}
+x180 = (UNION {{x, x + 3} : x \in 1..2})
+    set of (int)
+x181 = (UNION {})
+    set {}
+x182 = (UNION {1..x : x \in 1..N})
+    set of (int)
+x183 = (SUBSET {1, a})
+    set {{}, {1}, {1, a}, {a}}
+x184 = (SUBSET {})
+    set {{}}
+x185 = {S \in SUBSET (1..3) : Cardinality(S) = 2}
+    set of (set of (int))
+x186 = Cardinality(Proc)
+    2
+x187 = IsFiniteSet(Proc)
+    bool
+x188 = (Proc \X {1})
+    set {(1 :> a, 2 :> 1), (1 :> b, 2 :> 1)}
+x189 = ({1, 2} \X {a} \X {3})
+    set {(1 :> 1, 2 :> a, 3 :> 3), (1 :> 2, 2 :> a, 3 :> 3)}
+x190 = {x + y : x \in 1..2, y \in 3..4}
+    set of (int)
+x191 = {x + y : x, y \in 1..2}
+    set of (int)
+x192 = ({<<y, x>> : <<x, y>> \in {<<1, 2>>}})
+    set of (<<2, 1>>)
+x193 = ({x[1] : x \in {<<1, a>>}})
+    set of (1)
+x194 = {p \in (1..2) \X (1..2) : p[1] = p[2]}
+    set of (<<int, int>>)
+x195 = {<<x, y>> \in (1..2) \X (1..2) : x < y}
+    set of (<<int, int>>)
+x196 = [x \in 1..2, y \in {a} |-> <<x, y>>]
+    map {(1 :> 1, 2 :> a), (1 :> 2, 2 :> a)} to (<<int, a>>)
+x197 = [<<x, y>> \in {<<1, 2>>} |-> x + y]
+    map {(1 :> 1, 2 :> 2)} to (3)
+x198 = [x \in {} |-> 1]
+    <<>>
+x199 = [1..2 -> {a, b}]
+    set of (map {1, 2} to (a | b))
+x200 = [{} -> {1}]
+    set of (<<>>)
+x201 = [{"x", "y"} -> {1}]
+    set of ([x: 1, y: 1])
+x202 = (f[2, b])
+    <<a | b, int>>
+x203 = (f[<<1, a>>])
+    <<a | b, int>>
+x204 = (Two[<<1, b>>])
+    a | b
+x205 = (Up[3])
+    list of (int)
+x206 = Fold(LAMBDA x, y : x + y, 0, 1..4)
+    int
+x207 = Fold(\cup, {}, {{1}, {2}})
+    set of (int)
+x208 = (\A x \in 1..3, y \in {3, 4} : x <= y)
+    bool
+x209 = (\A x, y \in 1..2 : x = y)
+    bool
+x210 = (\E x \in 1..3 : \A y \in 1..3 : y <= x)
+    bool
+x211 = (\E <<x, y>> \in {<<1, 2>>} : x > y)
+    bool
+x212 = (\A x \in {} : x = 1)
+    bool
+x213 = (CHOOSE x \in 1..5 : x * x = 16)
+    int
+x214 = (CHOOSE <<x, y>> \in {<<1, 2>>, <<2, 1>>} : x > y)
+    <<int, int>>
+x215 = (CASE N = 1 -> 1 [] N = 3 -> 5 [] OTHER -> 0)
+    int
+x216 = (CASE N = 1 -> 1 [] N = 3 -> 5)
+    int
+x217 = (IF N = 1 THEN 1 ELSE IF N = 2 THEN 2 ELSE 3)
+    int
+x218 = ((IF big THEN 1 ELSE 2) + 1)
+    int
+x219 = (LET x == N y == x + x IN y * y)
+    36
+x220 = (LET g(x) == x + N IN g(g(1)))
+    7
+x221 = (LET g[x \in 1..2] == x + N IN g[1] + g[2])
+    int
+x222 = "a b"
+    "a b"
+x223 = {"", "a b", "a_b", "a-b", "1", "var", "N", "Proc", "none", "Zero", "zero"}
+    set 11 members of "" | "1" | "N" | "Proc" | "Zero" | "a b" | "a-b" | "a_b" | "none" | "var" | "zero"
+x224 = ([var |-> 1, int |-> 2, type |-> 3, for |-> 4].for)
+    4
+x225 = var
+    3
+x226 = {None, a}
+    set {None, a}
+x227 = (None = None)
+    bool
+x228 = {"None"}
+    set {"None"}
+x229 = (\A in \in 1..2, set \in {1} : in >= set)
+    bool
+x230 = Print("x", 5)
+    5
+x231 = PrintT(<<1, "a">>)
+    bool
+x232 = Assert(TRUE, "no")
+    bool
+x233 = TLCEval(q)
+    list of (int)
+x234 = (Id(Id(Proc)))
+    set {a, b}
+x235 = BOOLEAN
+    set {FALSE, TRUE}
+x236 = (big \in BOOLEAN)
+    bool
+x237 = {big}
+    set of (bool)
+x238 = ({1, 2} = 1..2)
+    bool
+x239 = ({} = {x \in 1..2 : x > 5})
+    bool
+x240 = ({{}} = {{x \in 1..2 : x > 5}})
+    bool
+x241 = (<<{}, 1>> = <<{1}, 1>>)
+    bool
+x242 = (99999 * 9999)
+    999890001

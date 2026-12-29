@@ -1,0 +1,1341 @@
+(-7 \div 2)
+const N = 3
+var x1: int = -(7 / 2)
+
+(7 \div (0 - 2))
+const N = 3
+var x2: int = divide(7, 0 - 2)
+# divides and rounds down
+def divide(a: int, b: int) = (a - a mod b) / b if b > 0 else divide(-a, -b) if b < 0 else a / b
+
+((0 - 7) \div (0 - 2))
+const N = 3
+var x3: int = divide(0 - 7, 0 - 2)
+# divides and rounds down
+def divide(a: int, b: int) = (a - a mod b) / b if b > 0 else divide(-a, -b) if b < 0 else a / b
+
+(N \div 2)
+const N = 3
+var x4: int = N / 2
+
+(-7 % 3)
+const N = 3
+var x5: int = -7 mod 3
+
+(2 ^ 5)
+const N = 3
+var x6: int = power(2, 5)
+# `a` times itself, `b` times
+def power(a: int, b: int) = fold t from 1 for i in 1..b: t * a
+
+(N ^ 0)
+const N = 3
+var x7: int = power(N, 0)
+# `a` times itself, `b` times
+def power(a: int, b: int) = fold t from 1 for i in 1..b: t * a
+
+(-N)
+const N = 3
+var x8: int = -N
+
+(- (N - 5))
+const N = 3
+var x9: int = -(N - 5)
+
+(1..N - 1)
+const N = 3
+var x10: set of int = 1..N - 1
+
+(((1..N) \ {2}) \ {3})
+const N = 3
+var x11: set of int = (1..N) - {2} - {3}
+
+({1, 2} \cup ({3} \cap {3}))
+const N = 3
+var x12: set of int = {1, 2} | {3} & {3}
+
+((N - 1) - 1)
+const N = 3
+var x13: int = N - 1 - 1
+
+(N - (1 - 1))
+const N = 3
+var x14: int = N - (1 - 1)
+
+(2 * (N + 1))
+const N = 3
+var x15: int = 2 * (N + 1)
+
+((N * 2) % 4)
+const N = 3
+var x16: int = N * 2 mod 4
+
+(-1..1)
+const N = 3
+var x17: set of int = -1..1
+
+5..1
+const N = 3
+var x18: set of int = 5..1
+
+(big => N = 2)
+const N = 3
+var x19: bool = big implies N == 2
+def big = N > 2
+
+((big => FALSE) => TRUE)
+const N = 3
+var x20: bool = (big implies false) implies true
+def big = N > 2
+
+(~(N = 3))
+const N = 3
+var x21: bool = N != 3
+
+(~(N # 3))
+const N = 3
+var x22: bool = N == 3
+
+(~(N \in {3}))
+const N = 3
+var x23: bool = N != 3
+
+(~(N \notin {3}))
+const N = 3
+var x24: bool = N == 3
+
+(~(big /\ N = 2))
+const N = 3
+var x25: bool = not (big and N == 2)
+def big = N > 2
+
+((big <=> TRUE) <=> FALSE)
+const N = 3
+var x26: bool = (big == true) == false
+def big = N > 2
+
+(big /\ (N = 2 \/ N = 3) /\ TRUE)
+const N = 3
+var x27: bool = big and (N == 2 or N == 3)
+def big = N > 2
+
+("a" = "b")
+const N = 3
+var x28: bool = false
+
+("a" # "b")
+const N = 3
+var x29: bool = true
+
+(a = b)
+const N = 3
+var x30: bool = false
+
+(a = "a")
+const N = 3
+var x31: bool = false
+
+(<<a, 1>> = <<b, 1>>)
+const N = 3
+var x32: bool = false
+
+(<<a, 1>> \in {<<b, 1>>, <<a, N>>})
+const N = 3
+type Proc = a_2 | b_2
+var x33: bool = (a_2, 1) == (a_2, N)
+
+([x |-> a] = [x |-> b])
+const N = 3
+type Proc = a_2 | b_2
+type X = { x: Proc }
+var x34: bool = X { x: a_2 } == X { x: b_2 }
+
+(a \in {b})
+const N = 3
+var x35: bool = false
+
+(a \in {})
+const N = 3
+type Proc = a_2 | b_2
+var x36: bool = a_2 in {}
+
+(a \in {b, IF big THEN a ELSE b})
+const N = 3
+type Proc = a_2 | b_2
+var x37: bool = a_2 == (a_2 if big else b_2)
+def big = N > 2
+
+(a \notin Proc)
+const N = 3
+type Proc = a_2 | b_2
+var x38: bool = a_2 not in Proc
+
+({a} \subseteq Proc)
+const N = 3
+type Proc = a_2 | b_2
+var x39: bool = {a_2} subset of Proc
+
+({} \subseteq Proc)
+const N = 3
+type Proc = a_2 | b_2
+var x40: bool = {} subset of Proc
+
+(1 \in Nat)
+const N = 3
+var x41: bool = 1 >= 0
+
+(-1 \in Nat)
+const N = 3
+var x42: bool = -1 >= 0
+
+(N - 4 \in Nat)
+const N = 3
+var x43: bool = N - 4 >= 0
+
+(-1 \in Int)
+const N = 3
+var x44: bool = true
+
+(2 \in Naturals2)
+const N = 3
+var x45: bool = 2 >= 0 and 2 != 2
+
+({1, 2} \subseteq Naturals2)
+const N = 3
+var x46: bool = all x_2 in {1, 2}: x_2 >= 0 and x_2 != 2
+
+({1, 3} \subseteq Naturals2)
+const N = 3
+var x47: bool = all x_2 in {1, 3}: x_2 >= 0 and x_2 != 2
+
+({1, 2} \subseteq Nat \cup {-1})
+const N = 3
+var x48: bool = all x_2 in {1, 2}: x_2 >= 0 or x_2 == -1
+
+({1, -1} \subseteq Nat \cup {-1})
+const N = 3
+var x49: bool = all x_2 in {1, -1}: x_2 >= 0 or x_2 == -1
+
+({1, -2} \in SUBSET (Nat \cup {-1} \cup {-3}))
+const N = 3
+var x50: bool = all v in {{1, -2}}: all x_2 in v: x_2 >= 0 or x_2 == -1 or x_2 == -3
+
+(3 \in Nat \cap Int \cap 1..5)
+const N = 3
+var x51: bool = 3 in {x_2 for x_2 in 1..5 if x_2 >= 0}
+
+({-1, 0, 1} \cap Nat)
+const N = 3
+var x52: set of int = {x_2 for x_2 in {-1, 0, 1} if x_2 >= 0}
+
+(Nat \cap {-1, 0, 1})
+const N = 3
+var x53: set of int = {x_2 for x_2 in {-1, 0, 1} if x_2 >= 0}
+
+({-1, 0, 1} \ Nat)
+const N = 3
+var x54: set of int = {x_2 for x_2 in {-1, 0, 1} if not x_2 >= 0}
+
+({-1, 0, 1} \cap Int)
+const N = 3
+var x55: set of int = {x_2 for x_2 in {-1, 0, 1}}
+
+Both({-3, 3}, Nat)
+const N = 3
+var x56: set of int = {x_2 for x_2 in {-3, 3} if x_2 >= 0}
+
+Both(Nat, {-3, 3})
+const N = 3
+var x57: set of int = {x_2 for x_2 in {-3, 3} if x_2 >= 0}
+
+({} \cap Nat)
+const N = 3
+var x58: set of int = {}
+
+("a" \in STRING)
+const N = 3
+var x59: bool = true
+
+({"a", "x y"} \subseteq STRING \ {"a"})
+const N = 3
+type Names = a | x_y
+var x60: bool = all x_2 in {a, x_y}: x_2 != a
+
+(q \in Seq(Nat))
+const N = 3
+var x61: bool = all v in {q}: all x_2 in v: x_2 >= 0
+def q = [4, 5, 6] if big else []
+def big = N > 2
+
+(q \in Seq({4, 5}))
+const N = 3
+var x62: bool = all v in {q}: all x_2 in v: x_2 in {4, 5}
+def q = [4, 5, 6] if big else []
+def big = N > 2
+
+(<<>> \in Seq({}))
+const N = 3
+var x63: bool = all v in {[]}: all x_2 in v: x_2
+
+(<<1, 2>> \in Seq(1..2))
+const N = 3
+var x64: bool = all v in {(1, 2)}: all x_2 in [v[0], v[1]]: x_2 in 1..2
+
+(<<1, "a">> \in Seq({1, 2, 3}) \cup {<<1, "a">>})
+const N = 3
+const Names = {a}
+var x65: bool = (
+    all v in {(1, a)}: (all x_2 in [v[0], v[1]]: x_2 in {1, 2, 3}) or v == (1, a)
+)
+
+(<<1, "a">> \in Nat \X STRING)
+const N = 3
+const Names = {a}
+var x66: bool = all v in {(1, a)}: v[0] >= 0
+
+(<<1, 2, 3>> \in Nat \X Nat \X {4})
+const N = 3
+var x67: bool = all v in {(1, 2, 3)}: v[0] >= 0 and v[1] >= 0 and v[2] == 4
+
+(<<N, a>> \in (1..N) \X Proc)
+const N = 3
+type Proc = a_2 | b_2
+var x68: bool = all v in {(N, a_2)}: v[0] in 1..N and v[1] in Proc
+
+([i \in 1..N |-> i] \in Seq(Nat))
+const N = 3
+var x69: bool = all v in {{i: i for i in 1..N}}: all x_2 in values(v): x_2 >= 0
+
+([i \in 1..N |-> i] \in [1..3 -> Nat])
+const N = 3
+var x70: bool = all v in {{i: i for i in 1..N}}: all k in keys(v): v[k] >= 0
+
+([i \in 1..N |-> i] \in [1..4 -> Nat])
+const N = 3
+var x71: bool = (
+    all v in {{i: i for i in 1..N}}: keys(v) == 1..4 and (all k in keys(v): v[k] >= 0)
+)
+
+(Zero \in [0..1 -> 5..6])
+const N = 3
+var x72: bool = Zero_2 in maps(0..1, 5..6)
+def Zero_2 = {i: i + 5 for i in {0, 1}}
+
+(Zero \in [{0} -> Nat])
+const N = 3
+var x73: bool = all v in {Zero_2}: keys(v) == {0} and (all k in keys(v): v[k] >= 0)
+def Zero_2 = {i: i + 5 for i in {0, 1}}
+
+({Zero} \subseteq [0..1 -> Nat])
+const N = 3
+var x74: bool = all x_2 in {Zero_2}: all k in keys(x_2): x_2[k] >= 0
+def Zero_2 = {i: i + 5 for i in {0, 1}}
+
+([p \in Proc |-> {N}] \in [Proc -> SUBSET Nat])
+const N = 3
+type Proc = a_2 | b_2
+var x75: bool = (
+    all v in {{p: {N} for p in Proc}}: all k in keys(v): all x_2 in v[k]: x_2 >= 0
+)
+
+([type |-> "req", from |-> a, n |-> N] \in Msg)
+const N = 3
+type Proc = a_2 | b_2
+const Names = {req}
+type From_n_type = { from_: Proc, n: int, type_: Names }
+var x76: bool = (
+    all v in {From_n_type { from_: a_2, n: N, type_: req }}: (
+        v.type_ == req and v.from_ in Proc and v.n >= 0
+    )
+)
+
+([type |-> "ans", from |-> a, n |-> N] \in Msg)
+const N = 3
+type Proc = a_2 | b_2
+const Names = {ans}
+type From_n_type = { from_: Proc, n: int, type_: Names }
+var x77: bool = (
+    all v in {From_n_type { from_: a_2, n: N, type_: ans }}: (
+        false and v.from_ in Proc and v.n >= 0
+    )
+)
+
+([from |-> a, n |-> N] \in Msg)
+const N = 3
+type Proc = a_2 | b_2
+type From_n = { from_: Proc, n: int }
+var x78: bool = all v in {From_n { from_: a_2, n: N }}: false
+
+({[type |-> "req", from |-> a, n |-> N]} \subseteq Msg)
+const N = 3
+type Proc = a_2 | b_2
+const Names = {req}
+type From_n_type = { from_: Proc, n: int, type_: Names }
+var x79: bool = (
+    all x_2 in {From_n_type { from_: a_2, n: N, type_: req }}: (
+        x_2.type_ == req and x_2.from_ in Proc and x_2.n >= 0
+    )
+)
+
+({[type |-> "req", from |-> a, n |-> -1]} \in SUBSET Msg)
+const N = 3
+type Proc = a_2 | b_2
+const Names = {req}
+type From_n_type = { from_: Proc, n: int, type_: Names }
+var x80: bool = (
+    all v in {{From_n_type { from_: a_2, n: -1, type_: req }}}: all x_2 in v: (
+        x_2.type_ == req and x_2.from_ in Proc and x_2.n >= 0
+    )
+)
+
+[v : {1}, w : {}]
+const N = 3
+type V_w = { v: int, w: int }
+var x81: set of V_w = {V_w { v: v, w: w } for v in {1} for w in {}}
+
+[v : {1, 2}, w : {a}]
+const N = 3
+type Proc = a_2 | b_2
+type V_w = { v: int, w: Proc }
+var x82: set of V_w = {V_w { v: v, w: w } for v in {1, 2} for w in {a_2}}
+
+(3 \in {n \in Nat : n > 2})
+const N = 3
+var x83: bool = 3 >= 0 and 3 > 2
+
+({x \in 1..4 : x \in {n \in Nat : n > 2}})
+const N = 3
+var x84: set of int = {x_2 for x_2 in 1..4 if x_2 >= 0 and x_2 > 2}
+
+(<<1, 2>> \in {<<x, y>> \in Nat \X Nat : x < y})
+const N = 3
+var x85: bool = all v in {(1, 2)}: v[0] >= 0 and v[1] >= 0 and v[0] < v[1]
+
+(1 \in (IF big THEN Nat ELSE Int))
+const N = 3
+var x86: bool = 1 >= 0 if big else true
+def big = N > 2
+
+(1 \in (LET S == Nat \ {1} IN S))
+const N = 3
+var x87: bool = 1 >= 0 and 1 != 1
+
+In(1, Nat)
+const N = 3
+var x88: bool = 1 >= 0
+
+In(-1, Nat)
+const N = 3
+var x89: bool = -1 >= 0
+
+(Small({1, 5}) \cup Small({2}))
+const N = 3
+var x90: set of int = Small({1, 5}) | Small({2})
+def Small(S: set of int) = {x_2 for x_2 in S if x_2 < 3}
+
+(2 \in Small(Nat))
+const N = 3
+var x91: bool = 2 >= 0 and 2 < 3
+
+(Len(Append(q, 7)))
+const N = 3
+var x92: int = len(append(q, 7))
+def q = [4, 5, 6] if big else []
+def big = N > 2
+
+Append(q, "z")
+Terms.tla: error: Qedo has no type for values of several kinds yet
+   = help: a variable can only hold one kind of value for now, such as numbers or names
+
+Append(<<>>, a)
+const N = 3
+type Proc = a_2 | b_2
+var x94: list of Proc = [a_2]
+
+Append(pair, 9)
+const N = 3
+var x95: list of int = append([[t[0], t[1]] for t in [pair]][0], 9)
+def pair = (7, 8)
+
+Append(<<1>>, 2)
+const N = 3
+var x96: list of int = [1, 2]
+
+(pair \o q)
+const N = 3
+var x97: list of int = [[t[0], t[1]] for t in [pair]][0] + q
+def pair = (7, 8)
+def q = [4, 5, 6] if big else []
+def big = N > 2
+
+(<<>> \o q)
+const N = 3
+var x98: list of int = [] + q
+def q = [4, 5, 6] if big else []
+def big = N > 2
+
+Tail(pair)
+const N = 3
+var x99: list of int = rest([[t[0], t[1]] for t in [pair]][0])
+def pair = (7, 8)
+
+Tail(q)
+const N = 3
+var x100: list of int = rest(q)
+def q = [4, 5, 6] if big else []
+def big = N > 2
+
+Head(pair)
+const N = 3
+var x101: int = first([[t[0], t[1]] for t in [pair]][0])
+def pair = (7, 8)
+
+Head(<<a, 1>>)
+const N = 3
+type Proc = a_2 | b_2
+var x102: Proc = first([a_2, 1])
+
+Tail(<<a, 1>>)
+Terms.tla: error: Qedo has no type for values of several kinds yet
+   = help: a variable can only hold one kind of value for now, such as numbers or names
+
+SubSeq(q, 2, 3)
+const N = 3
+var x104: list of int = [[l[i] for i in range(1, 3)] for l in [q]][0]
+def q = [4, 5, 6] if big else []
+def big = N > 2
+
+SubSeq(q, 2, 1)
+const N = 3
+var x105: list of int = [[l[i] for i in range(1, 1)] for l in [q]][0]
+def q = [4, 5, 6] if big else []
+def big = N > 2
+
+SubSeq(pair \o pair, N - 1, 4)
+const N = 3
+var x106: list of int = [
+    [l[i] for i in range(N - 2, 4)]
+    for l in [[[t[0], t[1]] for t in [pair]][0] + [[t[0], t[1]] for t in [pair]][0]]
+][0]
+def pair = (7, 8)
+
+SelectSeq(q, LAMBDA x : x > 4)
+const N = 3
+var x107: list of int = [x_2 for x_2 in q if x_2 > 4]
+def q = [4, 5, 6] if big else []
+def big = N > 2
+
+SelectSeq(pair, LAMBDA x : TRUE)
+const N = 3
+var x108: list of int = [x_2 for x_2 in [[t[0], t[1]] for t in [pair]][0] if true]
+def pair = (7, 8)
+
+Len(pair)
+const N = 3
+var x109: int = 2
+
+Len(<<>>)
+const N = 3
+var x110: int = len([])
+
+Len("abc")
+const N = 3
+var x111: int = 3
+
+(q[2])
+const N = 3
+var x112: int = q[1]
+def q = [4, 5, 6] if big else []
+def big = N > 2
+
+(q[N])
+const N = 3
+var x113: int = q[2]
+def q = [4, 5, 6] if big else []
+def big = N > 2
+
+(pair[N - 1])
+const N = 3
+var x114: int = pair[1]
+def pair = (7, 8)
+
+(<<1, a>>[N - 1])
+const N = 3
+type Proc = a_2 | b_2
+var x115: Proc = a_2
+
+(<<1, 2, 3>>[2])
+const N = 3
+var x116: int = 2
+
+<<a>>
+const N = 3
+type Proc = a_2 | b_2
+var x117: list of Proc = [a_2]
+
+(<<a>>[1])
+const N = 3
+type Proc = a_2 | b_2
+var x118: Proc = [a_2][0]
+
+{<<a>>, <<>>}
+const N = 3
+type Proc = a_2 | b_2
+var x119: set of list of Proc = {[a_2], []}
+
+<<>>
+const N = 3
+var x120: list of int = []
+
+{<<1>>, <<1, 2>>}
+const N = 3
+var x121: set of list of int = {[1], [1, 2]}
+
+<<{1}, {}>>
+const N = 3
+var x122: (set of int, set of int) = ({1}, {})
+
+(IF big THEN <<1, 2>> ELSE q)
+const N = 3
+var x123: list of int = [1, 2] if big else q
+def big = N > 2
+def q = [4, 5, 6] if big else []
+
+(IF big THEN Zero ELSE q)
+Terms.tla: error: Qedo has no type for functions with different keys yet
+   = help: a variable can only hold lists for now, or functions that all have the same keys, which have to be clear from the constants
+
+(IF big THEN Zero ELSE pair)
+Terms.tla: error: Qedo has no type for functions with different keys yet
+   = help: a variable can only hold lists for now, or functions that all have the same keys, which have to be clear from the constants
+
+(IF big THEN pair ELSE Zero)
+Terms.tla: error: Qedo has no type for functions with different keys yet
+   = help: a variable can only hold lists for now, or functions that all have the same keys, which have to be clear from the constants
+
+(IF big THEN q ELSE Zero)
+Terms.tla: error: Qedo has no type for functions with different keys yet
+   = help: a variable can only hold lists for now, or functions that all have the same keys, which have to be clear from the constants
+
+{pair, q}
+const N = 3
+var x128: set of list of int = {[[t[0], t[1]] for t in [pair]][0], q}
+def pair = (7, 8)
+def q = [4, 5, 6] if big else []
+def big = N > 2
+
+{pair, Zero}
+Terms.tla: error: Qedo has no type for functions with different keys yet
+   = help: a variable can only hold lists for now, or functions that all have the same keys, which have to be clear from the constants
+
+({q} \cup {pair})
+const N = 3
+var x130: set of list of int = {q} | {[[t[0], t[1]] for t in [pair]][0]}
+def q = [4, 5, 6] if big else []
+def big = N > 2
+def pair = (7, 8)
+
+(q = <<4, 5, 6>>)
+const N = 3
+var x131: bool = q == [4, 5, 6]
+def q = [4, 5, 6] if big else []
+def big = N > 2
+
+(pair = [i \in 1..2 |-> i + 6])
+const N = 3
+var x132: bool = [{1: t[0], 2: t[1]} for t in [pair]][0] == {i: i + 6 for i in 1..2}
+def pair = (7, 8)
+
+(Zero = pair)
+const N = 3
+var x133: bool = Zero_2 == [{1: t[0], 2: t[1]} for t in [pair]][0]
+def Zero_2 = {i: i + 5 for i in {0, 1}}
+def pair = (7, 8)
+
+(DOMAIN q)
+const N = 3
+var x134: set of int = 1..len(q)
+def q = [4, 5, 6] if big else []
+def big = N > 2
+
+(DOMAIN pair)
+const N = 3
+var x135: set of int = 1..2
+
+(DOMAIN Zero)
+const N = 3
+var x136: set of int = keys(Zero_2)
+def Zero_2 = {i: i + 5 for i in {0, 1}}
+
+(DOMAIN [x |-> 1, y |-> 2])
+const N = 3
+type X137_value = x | y
+var x137: set of X137_value = {x, y}
+
+(DOMAIN <<>>)
+const N = 3
+var x138: set of int = 1..len([])
+
+([x |-> 1, y |-> a].y)
+const N = 3
+type Proc = a_2 | b_2
+type X_y = { x: int, y: Proc }
+var x139: Proc = X_y { x: 1, y: a_2 }.y
+
+([x |-> 1, y |-> 2]["x"])
+const N = 3
+type X_y = { x: int, y: int }
+var x140: int = X_y { x: 1, y: 2 }.x
+
+([x |-> 1, y |-> 2][CHOOSE t \in {"x", "y"} : t # "x"])
+const N = 3
+type Names = x | y
+var x141: int = {x: 1, y: 2}[choose t in {x, y}: t != x]
+
+([x |-> 1, y |-> 2] = [t \in {"x", "y"} |-> IF t = "x" THEN 1 ELSE 2])
+const N = 3
+type Names = x | y
+type X_y = { x: int, y: int }
+var x142: bool = (
+    X_y { x: 1, y: 2 } == [
+        X_y { x: r[x], y: r[y] }
+        for r in [{t: 1 if t == x else 2 for t in {x, y}}]
+    ][0]
+)
+
+(IF big THEN [x |-> 1, y |-> 2] ELSE [t \in {"x", "y"} |-> 3])
+const N = 3
+type Names = x | y
+type X_y = { x: int, y: int }
+var x143: X_y = (
+    X_y { x: 1, y: 2 } if big
+    else [X_y { x: r[x], y: r[y] } for r in [{t: 3 for t in {x, y}}]][0]
+)
+def big = N > 2
+
+([x |-> [y |-> 1]].x.y)
+const N = 3
+type X = { x: Y }
+type Y = { y: int }
+var x144: int = X { x: Y { y: 1 } }.x.y
+
+(<<[k |-> 1], [l |-> a]>>)
+const N = 3
+type Proc = a_2 | b_2
+type K = { k: int }
+type L = { l: Proc }
+var x145: (K, L) = (K { k: 1 }, L { l: a_2 })
+
+(<<[k |-> 1, m |-> 1], [r |-> [k |-> {a}, m |-> 1]]>>)
+const N = 3
+type Proc = a_2 | b_2
+type K_m = { k: int, m: int }
+type K_m_2 = { k: set of Proc, m: int }
+type R = { r: K_m_2 }
+var x146: (K_m, R) = (K_m { k: 1, m: 1 }, R { r: K_m_2 { k: {a_2}, m: 1 } })
+
+Record(1)
+const N = 3
+type Def_n = { def_: int, n: int }
+var x147: Def_n = Record(1)
+def Record(n_2: int) = Def_n { def_: n_2 + 1, n: n_2 }
+
+(Record(1).def)
+const N = 3
+type Def_n = { def_: int, n: int }
+var x148: int = Record(1).def_
+def Record(n_2: int) = Def_n { def_: n_2 + 1, n: n_2 }
+
+([q EXCEPT ![2] = 9])
+const N = 3
+var x149: list of int = [[9 if i == 1 else f[i] for i in range(0, len(f))] for f in [q]][0]
+def q = [4, 5, 6] if big else []
+def big = N > 2
+
+([q EXCEPT ![2] = @ + 1, ![2] = @ * 2])
+const N = 3
+var x150: list of int = [
+    [(f[1] + 1) * 2 if i == 1 else f[1] + 1 if i == 1 else f[i] for i in range(0, len(f))]
+    for f in [q]
+][0]
+def q = [4, 5, 6] if big else []
+def big = N > 2
+
+([q EXCEPT ![N - 1] = 9, ![N] = @ + 1])
+const N = 3
+var x151: list of int = [
+    [f[2] + 1 if i == N - 1 else 9 if i == N - 2 else f[i] for i in range(0, len(f))]
+    for f in [q]
+][0]
+def q = [4, 5, 6] if big else []
+def big = N > 2
+
+([q EXCEPT ![7] = 9])
+const N = 3
+var x152: list of int = [[9 if i == 6 else f[i] for i in range(0, len(f))] for f in [q]][0]
+def q = [4, 5, 6] if big else []
+def big = N > 2
+
+([pair EXCEPT ![1] = a])
+const N = 3
+type Proc = a_2 | b_2
+var x153: (Proc, int) = (a_2, pair[1])
+def pair = (7, 8)
+
+([pair EXCEPT ![N - 2] = 9])
+const N = 3
+var x154: (int, int) = (9, pair[1])
+def pair = (7, 8)
+
+([pair \o pair EXCEPT ![4] = 0])
+const N = 3
+var x155: list of int = [
+    [0 if i == 3 else f[i] for i in range(0, len(f))]
+    for f in [[[t[0], t[1]] for t in [pair]][0] + [[t[0], t[1]] for t in [pair]][0]]
+][0]
+def pair = (7, 8)
+
+([Zero EXCEPT ![0] = @ + 1])
+const N = 3
+var x156: map 0..1 to int = (
+    [{k: f[0] + 1 if k == 0 else f[k] for k in keys(f)} for f in [Zero_2]][0]
+)
+def Zero_2 = {i: i + 5 for i in {0, 1}}
+
+([Zero EXCEPT ![N - 3] = 9, ![1] = @ + 1])
+const N = 3
+var x157: map 0..1 to int = [
+    {k: f[1] + 1 if k == 1 else 9 if k == N - 3 else f[k] for k in keys(f)}
+    for f in [Zero_2]
+][0]
+def Zero_2 = {i: i + 5 for i in {0, 1}}
+
+([Zero EXCEPT ![5] = 9])
+const N = 3
+var x158: map 0..1 to int = (
+    [{k: 9 if k == 5 else f[k] for k in keys(f)} for f in [Zero_2]][0]
+)
+def Zero_2 = {i: i + 5 for i in {0, 1}}
+
+([[x |-> 1, y |-> 2] EXCEPT !.x = @ + 5])
+const N = 3
+type X_y = { x: int, y: int }
+var x159: X_y = [X_y { x: f.x + 5, y: f.y } for f in [X_y { x: 1, y: 2 }]][0]
+
+([[x |-> 1, y |-> 2] EXCEPT !["y"] = a])
+const N = 3
+type Proc = a_2 | b_2
+type X_y = { x: int, y: int }
+type X_y_2 = { x: int, y: Proc }
+var x160: X_y_2 = X_y_2 { x: X_y { x: 1, y: 2 }.x, y: a_2 }
+
+([[x |-> 1, y |-> 2] EXCEPT !.x = 3, !.y = @ + 1, !.x = @ + 1])
+const N = 3
+type X_y = { x: int, y: int }
+var x161: X_y = X_y { x: 3 + 1, y: X_y { x: 1, y: 2 }.y + 1 }
+
+([[x |-> <<1, 2>>] EXCEPT !.x[2] = @ + 5])
+const N = 3
+type X = { x: (int, int) }
+var x162: X = [X { x: (f.x[0], f.x[1] + 5) } for f in [X { x: (1, 2) }]][0]
+
+([[x |-> <<1, 2>>] EXCEPT !.x[2] = 5, !.x[1] = 6])
+const N = 3
+type X = { x: (int, int) }
+var x163: X = X { x: (6, (X { x: (1, 2) }.x[0], 5)[1]) }
+
+([[p \in Proc |-> [m |-> 0]] EXCEPT ![a].m = @ + 1, ![b].m = 7])
+const N = 3
+type Proc = a_2 | b_2
+type M = { m: int }
+var x164: map Proc to M = [
+    {
+        k: M { m: 7 } if k == b_2 else M { m: f[a_2].m + 1 } if k == a_2 else f[k]
+        for k in keys(f)
+    }
+    for f in [{p: M { m: 0 } for p in Proc}]
+][0]
+
+([[p \in Proc |-> q] EXCEPT ![a][1] = @ + 1])
+const N = 3
+type Proc = a_2 | b_2
+var x165: map Proc to list of int = [
+    {
+        k: (
+            [f[a_2][0] + 1 if i == 0 else f[a_2][i] for i in range(0, len(f[a_2]))]
+            if k == a_2
+            else f[k]
+        )
+        for k in keys(f)
+    }
+    for f in [{p: q for p in Proc}]
+][0]
+def q = [4, 5, 6] if big else []
+def big = N > 2
+
+([f EXCEPT ![1, a] = <<b, 9>>])
+const N = 3
+const Keys = {(1, a_2), (1, b_2), (2, a_2), (2, b_2), (3, a_2), (3, b_2)}
+type Proc = a_2 | b_2
+var x166: map Keys to (Proc, int) = (
+    [{k: (b_2, 9) if k == (1, a_2) else f[k] for k in keys(f)} for f in [F]][0]
+)
+def F = {(x_2, y_2): (y_2, x_2) for x_2 in 1..3 for y_2 in {a_2, b_2}}
+
+(1 :> 2)
+const N = 3
+var x167: list of int = [{1: 2}[i] for i in 1..len({1: 2})]
+
+(1 :> 2 @@ 2 :> 3)
+const N = 3
+var x168: (int, int) = [
+    (t[1], t[2])
+    for t in [
+        [
+            {k: f[k] if k in f else {2: 3}[k] for k in keys(f) | keys({2: 3})}
+            for f in [
+                [
+                    {i: l[i - 1] for i in 1..len(l)}
+                    for l in [[{1: 2}[i] for i in 1..len({1: 2})]]
+                ][0]
+            ]
+        ][0]
+    ]
+][0]
+
+(3 :> 2 @@ 4 :> 3)
+const N = 3
+var x169: map 3..4 to int = {3: 2, 4: 3}
+
+(1 :> 2 @@ 1 :> 3)
+const N = 3
+var x170: list of int = [
+    [m[i] for i in 1..len(m)]
+    for m in [
+        [
+            [
+                {k: f[k] if k in f else g[k] for k in keys(f) | keys(g)}
+                for g in [
+                    [
+                        {i: l[i - 1] for i in 1..len(l)}
+                        for l in [[{1: 3}[i] for i in 1..len({1: 3})]]
+                    ][0]
+                ]
+            ][0]
+            for f in [
+                [
+                    {i: l[i - 1] for i in 1..len(l)}
+                    for l in [[{1: 2}[i] for i in 1..len({1: 2})]]
+                ][0]
+            ]
+        ][0]
+    ]
+][0]
+
+(N :> 2 @@ 4 :> 3)
+const N = 3
+var x171: map 3..4 to int = {
+    k: {N: 2}[k] if k in {N: 2} else {4: 3}[k]
+    for k in keys({N: 2}) | keys({4: 3})
+}
+
+(Zero @@ (7 :> 1))
+const N = 3
+const Keys = {0, 1, 7}
+var x172: map Keys to int = [
+    {k: f[k] if k in f else {7: 1}[k] for k in keys(f) | keys({7: 1})}
+    for f in [Zero_2]
+][0]
+def Zero_2 = {i: i + 5 for i in {0, 1}}
+
+(q @@ (4 :> 7))
+Terms.tla: error: Qedo has no type for functions with different keys yet
+   = help: a variable can only hold lists for now, or functions that all have the same keys, which have to be clear from the constants
+
+(q @@ q)
+const N = 3
+var x174: list of int = [
+    [m[i] for i in 1..len(m)]
+    for m in [
+        [
+            [
+                {k: f[k] if k in f else g[k] for k in keys(f) | keys(g)}
+                for g in [[{i: l[i - 1] for i in 1..len(l)} for l in [q]][0]]
+            ][0]
+            for f in [[{i: l[i - 1] for i in 1..len(l)} for l in [q]][0]]
+        ][0]
+    ]
+][0]
+def q = [4, 5, 6] if big else []
+def big = N > 2
+
+(pair @@ <<1, 2, 3>>)
+const N = 3
+var x175: (int, int, int) = [
+    (t_2[1], t_2[2], t_2[3])
+    for t_2 in [
+        [
+            {
+                k: f[k] if k in f else {1: 1, 2: 2, 3: 3}[k]
+                for k in keys(f) | keys({1: 1, 2: 2, 3: 3})
+            }
+            for f in [[{1: t[0], 2: t[1]} for t in [pair]][0]]
+        ][0]
+    ]
+][0]
+def pair = (7, 8)
+
+([x |-> 1] @@ [x |-> 2, y |-> a])
+const N = 3
+type Proc = a_2 | b_2
+type X_y = { x: int, y: Proc }
+var x176: X_y = X_y { x: 1, y: a_2 }
+
+([x |-> 1] @@ [y |-> {a}])
+const N = 3
+type Proc = a_2 | b_2
+type X_y = { x: int, y: set of Proc }
+var x177: X_y = X_y { x: 1, y: {a_2} }
+
+(<<>> @@ (1 :> 2))
+const N = 3
+var x178: list of int = [
+    [m[i] for i in 1..len(m)]
+    for m in [
+        [
+            {k: {}[k] if k in {} else g[k] for k in keys({}) | keys(g)}
+            for g in [
+                [
+                    {i: l[i - 1] for i in 1..len(l)}
+                    for l in [[{1: 2}[i] for i in 1..len({1: 2})]]
+                ][0]
+            ]
+        ][0]
+    ]
+][0]
+
+(UNION {{1}, {2, 3}})
+const N = 3
+var x179: set of int = {x_2 for s in {{1}, {2, 3}} for x_2 in s}
+
+(UNION {{x, x + 3} : x \in 1..2})
+const N = 3
+var x180: set of int = {x_3 for x_2 in 1..2 for x_3 in {x_2, x_2 + 3}}
+
+(UNION {})
+const N = 3
+var x181: set of int = {}
+
+(UNION {1..x : x \in 1..N})
+const N = 3
+var x182: set of int = {x_3 for x_2 in 1..N for x_3 in 1..x_2}
+
+(SUBSET {1, a})
+Terms.tla: error: Qedo has no type for values of several kinds yet
+   = help: a variable can only hold one kind of value for now, such as numbers or names
+
+(SUBSET {})
+const N = 3
+var x184: set of set of int = powerset({})
+
+{S \in SUBSET (1..3) : Cardinality(S) = 2}
+const N = 3
+var x185: set of set of int = {S for S in powerset(1..3) if len(S) == 2}
+
+Cardinality(Proc)
+const N = 3
+type Proc = a_2 | b_2
+var x186: int = len(Proc)
+
+IsFiniteSet(Proc)
+const N = 3
+var x187: bool = true
+
+(Proc \X {1})
+const N = 3
+type Proc = a_2 | b_2
+var x188: set of (Proc, int) = {(a_3, a_4) for a_3 in Proc for a_4 in {1}}
+
+({1, 2} \X {a} \X {3})
+const N = 3
+type Proc = a_2 | b_2
+var x189: set of (int, Proc, int) = {
+    (a_3, a_4, a_5)
+    for a_3 in {1, 2}
+    for a_4 in {a_2}
+    for a_5 in {3}
+}
+
+{x + y : x \in 1..2, y \in 3..4}
+const N = 3
+var x190: set of int = {x_2 + y_2 for x_2 in 1..2 for y_2 in 3..4}
+
+{x + y : x, y \in 1..2}
+const N = 3
+var x191: set of int = {x_2 + y_2 for x_2, y_2 in 1..2}
+
+({<<y, x>> : <<x, y>> \in {<<1, 2>>}})
+const N = 3
+var x192: set of (int, int) = {(xy[1], xy[0]) for xy in {(1, 2)}}
+
+({x[1] : x \in {<<1, a>>}})
+const N = 3
+type Proc = a_2 | b_2
+var x193: set of int = {x_2[0] for x_2 in {(1, a_2)}}
+
+{p \in (1..2) \X (1..2) : p[1] = p[2]}
+const N = 3
+var x194: set of (int, int) = {
+    p
+    for p in {(a_3, a_4) for a_3 in 1..2 for a_4 in 1..2}
+    if p[0] == p[1]
+}
+
+{<<x, y>> \in (1..2) \X (1..2) : x < y}
+const N = 3
+var x195: set of (int, int) = {
+    xy
+    for xy in {(a_3, a_4) for a_3 in 1..2 for a_4 in 1..2}
+    if xy[0] < xy[1]
+}
+
+[x \in 1..2, y \in {a} |-> <<x, y>>]
+const N = 3
+const Keys = {(1, a_2), (2, a_2)}
+type Proc = a_2 | b_2
+var x196: map Keys to (int, Proc) = {
+    (x_2, y_2): (x_2, y_2)
+    for x_2 in 1..2
+    for y_2 in {a_2}
+}
+
+[<<x, y>> \in {<<1, 2>>} |-> x + y]
+const N = 3
+const Keys = {(1, 2)}
+var x197: map Keys to int = {xy: xy[0] + xy[1] for xy in {(1, 2)}}
+
+[x \in {} |-> 1]
+const N = 3
+var x198: list of int = []
+
+[1..2 -> {a, b}]
+const N = 3
+type Proc = a_2 | b_2
+var x199: set of map 1..2 to Proc = maps(1..2, {a_2, b_2})
+
+[{} -> {1}]
+const N = 3
+var x200: set of list of int = {[] for x_2 in maps({}, {1})}
+
+[{"x", "y"} -> {1}]
+const N = 3
+type Names = x | y
+type X_y = { x: int, y: int }
+var x201: set of map Names to int = maps({x, y}, {1})
+
+(f[2, b])
+const N = 3
+type Proc = a_2 | b_2
+var x202: (Proc, int) = f[(2, b_2)]
+def f = {(x_2, y_2): (y_2, x_2) for x_2 in 1..3 for y_2 in {a_2, b_2}}
+
+(f[<<1, a>>])
+const N = 3
+type Proc = a_2 | b_2
+var x203: (Proc, int) = f[(1, a_2)]
+def f = {(x_2, y_2): (y_2, x_2) for x_2 in 1..3 for y_2 in {a_2, b_2}}
+
+(Two[<<1, b>>])
+const N = 3
+type Proc = a_2 | b_2
+var x204: Proc = Two[(1, b_2)]
+def Two = {p: p[1] for p in {(a_3, a_4) for a_3 in 1..2 for a_4 in {a_2, b_2}}}
+
+(Up[3])
+const N = 3
+var x205: list of int = Up(3)
+# ends the run with a mistake
+def no_value = first([])
+def Up(n_2: int) = ([] if n_2 == 0 else append(Up(n_2 - 1), n_2)) if n_2 >= 0 else no_value
+
+Fold(LAMBDA x, y : x + y, 0, 1..4)
+const N = 3
+var x206: int = Fold(0, 1..4)
+def Fold(start: int, S: set of int) = start if S == {} else X(S) + Fold(start, S - {X(S)})
+def X(S: set of int) = choose y_2 in S: true
+
+Fold(\cup, {}, {{1}, {2}})
+const N = 3
+var x207: set of int = Fold({}, {{1}, {2}})
+def Fold(start: set of int, S: set of set of int) = (
+    start if S == {} else X(S) | Fold(start, S - {X(S)})
+)
+def X(S: set of set of int) = choose y_2 in S: true
+
+(\A x \in 1..3, y \in {3, 4} : x <= y)
+const N = 3
+var x208: bool = all x_2 in 1..3: all y_2 in {3, 4}: x_2 <= y_2
+
+(\A x, y \in 1..2 : x = y)
+const N = 3
+var x209: bool = all x_2, y_2 in 1..2: x_2 == y_2
+
+(\E x \in 1..3 : \A y \in 1..3 : y <= x)
+const N = 3
+var x210: bool = some x_2 in 1..3: all y_2 in 1..3: y_2 <= x_2
+
+(\E <<x, y>> \in {<<1, 2>>} : x > y)
+const N = 3
+var x211: bool = some xy in {(1, 2)}: xy[0] > xy[1]
+
+(\A x \in {} : x = 1)
+const N = 3
+var x212: bool = all x_2 in {}: no_value
+# ends the run with a mistake
+def no_value = first([])
+
+(CHOOSE x \in 1..5 : x * x = 16)
+const N = 3
+var x213: int = choose x_2 in 1..5: x_2 * x_2 == 16
+
+(CHOOSE <<x, y>> \in {<<1, 2>>, <<2, 1>>} : x > y)
+const N = 3
+var x214: (int, int) = choose xy in {(1, 2), (2, 1)}: xy[0] > xy[1]
+
+(CASE N = 1 -> 1 [] N = 3 -> 5 [] OTHER -> 0)
+const N = 3
+var x215: int = 1 if N == 1 else 5 if N == 3 else 0
+
+(CASE N = 1 -> 1 [] N = 3 -> 5)
+const N = 3
+var x216: int = 1 if N == 1 else 5 if N == 3 else no_value
+# ends the run with a mistake
+def no_value = first([])
+
+(IF N = 1 THEN 1 ELSE IF N = 2 THEN 2 ELSE 3)
+const N = 3
+var x217: int = 1 if N == 1 else 2 if N == 2 else 3
+
+((IF big THEN 1 ELSE 2) + 1)
+const N = 3
+var x218: int = (1 if big else 2) + 1
+def big = N > 2
+
+(LET x == N y == x + x IN y * y)
+const N = 3
+var x219: int = Y * Y
+def Y = X + X
+def X = N
+
+(LET g(x) == x + N IN g(g(1)))
+const N = 3
+var x220: int = g(g(1))
+def g(x_2: int) = x_2 + N
+
+(LET g[x \in 1..2] == x + N IN g[1] + g[2])
+const N = 3
+var x221: int = g[1] + g[2]
+def g = {x_2: x_2 + N for x_2 in 1..2}
+
+"a b"
+const N = 3
+const X222_value = {a_b}
+var x222: X222_value = a_b
+
+{"", "a b", "a_b", "a-b", "1", "var", "N", "Proc", "none", "Zero", "zero"}
+const N = 3
+type X223_value = a_b | n | a_b_2 | a_b_3 | n1 | var_ | N_2 | Proc_2 | none_ | Zero | zero
+var x223: set of X223_value = {
+    n, a_b, a_b_2, a_b_3, n1, var_, N_2, Proc_2, none_, Zero, zero
+}
+
+([var |-> 1, int |-> 2, type |-> 3, for |-> 4].for)
+const N = 3
+type For_int_type_var = { for_: int, int_: int, type_: int, var_: int }
+var x224: int = For_int_type_var { for_: 4, int_: 2, type_: 3, var_: 1 }.for_
+
+var
+const N = 3
+var x225: int = Var_
+def Var_ = 3
+
+{None, a}
+const N = 3
+const Proc = {a_2, b_2}
+type X226_value = a_2 | b_2 | None_2
+var x226: set of X226_value = {None_2, a_2}
+
+(None = None)
+const N = 3
+const Names = {None_2}
+var x227: bool = None_2 == None_2
+
+{"None"}
+const N = 3
+const X228_value = {None}
+var x228: set of X228_value = {None}
+
+(\A in \in 1..2, set \in {1} : in >= set)
+const N = 3
+var x229: bool = all in_ in 1..2: all set_ in {1}: in_ >= set_
+
+Print("x", 5)
+const N = 3
+var x230: int = 5
+
+PrintT(<<1, "a">>)
+const N = 3
+var x231: bool = true
+
+Assert(TRUE, "no")
+const N = 3
+var x232: bool = true if true else no_value
+# ends the run with a mistake
+def no_value = first([])
+
+TLCEval(q)
+const N = 3
+var x233: list of int = q
+def q = [4, 5, 6] if big else []
+def big = N > 2
+
+(Id(Id(Proc)))
+const N = 3
+type Proc = a_2 | b_2
+var x234: set of Proc = Id(Id(Proc))
+def Id(e: set of Proc) = e
+
+BOOLEAN
+const N = 3
+var x235: set of bool = {false, true}
+
+(big \in BOOLEAN)
+const N = 3
+var x236: bool = big in {false, true}
+def big = N > 2
+
+{big}
+const N = 3
+var x237: set of bool = {big}
+def big = N > 2
+
+({1, 2} = 1..2)
+const N = 3
+var x238: bool = {1, 2} == 1..2
+
+({} = {x \in 1..2 : x > 5})
+const N = 3
+var x239: bool = {} == {x_2 for x_2 in 1..2 if x_2 > 5}
+
+({{}} = {{x \in 1..2 : x > 5}})
+const N = 3
+var x240: bool = {{}} == {{x_2 for x_2 in 1..2 if x_2 > 5}}
+
+(<<{}, 1>> = <<{1}, 1>>)
+const N = 3
+var x241: bool = ({}, 1) == ({1}, 1)
+
+(99999 * 9999)
+const N = 3
+var x242: int = 99999 * 9999
+

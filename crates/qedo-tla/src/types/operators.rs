@@ -236,6 +236,8 @@ impl Kinds {
         else {
             return NOTHING;
         };
+        let parts: Vec<_> = sets.iter().map(|set| set.of).collect();
+        let tuple = self.tuple(&parts);
         // An empty set counts as one, as the tuples of the others are listed first.
         let sizes = sets
             .iter()
@@ -261,17 +263,18 @@ impl Kinds {
             let all = all
                 .into_iter()
                 .map(|tuple| Constant::Function(Rc::new(tuple)));
-            return self.exact(all.collect());
+            return self.exact_like(all.collect(), tuple);
         }
-        let parts: Vec<_> = sets.iter().map(|set| set.of).collect();
-        let tuple = self.tuple(&parts);
         self.set(tuple)
     }
 
     /// `{a, b}`
     pub fn literal(&mut self, items: &[TypeId]) -> TypeId {
         match items.iter().map(|item| self.known(*item)).collect() {
-            Some(members) => self.exact(members),
+            Some(members) => {
+                let like = self.all(items);
+                self.exact_like(members, like)
+            }
             None => {
                 let of = self.all(items);
                 self.set(of)
@@ -339,12 +342,18 @@ impl Kinds {
         let (Some(a), Some(b)) = (self.set_in(a), self.set_in(b)) else {
             return NOTHING;
         };
+        let like = [a.of, b.of];
         if let (Some(a), Some(b)) = (members(&a), members(&b)) {
-            return self.exact(match name {
+            let like = match name {
+                "\\cup" => self.join(like[0], like[1]),
+                _ => like[0],
+            };
+            let members = match name {
                 "\\cup" => a.union(b).cloned().collect(),
                 "\\cap" => a.intersection(b).cloned().collect(),
                 _ => a.difference(b).cloned().collect(),
-            });
+            };
+            return self.exact_like(members, like);
         }
         let of = match name {
             "\\cup" => self.join(a.of, b.of),
@@ -372,7 +381,8 @@ impl Kinds {
                     all.extend(more);
                 }
                 let all = all.into_iter().map(|set| Constant::Set(Rc::new(set)));
-                self.exact(all.collect())
+                let like = self.set(set.of);
+                self.exact_like(all.collect(), like)
             }
             _ => {
                 let of = self.set(set.of);
@@ -395,7 +405,10 @@ impl Kinds {
             all
         });
         match inner {
-            Some(all) => self.exact(all),
+            Some(all) => {
+                let like = self.member(outer.of);
+                self.exact_like(all, like)
+            }
             None => {
                 let of = self.member(outer.of);
                 self.set(of)

@@ -9,3 +9,6 @@ repository.workspace = true
 
 [dependencies]
 qedo-core.workspace = true
+
+[dev-dependencies]
+qedo-checker.workspace = true

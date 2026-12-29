@@ -1,0 +1,844 @@
+Len("abc")
+const N = 3
+var x1: int = 3
+
+7 \div 2
+const N = 3
+var x2: int = 7 / 2
+
+(-7) \div 2
+const N = 3
+var x3: int = divide(-7, 2)
+# divides and rounds down
+def divide(a: int, b: int) = (a - a mod b) / b if b > 0 else divide(-a, -b) if b < 0 else a / b
+
+(-7) % 2
+const N = 3
+var x4: int = -7 mod 2
+
+2 ^ 5
+const N = 3
+var x5: int = power(2, 5)
+# `a` times itself, `b` times
+def power(a: int, b: int) = fold t from 1 for i in 1..b: t * a
+
+-N
+const N = 3
+var x6: int = -N
+
+\hff
+const N = 3
+var x7: int = 255
+
+3 - 5
+const N = 3
+var x8: int = 3 - 5
+
+N * N
+const N = 3
+var x9: int = N * N
+
+Cardinality(Proc)
+const N = 3
+type Proc = a_2 | b_2 | c
+var x10: int = len(Proc)
+
+{}
+const N = 3
+var x11: set of int = {}
+
+{1}
+const N = 3
+var x12: set of int = {1}
+
+{1, 2}
+const N = 3
+var x13: set of int = {1, 2}
+
+{1, 2, 3} \ {2}
+const N = 3
+var x14: set of int = {1, 2, 3} - {2}
+
+{1, 2} \cap {2, 3}
+const N = 3
+var x15: set of int = {1, 2} & {2, 3}
+
+{1, 2} \cup {3}
+const N = 3
+var x16: set of int = {1, 2} | {3}
+
+1..N
+const N = 3
+var x17: set of int = 1..N
+
+2..N
+const N = 3
+var x18: set of int = 2..N
+
+5..1
+const N = 3
+var x19: set of int = 5..1
+
+{i \in 1..N : i > 1}
+const N = 3
+var x20: set of int = {i for i in 1..N if i > 1}
+
+{i + 1 : i \in 1..N}
+const N = 3
+var x21: set of int = {i + 1 for i in 1..N}
+
+SUBSET {1, 2}
+const N = 3
+var x22: set of set of int = powerset({1, 2})
+
+SUBSET (1..4)
+const N = 3
+var x23: set of set of int = powerset(1..4)
+
+UNION {{1}, {2, 3}}
+const N = 3
+var x24: set of int = {x_2 for s_2 in {{1}, {2, 3}} for x_2 in s_2}
+
+UNION {1..i : i \in 1..N}
+const N = 3
+var x25: set of int = {x_2 for i in 1..N for x_2 in 1..i}
+
+{1, 2} \X {"a"}
+const N = 3
+const X26_value = {a}
+var x26: set of (int, X26_value) = {(a_3, a_4) for a_3 in {1, 2} for a_4 in {a}}
+
+{<<i, j>> : i, j \in 1..2}
+const N = 3
+var x27: set of (int, int) = {(i, j) for i, j in 1..2}
+
+Proc
+const N = 3
+type Proc = a_2 | b_2 | c
+var x28: set of Proc = Proc
+
+{a, "a"}
+const N = 3
+const Proc = {a_2, b_2, c}
+type X29_value = a | a_2 | b_2 | c
+var x29: set of X29_value = {a_2, a}
+
+BOOLEAN
+const N = 3
+var x30: set of bool = {false, true}
+
+{TRUE}
+const N = 3
+var x31: set of bool = {true}
+
+{1..i : i \in 1..N}
+const N = 3
+var x32: set of set of int = {1..i for i in 1..N}
+
+{{}}
+const N = 3
+var x33: set of set of int = {{}}
+
+{{}, {1}}
+const N = 3
+var x34: set of set of int = {{}, {1}}
+
+{S \in SUBSET Proc : Cardinality(S) = 2}
+const N = 3
+type Proc = a_2 | b_2 | c
+var x35: set of set of Proc = {S for S in powerset(Proc) if len(S) == 2}
+
+{CHOOSE i \in 1..N : i > 1}
+const N = 3
+var x36: set of int = {choose i in 1..N: i > 1}
+
+<<>>
+const N = 3
+var x37: list of int = []
+
+<<1>>
+const N = 3
+var x38: list of int = [1]
+
+<<1, "b">>
+const N = 3
+const X39_value = {b}
+var x39: (int, X39_value) = (1, b)
+
+<<1, <<2, 3>>>>
+const N = 3
+var x40: (int, (int, int)) = (1, (2, 3))
+
+[i \in 1..N |-> i * i]
+const N = 3
+var x41: map 1..3 to int = {i: i * i for i in 1..N}
+
+[i \in 2..N |-> i]
+const N = 3
+var x42: map 2..3 to int = {i: i for i in 2..N}
+
+[i \in {} |-> 0]
+const N = 3
+var x43: list of int = []
+
+[p \in Proc |-> 0]
+const N = 3
+type Proc = a_2 | b_2 | c
+var x44: map Proc to int = {p: 0 for p in Proc}
+
+[p \in Proc, i \in 1..2 |-> i]
+const N = 3
+const Keys = {(a_2, 1), (a_2, 2), (b_2, 1), (b_2, 2), (c, 1), (c, 2)}
+type Proc = a_2 | b_2 | c
+var x45: map Keys to int = {(p, i): i for p in Proc for i in 1..2}
+
+[<<i, j>> \in {1} \X {2} |-> i + j]
+const N = 3
+const Keys = {(1, 2)}
+var x46: map Keys to int = {
+    ij: ij[0] + ij[1]
+    for ij in {(a_3, a_4) for a_3 in {1} for a_4 in {2}}
+}
+
+[i \in 1..2 |-> [j \in 1..i |-> j]]
+const N = 3
+var x47: map 1..2 to list of int = {i: [j for j in 1..i] for i in 1..2}
+
+[s \in {"a", "b"} |-> s]
+const N = 3
+type X48_value = a | b
+type A_b = { a: X48_value, b: X48_value }
+var x48: map X48_value to X48_value = {s_2: s_2 for s_2 in {a, b}}
+
+[a |-> 1, b |-> "x"]
+const N = 3
+const X49_value = {x}
+type A_b = { a: int, b: X49_value }
+var x49: A_b = A_b { a: 1, b: x }
+
+[a |-> [b |-> {}]]
+const N = 3
+type A = { a: B }
+type B = { b: set of int }
+var x50: A = A { a: B { b: {} } }
+
+[i \in 1..Len(q) |-> q[Len(q) + 1 - i]]
+const N = 3
+var x51: list of int = [q[len(q) + (1 - i) - 1] for i in 1..len(q)]
+def q = [4, 5, 6] if N > 2 else []
+
+DOMAIN <<4, 5>>
+const N = 3
+var x52: set of int = 1..2
+
+DOMAIN [a |-> 1]
+const N = 3
+const X53_value = {a}
+var x53: set of X53_value = {a}
+
+DOMAIN [p \in Proc |-> 0]
+const N = 3
+type Proc = a_2 | b_2 | c
+var x54: set of Proc = keys({p: 0 for p in Proc})
+
+DOMAIN q
+const N = 3
+var x55: set of int = 1..len(q)
+def q = [4, 5, 6] if N > 2 else []
+
+{1, 2} \cup DOMAIN q
+const N = 3
+var x56: set of int = {1, 2} | (1..len(q))
+def q = [4, 5, 6] if N > 2 else []
+
+<<1, "b">>[2]
+const N = 3
+const X57_value = {b}
+var x57: X57_value = b
+
+[a |-> 1].a
+const N = 3
+type A = { a: int }
+var x58: int = A { a: 1 }.a
+
+[s \in {"a", "b"} |-> s].a
+const N = 3
+type X59_value = a | b
+var x59: X59_value = {s_2: s_2 for s_2 in {a, b}}[a]
+
+[p \in Proc, i \in 1..2 |-> i][a, 2]
+const N = 3
+type Proc = a_2 | b_2 | c
+var x60: int = {(p, i): i for p in Proc for i in 1..2}[(a_2, 2)]
+
+[{1, 2} -> {3}]
+const N = 3
+var x61: set of map 1..2 to int = maps({1, 2}, {3})
+
+[1..2 -> BOOLEAN]
+const N = 3
+var x62: set of map 1..2 to bool = maps(1..2, {false, true})
+
+[{} -> {1}]
+const N = 3
+var x63: set of list of int = {[] for x_2 in maps({}, {1})}
+
+[{"a"} -> {1}]
+const N = 3
+const Names = {a}
+type A = { a: int }
+var x64: set of map Names to int = maps({a}, {1})
+
+[a : {1, 2}, b : {"x"}]
+const N = 3
+const X65_value = {x}
+type A_b = { a: int, b: X65_value }
+var x65: set of A_b = {A_b { a: a_3, b: b_3 } for a_3 in {1, 2} for b_3 in {x}}
+
+(<<1>> \in Seq({1}))
+const N = 3
+var x66: bool = all v in {[1]}: all x_2 in v: x_2 == 1
+
+[Proc -> [1..2 -> {0}]]
+const N = 3
+type Proc = a_2 | b_2 | c
+var x67: set of map Proc to map 1..2 to int = maps(Proc, maps(1..2, {0}))
+
+[q EXCEPT ![1] = "s"]
+Terms.tla: error: Qedo has no type for values of several kinds yet
+  = help: a variable can only hold one kind of value for now, such as numbers or names
+
+[q EXCEPT ![9] = "s"]
+Terms.tla: error: Qedo has no type for values of several kinds yet
+  = help: a variable can only hold one kind of value for now, such as numbers or names
+
+[q EXCEPT ![1] = @ + 1, ![2] = -@]
+const N = 3
+var x70: list of int = [
+    [-f[1] if i == 1 else f[0] + 1 if i == 0 else f[i] for i in range(0, len(f))]
+    for f in [q]
+][0]
+def q = [4, 5, 6] if N > 2 else []
+
+[<<1, "b">> EXCEPT ![2] = 5]
+const N = 3
+const Names = {b}
+var x71: (int, int) = ((1, b)[0], 5)
+
+[<<1, "b">> EXCEPT ![Len(q) - 1] = {}]
+Terms.tla: error: Qedo has no type for values of several kinds yet
+  = help: a variable can only hold one kind of value for now, such as numbers or names
+
+[[a |-> 0] EXCEPT !.a = {}]
+const N = 3
+type A_2 = { a: set of int }
+var x73: A_2 = A_2 { a: {} }
+
+[[a |-> 0] EXCEPT !["a"] = {}]
+const N = 3
+type A_2 = { a: set of int }
+var x74: A_2 = A_2 { a: {} }
+
+[[a |-> 0] EXCEPT !.b = 3]
+const N = 3
+type A = { a: int }
+var x75: A = A { a: A { a: 0 }.a }
+
+[[a |-> 0, b |-> 0] EXCEPT ![str] = "t"]
+Terms.tla: error: Qedo has no type for values of several kinds yet
+    = help: a variable can only hold one kind of value for now, such as numbers or names
+
+[[a |-> <<1, 2>>] EXCEPT !.a[2] = TRUE]
+const N = 3
+type A = { a: (int, int) }
+type A_2 = { a: (int, bool) }
+var x77: A_2 = A_2 { a: (A { a: (1, 2) }.a[0], true) }
+
+[[p \in Proc |-> 0] EXCEPT ![a] = "s"]
+Terms.tla: error: Qedo has no type for values of several kinds yet
+  = help: a variable can only hold one kind of value for now, such as numbers or names
+
+Append(q, 5)
+const N = 3
+var x79: list of int = append(q, 5)
+def q = [4, 5, 6] if N > 2 else []
+
+Append(<<>>, "x")
+const N = 3
+const X80_value = {x}
+var x80: list of X80_value = [x]
+
+Append([i \in 1..2 |-> 0], 1)
+const N = 3
+var x81: list of int = append([0 for i in 1..2], 1)
+
+<<1>> \o <<"a">>
+Terms.tla: error: Qedo has no type for values of several kinds yet
+  = help: a variable can only hold one kind of value for now, such as numbers or names
+
+(1 :> 5) \o [i \in {1, 2} |-> i]
+const N = 3
+var x83: list of int = (
+    [{1: 5}[i] for i in 1..len({1: 5})]
+    + [[m[i] for i in 1..len(m)] for m in [{i: i for i in {1, 2}}]][0]
+)
+
+Head(<<"a", 1>>)
+const N = 3
+const X84_value = {a}
+var x84: X84_value = first([a, 1])
+
+Tail(q)
+const N = 3
+var x85: list of int = rest(q)
+def q = [4, 5, 6] if N > 2 else []
+
+Tail(1 :> "a" @@ 2 :> "b")
+const N = 3
+type X86_value = a | b
+var x86: list of X86_value = rest(
+    [
+        [t_3[0], t_3[1]]
+        for t_3 in [
+            [
+                (t_2[1], t_2[2])
+                for t_2 in [
+                    [
+                        {k: f[k] if k in f else {2: b}[k] for k in keys(f) | keys({2: b})}
+                        for f in [
+                            [
+                                {i: l[i - 1] for i in 1..len(l)}
+                                for l in [[{1: a}[i] for i in 1..len({1: a})]]
+                            ][0]
+                        ]
+                    ][0]
+                ]
+            ][0]
+        ]
+    ][0]
+)
+
+SubSeq(q, 2, 3)
+const N = 3
+var x87: list of int = [[l[i] for i in range(1, 3)] for l in [q]][0]
+def q = [4, 5, 6] if N > 2 else []
+
+SelectSeq(q, LAMBDA e : e > 4)
+const N = 3
+var x88: list of int = [x_2 for x_2 in q if x_2 > 4]
+def q = [4, 5, 6] if N > 2 else []
+
+Len(q)
+const N = 3
+var x89: int = len(q)
+def q = [4, 5, 6] if N > 2 else []
+
+Len(1 :> 2)
+const N = 3
+var x90: int = len([{1: 2}[i] for i in 1..len({1: 2})])
+
+Append(SetToBag({1, 2}), 5)
+Terms.tla: error: Qedo cannot import `SetToBag` yet
+    = help: write what it means in another way
+
+SortSeq(q, LAMBDA e, f : e > f)
+Terms.tla: error: Qedo cannot import `SortSeq` yet
+    = help: write what it means in another way
+
+1 :> 2
+const N = 3
+var x93: list of int = [{1: 2}[i] for i in 1..len({1: 2})]
+
+"a" :> 2
+const N = 3
+type A = { a: int }
+var x94: A = A { a: 2 }
+
+a :> 2
+const N = 3
+const Keys = {a_2}
+type Proc = a_2 | b_2 | c
+var x95: map Keys to int = {a_2: 2}
+
+Len(q) :> 2
+Terms.tla: error: Qedo has no type for functions with different keys yet
+  = help: a variable can only hold lists for now, or functions that all have the same keys, which have to be clear from the constants
+
+(1 :> 2 @@ 2 :> "b")
+const N = 3
+const X97_value = {b}
+var x97: (int, X97_value) = [
+    (t_2[1], t_2[2])
+    for t_2 in [
+        [
+            {k: f[k] if k in f else {2: b}[k] for k in keys(f) | keys({2: b})}
+            for f in [
+                [
+                    {i: l[i - 1] for i in 1..len(l)}
+                    for l in [[{1: 2}[i] for i in 1..len({1: 2})]]
+                ][0]
+            ]
+        ][0]
+    ]
+][0]
+
+(2 :> 2 @@ 1 :> "b")
+const N = 3
+const X98_value = {b}
+var x98: (X98_value, int) = [
+    (t_2[1], t_2[2])
+    for t_2 in [
+        [
+            {k: {2: 2}[k] if k in {2: 2} else g[k] for k in keys({2: 2}) | keys(g)}
+            for g in [
+                [
+                    {i: l[i - 1] for i in 1..len(l)}
+                    for l in [[{1: b}[i] for i in 1..len({1: b})]]
+                ][0]
+            ]
+        ][0]
+    ]
+][0]
+
+(1 :> "own" @@ <<1, 2>>)
+const N = 3
+const X99_value = {own}
+var x99: (X99_value, int) = [
+    (t_2[1], t_2[2])
+    for t_2 in [
+        [
+            {k: f[k] if k in f else {1: 1, 2: 2}[k] for k in keys(f) | keys({1: 1, 2: 2})}
+            for f in [
+                [
+                    {i: l[i - 1] for i in 1..len(l)}
+                    for l in [[{1: own}[i] for i in 1..len({1: own})]]
+                ][0]
+            ]
+        ][0]
+    ]
+][0]
+
+([a |-> 1] @@ [b |-> 2])
+const N = 3
+type A_b = { a: int, b: int }
+var x100: A_b = A_b { a: 1, b: 2 }
+
+([a |-> 1] @@ [a |-> "x", b |-> 2])
+const N = 3
+type A_b_2 = { a: int, b: int }
+var x101: A_b_2 = A_b_2 { a: 1, b: 2 }
+
+([p \in Proc |-> 0] @@ (z :> {}))
+Terms.tla: error: Qedo has no type for values of several kinds yet
+  = help: a variable can only hold one kind of value for now, such as numbers or names
+
+(q @@ (9 :> 1))
+Terms.tla: error: Qedo has no type for functions with different keys yet
+  = help: a variable can only hold lists for now, or functions that all have the same keys, which have to be clear from the constants
+
+Permutations({1, 2})
+Terms.tla: error: Qedo cannot import `Permutations` yet
+    = help: write what it means in another way
+
+TLCEval(5)
+const N = 3
+var x105: int = 5
+
+Print("", 5)
+const N = 3
+var x106: int = 5
+
+EmptyBag
+Terms.tla: error: Qedo cannot import `EmptyBag` yet
+    = help: write what it means in another way
+
+SetToBag({1, 3})
+Terms.tla: error: Qedo cannot import `SetToBag` yet
+    = help: write what it means in another way
+
+SetToBag({1}) (+) SetToBag({3})
+Terms.tla: error: Qedo cannot import `SetToBag` yet
+    = help: write what it means in another way
+
+SetToBag({1, 2}) (-) SetToBag({2})
+Terms.tla: error: Qedo cannot import `SetToBag` yet
+    = help: write what it means in another way
+
+BagToSet(SetToBag(Proc))
+Terms.tla: error: Qedo cannot import `SetToBag` yet
+    = help: write what it means in another way
+
+BagUnion({SetToBag({1}), SetToBag({2})})
+Terms.tla: error: Qedo cannot import `SetToBag` yet
+    = help: write what it means in another way
+
+BagOfAll(LAMBDA e : e > 1, SetToBag({1, 2, 3}))
+Terms.tla: error: Qedo cannot import `BagOfAll` yet
+    = help: write what it means in another way
+
+SubBag(SetToBag({1}))
+Terms.tla: error: Qedo cannot import `SetToBag` yet
+    = help: write what it means in another way
+
+BagCardinality(SetToBag(Proc))
+Terms.tla: error: Qedo cannot import `SetToBag` yet
+    = help: write what it means in another way
+
+CopiesIn(1, <<3, 4>>)
+Terms.tla: error: Qedo cannot import `CopiesIn` yet
+    = help: write what it means in another way
+
+IF N > 2 THEN 1 ELSE "a"
+Terms.tla: error: Qedo has no type for values of several kinds yet
+  = help: a variable can only hold one kind of value for now, such as numbers or names
+
+IF N > 2 THEN <<1, 2>> ELSE <<"b", 1>>
+Terms.tla: error: Qedo has no type for values of several kinds yet
+  = help: a variable can only hold one kind of value for now, such as numbers or names
+
+IF N > 2 THEN <<1, 2>> ELSE <<1>>
+const N = 3
+var x119: list of int = [1, 2] if N > 2 else [1]
+
+IF N > 2 THEN <<>> ELSE <<1>>
+const N = 3
+var x120: list of int = [] if N > 2 else [1]
+
+IF N > 2 THEN <<>> ELSE [a |-> 1]
+Terms.tla: error: this may be a record or an empty list
+    = help: Qedo has no value that is both
+
+IF N > 2 THEN [a |-> 1] ELSE [a |-> "x"]
+Terms.tla: error: Qedo has no type for values of several kinds yet
+    = help: a variable can only hold one kind of value for now, such as numbers or names
+
+IF N > 2 THEN [a |-> 1] ELSE [b |-> 1]
+Terms.tla: error: Qedo has no type for values of several kinds yet
+  = help: a variable can only hold one kind of value for now, such as numbers or names
+
+IF N > 2 THEN [a |-> 1] ELSE a :> 1
+Terms.tla: error: Qedo has no type for functions with different keys yet
+  = help: a variable can only hold lists for now, or functions that all have the same keys, which have to be clear from the constants
+
+IF N > 2 THEN [i \in 1..2 |-> 0] ELSE <<"x", "y">>
+Terms.tla: error: Qedo has no type for values of several kinds yet
+  = help: a variable can only hold one kind of value for now, such as numbers or names
+
+IF N > 2 THEN {} ELSE <<>>
+Terms.tla: error: this may be a set or a function
+    = help: Qedo takes the empty set and the empty map as the same value, and TLA+ does not
+
+IF N > 2 THEN {1, 2} ELSE 1..3
+const N = 3
+var x127: set of int = {1, 2} if N > 2 else 1..3
+
+CASE N = 1 -> a [] N = 3 -> 5 [] OTHER -> TRUE
+Terms.tla: error: Qedo has no type for values of several kinds yet
+  = help: a variable can only hold one kind of value for now, such as numbers or names
+
+{<<1>>, 2 :> 1}
+Terms.tla: error: Qedo has no type for functions with different keys yet
+  = help: a variable can only hold lists for now, or functions that all have the same keys, which have to be clear from the constants
+
+{<<1, 2>>} \cup {[i \in 1..2 |-> i]}
+const N = 3
+var x130: set of map 1..2 to int = {{1: 1, 2: 2}} | {{i: i for i in 1..2}}
+
+{[a |-> 1]} \cup {[a |-> 2, b |-> 3]}
+Terms.tla: error: Qedo has no type for values of several kinds yet
+  = help: a variable can only hold one kind of value for now, such as numbers or names
+
+<<IF N > 2 THEN {} ELSE {1}, a>>
+const N = 3
+type Proc = a_2 | b_2 | c
+var x132: (set of int, Proc) = ({} if N > 2 else {1}, a_2)
+
+{Head(<<>>) : i \in {}}
+const N = 3
+var x133: set of int = {first([]) for i in {}}
+
+[i \in {} |-> Head(<<>>)]
+const N = 3
+var x134: list of int = []
+
+IF N > 2 THEN 1 ELSE {}[1]
+const N = 3
+var x135: int = 1 if N > 2 else no_value
+# ends the run with a mistake
+def no_value = first([])
+
+IF N > 2 THEN 1 ELSE Tail("abc")
+Terms.tla: error: Qedo has no values for what this may be
+    = help: text that is put together, `ToString`, `TLCGet` and the like cannot be imported
+
+Range(q)
+const N = 3
+var x137: set of int = Range(q)
+def Range(f: list of int) = {f[i - 1] for i in 1..len(f)}
+def q = [4, 5, 6] if N > 2 else []
+
+Range([a |-> "x"])
+const N = 3
+const X138_value = {x}
+const Names = {a}
+type A = { a: X138_value }
+var x138: set of X138_value = Range(A { a: x })
+def Range(f: A) = {f.a for i in {a}}
+
+Max({4, 6})
+const N = 3
+var x139: int = Max({4, 6})
+def Max(S: set of int) = choose i in S: all j in S: j <= i
+
+Twice(LAMBDA e : e + 1, 5)
+const N = 3
+var x140: int = Twice(5)
+def Twice(e: int) = e + 1 + 1
+
+Twice(LAMBDA e : <<e>>, 5)
+const N = 3
+var x141: list of list of int = Twice(5)
+def Twice(e: int) = [[e]]
+
+Ap(Range, q)
+const N = 3
+var x142: set of int = Ap(q)
+def Ap(e: list of int) = Range(e)
+def Range(f: list of int) = {f[i - 1] for i in 1..len(f)}
+def q = [4, 5, 6] if N > 2 else []
+
+Ap(Cardinality, {7})
+const N = 3
+var x143: int = Ap({7})
+def Ap(e: set of int) = len(e)
+
+Ap2(+, 2, 3)
+const N = 3
+var x144: int = Ap2(2, 3)
+def Ap2(e: int, f: int) = e + f
+
+Ap2(\cup, {2}, {a})
+Terms.tla: error: Qedo has no type for values of several kinds yet
+  = help: a variable can only hold one kind of value for now, such as numbers or names
+
+Fact[4]
+const N = 3
+var x146: int = Fact(4)
+# ends the run with a mistake
+def no_value = first([])
+def Fact(n_2: int) = (1 if n_2 == 0 else n_2 * Fact(n_2 - 1)) if n_2 in 0..4 else no_value
+
+Down[3]
+const N = 3
+var x147: list of int = Down(3)
+# ends the run with a mistake
+def no_value = first([])
+def Down(n_2: int) = (
+    ([] if n_2 == 0 else append(Down(n_2 - 1), n_2)) if n_2 in 0..3 else no_value
+)
+
+Sum({1, 2, 3})
+const N = 3
+var x148: int = Sum({1, 2, 3})
+def Sum(S: set of int) = 0 if S == {} else I(S) + Sum(S - {I(S)})
+def I(S: set of int) = Max(S)
+def Max(S: set of int) = choose i in S: all j in S: j <= i
+
+Rev(q)
+const N = 3
+var x149: list of int = Rev(q)
+def Rev(l: list of int) = [] if l == [] else append(Rev(rest(l)), first(l))
+def q = [4, 5, 6] if N > 2 else []
+
+Grow(3, <<>>)
+const N = 3
+var x150: list of int = Grow(3, [])
+def Grow(n_2: int, l: list of int) = l if n_2 == 0 else Grow(n_2 - 1, [n_2] + l)
+
+Even(4)
+const N = 3
+var x151: bool = Even(4)
+def Even(n_2: int) = true if n_2 == 0 else Odd(n_2 - 1)
+def Odd(n_2: int) = false if n_2 == 0 else Even(n_2 - 1)
+
+LET x == 5 f(y) == {x, y} IN f(a)
+Terms.tla: error: Qedo has no type for values of several kinds yet
+  = help: a variable can only hold one kind of value for now, such as numbers or names
+
+LET RECURSIVE g(_) g(n) == IF n = 0 THEN {} ELSE {n} \cup g(n - 1) IN g(3)
+const N = 3
+var x153: set of int = g(3)
+def g(n_2: int) = {} if n_2 == 0 else {n_2} | g(n_2 - 1)
+
+LET h[n \in 0..2] == IF n = 0 THEN a ELSE n IN h
+Terms.tla: error: Qedo has no type for values of several kinds yet
+  = help: a variable can only hold one kind of value for now, such as numbers or names
+
+{5} \cup {a}
+Terms.tla: error: Qedo has no type for values of several kinds yet
+  = help: a variable can only hold one kind of value for now, such as numbers or names
+
+(5 \in {})
+const N = 3
+var x156: bool = 5 in {}
+
+I!F(3)
+Terms.tla: error: Qedo has no type for values of several kinds yet
+  = help: a variable can only hold one kind of value for now, such as numbers or names
+
+Two(4)!F(3)
+const N = 3
+var x158: set of int = F(4, 3)
+def F(K: int, n_2: int) = {n_2, K}
+
+Outer(5)
+const N = 3
+const X159_value = {x}
+var x159: (int, (int, X159_value)) = Outer(5)
+def Outer(n_2: int) = Inner(Inner_2(x, n_2), n_2)
+def Inner(m: (int, X159_value), n_2: int) = (n_2, m)
+def Inner_2(m: X159_value, n_2: int) = (n_2, m)
+
+Deep(4)
+const N = 3
+const X160_value = {y}
+var x160: (int, X160_value, set of X160_value) = Deep(4)
+def Deep(n_2: int) = A(y, n_2)
+def A(m: X160_value, n_2: int) = B({m}, n_2, m)
+def B(k: set of X160_value, n_2: int, m: X160_value) = (n_2, m, k)
+
+Len(IF N > 2 THEN "abc" ELSE <<1>>)
+Terms.tla: error: this takes a text apart
+    = help: Qedo has no text, only names that stand for themselves
+
+BagUnion({})
+Terms.tla: error: Qedo cannot import `BagUnion` yet
+    = help: write what it means in another way
+
+(1..3000) \X (1..3000) \X {}
+const N = 3
+var x163: set of (int, int, int) = {
+    (a_3, a_4, a_5)
+    for a_3 in 1..3000
+    for a_4 in 1..3000
+    for a_5 in {}
+}
+
+Wrap(LAMBDA k : k, 3)
+Terms.tla: error: Qedo has no type for values of several kinds yet
+  = help: a variable can only hold one kind of value for now, such as numbers or names
+
+Times(LAMBDA k : <<k, a>>, 2)
+const N = 3
+type Proc = a_2 | b_2 | c
+var x165: set of (int, Proc) = Times(2)
+def Times(n_2: int) = {} if n_2 == 0 else {(n_2, a_2)} | Times(n_2 - 1)
+
+\b101
+const N = 3
+var x166: int = 5
+
+\o17
+const N = 3
+var x167: int = 15
+

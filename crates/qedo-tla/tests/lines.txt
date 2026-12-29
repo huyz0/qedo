@@ -1,0 +1,73 @@
+a = b /\ b < c /\ c # a
+a = b \/ (b < c /\ c # a) \/ ~(a = c)
+a = b => b = c
+a = b => (b = c => c = a)
+a + b * c - a < c + a + b
+a - (b - c) - (a + b)
+a * (b + c) * a
+(a..b) \subseteq (s \cup {a, b, c})
+{F(a, b, c)} = {a, b} \cup s
+{i \in s : i > a /\ i < b} = {a, b, c}
+~(a = b /\ c = a)
+~E(F(a, b, c))
+\A i \in s : \E j \in s : i + a < j + b
+\A i \in s : \A j \in s \ {a} : \A k \in {i, j} : i + a < j + b + k
+\E i, j \in s, k \in {a, b} : i + j = k
+IF a = b THEN b < c ELSE IF c = a THEN a < b ELSE c < b
+IF a = b /\ b = c THEN F(a, b, c) ELSE a
+CASE a = b -> a [] b = c -> b [] c = a -> c [] OTHER -> F(a, b, c)
+<<a, b, {c}>>
+<<a, <<b, c>>, {a, b}>>
+<<a, b>> \o <<c>>
+Append(<<a, b>>, c + F(a, b, c))
+[f |-> a, g |-> b]
+[f |-> {a, b, c}, g |-> F(a, b, c)]
+[f |-> F(a, b, c), g |-> {a, b, c}]
+[i \in s |-> i + a + b]
+[i \in s |-> [j \in s |-> i + j + a]]
+[i \in s |-> {a, b, c}]
+[i \in s |-> <<a, b, c>>]
+{i + a : i \in s \cup {a, b}}
+{i \in s \cup {a, b} : i > a + b}
+{<<i, j>> : i \in s, j \in s \cup {a}}
+F(a, b, c) + 1
+F(F(a, b, c), b, a + b)
+<<F(a, b, c), a>>
+<<{a, b, c}, a>>
+D(a, b)[c]
+D(a, b)[c] + 1
+D(F(a, b, c), b)[c]
+R(a, b).f
+R(F(a, b, c), b).f
+CHOOSE i \in s : i = a \/ i = b
+Cardinality({a, b, c})
+a \in {b, c, a + b}
+a + b \in s \cup {c}
+{a, b, c, 11, 12, 13, 14, 15, 16, 17}
+{a, b, c, 11, 12, 13, 14, 15, 16, 17, 18}
+<<a, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129>>
+{-a, a - 5, a + (-5), -(-a), -(a + b), a * (-3)}
+{a - b, -1, -2, -3, -4, -5, -6, -7, -8, -9, -10, -11, -12}
+(3 :> a + b @@ 4 :> F(a, b, c))
+{a :> <<a, b>>, a :> <<b, c>>}
+[i \in (s \cup {a, b}) \cup {F(a, b, c)} |-> i]
+{i \in s : i > a + b /\ i < F(a, b, c)}
+{i \in {a, b, c} \cup s : (i > a + b /\ i < c) \/ i = F(a, b, c)}
+{i + a : i \in {j \in s : j > a + b /\ j < c}}
+a..F(a, b, c)
+(a + b + c)..F(a, b, c)
+{(a + b)..c}
+<<a, IF a = b THEN b ELSE c>>
+<<IF a = b THEN F(a, b, c) ELSE c, a>>
+{IF a = b /\ b = c THEN a ELSE IF a = c THEN b + a ELSE c}
+<<IF E(a) THEN 1 ELSE 2, IF \A i \in s : i > a THEN 1 ELSE 2, a>>
+IF a = b THEN IF b = c THEN 1 ELSE a ELSE 3
+IF IF a = b THEN E(b) ELSE E(c) THEN 1 ELSE a
+{i + a : i \in (IF E(a) THEN s ELSE {c})}
+{i \in s : IF i = a THEN E(b) ELSE E(c)}
+{i \in s : i > a /\ \E j \in (IF E(b) THEN s ELSE {c}) : j = i}
+\A i \in (IF E(a) THEN s ELSE {b}), j \in (IF E(b) THEN s ELSE {c}) : i > j
+w
+<<w, a>>
+<<w>>
+~w

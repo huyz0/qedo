@@ -1,0 +1,623 @@
+([[a |-> <<1>>, b |-> {1}] EXCEPT !.a = <<2>>, !.b = {2}])
+const N = 3
+type A_b = { a: list of int, b: set of int }
+var x1: A_b = A_b { a: [2], b: {2} }
+
+([[a |-> {}, b |-> <<>>, c |-> 0] EXCEPT !.a = @ \cup {1}, !.c = 1, !.b = Append(@, 1)])
+const N = 3
+type A_b_c = { a: set of int, b: list of int, c: int }
+var x2: A_b_c = [
+    A_b_c { a: f.a | {1}, b: append(f.b, 1), c: 1 }
+    for f in [A_b_c { a: {}, b: [], c: 0 }]
+][0]
+
+([<<{1}, <<1>>>> EXCEPT ![1] = {2}, ![2] = <<3>>])
+const N = 3
+var x3: (set of int, list of int) = ({2}, [3])
+
+(Pow(30))
+const N = 3
+var x4: int = Pow(30)
+def Pow(n: int) = 1 if n == 0 else [h + 1 if h > 0 else h for h in [Pow(n - 1)]][0]
+
+(MaxS([i \in 1..30 |-> i % 7]))
+const N = 3
+var x5: int = MaxS({i: i mod 7 for i in 1..30})
+def MaxS(s: map 1..30 to int) = (
+    first([s[i] for i in 1..len(s)]) if len(s) == 1
+    else [
+        m if m > first([s[i] for i in 1..len(s)]) else first([s[i] for i in 1..len(s)])
+        for m in [MaxS_2(rest([s[i] for i in 1..len(s)]))]
+    ][0]
+)
+def MaxS_2(s: list of int) = (
+    first(s) if len(s) == 1
+    else [m if m > first(s) else first(s) for m in [MaxS_2(rest(s))]][0]
+)
+
+(Two([i \in 1..30 |-> i]))
+const N = 3
+var x6: list of int = Two({i: i for i in 1..30})
+def Two(s: map 1..30 to int) = (
+    [] if [s[i] for i in 1..len(s)] == []
+    else [
+        [m] + rest_ if m > 3 else rest_ + [first([s[i] for i in 1..len(s)])]
+        for rest_ in [Two_2(rest([s[i] for i in 1..len(s)]))]
+        for m in [len(rest_)]
+    ][0]
+)
+def Two_2(s: list of int) = (
+    [] if s == []
+    else [
+        [m] + rest_ if m > 3 else rest_ + [first(s)]
+        for rest_ in [Two_2(rest(s))]
+        for m in [len(rest_)]
+    ][0]
+)
+
+(Loopy(1..25))
+const N = 3
+var x7: set of int = Loopy(1..25)
+def Loopy(S: set of int) = (
+    {0} if S == {}
+    else [
+        {z for z in S if (all y in sub[0]: y <= z)} | {z for z in S if z == e(S)}
+        for sub in [[Loopy(S - {e(S)})] if len(S) > 0 else []]
+    ][0]
+)
+def e(S: set of int) = choose q in S: all w in S: q <= w
+
+(AndR(30))
+const N = 3
+var x8: bool = AndR(30)
+def AndR(n: int) = (
+    n > 0 implies n < 100 and [b_3 and (n == 7 or b_3) for b_3 in [AndR(n - 1)]][0]
+)
+
+(Cs(20))
+const N = 3
+var x9: int = Cs(20)
+def Cs(n: int) = (
+    1 if n == 0 else [c_3 + c_3 if n == 1 else c_3 - 1 + c_3 for c_3 in [Cs(n - 1)]][0]
+)
+
+(LET g[n \in 0..60] == IF n = 0 THEN 1 ELSE LET h == g[n-1] IN IF h > 0 THEN h + 1 ELSE h IN g[50])
+const N = 3
+var x10: int = g(50)
+# ends the run with a mistake
+def no_value = first([])
+def g(n: int) = (
+    (1 if n == 0 else [h + 1 if h > 0 else h for h in [g(n - 1)]][0]) if n in 0..60
+    else no_value
+)
+
+([val |-> 1, kids |-> <<[val |-> 2, kids |-> <<>>]>>])
+const N = 3
+type Kids_val = { kids: list of int, val: int }
+type Kids_val_2 = { kids: list of Kids_val, val: int }
+var x11: Kids_val_2 = Kids_val_2 { kids: [Kids_val { kids: [], val: 2 }], val: 1 }
+
+([l |-> {[l |-> {}]}])
+const N = 3
+type L = { l: set of int }
+type L_2 = { l: set of L }
+var x12: L_2 = L_2 { l: {L { l: {} }} }
+
+(<<[a |-> {}], [a |-> {[b |-> {}]}], [b |-> {[a |-> {}]}]>>)
+const N = 3
+type A = { a: set of B }
+type B = { b: set of int }
+type B_2 = { b: set of A }
+var x13: (A, A, B_2) = (A { a: {} }, A { a: {B { b: {} }} }, B_2 { b: {A { a: {} }} })
+
+(LET f == [i \in 1..30 |-> i] IN {[f EXCEPT ![k+0] = @ + 1, ![k+1] = @ + 1, ![k+2] = @ + 1][1] : k \in 1..2})
+const N = 3
+var x14: set of int = {
+    [
+        {
+            k_2: (
+                (
+                    (
+                        (f[k + 0] + 1 if k + 1 == k + 0 else f[k + 1]) + 1
+                        if k + 2 == k + 1
+                        else f[k + 0] + 1 if k + 2 == k + 0 else f[k + 2]
+                    )
+                    + 1
+                )
+                if k_2 == k + 2
+                else (f[k + 0] + 1 if k + 1 == k + 0 else f[k + 1]) + 1 if k_2 == k + 1
+                else f[k + 0] + 1 if k_2 == k + 0 else f[k_2]
+            )
+            for k_2 in keys(f)
+        }
+        for f in [F]
+    ][0][1]
+    for k in 1..2
+}
+def F = {i: i for i in 1..30}
+
+({1} \in (SUBSET (1..17) \ {{}}))
+const N = 3
+var x15: bool = all v in {{1}}: v subset of 1..17 and v != {}
+
+({1} \in {S \in SUBSET (1..60) : S # {}})
+const N = 3
+var x16: bool = all v in {{1}}: v subset of 1..60 and v != {}
+
+({{1,2}} \in SUBSET SUBSET (1..60))
+const N = 3
+var x17: bool = all v in {{{1, 2}}}: all x in v: x subset of 1..60
+
+(Append([i \in 1..19 |-> 1], 1) \in [1..20 -> 1..3])
+const N = 3
+var x18: bool = (
+    all v in {append([1 for i in 1..19], 1)}: (
+        1..len(v) == 1..20 and (all k in 1..len(v): v[k - 1] in 1..3)
+    )
+)
+
+([a |-> 1, b |-> 2] \in [{"a", "b"} -> 1..100000])
+const N = 3
+type Names = a | b
+type A_b = { a: int, b: int }
+var x19: bool = (
+    all v in {A_b { a: 1, b: 2 }}: all k in {a, b}: {a: v.a, b: v.b}[k] in 1..100000
+)
+
+(\A f \in {[i \in 1..15 |-> 1]} : f \in {g \in [1..15 -> 1..4] : g[1] = 1})
+const N = 3
+var x20: bool = (
+    all f in {[(t[1], t[2], t[3], t[4], t[5], t[6], t[7], t[8], t[9], t[10], t[11], t[12], t[13], t[14], t[15]) for t in [{i: 1 for i in 1..15}]][0]}: (
+        (all k in 1..15: f[k - 1] in 1..4) and f[0] == 1
+    )
+)
+
+(fi \in Nat \X Nat)
+const N = 3
+var x21: bool = all v in {fi}: v[1] >= 0 and v[2] >= 0
+def fi = {i: i for i in 1..2}
+
+(fl \in Nat \X Nat)
+const N = 3
+var x22: bool = all v in {fl}: 1..len(v) == {1, 2} and v[0] >= 0 and v[1] >= 0
+def fl = [1, 2]
+
+(<<1, 2, 3>> \in Nat \X Nat)
+const N = 3
+var x23: bool = all v in {(1, 2, 3)}: false
+
+(fl \in Nat \X Nat \X Nat)
+const N = 3
+var x24: bool = (
+    all v in {fl}: 1..len(v) == {1, 2, 3} and v[0] >= 0 and v[1] >= 0 and v[2] >= 0
+)
+def fl = [1, 2]
+
+([x \in {"a", "b"} |-> 1] \in [a : Nat, b : Nat])
+const N = 3
+type Names = a | b
+var x25: bool = all v in {{x: 1 for x in {a, b}}}: v[a] >= 0 and v[b] >= 0
+
+([x \in {"a", "c"} |-> 1] \in [a : Nat, b : Nat])
+const N = 3
+type Names = a | c
+var x26: bool = all v in {{x: 1 for x in {a, c}}}: false
+
+(Ap(\in, 1, Nat))
+const N = 3
+var x27: bool = 1 >= 0
+
+(Ap(\subseteq, {1}, Nat))
+const N = 3
+var x28: bool = all x in {1}: x >= 0
+
+(Ap(In1, 1, Nat))
+const N = 3
+var x29: bool = 1 >= 0
+
+(Ap1(LAMBDA S : 1 \in S, Nat))
+const N = 3
+var x30: bool = 1 >= 0
+
+(Ap1(LAMBDA S : \A z \in {1, -1} : z \in S, Nat))
+const N = 3
+var x31: bool = all z in {1, -1}: z >= 0
+
+(Sw(3, 4))
+const N = 3
+var x32: int = Sw(3, 4)
+def Sw(n: int, m: int) = (
+    m if n == 0
+    else [
+        a_2 + B(n, m) + a_2 if m > 9 else 0 if {n + w for w in {a_2}} == {} else a_2 + 1
+        for a_2 in [Sw(n - 1, m)]
+    ][0]
+)
+def B(n: int, m: int) = Sw(m, n - 1)
+
+(Sw(2, 11))
+const N = 3
+var x33: int = Sw(2, 11)
+def Sw(n: int, m: int) = (
+    m if n == 0
+    else [
+        a_2 + B(n, m) + a_2 if m > 9 else 0 if {n + w for w in {a_2}} == {} else a_2 + 1
+        for a_2 in [Sw(n - 1, m)]
+    ][0]
+)
+def B(n: int, m: int) = Sw(m, n - 1)
+
+(Hi(25))
+const N = 3
+var x34: set of int = Hi(25)
+def Hi(n: int) = (
+    {0} if n == 0 else [{z + 1 for z in h} | {z for z in S(n)} | h for h in [Hi(n - 1)]][0]
+)
+def S(n: int) = 1..n
+
+(Lo(1..25))
+const N = 3
+var x35: bool = Lo(1..25)
+def Lo(S: set of int) = (
+    S == {}
+    or [(all z in S: h[0] and z > 0) for h in [[Lo(S - {len(S)})] if len(S) > 0 else []]][0]
+)
+
+(Ex(1..25))
+const N = 3
+var x36: bool = Ex(1..25)
+def Ex(S: set of int) = (
+    S != {}
+    and [
+        (some z in S: h[0] or z == 1)
+        for h in [[Ex(S - {len(S)})] if len(S) > 0 else []]
+    ][0]
+)
+
+(Mp(1..25))
+const N = 3
+var x37: int = Mp(1..25)
+def Mp(S: set of int) = (
+    1 if len(S) == 1
+    else (
+        [{z: h[0] + z for z in S}[1] for h in [[Mp(S - {len(S)})] if len(S) > 0 else []]][0]
+    )
+)
+
+(Du(9))
+const N = 3
+var x38: int = Du(9)
+def Du(n: int) = (
+    1 if n == 0
+    else [
+        a_2 if c_3 > 100 else b_3 + (c_3 - a_2)
+        for a_2 in [Du(n - 1)]
+        for b_3 in [a_2 + 1]
+        for c_3 in [b_3 * b_3]
+    ][0]
+)
+
+(Or2(30))
+const N = 3
+var x39: bool = Or2(30)
+def Or2(n: int) = n == 0 or [h and h for h in [Or2(n - 1)]][0] or n == 99
+
+(Im(30))
+const N = 3
+var x40: bool = Im(30)
+def Im(n: int) = n != 0 implies [h implies h for h in [Im(n - 1)]][0]
+
+(Ch(25))
+const N = 3
+var x41: int = Ch(25)
+def Ch(n: int) = 0 if n == 0 else [(choose z in 0..50: z == h + 1) for h in [Ch(n - 1)]][0]
+
+(Lazy(-1))
+const N = 3
+var x42: int = Lazy(-1)
+def Lazy(n: int) = 0 if n < 0 else [h + h for h in [Pow(n)]][0]
+def Pow(n: int) = 1 if n == 0 else [h + 1 if h > 0 else h for h in [Pow(n - 1)]][0]
+
+(Lazy(5))
+const N = 3
+var x43: int = Lazy(5)
+def Lazy(n: int) = 0 if n < 0 else [h + h for h in [Pow(n)]][0]
+def Pow(n: int) = 1 if n == 0 else [h + 1 if h > 0 else h for h in [Pow(n - 1)]][0]
+
+({Lazy(z) : z \in {1, 2}})
+const N = 3
+var x44: set of int = {Lazy(z) for z in {1, 2}}
+def Lazy(n: int) = 0 if n < 0 else [h + h for h in [Pow(n)]][0]
+def Pow(n: int) = 1 if n == 0 else [h + 1 if h > 0 else h for h in [Pow(n - 1)]][0]
+
+(LET P == Pow(3) Q == P + 1 IN <<Q, P, Q>>)
+const N = 3
+var x45: (int, int, int) = [(Q, P, Q) for P in [Pow(3)] for Q in [P + 1]][0]
+def Pow(n: int) = 1 if n == 0 else [h + 1 if h > 0 else h for h in [Pow(n - 1)]][0]
+
+(LET P == Pow(3) IN [z \in 1..2 |-> IF z = 1 THEN P ELSE P + P])
+const N = 3
+var x46: map 1..2 to int = [{z: P if z == 1 else P + P for z in 1..2} for P in [Pow(3)]][0]
+def Pow(n: int) = 1 if n == 0 else [h + 1 if h > 0 else h for h in [Pow(n - 1)]][0]
+
+(LET P(z) == Pow(z) IN P(1) + P(1))
+const N = 3
+var x47: int = P(1) + P(1)
+def P(z: int) = Pow(z)
+def Pow(n: int) = 1 if n == 0 else [h + 1 if h > 0 else h for h in [Pow(n - 1)]][0]
+
+({1, 2} \in (SUBSET (1..30) \cap SUBSET {1, 2, 3}))
+const N = 3
+var x48: bool = all v in {{1, 2}}: v subset of 1..30 and v subset of {1, 2, 3}
+
+({1, 40} \in (SUBSET (1..30) \cup SUBSET {1, 40}))
+const N = 3
+var x49: bool = all v in {{1, 40}}: v subset of 1..30 or v subset of {1, 40}
+
+({{1}, {2}} \subseteq (SUBSET (1..30) \ {{}}))
+const N = 3
+var x50: bool = all x in {{1}, {2}}: x subset of 1..30 and x != {}
+
+({} \in (SUBSET (1..30) \ {{}}))
+const N = 3
+var x51: bool = all v in {{}}: v subset of 1..30 and v != {}
+
+(<<{1}, 2>> \in (SUBSET (1..30)) \X (1..5))
+const N = 3
+var x52: bool = all v in {({1}, 2)}: v[0] subset of 1..30 and v[1] in 1..5
+
+(\E f \in {fi, [i \in 1..2 |-> 5]} : f \in [1..2 -> 1..100000])
+const N = 3
+var x53: bool = some f in {fi, {i: 5 for i in 1..2}}: f in maps(1..2, 1..100000)
+def fi = {i: i for i in 1..2}
+
+([z \in 1..3 |-> z] \in [1..3 -> Nat])
+const N = 3
+var x54: bool = all v in {{z: z for z in 1..3}}: all k in keys(v): v[k] >= 0
+
+(fl \in [1..2 -> Nat])
+const N = 3
+var x55: bool = all v in {fl}: 1..len(v) == 1..2 and (all k in 1..len(v): v[k - 1] >= 0)
+def fl = [1, 2]
+
+(fl \in [1..3 -> Nat])
+const N = 3
+var x56: bool = all v in {fl}: 1..len(v) == 1..3 and (all k in 1..len(v): v[k - 1] >= 0)
+def fl = [1, 2]
+
+(fl \in [1..2 -> 1..100000])
+const N = 3
+var x57: bool = (
+    all v in {fl}: 1..len(v) == 1..2 and (all k in 1..len(v): v[k - 1] in 1..100000)
+)
+def fl = [1, 2]
+
+(<<1, 2>> \in [1..2 -> 1..100000])
+const N = 3
+var x58: bool = all v in {(1, 2)}: all k in 1..2: v[k - 1] in 1..100000
+
+(fl \in Seq(1..5))
+const N = 3
+var x59: bool = all v in {fl}: all x in v: x in 1..5
+def fl = [1, 2]
+
+(fi \in Seq(1..5))
+const N = 3
+var x60: bool = all v in {fi}: all x in values(v): x in 1..5
+def fi = {i: i for i in 1..2}
+
+(fi \in Nat \X {1})
+const N = 3
+var x61: bool = all v in {fi}: v[1] >= 0 and v[2] == 1
+def fi = {i: i for i in 1..2}
+
+([a |-> {1}, b |-> 2] \in [a : SUBSET (1..40), b : 1..5])
+const N = 3
+type A_b = { a: set of int, b: int }
+var x62: bool = all v in {A_b { a: {1}, b: 2 }}: v.a subset of 1..40 and v.b in 1..5
+
+([x \in {"a", "b"} |-> 1] \in [a : Nat, b : {5}])
+const N = 3
+type Names = a | b
+var x63: bool = all v in {{x: 1 for x in {a, b}}}: v[a] >= 0 and v[b] == 5
+
+([a |-> 1] \in [a : Nat, b : Nat])
+const N = 3
+type A = { a: int }
+var x64: bool = all v in {A { a: 1 }}: false
+
+(Ap(\notin, 1, Nat))
+const N = 3
+var x65: bool = not 1 >= 0
+
+(Ap(LAMBDA y, T : y \in T /\ y + 1 \in T, -1, Nat))
+const N = 3
+var x66: bool = -1 >= 0 and -1 + 1 >= 0
+
+(Ap(\in, 1, 1..3))
+const N = 3
+var x67: bool = Ap(1, 1..3)
+def Ap(a_2: int, b_3: set of int) = a_2 in b_3
+
+(Ap(\cup, {1}, {2}))
+const N = 3
+var x68: set of int = Ap({1}, {2})
+def Ap(a_2: set of int, b_3: set of int) = a_2 | b_3
+
+(Out(LAMBDA z : z \in Nat, -1))
+const N = 3
+var x69: bool = Out(-1)
+def Out(v: int) = v >= 0 or v + 1 >= 0
+
+(Out(LAMBDA z : In1(z, Nat3), 2))
+const N = 3
+var x70: bool = Out(2)
+def Out(v: int) = (v >= 0 and v < 3) or (v + 1 >= 0 and v + 1 < 3)
+
+([[a |-> 1, b |-> [c |-> 2, d |-> 3]] EXCEPT !.b.c = 5, !.a = @ + 1, !.b.d = @ + 2])
+const N = 3
+type A_b = { a: int, b: C_d }
+type C_d = { c: int, d: int }
+var x71: A_b = [
+    A_b { a: f.a + 1, b: [C_d { c: g.c, d: g.d + 2 } for g in [C_d { c: 5, d: f.b.d }]][0] }
+    for f in [A_b { a: 1, b: C_d { c: 2, d: 3 } }]
+][0]
+
+(LET k == Pow(1) IN [[i \in 1..3 |-> i] EXCEPT ![k] = 7, ![k + 1] = @ + 1, ![2] = @ * 5])
+const N = 3
+var x72: map 1..3 to int = [
+    {
+        k_2: (
+            (
+                (
+                    (7 if k[0] + 1 == k[0] else f[k[0] + 1]) + 1 if 2 == k[0] + 1
+                    else 7 if 2 == k[0] else f[2]
+                )
+                * 5
+            )
+            if k_2 == 2
+            else (7 if k[0] + 1 == k[0] else f[k[0] + 1]) + 1 if k_2 == k[0] + 1
+            else 7 if k_2 == k[0] else f[k_2]
+        )
+        for k_2 in keys(f)
+    }
+    for f in [{i: i for i in 1..3}]
+    for k in [[Pow(1)] if len(keys(f)) > 0 else []]
+][0]
+def Pow(n: int) = 1 if n == 0 else [h + 1 if h > 0 else h for h in [Pow(n - 1)]][0]
+
+(LET k == Pow(1) IN [[i \in 1..3 |-> <<i, i>>] EXCEPT ![k][1] = 7, ![2][k] = @ + 1, ![k][1] = @ + 1])
+const N = 3
+var x73: map 1..3 to (int, int) = [
+    {
+        k_2: (
+            [
+                (g[0] + 1, g[1])
+                for g in [
+                    (
+                        [
+                            (
+                                g[k[0] - 1] + 1 if 1 == k[0] else g[0],
+                                g[k[0] - 1] + 1 if 2 == k[0] else g[1]
+                            )
+                            for g in [(7, f[k[0]][1]) if 2 == k[0] else f[2]]
+                        ][0]
+                        if k[0] == 2
+                        else (7, f[k[0]][1])
+                    )
+                ]
+            ][0]
+            if k_2 == k[0]
+            else [
+                (
+                    g[k[0] - 1] + 1 if 1 == k[0] else g[0],
+                    g[k[0] - 1] + 1 if 2 == k[0] else g[1]
+                )
+                for g in [(7, f[k[0]][1]) if 2 == k[0] else f[2]]
+            ][0]
+            if k_2 == 2
+            else (7, f[k[0]][1]) if k_2 == k[0] else f[k_2]
+        )
+        for k_2 in keys(f)
+    }
+    for f in [{i: (i, i) for i in 1..3}]
+    for k in [[Pow(1)] if len(keys(f)) > 0 else []]
+][0]
+def Pow(n: int) = 1 if n == 0 else [h + 1 if h > 0 else h for h in [Pow(n - 1)]][0]
+
+(OrT(25))
+const N = 3
+var x74: (bool, bool) = OrT(25)
+def OrT(n: int) = (
+    [(n == 0 or not h[0], n == 0 or h[0]) for h in [[OrT(n - 1)[0]] if n != 0 else []]][0]
+)
+
+(<<Stop(0), Stop(1), Stop(2)>>)
+const N = 3
+var x75: (bool, bool, bool) = (Stop(0), Stop(1), Stop(2))
+def Stop(n: int) = (
+    some z in 0..1: z >= n or [h and (z == 1 or h) and z == 1 for h in [Stop(n - 1)]][0]
+)
+
+(Size(12, 1..15))
+const N = 3
+var x76: int = Size(12, 1..15)
+def Size(n: int, T: set of int) = (
+    len(T) if n == 0
+    else [
+        (h * k + k) mod 97 + p
+        for p in [Size(n - 1, T)]
+        for h in [Size(n - 1, {w for w in T if w != n})]
+        for k in [h + p]
+    ][0]
+)
+
+(Fg(2))
+const N = 3
+var x77: int = Fg(2)
+# ends the run with a mistake
+def no_value = first([])
+def Fg(n: int) = h(n) + h(n) * h(n)
+def h(n: int) = g(n, 3)
+def g(n: int, i: int) = (n if i == 0 else g(n, i - 1) + n) if i in 0..3 else no_value
+
+(LET f[i \in 1..3, j \in 1..2] == IF i = 1 THEN 10 * j ELSE f[i - 1, j] + i IN <<f[<<3, 2>>], f[2, 1]>>)
+const N = 3
+var x78: (int, int) = (f(3, 2), f(2, 1))
+# ends the run with a mistake
+def no_value = first([])
+def f(i: int, j: int) = (
+    (10 * j if i == 1 else f(i - 1, j) + i) if i in 1..3 and j in 1..2 else no_value
+)
+
+(LET f[p \in (1..3) \X (1..2)] == IF p[1] = 1 THEN 10 * p[2] ELSE f[p[1] - 1, p[2]] + p[1] IN <<f[<<3, 2>>], f[<<2, 1>>]>>)
+const N = 3
+var x79: (int, int) = (f((3, 2)), f((2, 1)))
+# ends the run with a mistake
+def no_value = first([])
+def f(p: (int, int)) = (
+    (10 * p[1] if p[0] == 1 else f((p[0] - 1, p[1])) + p[0])
+    if p[0] in 1..3 and p[1] in 1..2
+    else no_value
+)
+
+(LET r == First("a", 2) IN <<r[3] = "b", r[1] = "b">>)
+const N = 3
+type Names = a | b | c
+var x80: (bool, bool) = [(r[2] == b, r[0] == b) for r in [First(a, 2)]][0]
+def First(v: Names, n: int) = [] if n == 0 else Then(v, n)
+def Then(v: Names, n: int) = [v, c] + First(b, n - 1)
+
+(Args(4))
+const N = 3
+var x81: int = Args(4)
+def Args(n: int) = (
+    1 if n == 0
+    else [(a_2 * a_2 + h + h) mod 7 for h in [Args(n - 1)] for a_2 in [Args(n - 1)]][0]
+)
+
+(Above(3))
+const N = 3
+var x82: set of int = Above(3)
+def Above(n: int) = (
+    {5} if n == 0
+    else [
+        {i for i in s if i > 1 and h[0] != {i} and i not in h[0]}
+        for s in [Below(n)]
+        for h in [[Above(n - 1)] if (some i in s: i > 1) else []]
+    ][0]
+)
+def Below(n: int) = {0} if n == 0 else {n} | Below(n - 1)
+
+(Twice(3))
+const N = 3
+var x83: int = Twice(3)
+def Twice(n: int) = 1 if n == 0 else [F * F + F_2(2, n) for F in [Twice(n - 1) + 1]][0]
+def F_2(a_2: int, n: int) = Twice(n - 1) + a_2
+
+(Arms(4))
+const N = 3
+var x84: int = Arms(4)
+def Arms(n: int) = 1 if n == 0 else h(n) * 3 if n > 2 else h(n) + 1
+def h(n: int) = Arms(n - 1)
+

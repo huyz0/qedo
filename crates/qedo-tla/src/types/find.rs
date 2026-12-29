@@ -14,13 +14,15 @@ use std::collections::{BTreeMap, BinaryHeap, HashMap, HashSet};
 
 /// The terms to look at, each as often as needed.
 const MAX_WORK: usize = 2_000_000;
+/// A case that stands for whoever asks. It is always open, so that nothing looks at it.
+const ASKER: usize = 0;
 
 /// How many definitions may stand for each other until one is a variable.
 const MAX_USES: usize = 100;
 
 /// What a name means in a case.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-enum Meaning {
+pub enum Meaning {
     Value(TypeId),
     /// An operator, or an argument that is not read yet: the action that has it may give values
     /// to variables in it.
@@ -29,10 +31,10 @@ enum Meaning {
 
 /// A place in [`Find::terms`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-struct TermId(usize);
+pub struct TermId(usize);
 
 /// What names mean, in the order of the names.
-type Names = Rc<[(LocalId, Meaning)]>;
+pub type Names = Rc<[(LocalId, Meaning)]>;
 
 /// A term from another place, with what the names in it mean.
 #[derive(Clone)]
@@ -44,16 +46,16 @@ struct Outer<'a> {
 
 /// Where the terms of a case come from.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-struct Location {
-    file: FileId,
-    ring: Option<Ring>,
+pub struct Location {
+    pub file: FileId,
+    pub ring: Option<Ring>,
 }
 
 /// A definition that uses itself, maybe through others, is entered with some arguments. For all
 /// uses inside of it there is one case for each entry, whose arguments grow. With a new case for
 /// each list of arguments this might never end.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-struct Ring {
+pub struct Ring {
     ring: usize,
     entry: usize,
 }
@@ -94,7 +96,7 @@ struct Case {
     is_open: bool,
 }
 
-pub(super) struct Find<'a> {
+pub struct Find<'a> {
     spec: &'a Spec,
     pub kinds: Kinds,
     roots: Vec<&'a Part>,
@@ -124,7 +126,7 @@ pub(super) struct Find<'a> {
 }
 
 /// Something that ends the work.
-type Out<T> = std::result::Result<T, Box<Problem>>;
+pub type Out<T> = std::result::Result<T, Box<Problem>>;
 
 impl<'a> Find<'a> {
     pub fn new(spec: &'a Spec) -> Find<'a> {
@@ -135,6 +137,16 @@ impl<'a> Find<'a> {
                 rings[def] = spec.defs[def].recursive.then_some(ring);
             }
         }
+        let asker = Case {
+            what: What::Root(0),
+            mode: Mode::Value,
+            names: Rc::new([]),
+            ring: None,
+            found: NOTHING,
+            used_by: HashSet::new(),
+            is_waiting: false,
+            is_open: true,
+        };
         Find {
             spec,
             kinds: Kinds::default(),
@@ -149,7 +161,7 @@ impl<'a> Find<'a> {
             terms: Vec::new(),
             term_ids: HashMap::new(),
             ids: HashMap::new(),
-            cases: Vec::new(),
+            cases: vec![asker],
             waiting: BinaryHeap::new(),
             left: MAX_WORK,
             case: 0,
@@ -296,7 +308,7 @@ impl<'a> Find<'a> {
         Err(self.problem(body, message, help))
     }
 
-    fn problem(&self, term: &Term, message: &str, help: &str) -> Box<Problem> {
+    pub fn problem(&self, term: &Term, message: &str, help: &str) -> Box<Problem> {
         let file = &self.spec.files[self.place.file.at()];
         Box::new(Problem {
             file: format!("{}.tla", file.name),
@@ -318,6 +330,90 @@ impl<'a> Find<'a> {
         let case = &mut self.cases[id];
         case.used_by.insert(self.case);
         case.found
+    }
+
+    // --- questions ---
+
+    /// Answers a question about a term in the finished model, such as its type. `names` are those
+    /// around it.
+    pub fn ask<T>(
+        &mut self,
+        names: &[(LocalId, Meaning)],
+        place: Location,
+        term: &Term,
+        question: impl Fn(&mut Self) -> Out<T>,
+    ) -> Out<T> {
+        self.left = MAX_WORK;
+        loop {
+            self.case = ASKER;
+            self.needs.clear();
+            self.names = names.to_vec();
+            self.place = place;
+            let answer = question(self)?;
+            self.place = place;
+            if self.left == 0 {
+                let help = "very many ways to use its definitions would have to be looked at";
+                return Err(self.problem(term, "this model is too large for Qedo", help));
+            }
+            if self.needs.is_empty() {
+                return Ok(answer);
+            }
+            self.needs.clear();
+            self.work()?;
+        }
+    }
+
+    /// The case of a use of a definition with a text, with what its arguments are.
+    pub fn case_of(&mut self, term: &'a Term, def: DefId, args: &[Meaning]) -> Out<usize> {
+        let (names, place) = (self.names.clone(), self.place);
+        let id = self.case_for(term, def, args, &names, place, Mode::Value)?;
+        self.result(id);
+        Ok(id)
+    }
+
+    /// The names in a case with what they are, where it stands, and its type.
+    pub fn case(&self, id: usize) -> (Names, Location, TypeId) {
+        let case = &self.cases[id];
+        let file = match case.what {
+            What::Def(def) => self.spec.defs[def.at()].place.expect("it has a text").file,
+            _ => unreachable!("this is no definition"),
+        };
+        let ring = case.ring;
+        (case.names.clone(), Location { file, ring }, case.found)
+    }
+
+    /// An operator or an argument that is not read, from another place.
+    pub fn term(
+        &mut self,
+        term: &'a Term,
+        names: &[(LocalId, Meaning)],
+        place: Location,
+    ) -> TermId {
+        let names = seen(&self.free(term), names).into();
+        self.intern(Outer { term, names, place })
+    }
+
+    /// The names around a term that it uses.
+    pub fn names_around(&mut self, term: &'a Term) -> Vec<LocalId> {
+        self.free(term).iter().copied().collect()
+    }
+
+    /// The names around a definition of a `LET` that it uses.
+    pub fn names_around_def(&self, def: DefId) -> Vec<LocalId> {
+        let names = self.scope.around.get(&def);
+        names.into_iter().flatten().copied().collect()
+    }
+
+    /// The definition of a case.
+    pub fn def_of(&self, case: usize) -> DefId {
+        match self.cases[case].what {
+            What::Def(def) => def,
+            _ => unreachable!("this is no definition"),
+        }
+    }
+
+    pub fn names_of(&self, term: TermId) -> Names {
+        self.terms[term.0].names.clone()
     }
 
     // --- names ---
@@ -467,7 +563,7 @@ impl<'a> Find<'a> {
 
     // --- values ---
 
-    fn type_of(&mut self, term: &'a Term) -> Out<TypeId> {
+    pub fn type_of(&mut self, term: &'a Term) -> Out<TypeId> {
         let mut done = Vec::new();
         for part in row(term).into_iter().rev() {
             if self.left == 0 {
@@ -785,6 +881,21 @@ impl<'a> Find<'a> {
             }
             FlatBody::Standard(_) => return self.standard(&flat.name, args),
         }
+        let id = self.case_for(term, def, args, names, place, mode)?;
+        Ok(self.result(id))
+    }
+
+    /// The case of a definition with a text, for these arguments.
+    fn case_for(
+        &mut self,
+        term: &'a Term,
+        def: DefId,
+        args: &[Meaning],
+        names: &[(LocalId, Meaning)],
+        place: Location,
+        mode: Mode,
+    ) -> Out<usize> {
+        let flat = &self.spec.defs[def.at()];
         let mut own: Vec<_> = flat
             .params
             .iter()
@@ -807,7 +918,7 @@ impl<'a> Find<'a> {
         let ring = self.rings[def.at()];
         let inside = place.ring.filter(|own| Some(own.ring) == ring);
         let Some(Ring { entry, .. }) = inside else {
-            return Ok(self.one(Key::Case(What::Def(def), mode, own.into())));
+            return Ok(self.id(Key::Case(What::Def(def), mode, own.into()), None));
         };
         let own: Names = own.into();
         let id = self.id(Key::Inner(def, mode, entry), Some(own.clone()));
@@ -825,7 +936,7 @@ impl<'a> Find<'a> {
                 self.wait(id);
             }
         }
-        Ok(self.result(id))
+        Ok(id)
     }
 
     fn join_names(&mut self, a: &Names, b: &Names) -> Option<Names> {
@@ -1082,7 +1193,7 @@ impl<'a> Find<'a> {
     }
 }
 
-fn constant(value: &Value) -> Constant {
+pub fn constant(value: &Value) -> Constant {
     match value {
         Value::Bool(value) => Constant::Bool(*value),
         Value::Int(value) => Constant::Int((*value).into()),
@@ -1093,7 +1204,7 @@ fn constant(value: &Value) -> Constant {
 }
 
 /// `12`, `\b11`, `\o17` or `\hff`. Not `1.5`.
-fn number(text: &str) -> Option<i64> {
+pub fn number(text: &str) -> Option<i64> {
     let radix = match text.as_bytes() {
         [b'\\', b'b' | b'B', ..] => 2,
         [b'\\', b'o' | b'O', ..] => 8,

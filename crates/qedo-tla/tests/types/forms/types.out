@@ -1,0 +1,332 @@
+y1 = (<<L(1), L(TRUE), L("p"), L({1}), L({"p"}), L({{1}}), L({TRUE}), L(<<1>>), L(<<{1}>>), L(<<1, 2>>), L(<<1, {2}>>), L(<<1, 2, 3>>), L(lst), L(<<lst>>), L([k \in {5} |-> 1]), L([k \in {5} |-> {1}]), L([k \in {"p"} |-> 1]), L([k \in {{1}} |-> 1]), L([a |-> 1]), L([a |-> {1}]), L([c |-> 1]), L([a |-> 1, c |-> 1]), L([a |-> {1}, c |-> 1]), L({[a |-> 1], [c |-> 1]}), L({[a |-> 1], [d |-> 1]}), L({[a |-> 1], [c |-> TRUE]})>>)
+    <<1, TRUE, "p", set {1}, set {"p"}, set {{1}}, set {TRUE}, <<1>>, <<set {1}>>, <<1, 2>>, <<1, set {2}>>, <<1, 2, 3>>, list of (int), <<list of (int)>>, map {5} to (1), map {5} to (set {1}), [p: 1], map {{1}} to (1), [a: 1], [a: set {1}], [c: 1], [a: 1, c: 1], [a: set {1}, c: 1], set {("a" :> 1), ("c" :> 1)}, set {("a" :> 1), ("d" :> 1)}, set {("a" :> 1), ("c" :> TRUE)}>>
+y2 = (<<L(<<1, 2>>), L(<<1, 2, 3>>)>>)
+    <<<<1, 2>>, <<1, 2, 3>>>>
+y3 = (<<L(<<1, {2}>>), L(<<1, 2>>)>>)
+    <<<<1, set {2}>>, <<1, 2>>>>
+y4 = (<<L(<<{1}, 2>>), L(<<1, 2>>)>>)
+    <<<<set {1}, 2>>, <<1, 2>>>>
+y5 = (<<L([k \in {5} |-> 1]), L([k \in {5} |-> {1}])>>)
+    <<map {5} to (1), map {5} to (set {1})>>
+y6 = (<<L([k \in {5} |-> 1]), L([k \in {TRUE} |-> 1])>>)
+    <<map {5} to (1), map {TRUE} to (1)>>
+y7 = (<<L([a |-> 1]), L([c |-> 1])>>)
+    <<[a: 1], [c: 1]>>
+y8 = (<<L([a |-> 1]), L([a |-> {1}])>>)
+    <<[a: 1], [a: set {1}]>>
+y9 = (<<L({[a |-> 1], [c |-> 1]}), L({[a |-> 1]})>>)
+    <<set {("a" :> 1), ("c" :> 1)}, set {("a" :> 1)}>>
+y10 = (<<L({[a |-> 1], [c |-> 1]}), L({[a |-> 1], [c |-> {1}]})>>)
+    <<set {("a" :> 1), ("c" :> 1)}, set {("a" :> 1), ("c" :> {1})}>>
+y11 = (<<L({[a |-> 1], [c |-> 1]}), L({[a |-> 1], [d |-> 1]})>>)
+    <<set {("a" :> 1), ("c" :> 1)}, set {("a" :> 1), ("d" :> 1)}>>
+y12 = (<<L({1}), L({})>>)
+    <<set {1}, set {}>>
+y13 = (<<L([k \in {5} |-> {1}]), L([k \in {5} |-> {}])>>)
+    <<map {5} to (set {1}), map {5} to (set {})>>
+y14 = (<<L(<<1, {}>>), L(<<1, {2}>>)>>)
+    <<<<1, set {}>>, <<1, set {2}>>>>
+y15 = (<<L([a |-> 1]), L(<<1>>)>>)
+    <<[a: 1], <<1>>>>
+y16 = (<<L({1}), L(<<1>>)>>)
+    <<set {1}, <<1>>>>
+y17 = (<<L({1}), L([k \in {5} |-> 1])>>)
+    <<set {1}, map {5} to (1)>>
+y18 = (<<L(5), L({5})>>)
+    <<5, set {5}>>
+y19 = (<<L(lst), L(<<1, 2>>)>>)
+    <<list of (int), <<1, 2>>>>
+y20 = (<<L(two), L(lst)>>)
+    <<<<int, int>>, list of (int)>>
+y21 = (<<L([a |-> {1}, c |-> 1]), L([a |-> {}, c |-> 2])>>)
+    <<[a: set {1}, c: 1], [a: set {}, c: 2]>>
+y22 = (<<L([a |-> {1}, c |-> 1]), L([a |-> {}, c |-> {2}])>>)
+    <<[a: set {1}, c: 1], [a: set {}, c: set {2}]>>
+y23 = (~(~E1(N)))
+    bool
+y24 = (~(N \notin {3, 4}))
+    bool
+y25 = (~(N \notin {4, 5}))
+    bool
+y26 = ([i \in 0..1 |-> lst[i + 1]])
+    map {0, 1} to (int)
+y27 = ([i \in -1..0 |-> lst[i + 2]])
+    map {-1, 0} to (int)
+y28 = ([i \in -2..-1 |-> lst[i + 3]])
+    map {-2, -1} to (int)
+y29 = ([i \in 2..3 |-> lst[i - 1]])
+    map {2, 3} to (int)
+y30 = ([i \in 2..3 |-> lst[i - 2 + 1]])
+    map {2, 3} to (int)
+y31 = ([i \in 2..3 |-> lst[i - 3 + 2]])
+    map {2, 3} to (int)
+y32 = ([i \in 0..1 |-> lst[i + N - 2]])
+    map {0, 1} to (int)
+y33 = ([i \in 0..1 |-> lst[N + i - N + 1]])
+    map {0, 1} to (int)
+y34 = (Call(LAMBDA u : {z \in u : z > 1}, {1, 2} \cup {3}))
+    set of (int)
+y35 = (Call(LAMBDA u : {z + 1 : z \in u}, {1, 2} \cup {N}))
+    set of (int)
+y36 = (Call(LAMBDA u : {z \in {1, 2} : z \in u}, {1, 2} \cup {N}))
+    set of (int)
+y37 = ({abcdef + uvwxyz : <<abcdef, uvwxyz>> \in {<<1, 2>>}})
+    set of (3)
+y38 = ({abcde + uvwxyz : <<abcde, uvwxyz>> \in {<<1, 2>>}})
+    set of (3)
+y39 = ([i \in 1..2 |-> <<1, 5>>[i]])
+    map {1, 2} to (int)
+y40 = ([i \in 1..2 |-> <<{1}, {}>>[i]])
+    map {1, 2} to (set 1..n)
+y41 = ([i \in 1..2 |-> <<<<1, 2>>, lst>>[i]])
+    map {1, 2} to (list of (int))
+y42 = ([i \in 1..2 |-> <<<<1, 2>>, <<3, 4>>>>[i]])
+    map {1, 2} to (<<int, int>>)
+y43 = ({r.a : r \in {[a |-> 1], [a |-> 2, c |-> 3]}})
+    set of (int)
+y44 = ([[u \in BOOLEAN |-> 1] EXCEPT ![TRUE] = 2])
+    map {FALSE, TRUE} to (int)
+y45 = ([[u \in BOOLEAN |-> 1] EXCEPT ![TRUE] = 2, ![FALSE] = @ + 4])
+    map {FALSE, TRUE} to (int)
+y46 = (LET v == IF N = 3 THEN <<1, 2>> ELSE IF N = 4 THEN lst ELSE 1 IN v[1])
+    int
+y47 = (LET v == IF N = 3 THEN <<1, 2>> ELSE IF N = 4 THEN lst ELSE TRUE IN v[1])
+    int
+y48 = (LET v == IF N = 3 THEN <<1, 2>> ELSE IF N = 4 THEN lst ELSE "p" IN v[1])
+    int
+y49 = (LET v == IF N = 3 THEN <<1, 2>> ELSE IF N = 4 THEN lst ELSE {1} IN v[1])
+    int
+y50 = ((LET v == IF N = 3 THEN {<<1, 2>>} ELSE IF N = 4 THEN {lst} ELSE 1 IN Cardinality(v)))
+    int
+y51 = (<<<<1, 2>>, 3>> = <<lst, 3>>)
+    bool
+y52 = (tup = <<lst, 3>>)
+    bool
+y53 = (tup = <<two, 3>>)
+    bool
+y54 = (Append(IF N = 3 THEN <<1, 2>> ELSE <<3, 4>>, 5))
+    list of (int)
+y55 = (Append((CASE N = 3 -> <<1, 2>>), 3))
+    list of (int)
+y56 = (Append([k \in UNION {} |-> 1], 2))
+    list of (2)
+y57 = ({<<i, i + 1>> : i \in 1..2} \cup {lst})
+    set of (list of (int))
+y58 = (Fst({<<1, 2>>}) \cup {lst})
+    set of (list of (int))
+y59 = (Append(<<<<1, 2>>>>, lst))
+    list of (list of (int))
+y60 = (SubSeq(<<<<1, 2>>, <<3, 4>>>>, 2, 2) \o <<lst>>)
+    list of (list of (int))
+y61 = (Keep(<<<<1, 2>>, <<3, 4>>>>) \o <<lst>>)
+    list of (list of (int))
+y62 = (Append(Append(<<<<1, 2>>>>, <<3, 4>>), lst))
+    list of (list of (int))
+y63 = (<<lst>> \o SelectSeq(<<<<1, 2>>, <<3, 4>>>>, LAMBDA s : s[1] = 3))
+    list of (list of (int))
+y64 = (IF N = 3 THEN [k \in {5} |-> <<1, 2>>] ELSE [k \in {5} |-> lst])
+    map {5} to (list of (int))
+y65 = (IF N = 3 THEN [k \in {5} |-> <<k, 2>>] ELSE [k \in {5} |-> lst])
+    map {5} to (list of (int))
+y66 = ((IF N = 3 THEN (5 :> <<1, 2>>) ELSE (5 :> lst)))
+    map {5} to (list of (int))
+y67 = ((IF N = 3 THEN Keep([k \in {5} |-> <<1, 2>>]) ELSE [k \in {5} |-> lst]))
+    map {5} to (list of (int))
+y68 = (IF N = 3 THEN [a |-> <<1, 2>>] ELSE [a |-> lst])
+    [a: list of (int)]
+y69 = ({ab, [a |-> lst]})
+    set of ([a: list of (int)])
+y70 = ({ab, [a |-> two]})
+    set of ([a: <<int, int>>])
+y71 = (IF N = 3 THEN [k \in {{}} |-> 1] ELSE [k \in {{1}} |-> 1])
+    map some of (set 1..n) to (1)
+y72 = ({[k \in {<<1, 2>>} |-> 1], [k \in {two} |-> 2]})
+    set of (map some of (<<int, int>>) to (int))
+y73 = (None = TRUE)
+    bool
+y74 = (None = 1)
+    bool
+y75 = (1 = None)
+    bool
+y76 = (None = {1})
+    bool
+y77 = (None = <<1>>)
+    bool
+y78 = (None = [a |-> 1])
+    bool
+y79 = (None = "a")
+    bool
+y80 = (TRUE = None)
+    bool
+y81 = ({1} = None)
+    bool
+y82 = (<<1>> = None)
+    bool
+y83 = (None \in {1, 2})
+    bool
+y84 = (1 \in {None})
+    bool
+y85 = ({1} \in {None})
+    bool
+y86 = (None # {})
+    bool
+y87 = ((IF N = 3 THEN <<1>> ELSE 1) = <<2, 3>>)
+    bool
+y88 = ((IF N = 3 THEN <<1>> ELSE TRUE) = <<2, 3>>)
+    bool
+y89 = ((IF N = 3 THEN <<1>> ELSE {1}) = <<2, 3>>)
+    bool
+y90 = (<<1, 2>> = <<1, 2, 3>>)
+    bool
+y91 = (<<1, a>> = <<2, b>>)
+    bool
+y92 = (<<1, a>> = <<2, None>>)
+    bool
+y93 = (<<{a}, 1>> = <<{b}, 1>>)
+    bool
+y94 = (<<a, 1>> \in {<<b, 1>>, <<None, 2>>})
+    bool
+y95 = (<<a, 1>> \in {<<b, 1>>, <<a, 1, 2>>})
+    bool
+y96 = (<<a, 1>> \in {<<a, 1>>, <<b, 2>>})
+    bool
+y97 = (<<a, 1>> \in {<<a, N - 2>>, <<b, 2>>})
+    bool
+y98 = (Op2(\cap, {1, 2}, {2, 3}))
+    set {2}
+y99 = (Op2(\in, 1, {2, 3}))
+    bool
+y100 = (Op2(\subseteq, {2}, {2, 3}))
+    bool
+y101 = (Op2(\notin, 4, {2, 3}))
+    bool
+y102 = (FALSE /\ 1)
+    bool
+y103 = (TRUE \/ 1)
+    bool
+y104 = (FALSE => 1)
+    bool
+y105 = (Len(lst) \div 2)
+    int
+y106 = ((Len(lst) + 1) \div 2)
+    int
+y107 = ((Len(lst) * 3) \div 2)
+    int
+y108 = ((Len(lst) \div 1) \div 2)
+    int
+y109 = ((Len(lst) - 3) \div 2)
+    int
+y110 = ((N - 6) \div 2)
+    -2
+y111 = ((0 - Len(lst)) \div 3)
+    int
+y112 = ((-N) \div 2)
+    -2
+y113 = (N \div 2)
+    1
+y114 = (1 \notin Nat)
+    bool
+y115 = (-1 \notin Nat)
+    bool
+y116 = (N \notin STRING \cup {3})
+    bool
+y117 = ("p" \in STRING)
+    bool
+y118 = ("p" \in STRING \ {"q"})
+    bool
+y119 = ({"p"} \subseteq STRING)
+    bool
+y120 = ((IF N = 3 THEN {1, 2} ELSE {2, 3}) \cup {{} : i \in {}})
+    set of (int | set {})
+y121 = ([k \in {2, 5} |-> k])
+    map {2, 5} to (int)
+y122 = ([k \in {{1}, {2}} |-> k])
+    map {{1}, {2}} to (set of (int))
+y123 = (<<One(4), One(5)>>)
+    <<map {4} to (4), map {5} to (5)>>
+y124 = ({} \in {{}, {1}})
+    bool
+y125 = ((N = 3 /\ (N = 3 /\ (N = 3 /\ (N = 4 \/ N = 3)))))
+    bool
+y126 = (1 .. 3 \cup {5})
+    set {1, 2, 3, 5}
+y127 = (CHOOSE t \in {<<1, 2>>, <<3, 4>>} : t[1] = 3)
+    <<int, int>>
+y128 = ({t \in {<<1, 2>>, <<3, 4>>} : t = two})
+    set of (<<int, int>>)
+y129 = (UNION {{{1}}, {{}}})
+    set {{}, {1}}
+y130 = (UNION {{<<1, 2>>}, {lst}})
+    set of (list of (int))
+y131 = (DOMAIN (IF N = 3 THEN <<>> ELSE [k \in {5} |-> 1]))
+    set of (5)
+y132 = (DOMAIN (IF N = 4 THEN <<>> ELSE [k \in {5} |-> 1]))
+    set of (5)
+y133 = ([k \in {[a |-> 1], [a |-> 2]} |-> 3])
+    map {("a" :> 1), ("a" :> 2)} to (3)
+y134 = ([k \in {<<1, "p">>, <<2, "q">>} |-> 3])
+    map {(1 :> 1, 2 :> "p"), (1 :> 2, 2 :> "q")} to (3)
+y135 = ([k \in {[u \in {5} |-> 1]} |-> 3])
+    map {(5 :> 1)} to (3)
+y136 = (Hk([1..2 -> Nat]))
+    bool
+y137 = (Hk([1..2 -> 5..6]))
+    bool
+y138 = (Hs({z \in Nat : z < 9}))
+    bool
+y139 = ([a |-> L([a |-> {1}, c |-> 1])])
+    [a: [a: set {1}, c: 1]]
+y140 = (<<[a |-> <<1, {2}>>], [a |-> <<1, {}>>]>>)
+    <<[a: <<1, set {2}>>], [a: <<1, set {}>>]>>
+y141 = (<<[a |-> [k \in {5} |-> {1}]], [a |-> [k \in {5} |-> {}]]>>)
+    <<[a: map {5} to (set {1})], [a: map {5} to (set {})]>>
+y142 = (<<[a |-> <<1, 2>>], [a |-> <<1, {2}>>]>>)
+    <<[a: <<1, 2>>], [a: <<1, set {2}>>]>>
+y143 = (<<[a |-> <<1, 2>>], [a |-> <<{1}, 2>>]>>)
+    <<[a: <<1, 2>>], [a: <<set {1}, 2>>]>>
+y144 = (<<[a |-> [k \in {5} |-> 1]], [a |-> [k \in {5} |-> TRUE]]>>)
+    <<[a: map {5} to (1)], [a: map {5} to (TRUE)]>>
+y145 = (<<[a |-> [k \in {5} |-> 1]], [a |-> [k \in {TRUE} |-> 1]]>>)
+    <<[a: map {5} to (1)], [a: map {TRUE} to (1)]>>
+y146 = (<<[a |-> 1], [a |-> TRUE]>>)
+    <<[a: 1], [a: TRUE]>>
+y147 = (<<[a |-> 1], [a |-> {}]>>)
+    <<[a: 1], [a: set {}]>>
+y148 = (<<[a |-> <<>>], [a |-> <<1>>], [a |-> lst]>>)
+    <<[a: <<>>], [a: <<1>>], [a: list of (int)]>>
+y149 = (<<[a |-> [k \in {5} |-> 1]].a[5], [a |-> [k \in {TRUE} |-> 1]].a[TRUE]>>)
+    <<1, 1>>
+y150 = (<<[a |-> [k \in {5} |-> 1]].a[5], [a |-> [k \in {5} |-> TRUE]].a[5]>>)
+    <<1, TRUE>>
+y151 = (<<[a |-> [b |-> 1]].a.b, [a |-> [c |-> 1]].a.c>>)
+    <<1, 1>>
+y152 = (<<[a |-> [b |-> 1]].a.b, [a |-> [b |-> TRUE]].a.b>>)
+    <<1, TRUE>>
+y153 = ({SelectSeq(<<>>, LAMBDA k : TRUE), <<1>>})
+    set of (list of (1))
+y154 = ({SelectSeq(<<>>, LAMBDA k : TRUE), <<{1}>>})
+    set of (list of (set {1}))
+y155 = (<<[a |-> SelectSeq(<<>>, LAMBDA k : TRUE)], [a |-> <<{<<1, 2>>}>>]>>)
+    <<[a: list of (nothing)], [a: <<set {(1 :> 1, 2 :> 2)}>>]>>
+y156 = (IF N = 3 THEN SelectSeq(<<>>, LAMBDA k : TRUE) ELSE [k \in 1..2 |-> 1])
+    list of (1)
+y157 = (SelectSeq(<<>>, LAMBDA k : TRUE) = [k \in 1..2 |-> 1])
+    bool
+y158 = (SelectSeq(<<>>, LAMBDA k : TRUE) = <<1, TRUE>>)
+    bool
+y159 = (SelectSeq(<<>>, LAMBDA k : TRUE) = [k \in {5} |-> 1])
+    bool
+y160 = (SelectSeq(<<>>, LAMBDA k : TRUE) = [k \in (IF N = 3 THEN {} ELSE {5}) |-> 1])
+    bool
+y161 = (UNION {})
+    set {}
+y162 = (UNION {{}})
+    set {}
+y163 = (SUBSET {})
+    set {{}}
+y164 = (SUBSET {{}})
+    set {{}, {{}}}
+y165 = ([k \in (IF N = 3 THEN {"a"} ELSE {"b"}) |-> 1] \in [a : Nat])
+    bool
+y166 = ([k \in (IF N = 3 THEN {"b"} ELSE {"a"}) |-> 1] \in [a : Nat])
+    bool
