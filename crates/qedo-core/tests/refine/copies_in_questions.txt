@@ -360,7 +360,7 @@ actor Bo in Kid:
 expect "starts like simple.qed": (and (== h ana) (== (if true o none) none))
 expect "each step is a step of simple.qed": (always (or (or (and (== h (was h)) (== o (was o))) (some [me'1 in Kid] (some [z'2 in (call powerset Ids)] (and (in (was h) Ids) (and (== h (was h)) (== o (was o))))))) (some [me'3 in Bo] (and (some [me'4 in Kid] (some [z'5 in (call powerset Ids)] (and (== z'5 (set (was h) (. me'3 id))) (and (in (was h) Ids) true)))) (and (in ana Ids) (and (== h ana) (== o (was o))))))))
 -----
-error: simple.qed, line 9: `refines` does not support `enabled` with copies of an actor inside a value, for this detailed model
+error: simple.qed, line 9: `refines` does not support copies of an actor inside a value for a step, with this detailed model
  --> 6:9
   |
 6 | refines "simple.qed" where:
@@ -412,7 +412,7 @@ actor Bo in Kid:
 expect "starts like simple.qed": (and (== h ana) (== (if true o none) none))
 expect "each step is a step of simple.qed": (always (or (or (and (== h (was h)) (== o (was o))) (some [me'1 in Kid] (some [z'4 in (joined (set-for (set-for (tuple t'2 t'3) [t'3 in Bo]) [t'2 in Kid]))] (and (in (was h) Ids) (and (== h (was h)) (== o (was o))))))) (some [me'5 in Bo] (and (some [me'6 in Kid] (some [z'9 in (joined (set-for (set-for (tuple t'7 t'8) [t'8 in Bo]) [t'7 in Kid]))] (and (== z'9 (tuple (was h) me'5)) (and (in (was h) Ids) true)))) (and (in ana Ids) (and (== h ana) (== o (was o))))))))
 -----
-error: simple.qed, line 9: `refines` does not support `enabled` with copies of an actor inside a value, for this detailed model
+error: simple.qed, line 9: `refines` does not support copies of an actor inside a value for a step, with this detailed model
  --> 6:9
   |
 6 | refines "simple.qed" where:
