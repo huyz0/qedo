@@ -1017,6 +1017,10 @@ impl Look<'_, '_> {
                 }
                 "SUBSET" if self.what == Sets::Large => true,
                 "SUBSET" => self.is(&args[0]),
+                "UNION" => match &*args[0].kind {
+                    TermKind::Set(sets) => sets.iter().any(|set| self.is(set)),
+                    _ => false,
+                },
                 _ => false,
             },
             TermKind::Product(_) | TermKind::Records(_) | TermKind::Functions(..)

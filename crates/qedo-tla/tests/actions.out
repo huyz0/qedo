@@ -1163,3 +1163,650 @@ expect "Either": always ((some new_x in 1..x: true) or x == 9) == (x > 0)
 
     deadlock off
 =====
+\* TLC: 1575 states
+EXTENDS Integers, FiniteSets
+CONSTANTS A, None
+VARIABLES msgs, bal, val
+Message == [type : {"1a"}, bal : 0..1]
+             \cup [type : {"1b"}, acc : A, mval : {5, 6} \cup {None}]
+             \cup [type : {"2a", "2c"}, bal : 0..1, val : {5, 6}]
+TypeOK == /\ msgs \subseteq Message
+          /\ bal \in 0..1 \cup {None}
+          /\ val \in [A -> {5, 6} \cup {None}]
+Init == msgs = {} /\ bal = None /\ val = [a \in A |-> None]
+Send(m) == msgs' = msgs \cup {m}
+Start(b) == bal = None /\ bal' = b /\ Send([type |-> "1a", bal |-> b]) /\ UNCHANGED val
+Answer(a) == /\ \E m \in msgs : m.type = "1a"
+             /\ Send([type |-> "1b", acc |-> a, mval |-> val[a]])
+             /\ UNCHANGED <<bal, val>>
+Ask(t) == /\ bal # None
+          /\ \A a \in A : \E m \in msgs : m.type = "1b" /\ m.acc = a
+          /\ \E v \in {5, 6} : Send([type |-> t, bal |-> bal, val |-> v])
+          /\ UNCHANGED <<bal, val>>
+Take(a) == /\ \E m \in msgs : m.type \in {"2a", "2c"} /\ val' = [val EXCEPT ![a] = m.val]
+           /\ UNCHANGED <<msgs, bal>>
+Next == \/ \E b \in 0..1 : Start(b)
+        \/ \E a \in A : Answer(a) \/ Take(a)
+        \/ \E t \in {"2a", "2c"} : Ask(t)
+Few == Cardinality(msgs) < 12
+\* cfg
+CONSTANTS A = {a1, a2} None = None
+INIT Init
+NEXT Next
+INVARIANTS TypeOK Few
+CHECK_DEADLOCK FALSE
+-----
+type A = a1 | a2
+const Bal_value = {None}
+type Msgs_value = n2a | n2c | n1a | n1b
+type Acc_mval_type = { acc: A, mval: int or Bal_value, type_: Msgs_value }
+type Bal_type = { bal: int, type_: Msgs_value }
+type Bal_type_val = { bal: int or Bal_value, type_: Msgs_value, val: int }
+
+var msgs: set of Acc_mval_type or Bal_type or Bal_type_val = {}
+var bal: int or Bal_value = None
+var val: map A to int or Bal_value = {a: None for a in A}
+
+def M(b: int) = Bal_type { bal: b, type_: n1a }
+
+def m_2(a: A) = Acc_mval_type { acc: a, mval: val[a], type_: n1b }
+
+def m_3(t: Msgs_value, v: int) = Bal_type_val { bal: bal, type_: t, val: v }
+
+action Send(b: 0..1) (unfair):
+    when bal == None
+    bal = b
+    msgs = msgs | {M(b)}
+
+action Send_2(a: A) (unfair):
+    when some m in msgs: m.type_ == n1a
+    msgs = msgs | {m_2(a)}
+
+action Take(a: A) (unfair):
+    pick m from msgs
+    when m.type_ in {n2a, n2c}
+    val[a] = m.val
+
+action Send_3 (unfair):
+    pick t from {n2a, n2c}
+    when bal != None
+    when all a in A: some m in msgs: m.type_ == n1b and m.acc == a
+    pick v from {5, 6}
+    msgs = msgs | {m_3(t, v)}
+
+expect "TypeOK": always (
+    (
+        all x in msgs: (
+            x.acc in A and x.mval in {5, 6} | {None} if x.type_ == n1b
+            else x.bal in 0..1 if x.type_ == n1a
+            else x.type_ in {n2a, n2c} and x.bal in 0..1 and x.val in {5, 6}
+        )
+    )
+    and bal in (0..1) | {None}
+    and val in maps(A, {5, 6} | {None})
+)
+
+expect "Few": always len(msgs) < 12
+
+    deadlock off
+=====
+\* TLC: 11 states
+EXTENDS Integers
+CONSTANTS N, M
+VARIABLES x, seen
+Values == {N, M} \cup 0..2
+Init == x = N /\ seen = <<>>
+Count == x \in 0..1 /\ x' = x + 1 /\ UNCHANGED seen
+Start == x \notin Nat /\ x' = 0 /\ seen' = <<x>>
+Back == x \in {2} /\ x' \in {N, M} /\ UNCHANGED seen
+Next == Count \/ Start \/ Back
+TypeOK == x \in Values /\ (seen = <<>> \/ seen[1] \in {N, M})
+Not == x \in {M} => seen # <<>>
+\* cfg
+CONSTANTS N = N M = M
+INIT Init
+NEXT Next
+INVARIANTS TypeOK Not
+-----
+type X_value = N | M
+
+var x: int or X_value = N
+var seen: list of int or X_value = []
+
+def Values = {N, M} | (0..2)
+
+action Count (unfair):
+    when x in 0..1
+    x += 1
+
+action Start (unfair):
+    when not (x not in {M, N} and x >= 0)
+    seen = [x]
+    x = 0
+
+action Back (unfair):
+    when x == 2
+    pick new_x from {N, M}
+    x = new_x
+
+expect "TypeOK": always x in Values and (seen == [] or seen[0] in {N, M})
+
+expect "Not": always x == M implies seen != []
+
+=====
+\* TLC: 94 states
+EXTENDS Integers, Sequences
+CONSTANTS N
+VARIABLES r, s
+A == [k : {"a", "b"}, v : 0..1]
+B == [k : {"c"}, w : BOOLEAN]
+C == [k : {"d"}]
+Init == r \in B /\ s = {}
+Turn == \/ r \in A /\ r' = [k |-> "c", w |-> r.v = 1]
+        \/ r \in B /\ \E k \in {"a", "b"} : r' = [k |-> k, v |-> IF r.w THEN 0 ELSE 1]
+        \/ r \notin A \cup B /\ r' \in B
+        \/ r.k = "b" /\ r' = [k |-> "d"]
+Next == Turn /\ s' = (s \cup {r}) \ C
+TypeOK == r \in A \cup B \cup C /\ s \subseteq A \cup B
+\* cfg
+CONSTANTS N = N
+INIT Init
+NEXT Next
+INVARIANTS TypeOK
+-----
+type R_value = a | b | c | d
+type K = { k: R_value }
+type K_v = { k: R_value, v: int }
+type K_w = { k: R_value, w: bool }
+
+var r: K or K_v or K_w = any of B
+var s: set of K or K_v or K_w = {}
+
+def B = {K_w { k: k, w: w } for k in {c} for w in {false, true}}
+
+def C = {K { k: k } for k in {d}}
+
+action Turn (unfair):
+    when r.k != d and r.k in {a, b} and r.v in 0..1
+    s = s | {r} - C
+    r = K_w { k: c, w: r.v == 1 }
+
+action Turn_2 (unfair):
+    when r.k != d and r.k not in {a, b} and r.k == c
+    pick k from {a, b}
+    s = s | {r} - C
+    r = K_v { k: k, v: 0 if r.w else 1 }
+
+action Turn_3 (unfair):
+    when not (r.k != d and (r.v in 0..1 if r.k in {a, b} else r.k == c))
+    pick new_r from B
+    s = s | {r} - C
+    r = new_r
+
+action Turn_4 (unfair):
+    when r.k == b
+    s = s | {r} - C
+    r = K { k: d }
+
+expect "TypeOK": always (
+    (r.k == d or (r.v in 0..1 if r.k in {a, b} else r.k == c))
+    and (all x in s: x.k != d and (x.v in 0..1 if x.k in {a, b} else x.k == c))
+)
+
+=====
+\* TLC: 46 states
+EXTENDS Integers, Sequences
+CONSTANTS None
+VARIABLES f, s
+Init == f = [i \in 0..1 |-> None] /\ s = <<>>
+Put == \E i \in 0..1, v \in {0, 3, 7} : f' = [f EXCEPT ![i] = v] /\ s' = <<v>>
+Take == \E i \in DOMAIN f : f[i] # None /\ f' = [f EXCEPT ![i] = None] /\ s' = s \o s /\ Len(s) < 3
+Next == Put \/ Take
+TypeOK == /\ f \in UNION {[0..1 -> Nat \cup {None}]}
+          /\ Len(s) \in UNION {{0, n, n * 2} : n \in 1..2}
+          /\ s \in Seq(UNION {Nat \cup {None}})
+          /\ s \notin UNION {[1..5 -> UNION {Int}]}
+          /\ f[0] = None => f[0] \notin UNION {Nat}
+          /\ s \notin UNION {}
+\* cfg
+CONSTANTS None = None
+INIT Init
+NEXT Next
+INVARIANTS TypeOK
+-----
+const F_value = {None}
+
+var f: map 0..1 to int or F_value = {i: None for i in 0..1}
+var s: list of int = []
+
+action Put(i: 0..1) (unfair):
+    pick v from {0, 3, 7}
+    f[i] = v
+    s = [v]
+
+action Take (unfair):
+    pick i from keys(f)
+    when f[i] != None
+    when len(s) < 3
+    f[i] = None
+    s = s + s
+
+expect "TypeOK": always (
+    (all k in keys(f): f[k] == None or f[k] >= 0)
+    and len(s) in {x for n in 1..2 for x in {0, n, n * 2}}
+    and (all x in s: x >= 0)
+    and 1..len(s) != 1..5
+    and (f[0] == None implies not (f[0] != None and f[0] >= 0))
+    and s not in {}
+)
+
+=====
+\* TLC: 6 states
+\* Kinds of records that have the same `st` after a step. The smaller one is known by its fields.
+EXTENDS Integers, Sequences
+CONSTANTS N
+VARIABLES job, log
+Init == job = [st |-> "idle"] /\ log = N
+Next == \/ job.st = "idle" /\ job' = [st |-> "run", n |-> 0] /\ log' = IF log = N THEN <<1>> ELSE log
+        \/ job.st = "run" /\ job' = [job EXCEPT !.st = "done"] /\ log' = Append(log, 2)
+        \/ job.st = "done" /\ Len(log) < 3 /\ job' = [st |-> "idle"] /\ log' = log
+Fields == /\ "n" \in DOMAIN job => job.n = 0
+          /\ job \in [st : {"idle"}] \cup [st : {"run", "done"}, n : Nat]
+          /\ log # N => Len(log) < 4 /\ Head(log) = 1
+\* cfg
+CONSTANTS N = N
+INIT Init
+NEXT Next
+INVARIANTS Fields
+CHECK_DEADLOCK FALSE
+-----
+type Job_value = idle | run | done
+const Log_value = {N}
+type Names = st_name | n
+type N_st = { n: int, st: Job_value }
+type St = { st: Job_value }
+
+var job: N_st or St = St { st: idle }
+var log: Log_value or (list of int) = N
+
+action Next (unfair):
+    when job.st == idle
+    job = N_st { n: 0, st: run }
+    log = [1] if log == N else log
+
+action Next_2 (unfair):
+    when job.st == run
+    job = (
+        St { st: done } if job.st in {done, idle} and job == St { st: job.st }
+        else N_st { n: job.n, st: done }
+    )
+    log = append(log, 2)
+
+action Next_3 (unfair):
+    when job.st == done
+    when len(log) < 3
+    job = St { st: idle }
+
+expect "Fields": always (
+    (
+        (
+            n
+            in (
+                {st_name} if job.st in {done, idle} and job == St { st: job.st }
+                else {n, st_name}
+            )
+        )
+        implies job.n == 0
+    )
+    and (
+        job.st == idle if job.st in {done, idle} and job == St { st: job.st }
+        else job.st in {run, done} and job.n >= 0
+    )
+    and (log != N implies len(log) < 4 and first(log) == 1)
+)
+
+    deadlock off
+=====
+\* TLC: 12 states
+\* No field says which kind of record it is.
+EXTENDS Integers, Sequences
+CONSTANTS N, M
+VARIABLES x
+Init == x \in {[a |-> 0, on |-> TRUE, s |-> {1}, v |-> N, q |-> <<>>, f |-> [i \in {N, M} |-> 0]], [a |-> 0, on |-> TRUE, s |-> {1}, v |-> M, q |-> <<>>, f |-> [i \in {N, M} |-> 0]],
+               [a |-> 1, on |-> FALSE, s |-> {2}, v |-> N, n |-> 5, q |-> <<>>, f |-> [i \in {N, M} |-> 1]]}
+Next == \/ x' = [x EXCEPT !.a = 3]
+        \/ x.v # M /\ x' = [x EXCEPT !.v = 7]
+        \/ "n" \in DOMAIN x /\ x.a = 3 /\ x' = [x EXCEPT !.n = 6, !.q = Append(@, 1)] /\ x.q = <<>>
+Fields == /\ x \in [a : {0, 3}, on : BOOLEAN, s : SUBSET Nat, v : Nat \cup {N, M}, q : Seq(Nat), f : [{N, M} -> Nat]]
+                 \cup [a : {1, 3}, on : BOOLEAN, s : SUBSET Nat, v : Nat \cup {N}, n : Nat, q : Seq(Nat), f : [{N, M} -> Nat]]
+          /\ x.on = ("n" \notin DOMAIN x)
+\* cfg
+CONSTANTS N = N M = M
+INIT Init
+NEXT Next
+INVARIANTS Fields
+-----
+type X_value = N | M
+type Names = a_name | f_name | on_name | q_name | s_name | v_name | n
+type A_f_n_on_q_s_v = { a: int, f: map X_value to int, n: int, on_: bool, q: list of int, s: set of int, v: X_value }
+type A_f_n_on_q_s_v_2 = { a: int, f: map X_value to int, n: int, on_: bool, q: list of int, s: set of int, v: int or X_value }
+type A_f_n_on_q_s_v_3 = { a: int, f: map X_value to int, n: int, on_: bool, q: list of int, s: set of int, v: int }
+type A_f_on_q_s_v = { a: int, f: map X_value to int, on_: bool, q: list of int, s: set of int, v: X_value }
+type A_f_on_q_s_v_2 = { a: int, f: map X_value to int, on_: bool, q: list of int, s: set of int, v: int or X_value }
+type A_f_on_q_s_v_3 = { a: int, f: map X_value to int, on_: bool, q: list of int, s: set of int, v: int }
+
+var x: A_f_n_on_q_s_v_2 or A_f_on_q_s_v_2 = any of {
+    A_f_on_q_s_v { a: 0, f: {i: 0 for i in {N, M}}, on_: true, q: [], s: {1}, v: N },
+    A_f_on_q_s_v { a: 0, f: {i: 0 for i in {N, M}}, on_: true, q: [], s: {1}, v: M },
+    A_f_n_on_q_s_v {
+        a: 1,
+        f: {i: 1 for i in {N, M}},
+        n: 5,
+        on_: false,
+        q: [],
+        s: {2},
+        v: N
+    }
+}
+
+action Next (unfair):
+    x = (
+        A_f_on_q_s_v_2 { a: 3, f: x.f, on_: x.on_, q: x.q, s: x.s, v: x.v }
+        if x == A_f_on_q_s_v_2 { a: x.a, f: x.f, on_: x.on_, q: x.q, s: x.s, v: x.v }
+        else A_f_n_on_q_s_v_2 { a: 3, f: x.f, n: x.n, on_: x.on_, q: x.q, s: x.s, v: x.v }
+    )
+
+action Next_2 (unfair):
+    when x.v != M
+    x = (
+        A_f_on_q_s_v_3 { a: x.a, f: x.f, on_: x.on_, q: x.q, s: x.s, v: 7 }
+        if x == A_f_on_q_s_v_2 { a: x.a, f: x.f, on_: x.on_, q: x.q, s: x.s, v: x.v }
+        else A_f_n_on_q_s_v_3 { a: x.a, f: x.f, n: x.n, on_: x.on_, q: x.q, s: x.s, v: 7 }
+    )
+
+action Next_3 (unfair):
+    when (
+        n
+        in (
+            {a_name, f_name, on_name, q_name, s_name, v_name}
+            if x == A_f_on_q_s_v_2 { a: x.a, f: x.f, on_: x.on_, q: x.q, s: x.s, v: x.v }
+            else {a_name, f_name, n, on_name, q_name, s_name, v_name}
+        )
+    )
+    when x.a == 3
+    when x.q == []
+    x = (
+        A_f_on_q_s_v_2 { a: x.a, f: x.f, on_: x.on_, q: append(x.q, 1), s: x.s, v: x.v }
+        if x == A_f_on_q_s_v_2 { a: x.a, f: x.f, on_: x.on_, q: x.q, s: x.s, v: x.v }
+        else A_f_n_on_q_s_v_2 {
+            a: x.a,
+            f: x.f,
+            n: 6,
+            on_: x.on_,
+            q: append(x.q, 1),
+            s: x.s,
+            v: x.v
+        }
+    )
+
+expect "Fields": always (
+    (
+        (
+            x.a in {0, 3}
+            and (all x_2 in x.s: x_2 >= 0)
+            and (x.v in {N, M} if x.v in {M, N} else x.v >= 0)
+            and (all x_2 in x.q: x_2 >= 0)
+            and (all k in keys(x.f): x.f[k] >= 0)
+        )
+        if x == A_f_on_q_s_v_2 { a: x.a, f: x.f, on_: x.on_, q: x.q, s: x.s, v: x.v }
+        else (
+            x.a in {1, 3}
+            and (all x_2 in x.s: x_2 >= 0)
+            and (x.v == N or x.v >= 0)
+            and x.n >= 0
+            and (all x_2 in x.q: x_2 >= 0)
+            and (all k in keys(x.f): x.f[k] >= 0)
+        )
+    )
+    and (
+        x.on_
+        == (
+            n
+            not in (
+                {a_name, f_name, on_name, q_name, s_name, v_name}
+                if (
+                    x == A_f_on_q_s_v_2 {
+                        a: x.a,
+                        f: x.f,
+                        on_: x.on_,
+                        q: x.q,
+                        s: x.s,
+                        v: x.v
+                    }
+                )
+                else {a_name, f_name, n, on_name, q_name, s_name, v_name}
+            )
+        )
+    )
+)
+
+=====
+\* TLC: 32 states
+\* `val` is something else in each kind of message.
+EXTENDS Integers, FiniteSets
+CONSTANTS N
+VARIABLES msgs, got
+Init == msgs = {} /\ got = {}
+Next == \/ \E v \in {N, 1} : msgs' = msgs \cup {[type |-> "1b", val |-> v, mbal |-> 0]} /\ got' = got
+        \/ msgs' = msgs \cup {[type |-> "2a", val |-> 5]} /\ got' = got
+        \/ msgs' = msgs \cup {[type |-> "all", val |-> {7}, on |-> TRUE]} /\ got' = got
+        \/ \E m \in msgs : m.type = "2a" /\ got' = {m.val} /\ msgs' = {}
+Big == \A m \in msgs : /\ m.type = "2a" => m.val > 4
+                       /\ m.type = "1b" => m.val \in {N, 1}
+                       /\ m.type = "all" => 7 \in m.val
+\* cfg
+CONSTANTS N = N
+INIT Init
+NEXT Next
+INVARIANTS Big
+-----
+type Msgs_value = n1b | n2a | all_
+const Got_value = {N}
+type Mbal_type_val = { mbal: int, type_: Msgs_value, val: int or Got_value }
+type On_type_val = { on_: bool, type_: Msgs_value, val: set of int }
+type Type_val = { type_: Msgs_value, val: int }
+
+var msgs: set of Mbal_type_val or On_type_val or Type_val = {}
+var got: set of int or Got_value or (set of int) = {}
+
+action Next (unfair):
+    pick v from {N, 1}
+    msgs = msgs | {Mbal_type_val { mbal: 0, type_: n1b, val: v }}
+
+action Next_2 (unfair):
+    msgs = msgs | {Type_val { type_: n2a, val: 5 }}
+
+action Next_3 (unfair):
+    msgs = msgs | {On_type_val { on_: true, type_: all_, val: {7} }}
+
+action Next_4 (unfair):
+    pick m from msgs
+    when m.type_ == n2a
+    got = {m.val}
+    msgs = {}
+
+expect "Big": always (
+    all m in msgs: (
+        (m.type_ == n2a implies m.val > 4)
+        and (m.type_ == n1b implies m.val in {N, 1})
+        and (m.type_ == all_ implies 7 in m.val)
+    )
+)
+
+=====
+\* TLC: 4 states
+\* A model value is in no set of plain values, and in `STRING \cup {1}` TLC looks at `{1}` first.
+EXTENDS Integers, Sequences
+CONSTANTS None
+VARIABLES x, y
+Init == x \in BOOLEAN \cup {None} /\ y = 1
+Next == /\ x \notin BOOLEAN /\ x' = None
+        /\ y \in STRING \cup {1, 2} /\ y \in (SUBSET {1, 2}) \cup {1, 2} /\ y' = 3 - y
+Plain == x = None => /\ x \notin Nat /\ x \notin STRING /\ x \notin Seq(Nat)
+                     /\ x \notin [a : Nat] /\ x \notin Nat \X Nat /\ x \notin [1..2 -> Nat]
+                     /\ x \in [a : Nat] \cup {None}
+Bools == x \in BOOLEAN \/ x = None
+\* cfg
+CONSTANTS None = None
+INIT Init
+NEXT Next
+INVARIANTS Plain Bools
+CHECK_DEADLOCK FALSE
+-----
+const X_value = {None}
+
+var x: bool or X_value = any of {false, true} | {None}
+var y: int = 1
+
+# ends the run with a mistake
+def no_value = first([])
+
+action Next (unfair):
+    when x not in {false, true}
+    when y in {1, 2} or no_value
+    when y in {1, 2} or no_value
+    x = None
+    y = 3 - y
+
+expect "Plain": always (
+    x == None
+    implies (
+        not (x != None and no_value)
+        and not (x != None and no_value)
+        and not (x != None and no_value)
+        and not (x != None and no_value)
+        and not (x != None and no_value)
+        and not (x != None and no_value)
+        and (x == None or no_value)
+    )
+)
+
+expect "Bools": always x in {false, true} or x == None
+
+    deadlock off
+=====
+\* TLC: 44 states
+EXTENDS Integers, Sequences
+CONSTANTS None
+VARIABLES r, q, s
+Top == [top |-> "top"]
+Tok(n) == [type |-> "tok", q |-> n, on |-> TRUE]
+Init == r \in {Tok(0), [type |-> "pl"], None} /\ q = <<r, r>> /\ s = Top
+Up == /\ r # None
+      /\ r' = [r EXCEPT !.q = @ + 1, !.on = ~@]
+      /\ q' = [q EXCEPT ![2] = [r EXCEPT !.type = "end"]]
+      /\ r.type = "tok" => r.q < 3
+      /\ s' = s
+Deep == /\ q[1] # None /\ UNCHANGED <<r, s>>
+        /\ q' = [q EXCEPT ![1].q = IF q[1] # None /\ q[1].type = "tok" THEN 7 ELSE 0]
+Stutter == IF s = Top THEN s' = [id |-> "x", val |-> 2] /\ UNCHANGED <<r, q>>
+           ELSE /\ UNCHANGED <<r, q>>
+                /\ s' = IF s.val = 0 THEN Top ELSE [s EXCEPT !.val = @ - 1]
+Next == Up \/ Deep \/ Stutter
+Same == r = None \/ (r.type = "tok" => r.on = (r.q % 2 = 0))
+\* cfg
+CONSTANTS None = None
+INIT Init
+NEXT Next
+INVARIANTS Same
+CHECK_DEADLOCK FALSE
+-----
+const R_value = {None}
+type Names = pl | tok | end
+const S_value = {top}
+const Names_2 = {x}
+type Id_val = { id_: Names_2, val: int }
+type On_q_type = { on_: bool, q: int, type_: Names }
+type Top_2 = { top: S_value }
+type Type_ = { type_: Names }
+
+var r: R_value or On_q_type or Type_ = any of {Tok(0), Type_ { type_: pl }, None}
+var q: (R_value or On_q_type or Type_, R_value or On_q_type or Type_) = (r, r)
+var s: Id_val or Top_2 = Top
+
+# ends the run with a mistake
+def no_value = first([])
+
+def Tok(n: int) = On_q_type { on_: true, q: n, type_: tok }
+
+def Top = Top_2 { top: top }
+
+action Up (unfair):
+    when r != None
+    when r.type_ == tok implies r.q < 3
+    q[1] = (
+        no_value if r == None
+        else On_q_type { on_: r.on_, q: r.q, type_: end } if r.type_ == tok
+        else Type_ { type_: end }
+    )
+    r = (
+        no_value if r == None
+        else On_q_type { on_: not r.on_, q: r.q + 1, type_: r.type_ } if r.type_ == tok else r
+    )
+
+action Deep (unfair):
+    when q[0] != None
+    q = (
+        (
+            no_value if q[0] == None
+            else On_q_type {
+                on_: q[0].on_,
+                q: 7 if q[0] != None and q[0].type_ == tok else 0,
+                type_: q[0].type_
+            }
+            if q[0].type_ == tok
+            else q[0]
+        ),
+        q[1]
+    )
+
+action Stutter (unfair):
+    if s == Top:
+        s = Id_val { id_: x, val: 2 }
+    else:
+        s = Top if s.val == 0 else Id_val { id_: s.id_, val: s.val - 1 }
+
+expect "Same": always r == None or (r.type_ == tok implies r.on_ == (r.q mod 2 == 0))
+
+    deadlock off
+=====
+\* TLC: 4 states
+EXTENDS Integers
+CONSTANT None
+VARIABLE x
+Init == x \in {None, 1}
+Next == \/ x = None /\ x' = 0
+        \/ x # None /\ x' = (x + 1) % 3
+        \/ x = 0 /\ x' = x + 1
+\* cfg
+CONSTANT None = None
+INIT Init
+NEXT Next
+-----
+const X_value = {None}
+
+var x: int or X_value = any of {None, 1}
+
+action Next (unfair):
+    when x == None
+    x = 0
+
+action Next_2 (unfair):
+    when x != None
+    x = (x + 1) mod 3
+
+action Next_3 (unfair):
+    when x == 0
+    x += 1
+
+=====

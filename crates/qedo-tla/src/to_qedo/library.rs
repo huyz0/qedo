@@ -167,12 +167,11 @@ impl<'a> Writer<'a> {
             }
             "Len" => {
                 let list = next();
-                let kind = self.find.kinds.get(list.of).clone();
                 let known = self.find.kinds.known(list.of);
                 if let Some(Constant::Name(Name::String(text))) = known {
                     // TLC counts as Java does.
                     int(text.encode_utf16().count() as i64)
-                } else if !kind.names.is_empty() {
+                } else if self.find.kinds.has_strings(list.of) {
                     return Err(self.text(at, env));
                 } else if !has_functions {
                     return Ok(self.no_value(found));
@@ -300,7 +299,7 @@ impl<'a> Writer<'a> {
 
     /// `value` as a list that has room for items of the type `more`. `None` if it is none.
     fn list(&mut self, value: Written, more: TypeId, at: &Term, env: &Env) -> Out<Option<Written>> {
-        if !self.find.kinds.get(value.of).names.is_empty() {
+        if self.find.kinds.has_strings(value.of) {
             return Err(self.text(at, env));
         }
         let Some(of) = self.find.kinds.function_in(value.of) else {
@@ -325,7 +324,9 @@ impl<'a> Writer<'a> {
             }
             Some(Function::Records(shapes)) => {
                 let [shape] = &shapes[..] else {
-                    return Err(self.refused(at, env, MIXED));
+                    let write = |writer: &mut Self, value| writer.domain(value, at, env);
+                    let all = self.each_record(value, found, &[], at, env, write)?;
+                    return all.ok_or_else(|| self.refused(at, env, MIXED));
                 };
                 let names = shape.names.iter();
                 let names = names.map(|name| self.name(Name::String(name.clone())).code);

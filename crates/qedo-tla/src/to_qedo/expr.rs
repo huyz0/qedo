@@ -656,7 +656,14 @@ impl<'a> Writer<'a> {
                         [first, rest @ ..] if rest.iter().all(|part| part == first) => {
                             (field(code, name), (*first).clone())
                         }
-                        _ => return Err(self.refused(at, env, super::form::MIXED)),
+                        _ => {
+                            let base = Written { code, of: base.of };
+                            let around = [&key.code];
+                            let write =
+                                |writer: &mut Self, base| writer.index(base, key.clone(), at, env);
+                            let all = self.each_record(base, found, &around, at, env, write)?;
+                            return all.ok_or_else(|| self.refused(at, env, super::form::MIXED));
+                        }
                     }
                 }
                 _ => {
@@ -1097,6 +1104,9 @@ impl<'a> Writer<'a> {
         at: &'a Term,
         env: &Env<'a>,
     ) -> Out<Written> {
+        if let Some(found) = self.changed_records(&old, changes, depth, at, env)? {
+            return Ok(found);
+        }
         // Each key that gets a new value, with that. The later ones count.
         let mut news: Vec<(Written, Written)> = Vec::new();
         let mut of = old.of;
@@ -1152,6 +1162,74 @@ impl<'a> Writer<'a> {
             news.push((key, new));
         }
         self.rebuild(old, news, of, at, env)
+    }
+
+    /// The same if `old` can be records with several sets of fields. As in TLC, a record stays as it
+    /// is without the field that changes. `None` if there is one set of fields only.
+    fn changed_records(
+        &mut self,
+        old: &Written,
+        changes: &[(Vec<Written>, &'a Changed)],
+        depth: usize,
+        at: &'a Term,
+        env: &Env<'a>,
+    ) -> Out<Option<Written>> {
+        let shapes = |writer: &Self, of| {
+            let function = writer.find.kinds.function_in(of)?;
+            function.shapes.filter(|_| function.is_record)
+        };
+        let Some(all) = shapes(self, old.of).filter(|all| all.len() > 1) else {
+            return Ok(None);
+        };
+        let keys = changes.iter().map(|(path, _)| path[depth].of);
+        let keys: Vec<_> = keys.map(|key| self.find.kinds.known(key)).collect();
+        let has_key = |names: &[Rc<str>]| {
+            let is_one = |key: &Option<Constant>| match key {
+                Some(Constant::Name(Name::String(name))) => names.contains(name),
+                _ => true,
+            };
+            keys.iter().any(is_one)
+        };
+        let mut parts = self.find.kinds.parts_to_ask(old.of);
+        if parts.len() == 1 {
+            // Only one of them can change. If the value is another one, Qedo stops with a mistake.
+            let mut with_key = all.iter().filter(|(names, _)| has_key(names));
+            let (Some((names, types)), None) = (with_key.next(), with_key.next()) else {
+                return Ok(None);
+            };
+            let fields = names.iter().cloned().zip(types.iter().copied());
+            parts[0].0 = self.find.kinds.record(&fields.collect());
+        }
+        let mut found: Option<Written> = None;
+        for (of, question) in parts.into_iter().rev() {
+            let own_of = of;
+            let own = Written {
+                code: old.code.clone(),
+                of,
+            };
+            let is_same =
+                shapes(self, of).is_some_and(|all| !all.keys().any(|names| has_key(names)));
+            let new = if is_same {
+                own
+            } else if self.find.kinds.function_in(of).is_none() {
+                self.no_value(NOTHING)
+            } else {
+                self.changed(own, changes, depth, at, env)?
+            };
+            let Some(rest) = found else {
+                found = Some(new);
+                continue;
+            };
+            let test = self.is_part(old, (own_of, question), at, env)?;
+            let of = self.find.kinds.join(new.of, rest.of);
+            let new = self.to(new, of, at, env)?;
+            let rest = self.to(rest, of, at, env)?;
+            found = Some(Written {
+                code: choice(test, new, rest),
+                of,
+            });
+        }
+        Ok(found)
     }
 
     /// Whether two keys are the same: known, or a condition.

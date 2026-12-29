@@ -127,7 +127,10 @@ fn compare(name: &str, at_least: usize) {
         while let Some((name, value)) = all.get(next.fetch_add(1, Ordering::Relaxed)) {
             let text = one(name, value, &find, &config);
             let is_model = text.starts_with("model");
-            assert!(!is_model || holds(&text), "{name} is not {value}:\n{text}");
+            // TLC reads `n` in `LAMBDA k : <<n>>` only when it uses this, and then finds another `n`.
+            let is_wrong_in_tlc = module.contains(&format!("{name} = Wrap("));
+            let is_right = !is_model || holds(&text) != is_wrong_in_tlc;
+            assert!(is_right, "{name} is not {value}:\n{text}");
             found.push((*name, text));
         }
         found

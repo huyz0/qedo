@@ -429,3 +429,209 @@ INIT Init
 NEXT Next
 INVARIANTS Never Some Part False Either
 CHECK_DEADLOCK FALSE
+=====
+\* TLC: 1575 states
+EXTENDS Integers, FiniteSets
+CONSTANTS A, None
+VARIABLES msgs, bal, val
+Message == [type : {"1a"}, bal : 0..1]
+             \cup [type : {"1b"}, acc : A, mval : {5, 6} \cup {None}]
+             \cup [type : {"2a", "2c"}, bal : 0..1, val : {5, 6}]
+TypeOK == /\ msgs \subseteq Message
+          /\ bal \in 0..1 \cup {None}
+          /\ val \in [A -> {5, 6} \cup {None}]
+Init == msgs = {} /\ bal = None /\ val = [a \in A |-> None]
+Send(m) == msgs' = msgs \cup {m}
+Start(b) == bal = None /\ bal' = b /\ Send([type |-> "1a", bal |-> b]) /\ UNCHANGED val
+Answer(a) == /\ \E m \in msgs : m.type = "1a"
+             /\ Send([type |-> "1b", acc |-> a, mval |-> val[a]])
+             /\ UNCHANGED <<bal, val>>
+Ask(t) == /\ bal # None
+          /\ \A a \in A : \E m \in msgs : m.type = "1b" /\ m.acc = a
+          /\ \E v \in {5, 6} : Send([type |-> t, bal |-> bal, val |-> v])
+          /\ UNCHANGED <<bal, val>>
+Take(a) == /\ \E m \in msgs : m.type \in {"2a", "2c"} /\ val' = [val EXCEPT ![a] = m.val]
+           /\ UNCHANGED <<msgs, bal>>
+Next == \/ \E b \in 0..1 : Start(b)
+        \/ \E a \in A : Answer(a) \/ Take(a)
+        \/ \E t \in {"2a", "2c"} : Ask(t)
+Few == Cardinality(msgs) < 12
+\* cfg
+CONSTANTS A = {a1, a2} None = None
+INIT Init
+NEXT Next
+INVARIANTS TypeOK Few
+CHECK_DEADLOCK FALSE
+=====
+\* TLC: 11 states
+EXTENDS Integers
+CONSTANTS N, M
+VARIABLES x, seen
+Values == {N, M} \cup 0..2
+Init == x = N /\ seen = <<>>
+Count == x \in 0..1 /\ x' = x + 1 /\ UNCHANGED seen
+Start == x \notin Nat /\ x' = 0 /\ seen' = <<x>>
+Back == x \in {2} /\ x' \in {N, M} /\ UNCHANGED seen
+Next == Count \/ Start \/ Back
+TypeOK == x \in Values /\ (seen = <<>> \/ seen[1] \in {N, M})
+Not == x \in {M} => seen # <<>>
+\* cfg
+CONSTANTS N = N M = M
+INIT Init
+NEXT Next
+INVARIANTS TypeOK Not
+=====
+\* TLC: 94 states
+EXTENDS Integers, Sequences
+CONSTANTS N
+VARIABLES r, s
+A == [k : {"a", "b"}, v : 0..1]
+B == [k : {"c"}, w : BOOLEAN]
+C == [k : {"d"}]
+Init == r \in B /\ s = {}
+Turn == \/ r \in A /\ r' = [k |-> "c", w |-> r.v = 1]
+        \/ r \in B /\ \E k \in {"a", "b"} : r' = [k |-> k, v |-> IF r.w THEN 0 ELSE 1]
+        \/ r \notin A \cup B /\ r' \in B
+        \/ r.k = "b" /\ r' = [k |-> "d"]
+Next == Turn /\ s' = (s \cup {r}) \ C
+TypeOK == r \in A \cup B \cup C /\ s \subseteq A \cup B
+\* cfg
+CONSTANTS N = N
+INIT Init
+NEXT Next
+INVARIANTS TypeOK
+=====
+\* TLC: 46 states
+EXTENDS Integers, Sequences
+CONSTANTS None
+VARIABLES f, s
+Init == f = [i \in 0..1 |-> None] /\ s = <<>>
+Put == \E i \in 0..1, v \in {0, 3, 7} : f' = [f EXCEPT ![i] = v] /\ s' = <<v>>
+Take == \E i \in DOMAIN f : f[i] # None /\ f' = [f EXCEPT ![i] = None] /\ s' = s \o s /\ Len(s) < 3
+Next == Put \/ Take
+TypeOK == /\ f \in UNION {[0..1 -> Nat \cup {None}]}
+          /\ Len(s) \in UNION {{0, n, n * 2} : n \in 1..2}
+          /\ s \in Seq(UNION {Nat \cup {None}})
+          /\ s \notin UNION {[1..5 -> UNION {Int}]}
+          /\ f[0] = None => f[0] \notin UNION {Nat}
+          /\ s \notin UNION {}
+\* cfg
+CONSTANTS None = None
+INIT Init
+NEXT Next
+INVARIANTS TypeOK
+=====
+\* TLC: 6 states
+\* Kinds of records that have the same `st` after a step. The smaller one is known by its fields.
+EXTENDS Integers, Sequences
+CONSTANTS N
+VARIABLES job, log
+Init == job = [st |-> "idle"] /\ log = N
+Next == \/ job.st = "idle" /\ job' = [st |-> "run", n |-> 0] /\ log' = IF log = N THEN <<1>> ELSE log
+        \/ job.st = "run" /\ job' = [job EXCEPT !.st = "done"] /\ log' = Append(log, 2)
+        \/ job.st = "done" /\ Len(log) < 3 /\ job' = [st |-> "idle"] /\ log' = log
+Fields == /\ "n" \in DOMAIN job => job.n = 0
+          /\ job \in [st : {"idle"}] \cup [st : {"run", "done"}, n : Nat]
+          /\ log # N => Len(log) < 4 /\ Head(log) = 1
+\* cfg
+CONSTANTS N = N
+INIT Init
+NEXT Next
+INVARIANTS Fields
+CHECK_DEADLOCK FALSE
+=====
+\* TLC: 12 states
+\* No field says which kind of record it is.
+EXTENDS Integers, Sequences
+CONSTANTS N, M
+VARIABLES x
+Init == x \in {[a |-> 0, on |-> TRUE, s |-> {1}, v |-> N, q |-> <<>>, f |-> [i \in {N, M} |-> 0]], [a |-> 0, on |-> TRUE, s |-> {1}, v |-> M, q |-> <<>>, f |-> [i \in {N, M} |-> 0]],
+               [a |-> 1, on |-> FALSE, s |-> {2}, v |-> N, n |-> 5, q |-> <<>>, f |-> [i \in {N, M} |-> 1]]}
+Next == \/ x' = [x EXCEPT !.a = 3]
+        \/ x.v # M /\ x' = [x EXCEPT !.v = 7]
+        \/ "n" \in DOMAIN x /\ x.a = 3 /\ x' = [x EXCEPT !.n = 6, !.q = Append(@, 1)] /\ x.q = <<>>
+Fields == /\ x \in [a : {0, 3}, on : BOOLEAN, s : SUBSET Nat, v : Nat \cup {N, M}, q : Seq(Nat), f : [{N, M} -> Nat]]
+                 \cup [a : {1, 3}, on : BOOLEAN, s : SUBSET Nat, v : Nat \cup {N}, n : Nat, q : Seq(Nat), f : [{N, M} -> Nat]]
+          /\ x.on = ("n" \notin DOMAIN x)
+\* cfg
+CONSTANTS N = N M = M
+INIT Init
+NEXT Next
+INVARIANTS Fields
+=====
+\* TLC: 32 states
+\* `val` is something else in each kind of message.
+EXTENDS Integers, FiniteSets
+CONSTANTS N
+VARIABLES msgs, got
+Init == msgs = {} /\ got = {}
+Next == \/ \E v \in {N, 1} : msgs' = msgs \cup {[type |-> "1b", val |-> v, mbal |-> 0]} /\ got' = got
+        \/ msgs' = msgs \cup {[type |-> "2a", val |-> 5]} /\ got' = got
+        \/ msgs' = msgs \cup {[type |-> "all", val |-> {7}, on |-> TRUE]} /\ got' = got
+        \/ \E m \in msgs : m.type = "2a" /\ got' = {m.val} /\ msgs' = {}
+Big == \A m \in msgs : /\ m.type = "2a" => m.val > 4
+                       /\ m.type = "1b" => m.val \in {N, 1}
+                       /\ m.type = "all" => 7 \in m.val
+\* cfg
+CONSTANTS N = N
+INIT Init
+NEXT Next
+INVARIANTS Big
+=====
+\* TLC: 4 states
+\* A model value is in no set of plain values, and in `STRING \cup {1}` TLC looks at `{1}` first.
+EXTENDS Integers, Sequences
+CONSTANTS None
+VARIABLES x, y
+Init == x \in BOOLEAN \cup {None} /\ y = 1
+Next == /\ x \notin BOOLEAN /\ x' = None
+        /\ y \in STRING \cup {1, 2} /\ y \in (SUBSET {1, 2}) \cup {1, 2} /\ y' = 3 - y
+Plain == x = None => /\ x \notin Nat /\ x \notin STRING /\ x \notin Seq(Nat)
+                     /\ x \notin [a : Nat] /\ x \notin Nat \X Nat /\ x \notin [1..2 -> Nat]
+                     /\ x \in [a : Nat] \cup {None}
+Bools == x \in BOOLEAN \/ x = None
+\* cfg
+CONSTANTS None = None
+INIT Init
+NEXT Next
+INVARIANTS Plain Bools
+CHECK_DEADLOCK FALSE
+=====
+\* TLC: 44 states
+EXTENDS Integers, Sequences
+CONSTANTS None
+VARIABLES r, q, s
+Top == [top |-> "top"]
+Tok(n) == [type |-> "tok", q |-> n, on |-> TRUE]
+Init == r \in {Tok(0), [type |-> "pl"], None} /\ q = <<r, r>> /\ s = Top
+Up == /\ r # None
+      /\ r' = [r EXCEPT !.q = @ + 1, !.on = ~@]
+      /\ q' = [q EXCEPT ![2] = [r EXCEPT !.type = "end"]]
+      /\ r.type = "tok" => r.q < 3
+      /\ s' = s
+Deep == /\ q[1] # None /\ UNCHANGED <<r, s>>
+        /\ q' = [q EXCEPT ![1].q = IF q[1] # None /\ q[1].type = "tok" THEN 7 ELSE 0]
+Stutter == IF s = Top THEN s' = [id |-> "x", val |-> 2] /\ UNCHANGED <<r, q>>
+           ELSE /\ UNCHANGED <<r, q>>
+                /\ s' = IF s.val = 0 THEN Top ELSE [s EXCEPT !.val = @ - 1]
+Next == Up \/ Deep \/ Stutter
+Same == r = None \/ (r.type = "tok" => r.on = (r.q % 2 = 0))
+\* cfg
+CONSTANTS None = None
+INIT Init
+NEXT Next
+INVARIANTS Same
+CHECK_DEADLOCK FALSE
+=====
+\* TLC: 4 states
+EXTENDS Integers
+CONSTANT None
+VARIABLE x
+Init == x \in {None, 1}
+Next == \/ x = None /\ x' = 0
+        \/ x # None /\ x' = (x + 1) % 3
+        \/ x = 0 /\ x' = x + 1
+\* cfg
+CONSTANT None = None
+INIT Init
+NEXT Next

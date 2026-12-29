@@ -1,6 +1,95 @@
 (<<L(1), L(TRUE), L("p"), L({1}), L({"p"}), L({{1}}), L({TRUE}), L(<<1>>), L(<<{1}>>), L(<<1, 2>>), L(<<1, {2}>>), L(<<1, 2, 3>>), L(lst), L(<<lst>>), L([k \in {5} |-> 1]), L([k \in {5} |-> {1}]), L([k \in {"p"} |-> 1]), L([k \in {{1}} |-> 1]), L([a |-> 1]), L([a |-> {1}]), L([c |-> 1]), L([a |-> 1, c |-> 1]), L([a |-> {1}, c |-> 1]), L({[a |-> 1], [c |-> 1]}), L({[a |-> 1], [d |-> 1]}), L({[a |-> 1], [c |-> TRUE]})>>)
-Terms.tla: error: Qedo has no type for values of several kinds yet
-   = help: a variable can only hold one kind of value for now, such as numbers or names
+const N = 3
+const Keys = {5}
+const Keys_2 = {{1}}
+const Y1_value = {p}
+type A = { a: int }
+type A_2 = { a: set of int }
+type A_c = { a: int, c: int }
+type A_c_2 = { a: set of int, c: int }
+type C = { c: int }
+type C_2 = { c: bool }
+type D = { d: int }
+type P = { p: int }
+var y1: (int, bool, Y1_value, set of int, set of Y1_value, set of set of int, set of bool, list of int, list of set of int, (int, int), (int, set of int), (int, int, int), list of int, list of list of int, map Keys to int, map Keys to set of int, map Y1_value to int, map Keys_2 to int, A, A_2, C, A_c, A_c_2, set of A or C, set of A or D, set of A or C_2) = (
+    L(1),
+    L_2(true),
+    L_3(p),
+    L_4({1}),
+    L_5({p}),
+    L_6({{1}}),
+    L_7({true}),
+    L_8([1]),
+    L_9([{1}]),
+    L_10((1, 2)),
+    L_11((1, {2})),
+    L_12((1, 2, 3)),
+    L_8(lst),
+    L_13([lst]),
+    L_14({k: 1 for k in {5}}),
+    L_15({k: {1} for k in {5}}),
+    L_16({k: 1 for k in {p}}),
+    L_17({k: 1 for k in {{1}}}),
+    L_18(A { a: 1 }),
+    L_19(A_2 { a: {1} }),
+    L_20(C { c: 1 }),
+    L_21(A_c { a: 1, c: 1 }),
+    L_22(A_c_2 { a: {1}, c: 1 }),
+    L_23({A { a: 1 }, C { c: 1 }}),
+    L_24({A { a: 1 }, D { d: 1 }}),
+    L_25({A { a: 1 }, C_2 { c: true }})
+)
+def L(v: int) = w(v)
+def w(v: int) = v
+def L_2(v: bool) = W(v)
+def W(v: bool) = v
+def L_3(v: Y1_value) = w_2(v)
+def w_2(v: Y1_value) = v
+def L_4(v: set of int) = w_3(v)
+def w_3(v: set of int) = v
+def L_5(v: set of Y1_value) = w_4(v)
+def w_4(v: set of Y1_value) = v
+def L_6(v: set of set of int) = w_5(v)
+def w_5(v: set of set of int) = v
+def L_7(v: set of bool) = w_6(v)
+def w_6(v: set of bool) = v
+def L_8(v: list of int) = w_7(v)
+def w_7(v: list of int) = v
+def L_9(v: list of set of int) = w_8(v)
+def w_8(v: list of set of int) = v
+def L_10(v: (int, int)) = w_9(v)
+def w_9(v: (int, int)) = v
+def L_11(v: (int, set of int)) = w_10(v)
+def w_10(v: (int, set of int)) = v
+def L_12(v: (int, int, int)) = w_11(v)
+def w_11(v: (int, int, int)) = v
+def lst = [4, 5] if N > 2 else []
+def L_13(v: list of list of int) = w_12(v)
+def w_12(v: list of list of int) = v
+def L_14(v: map Keys to int) = w_13(v)
+def w_13(v: map Keys to int) = v
+def L_15(v: map Keys to set of int) = w_14(v)
+def w_14(v: map Keys to set of int) = v
+def L_16(v: map Y1_value to int) = w_15(v)
+def w_15(v: map Y1_value to int) = v
+def L_17(v: map Keys_2 to int) = w_16(v)
+def w_16(v: map Keys_2 to int) = v
+def L_18(v: A) = w_17(v)
+def w_17(v: A) = v
+def L_19(v: A_2) = w_18(v)
+def w_18(v: A_2) = v
+def L_20(v: C) = w_19(v)
+def w_19(v: C) = v
+def L_21(v: A_c) = w_20(v)
+def w_20(v: A_c) = v
+def L_22(v: A_c_2) = w_21(v)
+def w_21(v: A_c_2) = v
+def L_23(v: set of A or C) = w_22(v)
+def w_22(v: set of A or C) = v
+def L_24(v: set of A or D) = w_23(v)
+def w_23(v: set of A or D) = v
+def L_25(v: set of A or C_2) = w_24(v)
+def w_24(v: set of A or C_2) = v
 
 (<<L(<<1, 2>>), L(<<1, 2, 3>>)>>)
 const N = 3
@@ -62,20 +151,52 @@ def L_2(v: C) = W(v)
 def W(v: C) = v
 
 (<<L([a |-> 1]), L([a |-> {1}])>>)
-Terms.tla: error: Qedo has no type for values of several kinds yet
-   = help: a variable can only hold one kind of value for now, such as numbers or names
+const N = 3
+type A = { a: int }
+type A_2 = { a: set of int }
+var y8: (A, A_2) = (L(A { a: 1 }), L_2(A_2 { a: {1} }))
+def L(v: A) = w(v)
+def w(v: A) = v
+def L_2(v: A_2) = W(v)
+def W(v: A_2) = v
 
 (<<L({[a |-> 1], [c |-> 1]}), L({[a |-> 1]})>>)
-Terms.tla: error: Qedo has no type for values of several kinds yet
-   = help: a variable can only hold one kind of value for now, such as numbers or names
+const N = 3
+type A = { a: int }
+type C = { c: int }
+var y9: (set of A or C, set of A) = (L({A { a: 1 }, C { c: 1 }}), L_2({A { a: 1 }}))
+def L(v: set of A or C) = w(v)
+def w(v: set of A or C) = v
+def L_2(v: set of A) = W(v)
+def W(v: set of A) = v
 
 (<<L({[a |-> 1], [c |-> 1]}), L({[a |-> 1], [c |-> {1}]})>>)
-Terms.tla: error: Qedo has no type for values of several kinds yet
-   = help: a variable can only hold one kind of value for now, such as numbers or names
+const N = 3
+type A = { a: int }
+type C = { c: int }
+type C_2 = { c: set of int }
+var y10: (set of A or C, set of A or C_2) = (
+    L({A { a: 1 }, C { c: 1 }}),
+    L_2({A { a: 1 }, C_2 { c: {1} }})
+)
+def L(v: set of A or C) = w(v)
+def w(v: set of A or C) = v
+def L_2(v: set of A or C_2) = W(v)
+def W(v: set of A or C_2) = v
 
 (<<L({[a |-> 1], [c |-> 1]}), L({[a |-> 1], [d |-> 1]})>>)
-Terms.tla: error: Qedo has no type for values of several kinds yet
-   = help: a variable can only hold one kind of value for now, such as numbers or names
+const N = 3
+type A = { a: int }
+type C = { c: int }
+type D = { d: int }
+var y11: (set of A or C, set of A or D) = (
+    L({A { a: 1 }, C { c: 1 }}),
+    L_2({A { a: 1 }, D { d: 1 }})
+)
+def L(v: set of A or C) = w(v)
+def w(v: set of A or C) = v
+def L_2(v: set of A or D) = W(v)
+def W(v: set of A or D) = v
 
 (<<L({1}), L({})>>)
 const N = 3
@@ -160,8 +281,14 @@ def L(v: A_c) = w(v)
 def w(v: A_c) = v
 
 (<<L([a |-> {1}, c |-> 1]), L([a |-> {}, c |-> {2}])>>)
-Terms.tla: error: Qedo has no type for values of several kinds yet
-   = help: a variable can only hold one kind of value for now, such as numbers or names
+const N = 3
+type A_c = { a: set of int, c: int }
+type A_c_2 = { a: set of int, c: set of int }
+var y22: (A_c, A_c_2) = (L(A_c { a: {1}, c: 1 }), L_2(A_c_2 { a: {}, c: {2} }))
+def L(v: A_c) = w(v)
+def w(v: A_c) = v
+def L_2(v: A_c_2) = W(v)
+def W(v: A_c_2) = v
 
 (~(~E1(N)))
 const N = 3
@@ -641,8 +768,10 @@ const N = 3
 var y115: bool = not -1 >= 0
 
 (N \notin STRING \cup {3})
-Terms.tla: error: the value that may be in this set can be of several kinds
-    = help: Qedo can only look into it if all its values are of one kind
+const N = 3
+var y116: bool = not (N == 3 or no_value)
+# ends the run with a mistake
+def no_value = first([])
 
 ("p" \in STRING)
 const N = 3
@@ -657,8 +786,8 @@ const N = 3
 var y119: bool = true
 
 ((IF N = 3 THEN {1, 2} ELSE {2, 3}) \cup {{} : i \in {}})
-Terms.tla: error: Qedo has no type for values of several kinds yet
-   = help: a variable can only hold one kind of value for now, such as numbers or names
+const N = 3
+var y120: set of int or (set of int) = ({1, 2} if N == 3 else {2, 3}) | {{} for i in {}}
 
 ([k \in {2, 5} |-> k])
 const N = 3
@@ -774,28 +903,39 @@ type A = { a: map Keys to set of int }
 var y141: (A, A) = (A { a: {k: {1} for k in {5}} }, A { a: {k: {} for k in {5}} })
 
 (<<[a |-> <<1, 2>>], [a |-> <<1, {2}>>]>>)
-Terms.tla: error: Qedo has no type for values of several kinds yet
-    = help: a variable can only hold one kind of value for now, such as numbers or names
+const N = 3
+type A = { a: (int, int) }
+type A_2 = { a: (int, set of int) }
+var y142: (A, A_2) = (A { a: (1, 2) }, A_2 { a: (1, {2}) })
 
 (<<[a |-> <<1, 2>>], [a |-> <<{1}, 2>>]>>)
-Terms.tla: error: Qedo has no type for values of several kinds yet
-    = help: a variable can only hold one kind of value for now, such as numbers or names
+const N = 3
+type A = { a: (int, int) }
+type A_2 = { a: (set of int, int) }
+var y143: (A, A_2) = (A { a: (1, 2) }, A_2 { a: ({1}, 2) })
 
 (<<[a |-> [k \in {5} |-> 1]], [a |-> [k \in {5} |-> TRUE]]>>)
-Terms.tla: error: Qedo has no type for values of several kinds yet
-    = help: a variable can only hold one kind of value for now, such as numbers or names
+const N = 3
+const Keys = {5}
+type A = { a: map Keys to int }
+type A_2 = { a: map Keys to bool }
+var y144: (A, A_2) = (A { a: {k: 1 for k in {5}} }, A_2 { a: {k: true for k in {5}} })
 
 (<<[a |-> [k \in {5} |-> 1]], [a |-> [k \in {TRUE} |-> 1]]>>)
 Terms.tla: error: Qedo has no type for functions with different keys yet
     = help: a variable can only hold lists for now, or functions that all have the same keys, which have to be clear from the constants
 
 (<<[a |-> 1], [a |-> TRUE]>>)
-Terms.tla: error: Qedo has no type for values of several kinds yet
-    = help: a variable can only hold one kind of value for now, such as numbers or names
+const N = 3
+type A = { a: int }
+type A_2 = { a: bool }
+var y146: (A, A_2) = (A { a: 1 }, A_2 { a: true })
 
 (<<[a |-> 1], [a |-> {}]>>)
-Terms.tla: error: Qedo has no type for values of several kinds yet
-    = help: a variable can only hold one kind of value for now, such as numbers or names
+const N = 3
+type A = { a: int }
+type A_2 = { a: set of int }
+var y147: (A, A_2) = (A { a: 1 }, A_2 { a: {} })
 
 (<<[a |-> <<>>], [a |-> <<1>>], [a |-> lst]>>)
 const N = 3
