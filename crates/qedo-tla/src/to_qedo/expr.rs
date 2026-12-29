@@ -276,7 +276,7 @@ impl<'a> Writer<'a> {
         }
         let mut inside: Vec<_> = kind.set.iter().map(|set| set.of).collect();
         if let Some(function) = &kind.function {
-            let shapes = function.shapes.as_ref().filter(|_| function.is_record);
+            let shapes = function.records();
             match &shapes {
                 None => inside.push(function.key),
                 Some(shapes) => {
@@ -342,7 +342,20 @@ impl<'a> Writer<'a> {
     /// The code of `value` in the form of the type `to`.
     pub fn to(&mut self, value: Written, to: TypeId, at: &Term, env: &Env) -> Out<Code> {
         let own = self.form(value.of, at, env)?;
-        Ok(self.fit(value.code, &own, to, at, env)?.code)
+        let form = self.form(to, at, env)?;
+        let no = match convert(&self.locals, value.code.clone(), &own, &form) {
+            Ok(code) => return Ok(code),
+            Err(no) => no,
+        };
+        // Each kind of value may have a way of its own.
+        let parts = self.find.kinds.parts_to_ask(value.of);
+        let write = |writer: &mut Self, part: Written| {
+            let code = writer.to(part, to, at, env)?;
+            Ok(Written { code, of: to })
+        };
+        let found = self.each_part(parts, value, to, &[], at, env, write)?;
+        let found = found.ok_or_else(|| self.refused(at, env, no))?;
+        Ok(found.code)
     }
 
     pub fn truth(&mut self, code: Code) -> Written {
@@ -665,6 +678,13 @@ impl<'a> Writer<'a> {
                             return all.ok_or_else(|| self.refused(at, env, super::form::MIXED));
                         }
                     }
+                }
+                _ if shapes.len() > 1 => {
+                    let base = Written { code, of: base.of };
+                    let around = [&key.code];
+                    let write = |writer: &mut Self, base| writer.index(base, key.clone(), at, env);
+                    let all = self.each_record(base, found, &around, at, env, write)?;
+                    return all.ok_or_else(|| self.refused(at, env, super::form::MIXED));
                 }
                 _ => {
                     let map = Form::of_function(Function::Map(
@@ -1161,7 +1181,10 @@ impl<'a> Writer<'a> {
             of = self.find.kinds.except(of, &[key.of], new.of);
             news.push((key, new));
         }
-        self.rebuild(old, news, of, at, env)
+        // The old values may also need a place in the new type, as if a record can be `<<>>` too.
+        let all = self.find.kinds.join(old.of, of);
+        let found = self.rebuild(old.clone(), news.clone(), of, at, env);
+        found.or_else(|no| self.rebuild(old, news, all, at, env).map_err(|_| no))
     }
 
     /// The same if `old` can be records with several sets of fields. As in TLC, a record stays as it
@@ -1176,7 +1199,7 @@ impl<'a> Writer<'a> {
     ) -> Out<Option<Written>> {
         let shapes = |writer: &Self, of| {
             let function = writer.find.kinds.function_in(of)?;
-            function.shapes.filter(|_| function.is_record)
+            function.records().cloned()
         };
         let Some(all) = shapes(self, old.of).filter(|all| all.len() > 1) else {
             return Ok(None);
@@ -1295,7 +1318,14 @@ impl<'a> Writer<'a> {
                 };
                 let before = index(base.clone(), place.clone());
                 let new = value(self, key, before, from, to)?;
-                let new = without_one(&new, &place);
+                let is_number = |key: &Written| {
+                    let kinds = super::form::kinds_of(self.find.kinds.get(key.of));
+                    kinds == [false, true, false, false, false]
+                };
+                let new = match news.iter().all(|(key, _)| is_number(key)) {
+                    true => without_one(&new, &place),
+                    false => new,
+                };
                 let places = call("range", vec![int(0), call("len", vec![base])]);
                 each(Group::List, None, new, vec![over(&name, places)])
             }

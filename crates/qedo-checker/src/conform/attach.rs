@@ -1,7 +1,7 @@
 //! External bindings use the same checked adapter generator as source comments.
 use super::{
     bind,
-    native::{Bindings, Target},
+    native::{Bindings, Target, LONGEST_NAME},
     project,
 };
 use crate::ir::Model;
@@ -64,6 +64,39 @@ impl Attachment {
         Ok(Self(fields))
     }
 
+    /// What the comments of a [`super::project::Joined`] say about code.
+    pub fn from_comments(bindings: &str) -> Result<Self, String> {
+        let mut config = String::new();
+        let mut ignored = String::new();
+        for line in bindings.lines() {
+            let body = line.strip_prefix("// @qedo.").unwrap_or_default();
+            let words: Vec<_> = body.split_whitespace().collect();
+            match *words.as_slice() {
+                ["model", _, host] => config += &format!("host: {host}\n"),
+                ["package" | "state" | "reset" | "observe", ..] => {
+                    config += &format!("{}: {}\n", words[0], words[1..].join(" "));
+                }
+                ["field", name, member] => config += &format!("field.{name}: {member}\n"),
+                ["field", ..] => return Err(format!("invalid directive: {body}")),
+                // Unlike the others, it can be there again.
+                ["ignore", ..] => {
+                    ignored.push(' ');
+                    ignored += &words[1..].join(" ");
+                }
+                ["action", key, method] => config += &format!("action.{key}: {method}\n"),
+                _ => (),
+            }
+        }
+        if !ignored.is_empty() {
+            config += &format!("ignore:{ignored}\n");
+        }
+        // Its lines are not those of a file.
+        Self::parse(&config).map_err(|e| match e.split_once(": ") {
+            Some((_, why)) => why.replace("attachment field", "directive"),
+            None => e,
+        })
+    }
+
     pub fn get(&self, key: &str) -> Result<&str, String> {
         self.0
             .get(key)
@@ -80,6 +113,15 @@ impl Attachment {
         variables: &BTreeSet<&str>,
     ) -> Result<Bindings, String> {
         let host = self.get("host")?;
+        for key in ["host", "reset", "observe"] {
+            if self
+                .0
+                .get(key)
+                .is_some_and(|name| name.len() > LONGEST_NAME)
+            {
+                return Err(format!("the name for {key} is too long"));
+            }
+        }
         // `observe` can name getters after the method.
         let first = |key| {
             let value = self.0.get(key)?;

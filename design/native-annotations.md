@@ -403,12 +403,12 @@ It takes files and folders, and prints one line of JSON. For the jar above, that
 | Part | What it says |
 | --- | --- |
 | `name` | the name of the model, or `null` if it has none |
-| `text` | the text of this model. Only there if its file has more than one. |
-| `textLine` | the line of the file where `text` starts, with the comments and annotations above the model. `line` is that of `model`. |
-| `digest` | changes when the text of the model changes, or that of a file that it reads. Comments at the end of the model do not count. Compare digests of one version of Qedo only. |
-| `reads` | the files that the model takes in with `use` and `refines`, also through others |
-| `link` | how the model says which code belongs to it: `annotations`, `mapping` for [a mapping](attached-models.md), `service` for [a service](#a-service), or `null` if it does not |
-| `actions` | each action with the method that belongs to it as `code`, from its `line` to its `endLine`, or with an `error` that says why there is none |
+| `text` | the text of this model. Only there if its file has more than one, or if the model is in the comments of code. |
+| `textLine` | the line of the file where `text` starts, with the comments and annotations above the model. `line` is that of `model`. A model in comments has none, as its `text` is not in the file. |
+| `digest` | changes when the text of the model changes, or that of a file that it reads. Comments at the end of the model do not count. For a model in comments, the order of its parts counts, and so the names of their files. Compare digests of one version of Qedo only. |
+| `reads` | the files that the model takes in with `use` and `refines`, also through others, or those with the parts of a model in comments |
+| `link` | how the model says which code belongs to it: `annotations`, `comments` for [comments in the code](implementation-bindings.md#phase-5--inline-contracts), `mapping` for [a mapping](attached-models.md), `service` for [a service](#a-service), or `null` if it does not |
+| `actions` | each action with the method that belongs to it as `code`, from its `line` to its `endLine`, or with an `error` that says why there is none. An action in the comments of another file than the model has that one as `file`. |
 | `mappings` | what each mapping file for the model says: its path as `file`, and its own `actions`, `linkError`, `fields` and `ignored`. Those of the model itself are then empty. |
 | `linkError` | why Qedo cannot tell which code belongs to the model, such as an `@location` where there is none, or `null` |
 | `errors` in a model | mistakes that keep Qedo from reading the model or a file that it names. It then has no links. |
@@ -420,7 +420,13 @@ It takes files and folders, and prints one line of JSON. For the jar above, that
   above or below, and then for the nearest one elsewhere. Outside of its own folder, the `source` must be there from the folder of the model. **Tip:** keep a mapping file beside its model.
 - If the folder of a mapping file has only other models, its own may be gone or have a new name. The file then goes to one above or below at most, and only if that one has no nearer mapping file.
 - A mapping file without a model is in `errors`, and so is one that fits several. A mapping for a service names no code, so it is never there.
-- Models in the comments of code are not in the list yet.
+- A model in comments starts with `// @qedo.model`. Its parts, each with `// @qedo.part`, are the files that it includes, also if you do not name them. If it includes none, they are those
+  of its folder and all folders below, up to one with another model of that name and language. Those must be in the folders or files that you name.
+- A part without a model is in `errors`. So is one in a folder below if it has a mistake, such as a variable that is there already: it may be of a model that is gone. The model is then listed
+  without it. **Tip:** name the parts with `// @qedo.include`.
+- If the comments of a file only say which code belongs to a model that is in a `.qed` file, they are not in the list, because they do not say where that file is.
+- If Qedo cannot parse some code, it may miss comments after that. The file is then in `errors`.
+- Models in comments that are longer than 16 MB together are an error, and so are names of types and methods longer than 1,000 characters if several actions share them.
 - It does not look for all mistakes in a model. Use `qedo check` for that. If a model has `errors`, its `reads` and `digest` can leave out files.
 - A model whose files are longer than 1 MB together, or that reads more than 256, is an error.
 - Paths start at the folder where you run it, or at that of `--within`.

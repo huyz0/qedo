@@ -90,11 +90,12 @@ pub(super) fn ext(p: &Path) -> &str {
     p.extension().and_then(|e| e.to_str()).unwrap_or("")
 }
 
+/// What the comments of one file say about one model.
 #[derive(Clone)]
-struct Fragment {
+pub struct Fragment {
     scope: std::ops::Range<usize>,
     default: bool,
-    path: PathBuf,
+    path: std::sync::Arc<Path>,
     src: std::sync::Arc<str>,
     name: String,
     root: bool,
@@ -102,31 +103,54 @@ struct Fragment {
     directives: Vec<(usize, String)>,
 }
 
-fn comments(lang: &str, src: &str) -> Result<Vec<(usize, usize, String)>, String> {
+/// The most mistakes of one file that are told.
+const MOST_ERRORS: usize = 100;
+
+/// The lines, places and texts of the directives. Then the first line that looks
+/// like one but was not seen as a comment, if the file has a syntax error: the
+/// parser may have lost it.
+type Comments = (Vec<(usize, usize, String)>, Option<usize>);
+
+fn comments(lang: &str, src: &str) -> Result<Comments, String> {
     if !src.contains("// @qedo.") {
-        return Ok(vec![]);
+        return Ok(Default::default());
     }
     let tree = parse(lang, src)?;
-    let mut directives = vec![];
-    let mut offset = 0;
-    for (i, line) in src.split_inclusive('\n').enumerate() {
-        let start = offset + line.len() - line.trim_start().len();
-        offset += line.len();
-        let Some(body) = line.trim().strip_prefix("// @qedo.") else {
-            continue;
-        };
-        let Some(node) = tree
-            .root_node()
-            .named_descendant_for_byte_range(start, start + line.trim().len())
-        else {
-            continue;
-        };
-        if !matches!(node.kind(), "line_comment" | "comment") || node.start_byte() != start {
+    // Once through the file, as it can have thousands of them.
+    let mut starts = BTreeSet::new();
+    let mut cursor = tree.walk();
+    'all: loop {
+        let node = cursor.node();
+        if matches!(node.kind(), "line_comment" | "comment") {
+            starts.insert(node.start_byte());
+        } else if cursor.goto_first_child() {
             continue;
         }
-        directives.push((i + 1, offset - line.len(), body.to_owned()));
+        while !cursor.goto_next_sibling() {
+            if !cursor.goto_parent() {
+                break 'all;
+            }
+        }
     }
-    Ok(directives)
+    let mut directives = vec![];
+    let mut lost = None;
+    let mut offset = 0;
+    for (i, line) in src.split_inclusive('\n').enumerate() {
+        let from = offset;
+        offset += line.len();
+        // A mark of the encoding can stand before the first line.
+        let text = line.trim_start().trim_start_matches('\u{feff}');
+        let start = from + line.len() - text.len();
+        let Some(body) = text.trim_end().strip_prefix("// @qedo.") else {
+            continue;
+        };
+        if !starts.contains(&start) {
+            lost = lost.or(Some(i + 1));
+            continue;
+        }
+        directives.push((i + 1, from, body.to_owned()));
+    }
+    Ok((directives, lost.filter(|_| tree.root_node().has_error())))
 }
 
 fn header(body: &str) -> Option<(bool, &str)> {
@@ -141,7 +165,7 @@ fn header(body: &str) -> Option<(bool, &str)> {
 
 // A section owns the preamble of the file only when it is the first one.
 pub(super) fn scope(lang: &str, src: &str, name: &str) -> Result<std::ops::Range<usize>, String> {
-    let directives = comments(lang, src)?;
+    let (directives, _) = comments(lang, src)?;
     let heads: Vec<_> = directives
         .iter()
         .filter_map(|(_, offset, body)| header(body).map(|(_, n)| (*offset, n)))
@@ -161,13 +185,58 @@ pub(super) fn scope(lang: &str, src: &str, name: &str) -> Result<std::ops::Range
 
 fn scan(path: PathBuf) -> Result<Vec<Fragment>, String> {
     let src = fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let all = Sections::new(path, src);
+    all.errors.into_iter().next().map_or(Ok(all.fragments), Err)
+}
+
+/// What the comments of one file say.
+#[derive(Default)]
+pub struct Sections {
+    pub fragments: Vec<Fragment>,
+    /// One in a section hides none of the others.
+    pub errors: Vec<String>,
+    /// The first line that may be a comment for Qedo, but that the parser lost in
+    /// code that it does not understand.
+    pub lost: Option<usize>,
+}
+
+impl Sections {
+    pub fn new(path: PathBuf, src: String) -> Self {
+        let mut all = Self::default();
+        match comments(ext(&path), &src) {
+            Ok((comments, lost)) => {
+                all.lost = lost;
+                (all.fragments, all.errors) = fragments(path, src, comments);
+            }
+            Err(e) => all.errors.push(format!("{}: {e}", path.display())),
+        }
+        all
+    }
+}
+
+fn fragments(
+    path: PathBuf,
+    src: String,
+    comments: Vec<(usize, usize, String)>,
+) -> (Vec<Fragment>, Vec<String>) {
     let src: std::sync::Arc<str> = src.into();
+    let path: std::sync::Arc<Path> = path.into();
     let mut result: Vec<Fragment> = vec![];
     let mut pending = vec![];
-    for (line, start, body) in comments(ext(&path), &src)? {
+    let mut errors = vec![];
+    let mut wrong = BTreeSet::new();
+    for (line, start, body) in comments {
         if let Some((root, name)) = header(&body) {
             if !ident(name) || (!root && body.split_whitespace().count() != 2) {
-                return Err(format!("{}:{line}: invalid project header", path.display()));
+                let more = match errors.len() + 1 {
+                    ..MOST_ERRORS => Some(""),
+                    MOST_ERRORS => Some(", and more from here on"),
+                    _ => None,
+                };
+                let path = path.display();
+                let error = |more| format!("{path}:{line}: invalid project header{more}");
+                errors.extend(more.map(error));
+                wrong.insert(line);
             }
             let from = if let Some(last) = result.last_mut() {
                 last.scope.end = start;
@@ -203,15 +272,112 @@ fn scan(path: PathBuf) -> Result<Vec<Fragment>, String> {
         .iter()
         .any(|(_, d)| !matches!(d.split_whitespace().next(), Some("yield" | "commit")))
     {
-        return Err(format!(
+        errors.push(format!(
             "{}: missing @qedo.model or @qedo.part",
             path.display()
         ));
     }
-    Ok(result)
+    result.retain(|fragment| !wrong.contains(&fragment.header));
+    (result, errors)
+}
+
+/// A model whose comments were put together.
+pub struct Joined {
+    /// All directives but `include`, as in [`Project::bindings`].
+    pub bindings: String,
+    /// The model as Qedo text.
+    pub model: String,
 }
 
 impl Fragment {
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+    /// The line of its `model` or `part`.
+    pub fn line(&self) -> usize {
+        self.header
+    }
+    /// Whether it starts a model, and is not a part of one.
+    pub fn is_root(&self) -> bool {
+        self.root
+    }
+    /// Its directives without `@qedo.`, with their lines.
+    pub fn directives(&self) -> impl Iterator<Item = (usize, &str)> {
+        let all = self.directives.iter();
+        all.map(|(line, body)| (*line, body.as_str()))
+    }
+
+    /// The files that a model includes. Nothing is read.
+    pub fn includes(&self) -> Result<Vec<PathBuf>, String> {
+        let all = self.validate()?.into_iter();
+        Ok(all.map(|(_, path)| path).collect())
+    }
+
+    /// The model that starts here, with its parts in this order.
+    pub fn join(&self, parts: &[&Fragment]) -> Result<Joined, String> {
+        let mut seen = BTreeSet::new();
+        for (line, p) in self.validate()? {
+            let there = parts.iter().filter(|f| *f.path == *p).count() == 1;
+            if !seen.insert(p.clone()) || !there {
+                return Err(format!(
+                    "{}:{line}: expected a unique @qedo.part {} in {}",
+                    self.path.display(),
+                    self.name,
+                    p.display()
+                ));
+            }
+        }
+        let mut files = BTreeSet::from([&self.path]);
+        for f in parts {
+            if !files.insert(&f.path) {
+                return Err(format!(
+                    "{}:{}: duplicate section for {}",
+                    f.path.display(),
+                    f.header,
+                    f.name
+                ));
+            }
+            if ext(&f.path) != ext(&self.path) {
+                return Err(format!(
+                    "{}:{}: mixed languages in model {}",
+                    f.path.display(),
+                    f.header,
+                    f.name
+                ));
+            }
+            f.validate()?;
+        }
+        // Stable ordering preserves action blocks and property order. Resolve all
+        // declarations before checking expressions, independent of filename order.
+        let mut lines = vec![];
+        for f in std::iter::once(&self).chain(parts) {
+            for (line, body) in &f.directives {
+                let pass = match body.split_whitespace().next() {
+                    Some("include") => continue,
+                    Some("model") => 0,
+                    Some("var" | "actor") => 1,
+                    _ => 2,
+                };
+                lines.push((pass, &f.path, line, body));
+            }
+        }
+        lines.sort_by_key(|l| l.0);
+        let mut bindings = String::new();
+        for (_, _, _, body) in &lines {
+            bindings.push_str("// @qedo.");
+            bindings.push_str(body);
+            bindings.push('\n');
+        }
+        let model =
+            contracts::extract_directives(lines.into_iter().map(|(_, file, line, body)| {
+                (format!("{}:{line}", file.display()), body.as_str())
+            }))?;
+        Ok(Joined { bindings, model })
+    }
+
     fn validate(&self) -> Result<Vec<(usize, PathBuf)>, String> {
         let mut includes = vec![];
         let mut action = false;
@@ -290,7 +456,7 @@ impl Catalog {
         self.fragments
             .iter()
             .filter(|f| f.root)
-            .map(|f| (f.name.as_str(), f.path.as_path(), f.header, f.default))
+            .map(|f| (f.name.as_str(), &*f.path, f.header, f.default))
     }
     pub fn load(&self, selected: Option<&str>) -> Result<Project, String> {
         let defaults = self.fragments.iter().any(|f| f.default);
@@ -326,84 +492,22 @@ impl Catalog {
                 ));
             }
         }
-        let mut seen = BTreeSet::new();
-        for (line, p) in root.validate()? {
-            let err = || {
-                format!(
-                    "{}:{line}: expected a unique @qedo.part {} in {}",
-                    root.path.display(),
-                    root.name,
-                    p.display()
-                )
-            };
-            if !seen.insert(p.clone()) {
-                return Err(err());
+        if !self.directory {
+            for p in root.includes()?.into_iter().collect::<BTreeSet<_>>() {
+                let parts = scan(p)?.into_iter();
+                fragments.extend(parts.filter(|f| !f.root && f.name == root.name));
             }
-            if !self.directory {
-                fragments.extend(
-                    scan(p.clone())?
-                        .into_iter()
-                        .filter(|f| !f.root && f.name == root.name),
-                )
-            }
-            if fragments.iter().filter(|f| f.path == p).count() != 1 {
-                return Err(err());
-            }
-        }
-        let mut files = BTreeSet::from([&root.path]);
-        for f in &fragments {
-            if !files.insert(&f.path) {
-                return Err(format!(
-                    "{}:{}: duplicate section for {}",
-                    f.path.display(),
-                    f.header,
-                    f.name
-                ));
-            }
-            if ext(&f.path) != ext(&root.path) {
-                return Err(format!(
-                    "{}:{}: mixed languages in model {}",
-                    f.path.display(),
-                    f.header,
-                    f.name
-                ));
-            }
-            f.validate()?;
         }
         fragments.sort_by(|a, b| a.path.cmp(&b.path));
+        let Joined { bindings, model } = root.join(&fragments.iter().collect::<Vec<_>>())?;
         fragments.insert(0, (*root).clone());
-        // Stable ordering preserves action blocks and property order. Resolve all
-        // declarations before checking expressions, independent of filename order.
-        let mut lines = vec![];
-        for f in &fragments {
-            for (line, body) in &f.directives {
-                let pass = match body.split_whitespace().next() {
-                    Some("include") => continue,
-                    Some("model") => 0,
-                    Some("var" | "actor") => 1,
-                    _ => 2,
-                };
-                lines.push((pass, &f.path, line, body));
-            }
-        }
-        lines.sort_by_key(|l| l.0);
-        let mut bindings = String::new();
-        for (_, _, _, body) in &lines {
-            bindings.push_str("// @qedo.");
-            bindings.push_str(body);
-            bindings.push('\n');
-        }
-        let model =
-            contracts::extract_directives(lines.into_iter().map(|(_, file, line, body)| {
-                (format!("{}:{line}", file.display()), body.as_str())
-            }))?;
-        let files = fragments.iter().map(|f| f.path.clone()).collect();
+        let files = fragments.iter().map(|f| f.path.to_path_buf()).collect();
         let scopes = fragments.iter().map(|f| f.scope.clone()).collect();
         let root = fragments.remove(0);
         Ok(Project {
             attached: false,
             fields: Default::default(),
-            path: root.path,
+            path: root.path.to_path_buf(),
             source: root.src.to_string(),
             model,
             bindings,

@@ -24,7 +24,7 @@ def Pow(n: int) = 1 if n == 0 else [h + 1 if h > 0 else h for h in [Pow(n - 1)]]
 const N = 3
 var x5: int = MaxS({i: i mod 7 for i in 1..30})
 def MaxS(s: map 1..30 to int) = (
-    first([s[i] for i in 1..len(s)]) if len(s) == 1
+    first([s[i] for i in 1..len(s)]) if len([s[i] for i in 1..len(s)]) == 1
     else [
         m if m > first([s[i] for i in 1..len(s)]) else first([s[i] for i in 1..len(s)])
         for m in [MaxS_2(rest([s[i] for i in 1..len(s)]))]

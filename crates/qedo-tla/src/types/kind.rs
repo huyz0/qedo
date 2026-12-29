@@ -99,6 +99,14 @@ pub struct FunctionOf {
     pub is_record: bool,
 }
 
+impl FunctionOf {
+    /// The sets of fields, if all of these functions are records. A function without keys is none.
+    pub fn records(&self) -> Option<&Rc<Shapes>> {
+        let shapes = self.shapes.as_ref()?;
+        (self.is_record && !shapes.contains_key(&[][..])).then_some(shapes)
+    }
+}
+
 pub type Shapes = BTreeMap<Rc<[Rc<str>]>, Rc<[TypeId]>>;
 
 /// All types that there are, each once.
@@ -441,8 +449,7 @@ impl Kinds {
 
     /// Records with several sets of fields, if questions can tell them apart.
     fn by_field(&self, of: &Type) -> Option<Vec<(Fields, Question)>> {
-        let function = of.function.as_ref().filter(|of| of.is_record)?;
-        let shapes = function.shapes.as_ref()?.iter();
+        let shapes = of.function.as_ref()?.records()?.iter();
         let mut rest: Vec<Fields> = shapes
             .map(|(names, parts)| names.iter().cloned().zip(parts.iter().copied()).collect())
             .collect();

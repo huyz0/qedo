@@ -6,13 +6,15 @@ use qedo_core::{ast::Model, diagnostic::Severity};
 use serde_json::{json, Value};
 use std::{
     cell::RefCell,
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     fs,
     hash::{DefaultHasher, Hash, Hasher},
     io::Read as _,
     path::{Component, Path, PathBuf},
 };
 
+#[path = "links/comments.rs"]
+mod comments;
 #[path = "links/mapping.rs"]
 mod mapping;
 use mapping::{Candidate, Names};
@@ -52,6 +54,8 @@ struct Places {
     closed: bool,
     /// What was read of the code, which other models can name too.
     seen: RefCell<native::Seen>,
+    /// Folders by how the report calls their files, as one can be there often.
+    shown: RefCell<BTreeMap<PathBuf, String>>,
 }
 
 impl Places {
@@ -65,18 +69,37 @@ impl Places {
             base,
             closed: within.is_some(),
             seen: RefCell::default(),
+            shown: RefCell::default(),
         })
     }
 
     /// Where a path from the command line leads to, if that may be read. Does not
-    /// tell whether there is something outside. [`Places::follow`] is for a path
-    /// that a file names.
+    /// tell whether there is something outside: a link in the folder is followed as
+    /// in [`Places::follow`].
     fn real(&self, path: &Path) -> Result<PathBuf, String> {
-        match path.canonicalize() {
-            Ok(real) if !self.closed || real.starts_with(&self.base) => Ok(real),
-            Err(e) if !self.closed => Err(e.to_string()),
-            _ => Err("it is not in the folder of `--within`".into()),
+        if !self.closed {
+            return path.canonicalize().map_err(|e| e.to_string());
         }
+        // A `..` of the command line only shortens the path, wherever it leads.
+        let mut plain = std::env::current_dir().map_err(|e| e.to_string())?;
+        for part in path.components() {
+            match part {
+                Component::ParentDir => _ = plain.pop(),
+                part => plain.push(part),
+            }
+        }
+        // What comes before the folder is not from there.
+        let mut start = PathBuf::new();
+        let mut parts = plain.components();
+        let mut found = None;
+        while found.is_none() {
+            let Some(part) = parts.next() else { break };
+            start.push(part);
+            let real = start.canonicalize().ok();
+            found = real.filter(|real| real.starts_with(&self.base));
+        }
+        let real = found.and_then(|at| self.follow(&at, parts.as_path()).ok());
+        real.ok_or_else(|| "it is not in the folder of `--within`".into())
     }
 
     /// Where a path that a file names from this folder leads to. It may not go
@@ -150,15 +173,22 @@ impl Places {
     /// `path` from the base, with `/` on every system. A link has its own path,
     /// not that of where it leads to.
     fn show(&self, path: &Path) -> String {
-        let placed = match (self.real(folder_of(path)), path.file_name()) {
-            (Ok(folder), Some(name)) => folder.join(name),
-            _ => path.to_owned(),
+        let place = |path: &Path| {
+            let placed = path.strip_prefix(&self.base).unwrap_or(path);
+            let placed = placed.display().to_string();
+            placed.replace(std::path::MAIN_SEPARATOR, "/")
         };
-        let placed = placed.strip_prefix(&self.base).unwrap_or(&placed);
-        placed
-            .display()
-            .to_string()
-            .replace(std::path::MAIN_SEPARATOR, "/")
+        let (folder, Some(name)) = (folder_of(path), path.file_name()) else {
+            return place(path);
+        };
+        let mut shown = self.shown.borrow_mut();
+        if !shown.contains_key(folder) {
+            let real = self.real(folder).unwrap_or_else(|_| folder.to_owned());
+            // So that the name can follow.
+            shown.insert(folder.to_owned(), place(&real.join("x")));
+        }
+        let folder = shown[folder].strip_suffix('x').unwrap_or_default();
+        format!("{folder}{}", name.to_string_lossy())
     }
 }
 
@@ -182,7 +212,9 @@ impl Report {
 }
 
 fn wanted(path: &Path) -> bool {
-    path.extension().is_some_and(|ext| ext == "qed") || mapping::is_file(path)
+    path.extension().is_some_and(|ext| ext == "qed")
+        || mapping::is_file(path)
+        || comments::is_code(path)
 }
 
 /// The files with models or mappings: those named, and all in the folders that are named.
@@ -190,12 +222,13 @@ fn files(places: &Places, inputs: &[String], report: &mut Report) -> Vec<PathBuf
     let mut files = vec![];
     for input in inputs {
         let path = Path::new(input);
-        if !path.is_dir() {
-            files.push(path.to_owned());
+        // Before all else, as what follows depends on what is there.
+        if let (true, Err(why)) = (places.closed, places.real(path)) {
+            report.error(places, path, &why);
             continue;
         }
-        if let Err(why) = places.real(path) {
-            report.error(places, path, &why);
+        if !path.is_dir() {
+            files.push(path.to_owned());
             continue;
         }
         let mut all = vec![];
@@ -446,6 +479,8 @@ pub(super) fn run(rest: &[String]) -> ExitCode {
     let files = files(&places, &args.files, &mut report).into_iter();
     let (mappings, files): (Vec<_>, Vec<_>) =
         files.partition(|file: &PathBuf| mapping::is_file(file));
+    let (code, files): (Vec<_>, Vec<_>) =
+        files.into_iter().partition(|file| comments::is_code(file));
     let folders = files
         .iter()
         .filter_map(|file| places.real(folder_of(file)).ok());
@@ -465,6 +500,7 @@ pub(super) fn run(rest: &[String]) -> ExitCode {
         }
     }
     mapping::assign(&places, &mappings, &candidates, &folders, &mut report);
+    comments::models(&places, &code, &mut report);
     println!(
         "{}",
         json!({"version": VERSION, "models": report.models, "errors": report.errors})

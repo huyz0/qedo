@@ -635,3 +635,166 @@ Next == \/ x = None /\ x' = 0
 CONSTANT None = None
 INIT Init
 NEXT Next
+=====
+\* TLC: 81 states
+EXTENDS Integers, Sequences, FiniteSets, TLC
+CONSTANTS A, B, None
+VARIABLES took, seen, both
+vars == <<took, seen, both>>
+Kid == {A, B}
+Init == took = [k \in {} |-> 1] /\ seen = [p \in {} |-> 0] /\ both = [k \in {A} |-> None]
+Take(k) == /\ k \notin DOMAIN took
+           /\ took' = took @@ (k :> 1)
+           /\ UNCHANGED <<seen, both>>
+More(k) == /\ k \in DOMAIN took /\ took[k] < 2
+           /\ took' = [took EXCEPT ![k] = @ + 1]
+           /\ seen' = (<<k, took[k]>> :> took[k]) @@ seen
+           /\ both' = [x \in DOMAIN took |-> IF x = k THEN took[x] ELSE None]
+Lose(k) == /\ took' = [x \in DOMAIN took \ {k} |-> took[x]]
+           /\ took # took'
+           /\ UNCHANGED <<seen, both>>
+Miss(k) == /\ took' = [took EXCEPT ![k] = 2] /\ UNCHANGED <<seen, both>>
+Next == \E k \in Kid : Take(k) \/ More(k) \/ Lose(k) \/ Miss(k)
+Inv == /\ took \in UNION {[S -> 1..2] : S \in SUBSET Kid}
+       /\ \A p \in DOMAIN seen : p[2] = seen[p]
+       /\ Cardinality(DOMAIN took) <= 2
+       /\ (took = <<>>) = (DOMAIN took = {})
+\* cfg
+CONSTANTS A = A B = B None = None
+INIT Init
+NEXT Next
+INVARIANTS Inv
+CHECK_DEADLOCK FALSE
+=====
+\* TLC: 670 states
+EXTENDS Integers, Sequences, FiniteSets, TLC
+CONSTANTS A, B
+VARIABLES log, deep, m
+Init == log = <<>> /\ deep = [k \in {A, B} |-> <<>>] /\ m \in [{A} -> 0..1] \cup [{A, B} -> 0..1]
+Grow == \E k \in {A, B}, n \in 1..2 :
+          /\ n \notin DOMAIN deep[k]
+          /\ deep' = [deep EXCEPT ![k] = (n :> <<n, k>>) @@ @]
+          /\ log' = (Cardinality(DOMAIN deep[k]) :> m) @@ log
+          /\ m' = m
+Change == \E k \in DOMAIN m : m' = [m EXCEPT ![k] = 1 - @] /\ UNCHANGED <<log, deep>>
+Next == Grow \/ Change
+Inv == \A n \in DOMAIN log : A \in DOMAIN log[n]
+\* cfg
+CONSTANTS A = A B = B
+INIT Init
+NEXT Next
+INVARIANTS Inv
+CHECK_DEADLOCK FALSE
+=====
+\* TLC: stops
+EXTENDS Integers, TLC
+CONSTANTS A, B
+VARIABLES f
+Init == f = (A :> 0)
+Next == \/ f' = [f EXCEPT ![A] = (@ + 1) % 3]
+        \/ f' = (B :> f[A]) @@ f
+        \/ f[A] = 2 /\ f' = [f EXCEPT ![A] = f[B]]
+\* cfg
+CONSTANTS A = A B = B
+INIT Init
+NEXT Next
+=====
+\* TLC: 1008 states
+EXTENDS Integers, TLC, Sequences
+CONSTANTS A, B
+VARIABLES f, g, r
+Init == /\ f \in [{"x"} -> 0..1] /\ g = <<>> /\ r = [in |-> <<>>, n |-> 0]
+Next == \/ \E s \in {"x", "y", "z"} : f' = (s :> 2) @@ f /\ UNCHANGED <<g, r>>
+        \/ \E s \in SUBSET {1, 3} : g' = [i \in s |-> i * i] /\ UNCHANGED <<f, r>>
+        \/ /\ r.n < 2 /\ UNCHANGED <<f, g>>
+           /\ r' = [r EXCEPT !.n = @ + 1, !.in = @ @@ (<<r.n, {r.n}>> :> g)]
+Inv == /\ g \in [DOMAIN g -> {1, 9}]
+       /\ DOMAIN g \subseteq {1, 3} /\ (3 \in DOMAIN g => g[3] = 9)
+       /\ \A k \in DOMAIN r.in : k[1] \in k[2]
+\* cfg
+CONSTANTS A = A B = B
+INIT Init
+NEXT Next
+INVARIANTS Inv
+=====
+\* TLC: 4 states
+\* The loop that adds keys to `f[k]` may not use the name `k`.
+EXTENDS Integers, TLC
+CONSTANTS A, B
+VARIABLES f, g
+Init == f = [p \in {A, B} |-> (p :> 1)] /\ g = (A :> 5) @@ (B :> 6)
+Next == \E k \in {A, B} : /\ g' = g
+                         /\ f' = [f EXCEPT ![k] = @ @@ g]
+Inv == \A p \in {A, B} : f[p][p] = 1 /\ (f[p] = (p :> 1) \/ DOMAIN f[p] = {A, B})
+\* cfg
+CONSTANTS A = A B = B
+INIT Init
+NEXT Next
+INVARIANTS Inv
+=====
+\* TLC: stops
+EXTENDS Integers, TLC, Sequences
+VARIABLES log
+Init == log = <<>>
+Next == \/ Len(log) < 2 /\ log' = (Len(log) + 1 :> 5) @@ log
+        \/ 1 \in DOMAIN log /\ log' = [i \in DOMAIN log \ {1} |-> log[i]]
+\* cfg
+INIT Init
+NEXT Next
+=====
+\* TLC: 12 states
+\* An empty function in one of two kinds of records.
+EXTENDS Integers, TLC
+CONSTANTS None
+VARIABLES m, f, k
+Init == m = [t |-> "p", log |-> <<>>] /\ f = (<<1, 1>> :> 1) /\ k = None
+Next == \/ m' = [t |-> "p", log |-> ("x" :> 1) @@ m.log] /\ UNCHANGED <<f, k>>
+        \/ m' = [t |-> "q", log |-> m.log, n |-> 1] /\ UNCHANGED <<f, k>>
+        \/ /\ \E s \in {<<1>>, <<1, 1>>, <<1, 1, 1>>} : s \in DOMAIN f /\ k' = f[s]
+           /\ f' = [f EXCEPT ![<<1, 1>>] = 2] /\ m' = m
+Inv == /\ m.log = <<>> \/ m.log = [x \in {"x"} |-> 1]
+       /\ \A y \in DOMAIN m : m[y] # None
+       /\ m \in [t : {"p"}, log : UNION {[S -> 0..1] : S \in {{"x"}, {}}}] \cup [t : {"q"}, log : UNION {[S -> 1..1] : S \in SUBSET {"x"}}, n : Nat]
+\* cfg
+CONSTANTS None = None
+INIT Init
+NEXT Next
+INVARIANTS Inv
+=====
+\* TLC: 12 states
+\* `r` is no record at first, and `None` is no place of `q`.
+EXTENDS Integers, TLC
+CONSTANTS A, None
+VARIABLES r, q, n
+Init == r = <<>> /\ q = (1 :> 0) /\ n = None
+Next == \/ r' = [data |-> [x \in {A} |-> 0], id |-> 1] /\ UNCHANGED <<q, n>>
+        \/ r # <<>> /\ r' = [r EXCEPT !.data = [x \in {} |-> 0]] /\ UNCHANGED <<q, n>>
+        \/ n # 1 /\ n' = 1 /\ q' = q /\ r' = r
+        \/ n = 1 /\ q' = [q EXCEPT ![n] = (@ + 1) % 3] /\ n' = n /\ r' = r
+Inv == n = None => q = [q EXCEPT ![2] = 5] /\ q[1] = 0
+\* cfg
+CONSTANTS A = A None = None
+INIT Init
+NEXT Next
+INVARIANTS Inv
+=====
+\* TLC: 88 states
+\* Only the first of these changes is one new key. The keys of `h` are of two kinds.
+EXTENDS Integers, TLC
+CONSTANTS A, B, None
+VARIABLES f, g, y, h
+Init == f = (B :> 0) /\ g = (A :> 1) /\ y = A /\ h = <<>>
+Rest == UNCHANGED <<g, y, h>>
+Next == \/ f' = [x \in {A} \cup DOMAIN f |-> IF x = A THEN 5 ELSE f[x]] /\ Rest
+        \/ B \in DOMAIN f /\ f' = [x \in {A} \cup DOMAIN f |-> IF x = B THEN 6 ELSE f[B]] /\ Rest
+        \/ B \in DOMAIN f /\ f' = [x \in {A} \cup DOMAIN g |-> IF x = A THEN 7 ELSE f[x]] /\ Rest
+        \/ DOMAIN f = {B} /\ f' = [x \in {A} \cup DOMAIN f |-> IF x = A THEN 8 ELSE g[A]] /\ Rest
+        \/ y = A /\ f' = [x \in {A} \cup DOMAIN f |-> IF y = A THEN 9 ELSE f[x]] /\ Rest
+        \/ A \in DOMAIN f /\ f' = [x \in {A} \cup DOMAIN f |-> IF x = A THEN f[x] % 3 ELSE f[x]] /\ Rest
+        \/ \E k \in {1, None} : h' = (k :> 1) @@ h /\ UNCHANGED <<f, g, y>>
+Inv == \A k \in DOMAIN h : k = None \/ k = 1
+\* cfg
+CONSTANTS A = A B = B None = None
+INIT Init
+NEXT Next
+INVARIANTS Inv
