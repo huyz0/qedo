@@ -133,7 +133,7 @@ def place_of_error(out, text):
 def without_end(folder, module, text):
     """The module in a folder of its own, where no run may just stop."""
     own = os.path.join(folder, "without_end")
-    os.makedirs(own)
+    os.makedirs(own, exist_ok=True)
     for file in os.listdir(folder):
         if file.startswith(module) and file.endswith((".tla", ".cfg")):
             shutil.copy(os.path.join(folder, file), own)
