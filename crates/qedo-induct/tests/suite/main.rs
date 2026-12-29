@@ -3520,6 +3520,8 @@ fn facts_about_divisions_come_after_the_question() {
         _ => Answer::Unknown("no answer".into()),
     });
     assert_eq!((asked.as_str(), open), ("XfXf", Verdict::Proved));
+    let (asked, _) = asked_with_facts(300, "", |_, _| Answer::Unknown("no answer".into()));
+    assert_eq!(asked, "Xf");
 }
 
 /// More questions than the solver gets at once. Each answer belongs to its own.
