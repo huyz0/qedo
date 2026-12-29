@@ -1,0 +1,38 @@
+const Ids = {ana, bo}
+const More = 1..2
+var h: Ids = ana
+var m: More = 1
+actor Kid in Ids:
+    action Take(z: set of Kid):
+        h = h
+    action Go:
+        when enabled Kid.Take({h})
+        h = h
+=====
+const Ids = {ana, bo}
+const More = {1, 2}
+var h: Ids = ana
+var m: More = 1
+actor Kid in Ids
+refines "simple.qed"
+-----
+const Ids = {ana, bo}
+const Words = {a, b}
+var h: Ids = ana
+var m: Words = a
+actor Kid in Ids
+refines "simple.qed" where More means Words
+=====
+const Ids = (set ana bo)
+const More = (set 1 2)
+var h: Ids = ana
+var m: More = 1
+actor Kid in Ids:
+expect "starts like simple.qed": (and (== h ana) (== m 1))
+expect "each step is a step of simple.qed": (always (or (or (and (== h (was h)) (== m (was m))) (some [me'1 in Kid] (some [z'2 in (call powerset Kid)] (and (in (was h) Ids) (and (== h (was h)) (== m (was m))))))) (some [me'1 in Kid] (and (some [me'3 in Kid] (some [z'4 in (call powerset Kid)] (and (== z'4 (set (was h))) (and (in (was h) Ids) true)))) (and (in (was h) Ids) (and (== h (was h)) (== m (was m))))))))
+-----
+error: simple.qed, line 9: `refines` does not support `enabled` with copies of an actor inside a value, for this detailed model
+ --> 6:9
+  |
+6 | refines "simple.qed" where More means Words
+  |         ^^^^^^^^^^^^
