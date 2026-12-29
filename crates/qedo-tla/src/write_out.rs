@@ -231,9 +231,10 @@ impl<'a> Writer<'a> {
         Ok(())
     }
 
+    /// The same for the text of a definition. Nothing asks twice for one.
     pub fn uses_of(&mut self, def: DefId, uses: &mut Uses) -> Result<()> {
         match &self.spec.defs[def.at()].body {
-            FlatBody::Term(body) if uses.read.insert(def) => {
+            FlatBody::Term(body) => {
                 let body = body.clone();
                 self.uses(&body, uses)
             }
