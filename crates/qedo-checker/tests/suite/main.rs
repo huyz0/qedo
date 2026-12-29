@@ -10,6 +10,7 @@ mod export;
 mod fair_values;
 mod golden;
 mod json;
+mod mixed_types;
 mod promises;
 mod reduce;
 mod relies;

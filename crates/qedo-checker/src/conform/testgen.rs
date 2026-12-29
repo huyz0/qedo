@@ -3,7 +3,7 @@
 //! implementation would log (§8.5 of the spec).
 
 use super::jsonv::Json;
-use super::values::{describe, encode};
+use super::values::{describe, encode, encode_as, may_look_alike, mixes_sets, same_text};
 use super::verify::short_name;
 use crate::exec::{call, Outcome};
 use crate::explore::{self, Graph, STUTTER};
@@ -15,7 +15,7 @@ use std::collections::HashSet;
 mod calls;
 mod real;
 pub use calls::{different_names, parameters};
-use calls::{open, Calls};
+use calls::{different_values, open, Calls};
 use real::{Real, Run};
 
 /// What every test together must reach.
@@ -93,10 +93,33 @@ pub fn generate_cases(
     max: usize,
     negative: bool,
 ) -> Result<Generated, String> {
-    (0..m.units.len()).try_for_each(|u| different_names(m, u))?;
+    (0..m.units.len())
+        .try_for_each(|u| different_names(m, u).and_then(|()| different_values(m, u)))?;
+    let hidden = hidden_slots(m);
+    let shown = || (m.slots.iter().enumerate()).filter(|(i, _)| !hidden.contains(i));
+    if let Some((_, slot)) = shown().find(|(_, slot)| mixes_sets(&slot.ty)) {
+        return Err(format!(
+            "{}: its type {} mixes a set with other values. A test cannot tell from a logged array \
+             whether its order counts, so give the set and the other values variables of their own",
+            slot.name,
+            slot.ty.show(m)
+        ));
+    }
     let init = explore::initial_states(m).map_err(|e| e.0.message.clone())?;
     let (ex, _) = explore::explore(m, init);
     let g = &ex.graph;
+    for (i, slot) in shown().filter(|(_, slot)| may_look_alike(&slot.ty)) {
+        let values = (0..g.states.len() as u32).map(|s| g.state(s)[i].clone());
+        if let Some((a, b, text)) = same_text(m, Some(&slot.ty), values) {
+            return Err(format!(
+                "{}: a test writes {} and {} the same way, as {text}. Give them \
+                 variables of their own",
+                slot.name,
+                m.show(&a),
+                m.show(&b)
+            ));
+        }
+    }
     let calls = &Calls::new(m, g);
     let real = &Real::new(calls);
     let mut runs = match cover {
@@ -111,12 +134,8 @@ pub fn generate_cases(
     }
     let truncated = runs.len() > max;
     runs.truncate(max);
-    let hidden = hidden_slots(m);
     let types = Json::Obj(
-        m.slots
-            .iter()
-            .enumerate()
-            .filter(|(i, _)| !hidden.contains(i))
+        shown()
             .map(|(_, s)| (s.name.clone(), describe(m, &s.ty)))
             .collect(),
     );
@@ -357,7 +376,7 @@ fn state_json(m: &Model, s: &[Value], hidden: &HashSet<usize>) -> Json {
         s.iter()
             .enumerate()
             .filter(|(i, _)| !hidden.contains(i))
-            .map(|(i, v)| (m.slots[i].name.clone(), encode(m, v)))
+            .map(|(i, v)| (m.slots[i].name.clone(), encode_as(m, &m.slots[i].ty, v)))
             .collect(),
     )
 }

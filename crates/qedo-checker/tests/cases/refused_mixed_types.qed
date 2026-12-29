@@ -1,0 +1,80 @@
+# Types like `A or B`: one variable, message or place in a collection for
+# values of several types.
+model "Values of several types"
+
+const Ids = 0..1
+const Odd = {1, 3, red}
+type Colour = red | blue
+type Ballot = Vote(by: Ids, colour: Colour) | Pass
+type Pair = (0..1, bool)
+type Stamp = {by: Ids, ink: Colour}
+type Note = Ballot or Pair or Stamp or (set of 0..1) or Node or Odd
+const Votes = {Vote(by: 1, colour: blue), Pass}
+
+channel notes: Note max 1
+
+actor Node in Ids:
+    # The colour that the node heard, or how many asked for it, or nothing.
+    var heard: Colour or 0..2 or none = none
+
+    action Hear(c: Colour):
+        when heard == none
+        heard = c
+
+    action Count:
+        when heard in Colour
+        heard = 0
+
+    action More:
+        when heard == 0 or heard == 1
+        heard += 1
+
+    action Tell:
+        send me on notes
+
+actor Clerk:
+    var last: Note = {}
+    var before: map 1..2 to Note or none = {1: none, 2: none}
+
+    on Vote(by: n, colour: c) from notes:
+        last = Stamp {by: 0, ink: c}
+        last.by = n
+        before[1] = n
+
+    on note from notes:
+        last = note
+
+action Send:
+    pick v from Votes
+    send v on notes
+
+action Both:
+    when Clerk.last == Pass
+    Clerk.last = (1, true)
+
+action Turn:
+    when Clerk.last in Pair
+    Clerk.last = (1 - Clerk.last[0], not Clerk.last[1])
+
+action Add:
+    when Clerk.last == {}
+    Clerk.last = with(Clerk.last, 1)
+
+action Match:
+    match Clerk.last:
+        case Vote(by: 1, colour: c):
+            when c == blue
+            Clerk.last = {0}
+        case Pass:
+            Clerk.last = 3
+        case _:
+            when false
+
+def heard_well(n: Node) = n.heard == none or n.heard in Colour or n.heard in 0..2
+
+expect "one of the types": always (all n in Node: heard_well(n))
+expect "a set can be there": possible Clerk.last == {1}
+expect "a copy can be there": possible Clerk.last == Node[1]
+expect "a field can change": possible Clerk.last == Stamp {by: 1, ink: blue}
+expect "a pair can turn": possible Clerk.last == (0, false)
+expect "never three": always Clerk.last != 3

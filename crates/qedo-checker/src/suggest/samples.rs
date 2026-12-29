@@ -569,6 +569,7 @@ fn some_value(ty: &Ty, now: &Value, rng: &mut Rng) -> Option<Value> {
         (Ty::Range(lo, hi), _) => range(*lo, *hi, rng)?,
         (Ty::Optional(_), _) if rng.below(4) == 0 => Value::None,
         (Ty::Optional(ty), _) => some_value(ty, now, rng)?,
+        (Ty::Either(e), _) => some_value(e.types.get(rng.below(e.types.len()))?, now, rng)?,
         (Ty::Set(of), Value::Set(now)) => {
             let value = some_value(of, &Value::None, rng)?;
             let mut all: Vec<_> = now.iter().cloned().collect();
@@ -602,7 +603,7 @@ fn some_value(ty: &Ty, now: &Value, rng: &mut Rng) -> Option<Value> {
             let at = rng.below(entries.len().max(1));
             let entry = entries.get_mut(at)?;
             entry.1 = some_value(of, &entry.1, rng)?;
-            Value::Map(std::sync::Arc::new(entries.into_iter().collect()))
+            Value::from_map(entries.into_iter().collect())
         }
         _ => {
             let all = ty
@@ -759,6 +760,12 @@ mod tests {
         assert!(many.len() > 1900);
         assert!(values(&Ty::Range(2, 1), &Value::None).is_empty());
         assert!(values(&Ty::Int, &Value::Int(3)).is_empty());
+        let mixed = Ty::either(vec![Ty::Int, Ty::Bool]);
+        let both = [Value::Bool(false), Value::Bool(true)];
+        assert_eq!(values(&mixed, &Value::None), both.into());
+        let mixed = Ty::either(vec![Ty::Range(1, 1), Ty::Bool]);
+        let all = [Value::Bool(false), Value::Bool(true), Value::Int(1)];
+        assert_eq!(values(&mixed, &Value::None), all.into());
     }
 
     /// A changed state has values of the right types, and is another one.
@@ -1087,7 +1094,7 @@ mod tests {
         };
         let all = Value::set(next.keys().cloned());
         let next = next.keys().map(|name| (name.clone(), all.clone()));
-        state[0] = Value::Map(Arc::new(next.collect()));
+        state[0] = Value::from_map(next.collect());
         assert_eq!(sized[0].rows(&state).1, 0);
     }
 

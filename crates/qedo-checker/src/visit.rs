@@ -489,6 +489,7 @@ fn may_be_copy(m: &Model, t: Option<&Ty>, a: u32) -> bool {
     };
     match t {
         Some(Ty::Optional(t)) => may_be_copy(m, Some(t), a),
+        Some(Ty::Either(e)) => e.types.iter().any(|t| may_be_copy(m, Some(t), a)),
         Some(Ty::Actor { actor, .. }) => *actor == a,
         Some(Ty::OneOf(all)) => all.iter().any(is),
         Some(t) => {

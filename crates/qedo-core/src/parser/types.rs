@@ -5,17 +5,32 @@ use crate::ast::*;
 use crate::lexer::TokenKind as T;
 
 impl<'a> Parser<'a> {
-    /// A type, with any trailing `or none`: `map 1..N to Phil or none`.
+    /// A type, with any others after `or`: `map 1..N to Phil or 0..3 or none`.
     pub(super) fn type_expr(&mut self) -> PResult<TypeExpr> {
         let start = self.start();
-        let mut ty = self.nested(Self::type_atom)?;
-        while self.at(T::Or) && self.nth(1) == T::KwNone {
+        let mut types = vec![self.nested(Self::type_atom)?];
+        let mut none = false;
+        while self.at(T::Or) {
             self.chain()?;
             self.bump();
-            self.bump();
+            if self.eat(T::KwNone) {
+                none = true;
+            } else {
+                types.push(self.nested(Self::type_atom)?);
+            }
+        }
+        let span = self.since(start);
+        let mut ty = match types.len() {
+            1 => types.remove(0),
+            _ => TypeExpr {
+                kind: TypeKind::Either(types),
+                span,
+            },
+        };
+        if none {
             ty = TypeExpr {
                 kind: TypeKind::Optional(Box::new(ty)),
-                span: self.since(start),
+                span,
             };
         }
         Ok(ty)
@@ -70,6 +85,13 @@ impl<'a> Parser<'a> {
                     return Ok(items.pop().unwrap());
                 }
                 TypeKind::Tuple(items)
+            }
+            T::KwNone => {
+                return Err(self.error_help(
+                    self.span(),
+                    "expected a type",
+                    "`none` comes after a type, like `0..3 or none`",
+                ));
             }
             _ => {
                 // A range (`0..N`, `-5..5`) or a type name (`bool`, `Colour`).

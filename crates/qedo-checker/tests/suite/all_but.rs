@@ -575,6 +575,18 @@ fn the_note_knows_whose_variable_it_is() {
         let more = format!("action G:\n    y = 1\naction H(k: 0..1):\n    y = k\n{line}");
         assert_eq!(of(&more), "`Q.n`", "{line}");
     }
+    // One of several types may be a copy of `Q`.
+    for (ty, names) in [
+        ("Q or 0..1", "`Q.n`"),
+        ("0..1 or Q or none", "`Q.n`"),
+        ("R or A", "`A.n`"),
+        ("R or 0..1", ""),
+        ("P or R", ""),
+        ("Q or A", "`Q.n` and `A.n`"),
+    ] {
+        let head = format!("(q: {ty})");
+        assert_eq!(action(&head, "when q.n == 0"), names, "{ty}");
+    }
     // Only the initial states are asked.
     assert_eq!(of("assume all q in Q: q.n == 0"), "");
 }

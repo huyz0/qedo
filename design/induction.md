@@ -74,6 +74,35 @@ PROVED a step is always possible
 The rules support each other, so their order does not matter. A rule that
 fails is left out, and the others are checked again without it.
 
+If there is no answer for the steps of a rule about single states, the command
+also asks whether the proved rules imply it in every such state, without a step.
+If they do, it is proved too, since they are true in every state that a run can
+reach. This helps with a rule such as "a parked car means that the counter is
+above 0", next to one that says that the counter is the number of parked cars.
+This question has at most two seconds each time it is asked. A rule without a
+proof that the new one could not help before then gets another try, with all of
+its time (`--timeout-ms`).
+
+### Counts of tuples and records
+
+The solver does not know the count of a set of any size, only facts about it.
+Some rules need more of them: with one vote from each voter, there are at most
+as many votes as voters, and with as many votes as voters, each voter has voted.
+So if a question about a count of tuples or records has no proof, it is asked
+again with a fact for each part of a member that has a range or at most eight
+values: if no two members have the same value there, there are as many members as
+values that some member has. An optional value such as `Voter or none` counts
+only if it has at most eight values, not for any number of voters.
+
+The solver can take much longer with these facts. So they come last, for at most
+two seconds for each question, and a question has at most eight of them. If some
+rule compares two members by one of their parts, the facts are only about such
+parts. Otherwise they are only about the counts in the step and in the rule
+itself.
+
+The model needs a rule that says that no two members have the same value, such
+as `always (all v, w in votes where v != w: v.by != w.by)`.
+
 ### Messages
 
 A state that never occurs can also have messages that nobody sends. Rules can
@@ -267,6 +296,7 @@ It does not cover:
 - rules about what is possible or what happens later, and event patterns
 - pools, and timers with a type that starts above 0 or leaves out a number on
   the way down to it
+- types like `0..3 or bool`, with values of several types
 - monitors, and with one in the model, `no step fails`
 - a second `for` in a map, or in a set where the values that it goes through
   have no known list, such as `{x for s in Sets for x in s}` with a variable

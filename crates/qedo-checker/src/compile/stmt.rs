@@ -84,7 +84,7 @@ impl Compiler<'_> {
         match self.constant(e) {
             Some(Ok(Value::Set(s))) => !s.is_empty(),
             Some(Ok(Value::List(l))) => !l.is_empty(),
-            Some(Ok(Value::Map(m))) => !m.is_empty(),
+            Some(Ok(Value::Map(_))) => true,
             _ => false,
         }
     }
@@ -125,6 +125,8 @@ impl Compiler<'_> {
         }
         let map = match self.constant(&compiled) {
             Some(Ok(Value::Map(map))) => map,
+            // Without weights, all are the same.
+            Some(Ok(Value::Set(s))) if s.is_empty() => return None,
             // A constant with a mistake, which is reported already.
             Some(Ok(Value::None)) if errors > 0 => return None,
             Some(Ok(v)) => {

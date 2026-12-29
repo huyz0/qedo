@@ -402,6 +402,17 @@ fn a_definition_named_next() {
     assert!(!other.contains("call"), "{other}");
 }
 
+#[test]
+fn an_outline_shows_where_a_type_ends() {
+    let outline = |ty: &str| {
+        let parsed = qedo_core::parse(&format!("var x: {ty} = none\n"));
+        assert!(!parsed.has_errors(), "{ty}");
+        qedo_core::outline(&parsed.model)
+    };
+    assert!(outline("set of A or B or none").contains("set of (((A) or (B)) or none)"));
+    assert!(outline("(set of A) or (B or none)").contains("(set of (A)) or (B or none)"));
+}
+
 /// A list takes the first `max`, so the hint for the channel shows the brackets.
 #[test]
 fn a_channel_of_lists_needs_two_limits() {
@@ -412,6 +423,8 @@ fn a_channel_of_lists_needs_two_limits() {
         ("set of list of Msg max 3", true),
         ("map 1..2 to list of Msg max 3", true),
         ("set of Msg", false),
+        ("bool or list of Msg max 3", true),
+        ("(list of Msg max 3) or bool", false),
     ] {
         let parsed = qedo_core::parse(&format!("channel net: {ty}\n"));
         let message = &parsed.diagnostics[0].message;

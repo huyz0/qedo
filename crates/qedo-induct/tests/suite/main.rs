@@ -346,6 +346,9 @@ fn models_out_of_reach() {
             "a type from this constant",
         ),
         ("const B = true\nvar x: 0..B = 0", "this value as a number"),
+        ("var x: 0..1 or bool = 0", "a type like `A or B`"),
+        ("var x: set of 0..1 or bool = {}", "a type like `A or B`"),
+        ("action A(k: 0..1 or bool):\n    n = 1", "a type like `A or B`"),
     ];
     for (part, why) in cases {
         let src = format!("model \"Out\"\nvar n: int = 0\n{part}\nexpect \"n\": always n == n\n");
@@ -2755,6 +2758,10 @@ fn only_a_question_without_an_answer_is_asked_with_lists() {
         let mut first = true;
         let mut ask = |scripts: &[String]| {
             let answer = |script: &String| {
+                // Whether the proved rules imply the rule.
+                if script.starts_with("(set-option :timeout 2000)") {
+                    return Answer::Unknown("the solver found no answer".into());
+                }
                 let listed = script.contains("(store ((as const");
                 let add = script.contains("pick!");
                 asked.push((add, listed));
@@ -3598,5 +3605,249 @@ fn facts_about_many_divisions() {
         assert_eq!(rule.name, format!("e{i}"));
         assert_eq!(rule.verdict == Verdict::Proved, i % 3 == 0, "e{i}");
         assert_ne!(other.verdict, Verdict::Proved, "n{i}");
+    }
+}
+
+/// What the solver is asked about the rules a, b and c after the start, if it
+/// answers like this: a small letter for a step, a large one for whether the
+/// proved rules imply the rule. Without a proof, the rule with the number `example`
+/// has an example.
+fn verdicts_with_example(
+    example: &str,
+    answer: impl Fn(&str, char) -> bool,
+) -> (String, Vec<qedo_induct::Outcome>) {
+    let src = "var x: int = 0\naction Go:\n    x += 1\n\
+               expect \"a\": always x != 71\nexpect \"b\": always x != 72\n\
+               expect \"c\": always x != 73\ncheck:\n    deadlock off\n";
+    let mut asked = String::new();
+    let mut starts = 3;
+    let mut ask = |scripts: &[String]| {
+        let answers = scripts.iter().map(|script| {
+            let goal = script.lines().rfind(|l| l.starts_with("(assert"));
+            let goal = goal.unwrap_or_default();
+            if script.contains(":smt.ematching false") {
+                return match goal.contains(example) {
+                    true => Answer::Sat(String::new()),
+                    false => Answer::Unknown("no example".into()),
+                };
+            }
+            if starts > 0 || !goal.contains('7') {
+                starts -= i32::from(starts > 0);
+                return Answer::Unsat;
+            }
+            let rule = [("71", 'a'), ("72", 'b'), ("73", 'c')];
+            let mut rule = rule.iter().find(|r| goal.contains(r.0)).unwrap().1;
+            if script.starts_with("(set-option :timeout 2000)\n") {
+                rule.make_ascii_uppercase();
+            }
+            let proves = answer(&asked, rule);
+            asked.push(rule);
+            match proves {
+                true => Answer::Unsat,
+                false => Answer::Unknown(format!("no answer to {asked}")),
+            }
+        });
+        Ok(answers.collect())
+    };
+    let model = qedo_core::parse(src).model;
+    let report = prove(src, &model, at_most(1), &mut ask, &mut |_, _| true).unwrap();
+    (asked, report.unwrap().rules)
+}
+
+/// The same questions, and the rules that are proved.
+fn asked_with_example(example: &str, answer: impl Fn(&str, char) -> bool) -> (String, String) {
+    let (asked, rules) = verdicts_with_example(example, answer);
+    let proved = rules.into_iter();
+    let proved = proved.filter(|r| r.verdict == Verdict::Proved && r.name.len() == 1);
+    (asked, proved.map(|r| r.name).collect())
+}
+
+fn asked_about_rules(answer: impl Fn(&str, char) -> bool) -> (String, String) {
+    asked_with_example("no rule", answer)
+}
+
+#[test]
+fn proved_rules_can_imply_others() {
+    let get = |proves: &'static str| asked_about_rules(move |_, rule| proves.contains(rule));
+    let pair = |asked: &str, proved: &str| (asked.to_owned(), proved.to_owned());
+    // Only rules without a proof are asked about.
+    assert_eq!(get("abc"), pair("abc", "abc"));
+    assert_eq!(get("ab"), pair("abcabC", "ab"));
+    // Nothing follows from no proof, but it can hold in every state.
+    assert_eq!(get("ABC"), pair("abcABC", "abc"));
+    // Then the others may follow too. They had its help before, so they do not
+    // get another try.
+    assert_eq!(get("aB"), pair("abcaBCC", "ab"));
+    let late = asked_about_rules(|asked, rule| match rule {
+        'C' => asked.contains('C'),
+        _ => "aB".contains(rule),
+    });
+    assert_eq!(late, pair("abcaBCC", "abc"));
+    // Here c fails without b, which follows later.
+    let late = asked_about_rules(|asked, rule| match rule {
+        'c' => !asked.contains('c') || asked.contains('B'),
+        _ => "aB".contains(rule),
+    });
+    assert_eq!(late, pair("abcacaBCc", "abc"));
+    // Here b fails without a, and c without b. Then a follows. An example for c
+    // shows that nothing implies it, but it gets another try too.
+    let chain = |asked: &str, rule| match rule {
+        'b' => !asked.contains('b') || asked.contains('A'),
+        'c' => asked.matches('c').count() < 2 || asked.contains('A'),
+        _ => rule == 'A',
+    };
+    let all = |asked| pair(asked, "abc");
+    assert_eq!(asked_with_example("73", chain), all("abcbccABbc"));
+    assert_eq!(asked_about_rules(chain), all("abcbccABCbc"));
+}
+
+/// Another try without an answer keeps the reason of the first one.
+#[test]
+fn the_first_reason_stays() {
+    let answer = |asked: &str, rule| match rule {
+        'c' => !asked.contains('c'),
+        _ => "aB".contains(rule),
+    };
+    let (asked, rules) = verdicts_with_example("no rule", answer);
+    assert_eq!(asked, "abcacaBCcC");
+    let reason = Verdict::Unknown("no answer to abcac".into());
+    assert_eq!(rules[2].verdict, reason);
+}
+
+/// Two rules without a proof that imply each other do not prove each other.
+#[test]
+fn rules_do_not_follow_from_unproved_ones() {
+    let src = "const N = 2\nvar n: 0..9 = 0\nactor A count N:\n    var busy: bool = false\n    \
+               action On:\n        when not busy\n        busy = true\n        n += 1\n    \
+               action Off:\n        when busy\n        busy = false\n        n -= 1\n\
+               expect \"n\": always n == (count a in A: a.busy)\n\
+               expect \"p\": always (all a in A: a.busy implies n != 5)\n\
+               expect \"q\": always (all a in A: a.busy implies n != 5)\n\
+               check:\n    N in 1..3\n    deadlock off\n";
+    let proved = names(src, |v| *v == Verdict::Proved);
+    assert_eq!(proved, ["n"]);
+}
+
+/// Each try of the question whether a rule follows has little time, also one
+/// with facts about divisions.
+#[test]
+fn following_with_a_division_has_a_limit() {
+    let src = "const N = 2\nvar x: 0..N - 1 = 0\naction Go:\n    x = (x + 1) mod N\n\
+               expect \"rule\": always (x + 7) mod N != 3\n\
+               check:\n    N in 1..2\n    deadlock off\n";
+    let mut limits = std::collections::BTreeSet::new();
+    let mut starts = 1;
+    let mut ask = |scripts: &[String]| {
+        let answers = scripts.iter().map(|script| {
+            if script.contains(":smt.ematching false") {
+                return Answer::Unknown("no example".into());
+            }
+            if starts > 0 {
+                starts -= 1;
+                return Answer::Unsat;
+            }
+            if script.contains("mod! ") {
+                limits.insert(script.lines().next().unwrap_or_default().to_owned());
+            }
+            Answer::Unknown("no answer".into())
+        });
+        Ok(answers.collect())
+    };
+    let model = qedo_core::parse(src).model;
+    let report = prove(src, &model, at_most(1), &mut ask, &mut |_, _| true);
+    report.unwrap().unwrap();
+    let limits: Vec<_> = limits.iter().map(String::as_str).collect();
+    let times = ["(set-option :timeout 2000)", "(set-option :timeout 3000)"];
+    assert_eq!(limits, times);
+}
+
+/// A rule that is an error where the proved ones hold does not follow from them.
+#[test]
+fn an_error_does_not_follow() {
+    let src = "const N = 2\nvar n: 0..9 = 0\nactor A count N:\n    var busy: bool = false\n    \
+               action On:\n        when not busy\n        busy = true\n        n += 1\n    \
+               action Off:\n        when busy\n        busy = false\n        n -= 1\n\
+               expect \"n\": always n == (count a in A: a.busy)\n\
+               expect \"busy\": always (all a in A: a.busy implies n > 0)\n\
+               expect \"error\": always (all a in A: a.busy implies 9 / (n - 5) > 0 or true)\n\
+               check:\n    N in 1..3\n    deadlock off\n";
+    let proved = names(src, |v| *v == Verdict::Proved);
+    assert_eq!(proved, ["n", "busy"]);
+}
+
+/// Whether a rule about a count is proved, and the last of its 70 steps that
+/// the solver is asked about, if it answers like this about a step, without and
+/// with more facts about the members.
+fn rule_about_members(answer: impl Fn(usize, bool) -> Answer) -> (bool, usize) {
+    let adds = |i| format!("action A{i}:\n    q = with(q, (1, {}))\n", 100 + i);
+    let actions: String = (0..70).map(adds).collect();
+    let src = format!(
+        "var q: set of (0..2, 0..999) = {{}}\n{actions}\
+         expect \"few\": always len(q) <= 3\ncheck:\n    deadlock off\n"
+    );
+    let mut last = 0;
+    let mut ask = |scripts: &[String]| {
+        let answers = scripts.iter().map(|script| {
+            if script.contains(":smt.ematching false") {
+                return Answer::Unknown("no example".into());
+            }
+            let step = (0..70).find(|i| script.contains(&format!("(tup2 1 {})", 100 + i)));
+            let facts = script.contains("other!");
+            let short = script.starts_with("(set-option :timeout 2000)\n");
+            assert!(short || !facts);
+            match step {
+                Some(step) => {
+                    last = last.max(step);
+                    answer(step, facts)
+                }
+                // Whether the other proved rules imply this one.
+                None if short => Answer::Unknown("no answer".into()),
+                None => Answer::Unsat,
+            }
+        });
+        Ok(answers.collect())
+    };
+    let model = qedo_core::parse(&src).model;
+    let report = prove(&src, &model, at_most(1), &mut ask, &mut |_, _| true).unwrap();
+    let rule = report.unwrap().rules.remove(0);
+    (rule.verdict == Verdict::Proved, last)
+}
+
+/// An example can be impossible for the real count. Then all the steps count,
+/// also those that were not asked about because of the example.
+#[test]
+fn examples_that_facts_about_members_exclude() {
+    let example = || Answer::Sat(String::new());
+    let unknown = || Answer::Unknown("no answer".into());
+    let first = |step, facts| match (step, facts) {
+        (0, false) => example(),
+        _ => Answer::Unsat,
+    };
+    assert_eq!(rule_about_members(first), (true, 69));
+    let still = |step, _: bool| match step {
+        0 => example(),
+        _ => Answer::Unsat,
+    };
+    assert_eq!(rule_about_members(still), (false, 31));
+    // One example that stays is enough, so the others are not asked about.
+    let asked = std::cell::Cell::new(0);
+    let all = |_, facts| {
+        asked.set(asked.get() + i32::from(facts));
+        example()
+    };
+    assert_eq!(rule_about_members(all), (false, 31));
+    assert_eq!(asked.get(), 1);
+    for late in [example, unknown] {
+        let excluded = |step, facts| match (step, facts) {
+            (0 | 5 | 39 | 69, false) => late(),
+            _ => Answer::Unsat,
+        };
+        assert_eq!(rule_about_members(excluded), (true, 69));
+        let remains = |step, facts| match (step, facts) {
+            (0 | 5 | 40, false) => example(),
+            (69, _) => late(),
+            _ => Answer::Unsat,
+        };
+        assert_eq!(rule_about_members(remains), (false, 69));
     }
 }

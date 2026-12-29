@@ -1152,6 +1152,10 @@ impl<'m> Writer<'m> {
                 Start::Text(s) => each(s),
                 Start::Var(Init::Value(e)) => {
                     let x = self.expr(e, &mut cx, Some(&v.ty))?;
+                    // `typed` says more about a type that mixes kinds.
+                    if !types::mixes(self.m, &v.ty) {
+                        self.takes(&x.ty, &v.ty, e.span)?;
+                    }
                     each(&x.at(if copies.is_some() { OPEN } else { OPERATOR }))
                 }
                 Start::Var(init) => {
@@ -1549,6 +1553,12 @@ fn is_progress(c: &Check) -> bool {
 
 /// Writes model `m` as the TLA+ module `name`.
 pub fn export(m: &Model, name: &str) -> R<Export> {
+    if let Some(span) = m.either {
+        return Err(Why::new(
+            span,
+            "a type like `A or B` has no translation yet",
+        ));
+    }
     let mut w = Writer::new(m, name);
     let mut memory = Memory::default();
     let mut livelock = false;

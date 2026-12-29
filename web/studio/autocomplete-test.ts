@@ -113,5 +113,49 @@ export async function testAutocomplete(page: Page) {
     .filter({ hasText: "fair" })
     .allTextContents();
   assert.deepEqual(words, ["strongly fair"]);
+  await testSeveralTypes(page, set, labels);
   await page.reload();
+}
+
+/** A type like `A or B`: its words, its values, and what a check says. */
+async function testSeveralTypes(
+  page: Page,
+  set: (text: string) => Promise<void>,
+  labels: () => Promise<string[]>,
+) {
+  const keys = page.keyboard;
+  const cm = page.locator("#editor .cm-content");
+  const flavours = "type Flavour = chocolate | lemon\n";
+  await set(`${flavours}var order: Flavour `);
+  await keys.press("Alt+/");
+  assert.deepEqual(await labels(), ["or"]);
+  await keys.press("Enter");
+  await keys.type(" ");
+  await keys.press("Alt+/");
+  const types = await labels();
+  for (const type of ["Flavour", "bool", "set", "none"])
+    assert.ok(types.includes(type), types.join());
+  assert.ok(!types.includes("lemon"), types.join());
+  await keys.press("Escape");
+  await keys.type("1..3 = ");
+  await keys.press("Alt+/");
+  const values = await labels();
+  assert.ok(values.includes("lemon"), values.join());
+  await keys.press("Escape");
+  await keys.type("lemon");
+  assert.match(await cm.innerText(), /order: Flavour or 1\.\.3 = lemon$/);
+  await set(`model "Orders"
+${flavours}var order: Flavour or 1..3 = lemon
+action Next:
+    order = 1 if order in Flavour else order + 1
+expect "a name": always order in Flavour`);
+  const failed = page
+    .locator("#results .checkRow")
+    .filter({ hasText: "fails" });
+  await failed.filter({ hasText: "a name" }).getByText("Replay").click();
+  await page.getByText("Trace 0 / 1").waitFor();
+  await failed.filter({ hasText: "no runtime errors" }).click();
+  const error =
+    "`order` would become 4; its type is {chocolate, lemon} or 1..3";
+  await page.getByText(error).first().waitFor();
 }

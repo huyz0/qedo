@@ -7,6 +7,7 @@ use qedo_checker::conform::testgen::{self, Cover};
 use qedo_checker::conform::values;
 use qedo_checker::conform::verify::{self, Conformance, Options, RunResult};
 use qedo_checker::ir::Model;
+use qedo_checker::Verdict;
 
 pub(crate) fn model(path: &str) -> Model {
     let full = format!("{}/tests/conform/{path}", env!("CARGO_MANIFEST_DIR"));
@@ -770,8 +771,12 @@ fn cover_names() {
 
 /// Checks an initial-state event with one variable of `kinds.qed`.
 fn kind(var: &str, json: &str) -> String {
+    kind_in("kinds.qed", var, json)
+}
+
+fn kind_in(path: &str, var: &str, json: &str) -> String {
     let log = format!("{{\"qedo\":{{\"init\":true,\"state\":{{\"{var}\":{json}}}}}}}\n");
-    let out = text("kinds.qed", &log);
+    let out = text(path, &log);
     match out.lines().nth(1) {
         Some(l) if l.contains('✓') => "ok".to_string(),
         _ => out.lines().last().unwrap().to_string(),
@@ -787,6 +792,8 @@ fn values_as_code_logs_them() {
         ("p", "{\"y\":0,\"x\":0}"),
         ("s", "\"Empty\""),
         ("s", "{\"Empty\":{}}"),
+        ("s", "{\"Empty\":null}"),
+        ("s", "{\"Empty\":[]}"),
         ("t", "[0,false]"),
         ("l", "[]"),
         ("e", "[]"),
@@ -823,6 +830,12 @@ fn values_that_do_not_fit() {
         ("s", "{\"Line\":{}}", "`s`: {\"Line\":{}} is not a value of type Dot(at: { x: 0..1, y: 0..1 }) | Empty"),
         ("s", "{\"Dot\":{}}", "`s`: {\"Dot\":{}} is not a value of type Dot(at: { x: 0..1, y: 0..1 }) | Empty"),
         ("s", "{\"Dot\":{},\"Empty\":{}}", "`s`: {\"Dot\":{},\"Empty\":{}} is not a value of type Dot(at: { x: 0..1, y: 0..1 }) | Empty"),
+        ("p", "{\"x\":0,\"y\":0,\"z\":0}", "`p`: {\"x\":0,\"y\":0,\"z\":0} is not a value of type { x: 0..1, y: 0..1 }"),
+        ("s", "{\"Empty\":{\"at\":1}}", "`s`: {\"Empty\":{\"at\":1}} is not a value of type Dot(at: { x: 0..1, y: 0..1 }) | Empty"),
+        ("s", "{\"Empty\":[0]}", "`s`: {\"Empty\":[0]} is not a value of type Dot(at: { x: 0..1, y: 0..1 }) | Empty"),
+        ("s", "{\"Dot\":null}", "`s`: {\"Dot\":null} is not a value of type Dot(at: { x: 0..1, y: 0..1 }) | Empty"),
+        ("s", "{\"Empty\":0}", "`s`: {\"Empty\":0} is not a value of type Dot(at: { x: 0..1, y: 0..1 }) | Empty"),
+        ("t", "[0,false,0]", "`t`: [0,false,0] is not a value of type (0..1, bool)"),
         ("t", "[0]", "`t`: [0] is not a value of type (0..1, bool)"),
         ("l", "[1,2,0]", "`l`: [1,2,0] is not a value of type list of 0..2 max 2"),
         ("l", "{}", "`l`: {} is not a value of type list of 0..2 max 2"),
@@ -844,6 +857,357 @@ fn values_that_do_not_fit() {
         .map(|(got, _)| got)
         .collect();
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+#[test]
+fn values_of_several_types() {
+    let fits = |var: &str, json: &str| kind_in("mixed.qed", var, json);
+    for (var, json) in [
+        ("a", "null"),
+        ("b", "[]"),
+        ("c", "\"Empty\""),
+        ("d", "{\"0\":0,\"1\":1}"),
+        ("e", "\"red\""),
+    ] {
+        assert_eq!(fits(var, json), "ok", "{var} = {json}");
+    }
+    for (var, json, ty) in [
+        ("a", "2", "0..1 or {red, green} or none"),
+        ("a", "\"blue\"", "0..1 or {red, green} or none"),
+        ("b", "[0,2]", "(0..1, bool) or (list of 0..1 max 2)"),
+        (
+            "c",
+            "{\"x\":1,\"y\":1}",
+            "{ x: 0..1 } or (Dot(x: 0..1) | Empty)",
+        ),
+        ("d", "{\"0\":2,\"1\":1}", "{red, green} or 0..1"),
+        ("e", "\"Person[3]\"", "Person or {red, green}"),
+    ] {
+        let got = fits(var, json);
+        let json = if var == "d" { "2" } else { json };
+        let want = format!("`{var}`: {json} is not a value of type {ty}");
+        assert!(got.ends_with(&want), "{want}\n{got}");
+    }
+    let log = "{\"qedo\":{\"step\":\"change\",\"state\":{\"a\":\"green\",\"b\":[1,true],\
+               \"c\":{\"Dot\":{\"x\":1}},\"d\":{\"0\":0,\"1\":\"red\"},\"e\":\"Person[2]\"}}}\n\
+               {\"qedo\":{\"step\":\"point\",\"actor\":\"Person\",\"id\":1,\"state\":{\"c\":{\"x\":1}}}}\n";
+    let out = text("mixed.qed", log);
+    assert!(out.contains("✓ the run conforms (2 events)"), "{out}");
+    let out = text(
+        "mixed.qed",
+        &log.replace("{\"x\":1}}}}\n", "{\"x\":0}}}}\n"),
+    );
+    assert!(out.contains("✗ the run does not conform"), "{out}");
+    let m = model("mixed.qed");
+    for slot in &m.slots {
+        let want = match slot.name.as_str() {
+            "a" => r#"{"optional":"value"}"#,
+            "d" => r#"{"map":["int","value"]}"#,
+            _ => r#""value""#,
+        };
+        assert_eq!(values::describe(&m, &slot.ty).text(), want);
+    }
+    let tests = testgen::generate(&m, Cover::Transitions, 100).unwrap();
+    assert!(!tests.incomplete && !tests.truncated);
+}
+
+#[test]
+fn a_log_that_can_mean_two_values() {
+    let m = model("mixed_sets.qed");
+    let read = |var: &str, json: &str| {
+        let ok = "{\"qedo\":{\"init\":true,\"state\":{\"a\":false}}}";
+        let log =
+            format!("{ok}\n{{\"qedo\":{{\"step\":\"change\",\"state\":{{\"{var}\":{json}}}}}}}\n");
+        let runs = events::runs(events::scan(3, &log).unwrap()).unwrap();
+        verify::verify(&m, runs, &Options::default()).unwrap()
+    };
+    // In a set, the order makes no difference. In a tuple, there are two.
+    let unclear = "(set of 0..1) or (0..1, 0..1)";
+    let both = "{(0, 1), [0, 1], [1]}";
+    for (var, json, part, ty) in [
+        (
+            "a",
+            "[0,1]",
+            "[0,1]",
+            "(set of 0..1) or (0..1, 0..1) or bool",
+        ),
+        ("b", "[[0],[1,1]]", "[1,1]", unclear),
+        ("c", "[[0,0]]", "[0,0]", unclear),
+        ("d", "[[0,1],0]", "[0,1]", unclear),
+        ("e", "[0,1]", "[0,1]", both),
+        ("f", "{\"red\":[0,1],\"blue\":[1]}", "[0,1]", both),
+        ("g", "[[0,1],0]", "[0,1]", unclear),
+        // Two keys look the same, but both have a value here.
+        ("h", "[[[0,1],true],[[0,1],true],[[1],true]]", "[0,1]", both),
+    ] {
+        let message = format!(
+            "`{var}`: {part} can be more than one value of type {ty}, and a log does not say which"
+        );
+        let got = read(var, json);
+        match &got[0].outcome {
+            Conformance::Unclear(d) => {
+                assert_eq!((d.file, d.line, &d.reason), (3, 2, &message));
+            }
+            other => panic!("{var} = {json}: {other:?}"),
+        }
+        let files = vec!["run.log".to_string(); 4];
+        assert_eq!(
+            verify::render(&m, &files, &got).lines().nth(1).unwrap(),
+            format!("  ? the run could not be checked beyond run.log line 2: {message}")
+        );
+        let report = verify::report(&m, &got);
+        assert!(matches!(&report.results[0].verdict, Verdict::Unknown(why) if *why == message));
+    }
+    // More than one part is unclear, or a clear key is there twice.
+    let src = "type A = (set of 0..1) or (0..1, 0..1)\n\
+               type U = (list of 0..0 max 1) or (0..0, 0..0) or (set of 0..0)\n\
+               const Both = {(0, 1), [0, 1], [1]}\n\
+               var v: (U, (map U to bool) or 0..1) = ([], 0)\n\
+               var w: (map Both to bool, Both) = (map k in Both: true, [1])\n\
+               var p: (A, map 0..1 to 0..1) = ((0, 1), {0: 0, 1: 1})\n\
+               var q: map ((set of 0..0) or (0..0, 0..0)) to 0..1 = {{}: 0, {0}: 0, (0, 0): 0}\n\
+               var r: (set of (list of 0..1 max 2, bool)) or (map Both to bool) = {}\n";
+    let parts = qedo_checker::compile::compile(src, &qedo_core::parse(src).model).unwrap();
+    let decoded = |var: &str, json: &str| {
+        let slot = parts[0].slots.iter().find(|s| s.name == var).unwrap();
+        values::decode(&parts[0], &slot.ty, &jsonv::parse(json).unwrap())
+    };
+    let u = "[[[],true],[[0],true],[[0,0],true],[[],true],[[0],true]]";
+    for (var, json) in [
+        ("v", format!("[[0],{u}]")),
+        ("v", format!("[[0,0],{u}]")),
+        ("w", "[[[[0,1],true],[[0,1],true],[[1],true]],[0,1]]".into()),
+        ("w", "[[[[0,1],true],[[0,1],true],[[1],true]],[1]]".into()),
+        ("p", "[[0,1],[[0,0],[1,0]]]".into()),
+        ("q", "[[[],0],[[0],0],[[0,0],1]]".into()),
+        ("r", "[[[0,1],true],[[0,1],true],[[1],true]]".into()),
+    ] {
+        let got = decoded(var, &json);
+        assert!(
+            matches!(got, Err(values::Unread::Several(_))),
+            "{var} = {json}: {got:?}"
+        );
+    }
+    for (var, json) in [
+        ("p", "[[0,1],[[0,0],[0,0]]]"),
+        // An unclear key, but the map has all of them, and 7 is wrong for sure.
+        ("q", "[[[],0],[[0],0],[[0,0],7]]"),
+        ("v", "[[0,0],[[[],true]]]"),
+        ("w", "[[[[0,1],true],[[1],true]],[0,1]]"),
+    ] {
+        let got = decoded(var, json);
+        assert!(
+            matches!(got, Err(values::Unread::Other(_))),
+            "{var} = {json}: {got:?}"
+        );
+    }
+    // What is wrong for sure counts first, in any order.
+    let set = "\"step\":\"change\",";
+    for (event, why) in [
+        (
+            format!("{set}\"state\":{{\"a\":[0,1],\"b\":7}}"),
+            "`b`: 7 is not a value",
+        ),
+        (
+            format!("{set}\"state\":{{\"b\":7,\"a\":[0,1]}}"),
+            "`b`: 7 is not a value",
+        ),
+        (
+            format!("{set}\"state\":{{\"a\":[0,1],\"b\":[[]]}}"),
+            "the model has b = {}",
+        ),
+        (
+            "\"init\":true,\"state\":{\"a\":[0,1],\"b\":[[]]}".into(),
+            "the model has b = {}",
+        ),
+        (
+            "\"step\":\"no\",\"state\":{\"a\":[0,1]}".into(),
+            "has no step called `no`",
+        ),
+    ] {
+        let out = text("mixed_sets.qed", &format!("{{\"qedo\":{{{event}}}}}\n"));
+        assert!(
+            out.contains("does not conform") && out.contains(why),
+            "{event}: {out}"
+        );
+    }
+    for event in ["\"init\":true", "\"end\":true"] {
+        let log = format!("{{\"qedo\":{{{event},\"state\":{{\"a\":[0,1],\"b\":[]}}}}}}\n");
+        assert!(
+            text("mixed_sets.qed", &log).contains("could not be checked beyond"),
+            "{event}"
+        );
+    }
+    // A rule that every state breaks is broken however the value is read.
+    let src = "type T = (set of 0..1) or (0..1, 0..1)\nvar a: T or bool = false\n\
+               var b: 0..3 = 0\naction change:\n    a = (0, 1)\n    b = 3\n\
+               action quiet:\n    a = (0, 1)\nexpect \"small\": always b < 3\n";
+    let small = qedo_checker::compile::compile(src, &qedo_core::parse(src).model).unwrap();
+    let go = |step: &str, more: &str| {
+        let log = format!("{{\"qedo\":{{\"step\":\"{step}\",\"state\":{{\"a\":[0,1]{more}}}}}}}\n");
+        results(&small[0], &log, &Options::default()).remove(0)
+    };
+    for more in ["", ",\"b\":3"] {
+        assert!(matches!(go("change", more).outcome, Conformance::Breaks(_)));
+    }
+    // `a` was logged, so no note about a step without values.
+    let quiet = go("quiet", "");
+    assert!(matches!(quiet.outcome, Conformance::Unclear(_)) && quiet.blind.is_empty());
+    // These have one meaning, whether it fits the model or not.
+    let log = "{\"qedo\":{\"step\":\"change\",\"state\":{\"d\":[[0,1],\"red\"],\"e\":[1]}}}\n";
+    let out = text("mixed_sets.qed", log);
+    assert!(out.contains("✓ the run conforms (1 event)"), "{out}");
+    for (var, json, why) in [
+        ("a", "[0]", "the model has a = false"),
+        ("a", "[]", "the model has a = false"),
+        ("a", "true", "the model has a = false"),
+        ("d", "[[1,0],\"red\"]", "the model has d = ((0, 1), red)"),
+        ("d", "[[0,1],\"green\"]", "is not a value of type"),
+        ("d", "[[0,1],5]", "is not a value of type"),
+        ("g", "[[0,1],5]", "[[0,1],5] is not a value of type"),
+        ("e", "[0]", "is not a value of type"),
+        // This lacks a key, whichever one `[0,1]` is.
+        ("h", "[[[0,1],true],[[1],true]]", "is not a value of type"),
+        ("h", "[[[0,1],true],[[0,1],true]]", "is not a value of type"),
+    ] {
+        let out = verify::render(&m, &vec![String::new(); 4], &read(var, json));
+        assert!(out.contains(why), "{var} = {json}: {out}");
+    }
+    let why = testgen::generate(&m, Cover::Steps, 100).err().unwrap();
+    let want = "a: its type (set of 0..1) or (0..1, 0..1) or bool mixes a set with other values. \
+                A test cannot tell from a logged array whether its order counts, so give the set \
+                and the other values variables of their own";
+    assert_eq!(why, want);
+    // Also a constant set with a set in it, wherever it is.
+    for (value, sets) in [
+        ("{1}", true),
+        ("({1}, 2)", true),
+        ("[{1}]", true),
+        ("Hi(s: {1})", true),
+        ("R {s: {1}}", true),
+        ("{1: {1}}", true),
+        ("(1, red)", false),
+        ("[1]", false),
+        ("Lo(n: 1)", false),
+        ("{1: P[1]}", false),
+    ] {
+        let src = format!(
+            "type U = Hi(s: set of 0..1) | Lo(n: 0..1) | red\ntype R = {{s: set of 0..1}}\n\
+             actor P count 2\nconst S = {{{value}, 1}}\nvar x: S or bool = true\n"
+        );
+        let m = qedo_checker::compile::compile(&src, &qedo_core::parse(&src).model).unwrap();
+        assert_eq!(values::mixes_sets(&m[0].slots[0].ty), sets, "{value}");
+    }
+    // An empty map is an object, or an empty list of pairs, also in a constant.
+    let src = "const K = {k for k in 1..1 if k > 1}\nconst C = {(map k in K: 0, 1), (map k in K: 0, 2)}\n\
+               var c: C = ({}, 1)\nvar m: map K to bool = {}\nvar e: (map K to bool) or 0..1 = 0\n";
+    let empty = qedo_checker::compile::compile(src, &qedo_core::parse(src).model).unwrap();
+    for (var, json, fits) in [
+        ("c", "[{},2]", true),
+        ("c", "[[],2]", true),
+        ("c", "[[],3]", false),
+        ("c", "[{\"1\":0},2]", false),
+        ("m", "{}", true),
+        ("m", "[]", true),
+        ("e", "{}", true),
+    ] {
+        let slot = empty[0].slots.iter().find(|s| s.name == var).unwrap();
+        let got = values::decode(&empty[0], &slot.ty, &jsonv::parse(json).unwrap());
+        assert_eq!(got.is_ok(), fits, "{var} = {json}: {got:?}");
+        if let (true, Ok(v)) = (var != "c", got) {
+            assert_eq!(
+                values::encode_as(&empty[0], &slot.ty, &v).text(),
+                "{}",
+                "{var}"
+            );
+        }
+    }
+    // Also inside of other values, where only the type tells it from a set.
+    let src = "const K = {k for k in 1..1 if k > 1}\ntype M = map K to bool\n\
+               type U = Hi(m: M, s: set of 0..1) | red\ntype R = {m: M, s: set of 0..1}\n\
+               var u: U = Hi(m: {}, s: {})\nvar r: R = R {m: {}, s: {}}\nvar t: (M, set of 0..1) = ({}, {})\n\
+               var l: list of M max 1 = [{}]\nvar s: set of M = {{}}\nvar v: map 0..0 to M = {0: {}}\n\
+               var k: map M to 0..1 = {{}: 1}\nvar o: M or none = {}\n";
+    let inside = qedo_checker::compile::compile(src, &qedo_core::parse(src).model).unwrap();
+    let first = &qedo_checker::explore::initial_states(&inside[0]).unwrap()[0];
+    for (var, json) in [
+        ("u", r#"{"Hi":{"m":{},"s":[]}}"#),
+        ("r", r#"{"m":{},"s":[]}"#),
+        ("t", "[{},[]]"),
+        ("l", "[{}]"),
+        ("s", "[{}]"),
+        ("v", r#"{"0":{}}"#),
+        ("k", r#"{"{}":1}"#),
+        ("o", "{}"),
+    ] {
+        let slot = inside[0].slots.iter().position(|s| s.name == var).unwrap();
+        let got = values::encode_as(&inside[0], &inside[0].slots[slot].ty, &first[slot]);
+        assert_eq!(got.text(), json, "{var}");
+        // None of these types has two values that are written the same way.
+        assert!(!values::may_look_alike(&inside[0].slots[slot].ty), "{var}");
+    }
+    // Two values of a variable with one text: a test cannot say which it needs.
+    let tests = |src: &str| {
+        let m = qedo_checker::compile::compile(src, &qedo_core::parse(src).model).unwrap();
+        qedo_checker::conform::testgen::generate(&m[0], Cover::Transitions, 100).map(|_| ())
+    };
+    let either = "type T = (list of 1..2 max 2) or (1..2, 1..2) or none\n";
+    let set = "const T = {none, [1, 2], (1, 2)}\n";
+    let body = "var x: T = none\naction A:\n    x = (1, 2)\n";
+    for ty in [either, set] {
+        assert_eq!(tests(&format!("{ty}{body}")), Ok(()));
+        let why = tests(&format!("{ty}{body}action B:\n    x = [1, 2]\n")).unwrap_err();
+        assert_eq!(
+            why,
+            "x: a test writes (1, 2) and [1, 2] the same way, as [1,2]. Give them \
+             variables of their own"
+        );
+    }
+    // An empty map and an empty list are not.
+    let src = "const K = {k for k in 1..1 if k > 1}\nvar x: (map K to bool) or (list of 0..1 max 1) = {}\n\
+               action A:\n    x = []\n";
+    assert_eq!(tests(src), Ok(()));
+    // Two keys of a map, wherever it is, and fields in another order.
+    let map = |key: &str| format!("map k in {key}: 0");
+    for (ty, value) in [
+        ("map K to 0..1", map("K")),
+        ("(0..1, map K to 0..1)", format!("(1, {})", map("K"))),
+        ("list of map K to 0..1 max 1", format!("[{}]", map("K"))),
+        ("set of map K to 0..1", format!("{{{}}}", map("K"))),
+        (
+            "map 0..1 to map K to 0..1",
+            format!("map i in 0..1: ({})", map("K")),
+        ),
+        (
+            "map (map K to 0..0) to 0..1",
+            format!("{{{}: 1}}", map("K")),
+        ),
+        ("R", format!("R {{m: {}}}", map("K"))),
+        ("U", format!("Has(m: {})", map("K"))),
+    ] {
+        let src = |key: &str| {
+            format!(
+                "type K = {key}\ntype R = {{m: map K to 0..1}}\ntype U = Has(m: map K to 0..1) | Not\n\
+                 var x: {ty} = {value}\nvar y: 0..1 = 0\naction A:\n    y = 1\n"
+            )
+        };
+        let why = tests(&src("(1..1, 2..2) or (list of 1..2 max 2)")).unwrap_err();
+        assert!(
+            why.starts_with("x: a test writes (1, 2) and [1, 2] the same"),
+            "{ty}: {why}"
+        );
+        assert_eq!(tests(&src("(1..1, 2..2) or bool")), Ok(()), "{ty}");
+    }
+    let src = "type In = {a: 0..1, b: 0..1}\ntype S = Snd(b: 0..1, a: 0..1)\ntype R = {Snd: In}\n\
+               var x: S or R = Snd(b: 0, a: 1)\naction A:\n    x = R {Snd: In {a: 1, b: 0}}\n";
+    assert!(tests(src).unwrap_err().contains("the same way"));
+    let src = "type T = (list of 1..2 max 2) or (1..2, 1..2)\nvar x: 0..2 = 0\n\
+               action G(p: T):\n    x = 1 if p == (1, 2) else 2\n";
+    let m = qedo_checker::compile::compile(src, &qedo_core::parse(src).model).unwrap();
+    let why = testgen::generate(&m[0], Cover::Steps, 100).err().unwrap();
+    let want = "G: a test writes (1, 1) and [1, 1] in `p` the same way, as [1,1]. \
+                Give them actions of their own";
+    assert_eq!(why, want);
 }
 
 #[test]

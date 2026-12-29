@@ -1,0 +1,45 @@
+model "Members with different parts"
+
+const N = 3
+
+type Color = red | green | blue
+type Vote = { by: Voter, yes: bool, color: Color or none }
+
+actor Voter count N:
+    var done: bool = false
+
+    action Say(yes: bool, color: Color):
+        when not done
+        done = true
+        votes = with(votes, Vote { by: me, yes: yes, color: color })
+
+    # One vote for each color, and each voter as often as it likes.
+    action Pick(color: Color):
+        when all p in picks: p[0] != color
+        picks = with(picks, (color, me))
+
+    action Note(yes: bool):
+        notes = with(notes, (yes, me))
+
+var votes: set of Vote = {}
+var picks: set of (Color, Voter) = {}
+var notes: set of (bool, Voter) = {}
+
+expect "who voted is done": always (all v in votes: v.by.done)
+expect "one vote each": always (all v, w in votes where v != w: v.by != w.by)
+expect "no more votes than voters": always len(votes) <= N
+expect "all voted": always (len(votes) == N implies (all i in Voter: (some v in votes: v.by == i)))
+expect "all are done": always (len(votes) == N implies (all i in Voter: i.done))
+expect "fewer votes than voters": always len(votes) < N
+
+expect "one pick for a color": always (all p, q in picks where p != q: p[0] != q[0])
+expect "at most three picks": always len(picks) <= 3
+expect "three picks have each color": always (len(picks) == 3 implies (some p in picks: p[0] == red))
+expect "at most two picks": always len(picks) <= 2
+
+# A voter can have two notes, and two voters the same one.
+expect "no more notes than voters": always len(notes) <= N
+
+check:
+    N in 1..3
+    deadlock off

@@ -770,6 +770,10 @@ impl Detailed {
                 Kind::Map(Box::new((key, self.kind_of_type(value, seen)?)))
             }
             TypeKind::Optional(t) => self.kind_of_type(t, seen)?,
+            TypeKind::Either(ts) => {
+                let kinds: Vec<_> = ts.iter().map(|t| self.kind_of_type(t, seen)).collect();
+                common(kinds)?
+            }
         };
         kind.small()
     }

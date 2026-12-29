@@ -268,3 +268,23 @@ fn fair_lines() {
     let names = "var fair: 0..1 = 0\nvar strongly: 0..1 = 0\naction Go:\n    fair = strongly\n";
     assert_eq!(messages(names), [""; 0]);
 }
+
+/// `or` puts types side by side, and `none` comes last.
+#[test]
+fn types_of_several_kinds() {
+    let several = "type C = red | blue
+var a: 0..1 or C = 0
+var b: set of 0..1 or C or none = {}
+var c: (set of 0..1) or C or none or (0..1, C or bool) = {}
+type D = {f: C or bool}
+type E = F(g: map C or bool to C or 0..1) | G
+action Go(x: C or 0..1):
+    a = x
+";
+    assert_eq!(messages(several), Vec::<String>::new());
+    let first = "expected a type (help: `none` comes after a type, like `0..3 or none`)";
+    assert_eq!(messages("var a: none or bool = 0\n"), [first]);
+    has_error("var a: set of none = {}\n", "expected a type");
+    let nothing = "expected a type such as `bool`, `0..10` or `set of T`, found '='";
+    has_error("var a: bool or = 0\n", nothing);
+}

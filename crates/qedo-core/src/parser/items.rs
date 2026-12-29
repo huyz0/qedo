@@ -853,6 +853,7 @@ fn list_with_max(ty: &TypeExpr) -> bool {
     match &ty.kind {
         TypeKind::List { max, .. } => max.is_some(),
         TypeKind::Set(t) | TypeKind::Map { value: t, .. } => list_with_max(t),
+        TypeKind::Either(ts) => ts.last().is_some_and(list_with_max),
         _ => false,
     }
 }

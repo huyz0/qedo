@@ -488,6 +488,7 @@ fn few_parts(t: &Ty, left: &mut usize) -> bool {
         Ty::Set(t) | Ty::List(t, _) | Ty::Optional(t) => few_parts(t, left),
         Ty::Map(k, v) => few_parts(k, left) && few_parts(v, left),
         Ty::Tuple(ts) => ts.iter().all(|t| few_parts(t, left)),
+        Ty::Either(e) => e.types.iter().all(|t| few_parts(t, left)),
         Ty::Record(fs) => fs.iter().all(|(_, t)| few_parts(t, left)),
         Ty::Union(vs) => {
             let mut fields = vs.iter().flat_map(|(_, fs)| fs.iter());
@@ -702,6 +703,7 @@ impl<'a> Scan<'a> {
             }
             Ty::Record(fs) => fs.iter().for_each(|(_, t)| self.ty(t)),
             Ty::Tuple(ts) => ts.iter().for_each(|t| self.ty(t)),
+            Ty::Either(e) => e.types.iter().for_each(|t| self.ty(t)),
             Ty::Set(t) | Ty::List(t, _) | Ty::Optional(t) => self.ty(t),
             Ty::Map(k, v) => {
                 self.ty(k);
@@ -850,6 +852,13 @@ impl<'a> Scan<'a> {
                 self.types.insert(*l, t);
             }
             (Pat::Variant(..), Ty::Optional(t)) => self.pattern(p, *t),
+            (Pat::Variant(..), Ty::Either(e)) => {
+                // With two of them, nothing is known of the parts.
+                let mut some = e.types.iter().filter(|t| infer::may_match(self.m, t, p));
+                if let (Some(t), None) = (some.next(), some.next()) {
+                    self.pattern(p, t.clone());
+                }
+            }
             (Pat::Variant(name, parts), Ty::Union(variants)) => {
                 let Some((_, fields)) = variants.iter().find(|(v, _)| v == name) else {
                     return;
@@ -1135,6 +1144,7 @@ impl Held {
             }
             Ty::Record(fs) => fs.iter().for_each(|(_, t)| self.of_type(t)),
             Ty::Tuple(ts) => ts.iter().for_each(|t| self.of_type(t)),
+            Ty::Either(e) => e.types.iter().for_each(|t| self.of_type(t)),
             Ty::Set(t) | Ty::List(t, _) | Ty::Optional(t) => self.of_type(t),
             Ty::Map(k, v) => {
                 self.of_type(k);
@@ -1697,6 +1707,7 @@ mod tests {
         )]))));
         assert!(holds(Ty::Record(Arc::new(vec![(1, actor.clone())]))));
         assert!(holds(Ty::Tuple(vec![Ty::Int, actor.clone()])));
+        assert!(holds(Ty::either(vec![Ty::Int, actor.clone()])));
         assert!(holds(Ty::Set(Box::new(actor.clone()))));
         assert!(holds(Ty::List(Box::new(actor.clone()), 2)));
         assert!(holds(Ty::Optional(Box::new(actor.clone()))));
@@ -1924,6 +1935,7 @@ actor Client count 3:
             (Ty::Optional(int()), 2),
             (Ty::Map(int(), Box::new(Ty::Set(int()))), 4),
             (Ty::Tuple(vec![Ty::Int, Ty::Bool, Ty::Int]), 4),
+            (Ty::either(vec![Ty::Bool, Ty::Set(int())]), 4),
             (
                 Ty::Record(Arc::new(vec![(1, Ty::Int), (2, Ty::Set(int()))])),
                 4,
@@ -1948,6 +1960,29 @@ actor Client count 3:
             (one(Value::Record(Arc::new(vec![(1, number())]))), 3),
         ] {
             assert_eq!(parts(&t), Some(want), "{t:?}");
+        }
+    }
+
+    /// A name for a part of a message has the type from the kind of message that
+    /// fits. If several do, nothing is known of it.
+    #[test]
+    fn a_pattern_for_one_of_several_types() {
+        let m = model("actor P count 2:\n    var x: 0..1 = 0\n");
+        let kind = |name, t| Ty::Union(Arc::new(vec![(name, vec![(9, t)])]));
+        let dot = |t| kind(1, t);
+        let several = Ty::either(vec![dot(Ty::Int), kind(2, Ty::Bool), Ty::Int]);
+        let found = |name, t: Ty| {
+            let mut scan = Scan::new(&m);
+            scan.pattern(&Pat::Variant(name, vec![(0, Pat::Bind(5))]), t);
+            scan.types.remove(&5)
+        };
+        assert_eq!(found(1, several.clone()), Some(Ty::Int));
+        assert_eq!(found(2, several.clone()), Some(Ty::Bool));
+        assert_eq!(found(3, several), None);
+        let copy = Value::Variant(1, Arc::new(vec![Value::Actor(0, 1)]));
+        let set = Ty::OneOf(Arc::new([copy].into()));
+        for both in [vec![dot(Ty::Int), set.clone()], vec![set, dot(Ty::Int)]] {
+            assert_eq!(found(1, Ty::either(both)), None);
         }
     }
 
@@ -2115,6 +2150,7 @@ actor Client count 3:
             Ty::Union(Arc::new(vec![(1, vec![(2, one.clone())])])),
             Ty::Record(Arc::new(vec![(1, one.clone())])),
             Ty::Tuple(vec![Ty::Int, one.clone()]),
+            Ty::either(vec![Ty::Int, one.clone()]),
             Ty::Set(Box::new(one.clone())),
             Ty::Map(Box::new(one.clone()), Box::new(Ty::Int)),
             Ty::Map(Box::new(Ty::Int), Box::new(one.clone())),

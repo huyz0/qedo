@@ -47,7 +47,7 @@ All ==
 
 Look ==
     /\ o # [f |-> (IF n \in 0..2 THEN n ELSE Assert(FALSE, "f would leave its type"))] /\ g # [type |-> "Data", f |-> 2] /\ l # <<[f |-> (IF n \in 0..2 THEN n ELSE Assert(FALSE, "f would leave its type"))]>>
-    /\ [type |-> "Data", f |-> (IF n \in 0..2 THEN n ELSE Assert(FALSE, "f would leave its type"))] \notin {g} /\ <<>> = <<>>
+    /\ [type |-> "Data", f |-> (IF n \in 0..2 THEN n ELSE Assert(FALSE, "f would leave its type"))] \notin {g} /\ {} = {}
     /\ n' = 0
     /\ UNCHANGED <<l, m, s, o, g, gs>>
 
