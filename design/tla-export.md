@@ -192,8 +192,8 @@ line, so they are not in the files.
 a model, runs TLC and Qedo, and compares the verdict on every rule, deadlocks,
 errors inside steps and the number of states. Continuous integration runs it on
 the example models, and every night on 10,000 new random ones. Where TLC goes
-wrong in `done when`, deadlocks are not compared, and where it does so in a
-`fair` line, nothing is. It can also write
+wrong in `done when` or in a `fair` line, it runs again with a module that looks
+at them only where Qedo does. It can also write
 [random models](../crates/qedo-checker/tests/tlc/random_models.py) that mix
 most of the language:
 

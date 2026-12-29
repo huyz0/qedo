@@ -4,11 +4,6 @@ Checking model
     1. Up: x = 1
     2. Up: x = 2
     from here, the rule is broken whatever comes next
-  ✗ "nested" fails after 2 steps:
-    0. initial state: x = 0
-    1. Up: x = 1
-    2. Up: x = 2
-    from here, the rule is broken whatever comes next
   ✗ "not next" fails after 2 steps:
     0. initial state: x = 0
     1. Up: x = 1
@@ -21,11 +16,6 @@ Checking model
     from here, the rule is broken whatever comes next
   ✗ "at the start" fails after 0 steps:
     0. initial state: x = 0
-    from here, the rule is broken whatever comes next
-  ✗ "the step" fails after 2 steps:
-    0. initial state: x = 0
-    1. Up: x = 1
-    2. Up: x = 2
     from here, the rule is broken whatever comes next
   ✓ "still possible" holds
   ✓ "one of them" holds

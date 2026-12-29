@@ -680,22 +680,51 @@ impl Product {
         let x = x as usize;
         &self.succ[self.succ_start[x] as usize..self.succ_start[x + 1] as usize]
     }
+}
 
-    /// The nodes of the shortest way to `x`, each with the edge that leads to it.
-    fn path_to(&self, x: u32) -> Vec<(u32, Option<u32>)> {
-        let mut path = vec![];
-        let mut cur = x;
-        loop {
-            let (parent, ei) = self.parent[cur as usize];
-            path.push((cur, (ei != u32::MAX).then_some(ei)));
-            if parent == u32::MAX {
-                break;
-            }
-            cur = parent;
+/// The way to node `x`, each with the edge that leads to it. `parent` has the
+/// node and edge before each node.
+fn path_to(parent: &[(u32, u32)], x: u32) -> Vec<(u32, Option<u32>)> {
+    let mut path = vec![];
+    let mut cur = x;
+    loop {
+        let (before, ei) = parent[cur as usize];
+        path.push((cur, (ei != u32::MAX).then_some(ei)));
+        if before == u32::MAX {
+            break;
         }
-        path.reverse();
-        path
+        cur = before;
     }
+    path.reverse();
+    path
+}
+
+/// The shortest way to a node that accepts every way to go on. Only steps of
+/// the model lead there: that a run stays in a state is no step, and the graph
+/// also says so where a limit or an error left out what comes next. A run that
+/// can really stay repeats its state, so it is found as a cycle.
+fn settled(g: &Graph, b: &Buchi, p: &Product) -> Option<Vec<(u32, Option<u32>)>> {
+    let done = |x: u32| b.nodes[p.nodes[x as usize].1 as usize].settled;
+    if !b.nodes.iter().any(|n| n.settled) {
+        return None;
+    }
+    let mut parent = vec![(u32::MAX, u32::MAX); p.nodes.len()];
+    let mut seen = vec![false; p.nodes.len()];
+    let mut queue: VecDeque<u32> = (0..p.init_count as u32).collect();
+    seen[..p.init_count].fill(true);
+    while let Some(x) = queue.pop_front() {
+        if done(x) {
+            return Some(path_to(&parent, x));
+        }
+        for &(t, ei) in p.out(x) {
+            if step_of(g, ei).0 != STUTTER && !seen[t as usize] {
+                seen[t as usize] = true;
+                parent[t as usize] = (x, ei);
+                queue.push_back(t);
+            }
+        }
+    }
+    None
 }
 
 fn letter_ok(b: &Buchi, node: u32, mask: u64) -> bool {
@@ -1233,17 +1262,11 @@ pub fn check_ltl(
     };
     let Some((comp, need)) = found else {
         // The search does not follow every run to its end. One can break the
-        // rule before that, whatever comes next. The nodes are in the order of
-        // their distance.
-        let settled = |&(_, q): &(u32, u32)| b.nodes[q as usize].settled;
-        return match p.nodes.iter().position(settled) {
+        // rule before that, whatever comes next.
+        return match settled(g, b, &p) {
             None => Verdict::Holds,
-            Some(x) => Verdict::Fails(Trace {
-                steps: p
-                    .path_to(x as u32)
-                    .iter()
-                    .map(|&(x, ei)| step(x, ei))
-                    .collect(),
+            Some(path) => Verdict::Fails(Trace {
+                steps: path.iter().map(|&(x, ei)| step(x, ei)).collect(),
                 loop_start: None,
                 failure: Some(BROKEN.into()),
                 waiting: vec![],
@@ -1256,7 +1279,7 @@ pub fn check_ltl(
     }
     // Prefix: the closest node of the component.
     let entry = *comp.iter().min().expect("non-empty component");
-    let prefix = p.path_to(entry);
+    let prefix = path_to(&p.parent, entry);
     // Cycle: visit every requirement, then come back.
     let mut cycle: Vec<(u32, u32)> = Vec::new();
     let mut at = entry;
@@ -1628,6 +1651,48 @@ mod tests {
             assert_eq!(t.failure.as_deref(), Some(BROKEN), "{limit}");
             let open = &report.results[1].verdict;
             assert!(matches!(open, Verdict::Holds), "{limit}");
+        }
+    }
+
+    /// Nothing says what comes after a step that a limit or an error leaves out.
+    #[test]
+    fn no_run_stays_where_a_step_is_left_out() {
+        let steps = "action Up:\n    x += 1\n";
+        let list = "action Up:\n    l = append(l, 0)\n    x = 2\n";
+        for (var, steps, end) in [
+            ("x: int = 0", steps, "check:\n    int in 0..2\n"),
+            ("x: 0..2 = 0", steps, ""),
+            (
+                "x: 0..2 = 2\nvar l: list of 0..0 = [0 for i in 0..999]",
+                list,
+                "",
+            ),
+        ] {
+            let src = format!(
+                "var {var}\n{steps}\
+                 expect \"a\": always (x == 2 implies next (last step is Up))\n\
+                 expect \"b\": always (x == 2 implies next (x != 2 or last step is Up))\n\
+                 expect \"c\": next (next (next (next (last step is Up))))\n{end}"
+            );
+            let report = crate::check(&src).unwrap().remove(0);
+            for r in &report.results[..3] {
+                assert!(matches!(r.verdict, Verdict::Holds), "{var}: {}", r.name);
+            }
+        }
+    }
+
+    #[test]
+    fn what_breaks_a_rule_can_be_inside_of_it() {
+        let src = "var x: 0..5 = 0\naction Up:\n    when x < 5\n    x += 1\n\
+            expect \"0\": always (x == 1 implies (eventually (x == 5)) and (always (x < 2)))\n\
+            expect \"1\": always ((not (was x == 1)) or (eventually (always false)) or x == 1)\n\
+            check:\n    deadlock off\n    explore only where x < 2\n";
+        let report = crate::check(src).unwrap().remove(0);
+        for r in &report.results[..2] {
+            let Verdict::Fails(t) = &r.verdict else {
+                panic!("{}", r.name);
+            };
+            assert_eq!((t.steps.len(), t.loop_start), (3, None), "{}", r.name);
         }
     }
 

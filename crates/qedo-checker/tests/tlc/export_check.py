@@ -130,25 +130,35 @@ def place_of_error(out, text):
     return line and rule_at(text, line[1])
 
 
-def without_end(folder, module, text):
-    """The module in a folder of its own, where no run may just stop."""
-    own = os.path.join(folder, "without_end")
+def changed(folder, name, module, text):
+    """The module with another text, in a folder of its own."""
+    own = os.path.join(folder, name)
     os.makedirs(own, exist_ok=True)
     for file in os.listdir(folder):
-        if file.startswith(module) and file.endswith((".tla", ".cfg")):
+        if re.fullmatch(rf"{module}(_\w+)?\.cfg", file):
             shutil.copy(os.path.join(folder, file), own)
     with open(os.path.join(own, module + ".tla"), "w") as f:
-        f.write(re.sub(r"(?m)^Terminating == .*", "Terminating == FALSE", text))
+        f.write(text)
     return own
 
 
-def without_fairness(folder, module, text):
-    """The module in a folder of its own, without what has to happen."""
-    own = os.path.join(folder, "without_fairness")
-    os.makedirs(own, exist_ok=True)
-    with open(os.path.join(own, module + ".tla"), "w") as f:
-        f.write(re.sub(r"(?m)^(Spec == .*) /\\ Fairness$", r"\1", text))
-    return own
+# TLC looks at `done when` in every state, and at the values and conditions of
+# a `fair` line also where the step is not possible, so it can go wrong there.
+# Qedo looks only where they matter. These say the same to TLC, which takes much
+# longer then.
+def end_if_stuck(text):
+    return re.sub(r"(?m)^Terminating == ", r"Terminating == ~ENABLED Next /\\ ", text)
+
+
+def fair_if_possible(text):
+    def first(m):
+        head, before, name, arg = m[0], m[1], m[2], m[4] or ""
+        for step in (name + (m[3] or ""), name):
+            for step in (step, before + step):
+                if re.search(rf"(?m)^{step}{re.escape(arg)} ==", text):
+                    return f"{head}    /\\ ENABLED {step}{arg}\n"
+        return head
+    return re.sub(r"(?m)^(\w+_|)Fair_(\w+?)(_\d+)?(\(self\))? ==\n", first, text)
 
 
 def first_error(out):
@@ -171,9 +181,8 @@ def first_error(out):
     return min(counts, default=None)
 
 
-def compare(tlc, folder, module, check, left_out, ending=True):
-    """Says how the tools disagree about one module. Without `ending`, deadlocks
-    are not compared."""
+def compare(tlc, folder, module, check, left_out):
+    """Says how the tools disagree about one module, or None."""
     with open(os.path.join(folder, module + ".tla")) as f:
         text = f.read()
     with open(os.path.join(folder, module + ".cfg")) as f:
@@ -186,8 +195,6 @@ def compare(tlc, folder, module, check, left_out, ending=True):
         # TLC still reports a rule that is false whatever the state.
         return "skip", "no initial state"
     verdicts = {r["name"]: r["verdict"] for r in check["results"]}
-    cut_short = {r["name"] for r in check["results"]
-                 if ((r.get("trace") or {}).get("failure") or "").startswith("from here, the rule is broken")}
     broken = verdicts.pop("no runtime errors") == "fails"
     # The states until something goes wrong.
     lengths = [len(r["trace"]["steps"]) for r in check["results"]
@@ -200,7 +207,7 @@ def compare(tlc, folder, module, check, left_out, ending=True):
         if r["name"] in verdicts and trace.get("steps") and not ORDINARY.match(trace.get("failure") or ""):
             broken = True
             lengths.append(len(trace["steps"]))
-    stuck = verdicts.pop("no deadlock", "holds") == "fails" and ending
+    stuck = verdicts.pop("no deadlock", "holds") == "fails"
     if "max states" in cut or "max depth" in cut or "simulation" in cut:
         return "skip", "too many states"
 
@@ -219,8 +226,6 @@ def compare(tlc, folder, module, check, left_out, ending=True):
     base.append("CONSTRAINT TypeOK")
     violated, ends, crashes = set(), False, 0
     free = [l for l in base if not l.startswith("CHECK_DEADLOCK")] + ["CHECK_DEADLOCK FALSE"]
-    if not ending:
-        base = free
     while True:
         out = tlc(folder, module, "\n".join(base + now) + "\n", "-continue")
         if out is None:
@@ -229,6 +234,9 @@ def compare(tlc, folder, module, check, left_out, ending=True):
             return "error", f"TLC cannot read the module\n{gist(out)}"
         if "can't handle a number this big" in out:
             return "skip", "too big a number for TLC"
+        if place_of_error(out, text) in ("Ended", "Terminating") and "~ENABLED Next" not in text:
+            own = changed(folder, "end_if_stuck", module, end_if_stuck(text))
+            return compare(tlc, own, module, check, left_out)
         crashed = CRASH.search(out)
         if not crashed and not finished(out):
             return "error", f"TLC gave no answer\n{out[-600:]}"
@@ -263,12 +271,6 @@ def compare(tlc, folder, module, check, left_out, ending=True):
     unknown = [r for r, v in verdicts.items() if v == "unknown"]
     if unknown and not broken:
         return "skip", "Qedo has no verdict"
-    if wrong and not broken and ending and place_of_error(out, text) in ("Ended", "Terminating"):
-        # TLC looks at `done when` in every state, Qedo only where nothing
-        # else is possible. The rest has to be the same.
-        own = without_end(folder, module, text)
-        kind, note = compare(tlc, own, module, check, left_out, ending=False)
-        return kind, note + (", deadlocks not compared" if kind == "ok" else "")
     if bool(wrong) != broken:
         return "error", f"a step or rule goes wrong: Qedo {broken}, TLC {bool(wrong)}\n{gist(out)}"
     if broken:
@@ -325,13 +327,11 @@ def compare(tlc, folder, module, check, left_out, ending=True):
             continue
         if BROKEN.search(found) and whole != free:
             return "skip", "TLC goes wrong in a state that Qedo ignores"
-        if BROKEN.search(found) and re.search(r"(?m)^Fair_\w+", text):
-            # TLC computes the values and conditions of a `fair` line also
-            # where the step is not possible. This has to be the reason.
-            own = without_fairness(folder, module, text)
-            again = tlc(own, module, "\n".join(whole + [l]) + "\n")
-            if again and finished(again) and not BROKEN.search(again):
-                return "skip", "TLC goes wrong in a `fair` line"
+        if BROKEN.search(found) and fair_if_possible(text) != text:
+            own = changed(folder, "fair_if_possible", module, fair_if_possible(text))
+            found = tlc(own, module, "\n".join(whole + [l]) + "\n")
+            if found is None:
+                return "skip", "TLC took too long"
         if BROKEN.search(found) or UNREADABLE.search(found) or not finished(found):
             return "error", f"TLC cannot check {name}\n{gist(found)}"
         if "Temporal properties were violated" in found:
@@ -349,10 +349,7 @@ def compare(tlc, folder, module, check, left_out, ending=True):
             said = "witnessed" if ops <= violated else "fails"
         else:
             said = "fails" if ops & violated else "holds"
-        # TLC leaves out runs that go past `explore only where`, also where the
-        # rule was broken before.
-        early = "constraint" in check["incomplete"] and rule in cut_short
-        if said != verdict and not (early and said == "holds"):
+        if said != verdict:
             return "verdict", f'"{rule}" {verdict} in Qedo, {said} in TLC\n{gist(out)}'
     # The configurations for what is possible have to say so on their own.
     for goal in sorted(goals):

@@ -381,7 +381,10 @@ impl Writer<'_> {
     pub fn read(&self, var: usize, copy: Option<&str>, src: Src, changes: &Changes) -> X {
         let v = &self.vars[var];
         let ty = v.ty.clone();
-        let key: Vec<String> = copy.iter().map(|c| format!("[{c}]")).collect();
+        let key: Vec<String> = copy
+            .iter()
+            .map(|c| format!("[{}]", element_text(c)))
+            .collect();
         let base = match src {
             Src::Now => match changes.get(&var) {
                 Some(changed) => {

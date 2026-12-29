@@ -139,6 +139,7 @@ Two rules are always there, also if you don’t write them: `no runtime errors` 
 | `(back to step 1; repeats forever)`                             | The story [goes round for ever](properties.md#lasso) from here.                                          |
 | `could happen while this repeats, but …`                        | The part that repeats leaves this out, [and nothing forces it](properties.md#lasso).                     |
 | `nothing more happens (the run stays here)`                     | The story stops, because nobody has to do anything.                                                      |
+| `from here, the rule is broken whatever comes next`             | Qedo was [stopped](#incomplete), but the rule is already broken: no way to go on can repair it.          |
 | `the pattern is complete here`                                  | The [events](events.md) of a `never (…)` have all happened.                                              |
 | `from here, the condition can never become true again`          | There is no way back. This belongs to [`always possible`](properties.md#always-possible).                |
 | `tried a step and hit an error`                                 | Something went wrong in the middle of a step, for example a number got too big.                          |

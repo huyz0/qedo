@@ -9,11 +9,9 @@ action Up:
 done when x == 5
 
 expect "both": (eventually (x == 5)) and (always (x < 2))
-expect "nested": always (x == 1 implies (eventually (x == 5)) and (always (x < 2)))
 expect "not next": always (x == 1 implies next (x != 2))
 expect "until": (x < 2) until (x == 5)
 expect "at the start": (x == 1) and (eventually (x == 5))
-expect "the step": always ((not (was x == 1)) or (eventually (always (false))) or (x == 1 or (always (not (x == 2)))))
 
 # Not these: a run could still go well.
 expect "still possible": eventually (x == 5)

@@ -781,7 +781,7 @@ impl<'m> Writer<'m> {
         let at = if single {
             vec![]
         } else {
-            vec![format!("[{copy}]")]
+            vec![format!("[{}]", element_text(copy))]
         };
         self.put(path, sink, self.actor_var(a, offset), at, x);
     }
@@ -972,7 +972,10 @@ impl<'m> Writer<'m> {
             true => self.place(path, sink, &[], c),
             false => c,
         });
-        let mut at: Vec<String> = copy.iter().map(|c| format!("[{c}]")).collect();
+        let mut at: Vec<String> = copy
+            .iter()
+            .map(|c| format!("[{}]", element_text(c)))
+            .collect();
         let mut cur = self.read(var, copy.as_deref(), Src::Now, &path.cx.view.changes);
         let mut sure = true;
         // Whether a message is on the way: its fields only lead on to copies.
