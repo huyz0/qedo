@@ -12,4 +12,4 @@ What we build must work for users of every coding agent, not only Claude Code. T
 - Where the docs show a step for one agent, show it for the other common agents too, or in a form that works for all.
 - If something works with one agent only, say so in the docs.
 
-In this repository, instructions go in this file. `CLAUDE.md` only imports it.
+In this repository, instructions go in this file. `CLAUDE.md` and `GEMINI.md` only import it: `CLAUDE.md` for the versions and sessions of Claude Code that don't read `AGENTS.md` themselves, and `GEMINI.md` for Gemini CLI.
