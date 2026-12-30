@@ -154,6 +154,26 @@ check:
 ";
     let lines = found(src, 5, &[]);
     assert_eq!(lines, ["three: broken: Up Up Up", "four: nothing"]);
+    // A step is an error where the limit has no value after it.
+    for (limit, three) in [
+        ("6 / (n - 3) < 9", "nothing"),
+        ("n < 9\n    explore only where 6 / (n - 3) < 9", "nothing"),
+        ("n < 3 and 6 / (n - 3) < 9", "broken: Up Up Up"),
+        (
+            "n < 3\n    explore only where 6 / (n - 3) < 9",
+            "broken: Up Up Up",
+        ),
+        ("6 / (n - 4) < 9", "broken: Up Up Up"),
+        ("6 / (n - 2) < 9", "nothing"),
+        ("n < 9 or 6 / (n - 3) < 9", "broken: Up Up Up"),
+    ] {
+        let lines = found(
+            &src.replace("where n < 3", &format!("where {limit}")),
+            5,
+            &[],
+        );
+        assert_eq!(lines[0], format!("three: {three}"), "{limit}");
+    }
     // Nor does a run go on after a runtime error.
     let src = "var n: 0..2 = 0
 var m: 0..1 = 0

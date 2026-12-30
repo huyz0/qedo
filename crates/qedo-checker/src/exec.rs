@@ -461,20 +461,35 @@ pub fn some_successors(m: &Model, state: &[Value], u: usize, only: Option<Only>)
     outcomes(state, out)
 }
 
-/// Makes an error of each step after which `ignore all but` has no value.
+/// Makes an error of each step after which `ignore all but` or `explore only
+/// where` has no value.
 fn keep(m: &Model, state: &[Value], steps: &mut [Step]) {
-    if m.settings.all_but.is_none() {
+    let settings = &m.settings;
+    if settings.all_but.is_none()
+        && settings.constraint.is_empty()
+        && settings.step_limits.is_empty()
+    {
         return;
     }
     for step in steps {
-        let Step::Next { changes, .. } = step else {
+        let Step::Next {
+            changes,
+            events,
+            progress,
+            ..
+        } = step
+        else {
             continue;
         };
         let after = St {
             base: state,
             over: changes,
         };
-        if let Some(Err(e)) = crate::ignored::kept(m, after) {
+        let kept = crate::ignored::kept(m, after).and_then(Result::err);
+        let error = kept.or_else(|| {
+            crate::explore::limit_error(m, state, changes, events.as_slice(), *progress)
+        });
+        if let Some(e) = error {
             *step = Step::Error(e);
         }
     }

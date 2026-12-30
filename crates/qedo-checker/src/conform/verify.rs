@@ -80,9 +80,12 @@ pub struct RunResult {
 
 /// Checks each run of a log. Fails only if the model has no initial state.
 pub fn verify(m: &Model, runs: Runs, opts: &Options) -> Result<Vec<RunResult>, String> {
-    // How a search tells states apart says nothing about a run.
+    // How a search tells states apart and where it stops says nothing about a
+    // run.
     let mut free = m.clone();
     free.settings.all_but = None;
+    free.settings.constraint.clear();
+    free.settings.step_limits.clear();
     let init = explore::initial_states(&free).map_err(|e| e.0.message.clone())?;
     // The log says how far a run goes, not the limits of a search. Steps that
     // nobody logs change no value that has such a limit.

@@ -15,6 +15,7 @@ If you used the repository before this release, these names, results and rules c
 
 ### Verdicts that were wrong
 
+- A step after which `explore only where` has an error, as in `explore only where log[n] > 0` past the end of `log`, is an error now, as with `ignore all but`. Qedo took the condition as false there, so it left out what comes after that step and could say that all rules hold.
 - A rule about whole runs that is broken for good before the search ends no longer holds. With `explore only where x < 2`, `(eventually x == 5) and (always x < 2)` held although a step led to `x == 2`, where `always x < 2` alone failed. The same goes for `next` and `until`, and for the other limits of a search.
 - The empty map and the empty set are equal inside other values too: `[{}] == [m]` holds for an empty map `m`. Only `{} == m` did. A step that put `{}` into a tuple of a constant set could stop with an error, although the set had that value. `m - m` is `{}` now, where it was an error. `qedo export --tla` writes `{}` as the empty map wherever a map belongs.
 - `qedo export --tla` notices a step that makes a map with too few keys, as in `m = {k: 0 for k in s}` with a set `s` that lacks one, also if the step gives `m` another value later. The same goes for a pair, set or record that is not one of a constant set of them, as in `y = (a, 0)`, and for a change inside a value that is `none`, as in `x.a = 1`. TLC found no error where Qedo did.

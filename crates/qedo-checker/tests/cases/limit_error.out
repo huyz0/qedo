@@ -1,0 +1,7 @@
+Checking "Log"
+  ✓ "the end is never reached" holds
+  ✗ no runtime errors fails after 1 step:
+    0. initial state: n = 0, log = [1, 2]
+    1. Next: n = 1
+    Next tried a step and hit an error: position 2 is outside a list of length 2, in `explore only where`
+2 reachable states, 1 step, longest shortest path 1.

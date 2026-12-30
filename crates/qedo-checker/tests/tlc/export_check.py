@@ -154,8 +154,10 @@ def fair_if_possible(text):
                   lambda m: f"{m[2]}{m[3] or ''} ==\n    /\\ ENABLED {m[1]}{m[3] or ''}\n", text)
 
 
-def first_error(out):
+def first_error(out, text):
     """How many states TLC needs until something goes wrong, if it says so."""
+    # Qedo reports the step to a state where a limit has no value.
+    limit = went_wrong_in(("Explored", "Within"), out, text)
     found = []
     for part in re.split(r"(?m)^(?=Error: )", out):
         found.append((part, len(re.findall(r"(?m)^State \d+: ", part))))
@@ -170,7 +172,7 @@ def first_error(out):
             # Qedo reports the step before it leads to such a state.
             counts.append(n - 1)
         elif BROKEN.search(part.splitlines()[0]) and n:
-            counts.append(n)
+            counts.append(n - limit)
     return min(counts, default=None)
 
 
@@ -264,8 +266,6 @@ def compare(tlc, folder, module, check, left_out):
     unknown = [r for r, v in verdicts.items() if v == "unknown"]
     if unknown and not broken:
         return "skip", "Qedo has no verdict"
-    if wrong and not broken and went_wrong_in(("Explored", "Within"), out, text):
-        return "skip", "TLC goes wrong in `explore only where`"
     if bool(wrong) != broken:
         return "error", f"a step or rule goes wrong: Qedo {broken}, TLC {bool(wrong)}\n{gist(out)}"
     if broken:
@@ -279,7 +279,7 @@ def compare(tlc, folder, module, check, left_out):
             if ops and set(ops) <= violated & goals and verdicts.get(rule) == "fails":
                 return "verdict", f'"{rule}" is not possible in Qedo, but in TLC\n{gist(out)}'
         # Both look at the nearest states first.
-        length = first_error(out)
+        length = first_error(out, text)
         # A rule that asks what was possible before the step, or is after it,
         # goes wrong one state away from the step that it asks about.
         beside = re.search(r"^(Was|Next)_(Can|Sends|Receives)_", text, re.M)

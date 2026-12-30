@@ -532,6 +532,7 @@ pub fn initial_states(m: &Model) -> Result<Vec<Vec<Value>>, InitError> {
                     if let Some(kept) = crate::ignored::kept(m, (&state).into()) {
                         kept.map_err(InitError)?;
                     }
+                    in_limits(m, (&state).into()).map_err(InitError)?;
                     out.push(state)
                 }
                 _ => {}
@@ -698,11 +699,34 @@ pub fn holds<'a>(
     as_bool(&env, &v, e.span)
 }
 
-/// Whether `explore only where` lets steps from this state count.
+/// Whether all these conditions of `explore only where` are true. The first one
+/// that is false decides, so an error in a later one does not count.
+fn all_true(
+    limits: &[E],
+    holds: impl Fn(&E) -> Result<bool, EvalError>,
+) -> Result<bool, EvalError> {
+    for e in limits {
+        let holds = holds(e).map_err(|err| EvalError {
+            message: format!("{}, in `explore only where`", err.message),
+            ..err
+        });
+        if !holds? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+/// Whether `explore only where` lets steps from this state count. A step to a
+/// state where that has no value is an error, so nobody goes on from one.
 pub fn explored<'a>(m: &'a Model, state: impl Into<eval::St<'a>>) -> bool {
-    let state = state.into();
-    let holds = |e: &E| matches!(holds(m, e, 0, state.base, state, &[], false), Ok(true));
-    m.settings.constraint.iter().all(holds)
+    in_limits(m, state.into()).unwrap_or(false)
+}
+
+fn in_limits(m: &Model, state: eval::St) -> Result<bool, EvalError> {
+    all_true(&m.settings.constraint, |e| {
+        holds(m, e, 0, state.base, state, &[], false)
+    })
 }
 
 /// Whether `explore only where` lets a run go on after a step from `before` with
@@ -716,17 +740,50 @@ pub fn followed(
     events: &[Event],
     progress: bool,
 ) -> bool {
+    in_step_limits(m, before, changes, events, progress).unwrap_or(false)
+}
+
+/// The error of a step after which `explore only where` has no value. Limits on
+/// steps do not matter where one on the state is false.
+pub(crate) fn limit_error(
+    m: &Model,
+    before: &[Value],
+    changes: &[(u32, Value)],
+    events: &[Event],
+    progress: bool,
+) -> Option<EvalError> {
     let after = eval::St {
         base: before,
         over: changes,
     };
-    let limits = &m.settings.step_limits;
-    let holds = |e: &E| matches!(holds(m, e, 0, before, after, events, progress), Ok(true));
+    match in_limits(m, after) {
+        Ok(true) => in_step_limits(m, before, changes, events, progress).err(),
+        Ok(false) => None,
+        Err(e) => Some(e),
+    }
+}
+
+fn in_step_limits(
+    m: &Model,
+    before: &[Value],
+    changes: &[(u32, Value)],
+    events: &[Event],
+    progress: bool,
+) -> Result<bool, EvalError> {
+    let after = eval::St {
+        base: before,
+        over: changes,
+    };
+    let holds = |e: &E| holds(m, e, 0, before, after, events, progress);
     let same =
         |(slot, v): &(u32, Value)| before[*slot as usize] == *v || m.settings.ignore.contains(slot);
     let kept = |state| crate::ignored::kept(m, state).and_then(Result::ok);
     let nothing = || changes.iter().all(same) && kept(before.into()) == kept(after);
-    limits.iter().all(holds) || nothing()
+    match all_true(&m.settings.step_limits, holds) {
+        Ok(true) => Ok(true),
+        _ if nothing() => Ok(true),
+        other => other,
+    }
 }
 
 /// [`followed`] for a step that leads to the state `after`.
