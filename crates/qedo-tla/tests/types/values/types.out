@@ -225,7 +225,7 @@ x112 = BagUnion({SetToBag({1}), SetToBag({2})})
 x113 = BagOfAll(LAMBDA e : e > 1, SetToBag({1, 2, 3}))
     map some of (bool) to (int)
 x114 = SubBag(SetToBag({1}))
-    set of (map some of (1) to (int))
+    set of (list of (1))
 x115 = BagCardinality(SetToBag(Proc))
     int
 x116 = CopiesIn(1, <<3, 4>>)
@@ -321,7 +321,7 @@ x160 = Deep(4)
 x161 = Len(IF N > 2 THEN "abc" ELSE <<1>>)
     int
 x162 = BagUnion({})
-    <<>>
+    map some of (nothing) to (0)
 x163 = (1..3000) \X (1..3000) \X {}
     set of (<<int, int, nothing>>)
 x164 = Wrap(LAMBDA k : k, 3)

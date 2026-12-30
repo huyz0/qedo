@@ -1,0 +1,6 @@
+Checking "Names in lists"
+  ✓ "nobody is in both places" holds
+  ✓ no runtime errors
+  ✓ no deadlock
+All 3 properties hold in all 10 reachable states.
+Note: symmetry: the names `ana`, `ben` and `cleo` are interchangeable, so states that differ only in which name is which were checked once (`symmetry off` checks every one).

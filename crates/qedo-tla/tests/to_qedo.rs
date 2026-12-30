@@ -168,6 +168,12 @@ fn values() {
     compare("types/values", 120);
 }
 
+/// The operators of the modules that Qedo brings along.
+#[test]
+fn library() {
+    compare("types/library", 190);
+}
+
 #[test]
 fn written() {
     compare("types/written", 230);

@@ -45,13 +45,17 @@ impl Writer<'_> {
     pub fn share_values(&mut self, parts: &mut Parts) {
         // Those that use themselves with nothing but such definitions between cannot be put in
         // place of their name.
-        let is_inside = |def: usize| self.defs[def].is_value || self.defs[def].is_inside;
-        let endless = self.in_recursion(&is_inside);
+        let is_value = |def: usize| self.defs[def].is_value;
+        let is_inside = |def: usize| is_value(def) || self.defs[def].is_inside;
+        let [is_endless_value, is_endless] =
+            [self.in_recursion(&is_value), self.in_recursion(&is_inside)];
         let is_costly = self.in_recursion(&|_| true);
-        let is_open = is_costly.iter().zip(endless).enumerate();
-        let is_open: Vec<_> = is_open
-            .map(|(def, (is_costly, is_endless))| *is_costly && !is_endless && is_inside(def))
-            .collect();
+        // A recursion through both needs only its values in the text, not the rest.
+        let is_open = |def: usize| {
+            let is_free = is_value(def) && !is_endless_value[def];
+            is_costly[def] && (is_free || is_inside(def) && !is_endless[def])
+        };
+        let is_open: Vec<_> = (0..self.defs.len()).map(is_open).collect();
         if !is_open.contains(&true) {
             return;
         }

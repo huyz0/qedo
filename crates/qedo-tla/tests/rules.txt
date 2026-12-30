@@ -736,3 +736,32 @@ R == <>[](x = 0)
 CONSTANT S = {1, 2}
 SPECIFICATION Spec
 CHECK_DEADLOCK FALSE
+=====
+\* TLC: Grows yes, Falls no, More yes, Fewer no, Sum1 yes, Gives yes, Big yes, Never no, Room yes, Full yes, Steps yes, Up yes, Kept no
+EXTENDS Integers, Bags, FiniteSets
+CONSTANT P
+VARIABLES b, n
+v == <<b, n>>
+Init == b = EmptyBag /\ n = 0
+Put(p) == BagCardinality(b) < 2 /\ b' = b (+) SetToBag({p}) /\ n' = n + 1
+Take(p) == BagIn(p, b) /\ BagCardinality(b) = 2 /\ b' = b (-) SetToBag({p}) /\ n' = n - 1
+Next == \E p \in P : Put(p) \/ Take(p)
+Spec == Init /\ [][Next]_v /\ \A p \in P : WF_v(Put(p)) /\ SF_v(Take(p))
+Size(a) == BagCardinality(a)
+Grows == [][n' > n => b \sqsubseteq b']_v
+Falls == [][b \sqsubseteq b']_v
+More == [][BagCardinality(b') - BagCardinality(b) \in {-1, 1}]_v
+Fewer == [][BagCardinality(b') > BagCardinality(b)]_b
+Sum1 == [](BagCardinality(b) = n)
+Gives == n = 0 ~> BagCardinality(b) = 2
+Big == []<>(\E p \in P : CopiesIn(p, b) > 0)
+Never == <>[](BagToSet(b) = P)
+Room == [](n < 2 => ENABLED (\E p \in P : Put(p) /\ BagIn(p, b')))
+Full == [](n = 2 => ~ENABLED (\E p \in P : Put(p)))
+Steps == [][Size(b)' # Size(b)]_v
+Up == [][\E p \in P : b' = b (+) SetToBag({p}) \/ b = b' (+) SetToBag({p})]_b
+Kept == [][\A p \in BagToSet(b) : BagIn(p, b')]_v
+\* cfg
+CONSTANT P = {1, 2}
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE

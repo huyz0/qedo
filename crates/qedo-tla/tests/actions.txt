@@ -798,3 +798,21 @@ CONSTANTS A = A B = B None = None
 INIT Init
 NEXT Next
 INVARIANTS Inv
+=====
+\* TLC: 17 states
+\* A net that may hold a message twice.
+EXTENDS Integers, Bags, FiniteSets
+CONSTANTS a, b
+VARIABLES net, got
+TypeOK == IsABag(net) /\ BagToSet(net) \subseteq {a, b}
+Init == net = EmptyBag /\ got = 0
+Send(m) == BagCardinality(net) < 2 /\ net' = net (+) SetToBag({m}) /\ UNCHANGED got
+Take(m) == BagIn(m, net) /\ net' = net (-) SetToBag({m}) /\ got' = CopiesIn(m, net) % 3
+Next == \E m \in {a, b} : Send(m) \/ Take(m)
+\* cfg
+CONSTANTS
+a = a
+b = b
+INIT Init
+NEXT Next
+INVARIANT TypeOK

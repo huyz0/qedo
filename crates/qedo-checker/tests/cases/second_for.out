@@ -16,6 +16,7 @@ Checking model
   ✗ "wrong" fails after 0 steps:
     0. initial state: x = 0, pair = (0, 0), seen = {(P[1], P[1]): 0, (P[1], P[2]): 0, (P[2], P[1]): 0, (P[2], P[2]): 0}, P[1].s = 0, P[2].s = 0, net = []
   ✓ no runtime errors
-45 reachable states, 129 steps, longest shortest path 5.
+30 reachable states, 86 steps, longest shortest path 5.
 Never happened: Send.
   Send always waits for `x == 3` (line 28)
+Note: symmetry: the copies of `P` are interchangeable, so states that differ only in which copy is which were checked once (`symmetry off` checks every one).

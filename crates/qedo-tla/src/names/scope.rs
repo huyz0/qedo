@@ -16,12 +16,30 @@ const MAX_MODULES: usize = 100;
 const MAX_COPIES: usize = 300_000;
 
 /// Reads the module `root` and all that it uses. `files` gives the text of a module by its name.
+/// Copies of modules of the community get the definitions that Qedo has for them.
 pub fn resolve(
     root: &str,
     files: &dyn Fn(&str) -> Option<String>,
 ) -> std::result::Result<(ModuleId, Modules), Problem> {
+    read(root, files, false)
+}
+
+/// The same with every text as it is.
+pub fn resolve_as_written(
+    root: &str,
+    files: &dyn Fn(&str) -> Option<String>,
+) -> std::result::Result<(ModuleId, Modules), Problem> {
+    read(root, files, true)
+}
+
+fn read(
+    root: &str,
+    files: &dyn Fn(&str) -> Option<String>,
+    as_written: bool,
+) -> std::result::Result<(ModuleId, Modules), Problem> {
     let mut resolver = Resolver {
         files,
+        as_written,
         out: Modules::default(),
         loaded: HashMap::new(),
         parts: HashMap::new(),
@@ -47,6 +65,7 @@ pub fn resolve(
 
 pub(super) struct Resolver<'a> {
     files: &'a dyn Fn(&str) -> Option<String>,
+    as_written: bool,
     pub out: Modules,
     /// The modules read so far, `None` while one is being read.
     loaded: HashMap<String, Option<ModuleId>>,
@@ -90,6 +109,29 @@ pub(super) struct Scope {
     pub old: Vec<LocalId>,
 }
 
+/// A module that something uses.
+enum Open {
+    Known(Option<ModuleId>),
+    Read(Box<OpenModule>),
+}
+
+/// A module whose text is read, but not its names.
+struct OpenModule {
+    module: ast::Module,
+    file: FileId,
+    /// The names of the module that uses it.
+    around: Scope,
+    is_shipped: bool,
+}
+
+/// Where the text of a module is from.
+enum Text {
+    Standard(&'static standard::Standard),
+    Model(File),
+    Shipped(File),
+    Missing,
+}
+
 /// What the modules after one `EXTENDS` brought so far.
 #[derive(Default)]
 struct Known {
@@ -125,23 +167,34 @@ impl Resolver<'_> {
 
     // --- modules ---
 
-    /// The module in the file `name.tla`, or the standard one. `None` if there is none.
+    /// The module in the file `name.tla`, or the standard one. `None` if there is none. It calls
+    /// itself for the modules that this one uses, so it keeps little on the stack.
     fn load(&mut self, name: &str) -> Result<Option<ModuleId>> {
+        let open = match self.open_module(name)? {
+            Open::Known(known) => return Ok(known),
+            Open::Read(open) => open,
+        };
+        let module = self.module(&open.module, None);
+        self.close_module(*open, module)
+    }
+
+    /// Reads the text of the module `name`, if it is not known yet.
+    fn open_module(&mut self, name: &str) -> Result<Open> {
         if let Some(Some(known)) = self.loaded.get(name) {
-            return Ok(Some(*known));
+            return Ok(Open::Known(Some(*known)));
         }
+        let known = |module| Open::Known(Some(module));
         if let Some(standard) = standard::find(name) {
-            return self.load_standard(standard).map(Some);
+            return self.load_standard(standard).map(known);
         }
-        let Some(text) = (self.files)(name) else {
-            return Ok(None);
+        let (file, is_shipped) = match self.text_of(name) {
+            Text::Standard(standard) => return self.load_standard(standard).map(known),
+            Text::Model(file) => (file, false),
+            Text::Shipped(file) => (file, true),
+            Text::Missing => return Ok(Open::Known(None)),
         };
         self.loaded.insert(name.to_string(), None);
-        let text: Rc<str> = text.into();
-        let file = File {
-            name: name.to_string(),
-            text: text.clone(),
-        };
+        let text = file.text.clone();
         let file = add!(self.files, FileId, file);
         let scope = Scope {
             file,
@@ -149,36 +202,102 @@ impl Resolver<'_> {
         };
         let around = mem::replace(&mut self.scope, scope);
         let module = crate::parse(&text).and_then(|module| {
-            if module.name.text == name {
-                self.module(&module, None)
-            } else {
-                let found = &module.name.text;
-                let message = format!(
-                    "the file `{name}.tla` has to hold the module `{name}`, but this is `{found}`"
-                );
-                error(module.name.span, message)
+            let found = &module.name.text;
+            if found == name {
+                return Ok(module);
             }
+            let message = format!(
+                "the file `{name}.tla` has to hold the module `{name}`, but this is `{found}`"
+            );
+            error(module.name.span, message)
         });
         // The first mistake decides which file the message is about.
         let module = module.inspect_err(|_| {
             self.failed.get_or_insert(file);
         })?;
-        self.scope = around;
-        self.loaded.insert(name.to_string(), Some(module));
+        Ok(Open::Read(Box::new(OpenModule {
+            module,
+            file,
+            around,
+            is_shipped,
+        })))
+    }
+
+    /// Goes back to the module that uses this one.
+    fn close_module(
+        &mut self,
+        open: OpenModule,
+        module: Result<ModuleId>,
+    ) -> Result<Option<ModuleId>> {
+        let module = module.inspect_err(|_| {
+            self.failed.get_or_insert(open.file);
+        })?;
+        self.scope = open.around;
+        self.loaded.insert(open.module.name.text, Some(module));
+        if open.is_shipped {
+            self.mark_passed(module);
+        }
         Ok(Some(module))
     }
 
+    /// What to read for the module `name`, which is none of the standard ones.
+    fn text_of(&mut self, name: &str) -> Text {
+        let mut own = (self.files)(name);
+        if name == "Bags" && own.take().is_some() {
+            self.not_read(name);
+        }
+        if let Some(standard) = standard::community(name) {
+            let is_copy =
+                |text: &String| !self.as_written && library::is_copy(text, standard.operators);
+            if own.as_ref().is_none_or(is_copy) {
+                return Text::Standard(standard);
+            }
+        }
+        match (own, library::find(name)) {
+            (Some(own), _) => Text::Model(self.changed(name, &own)),
+            (None, Some(text)) => Text::Shipped(self.changed(name, text)),
+            (None, None) => Text::Missing,
+        }
+    }
+
+    /// The file with the definitions that Qedo has for this module.
+    fn changed(&self, name: &str, text: &str) -> File {
+        let new = match self.as_written {
+            true => text.to_string(),
+            false => library::changed(name, text),
+        };
+        File {
+            name: name.to_string(),
+            as_written: (new != text).then(|| text.into()),
+            text: new.into(),
+        }
+    }
+
+    /// Marks the names that this module has from others.
+    fn mark_passed(&mut self, module: ModuleId) {
+        let names = &mut self.out.modules[module.at()].names;
+        for entry in names.values_mut() {
+            entry.passed = match entry.meaning {
+                Meaning::Def(_, def) => self.out.defs[def.at()].module != module,
+                _ => false,
+            };
+        }
+    }
+
+    /// A note about a file of the model whose module TLC and Qedo know themselves.
+    fn not_read(&mut self, name: &str) {
+        let message =
+            format!("`{name}` is a standard module, so the file `{name}.tla` is not read");
+        self.out.notes.push(Problem {
+            file: format!("{name}.tla"),
+            text: "".into(),
+            diagnostic: Diagnostic::warning(Span::at(0), message),
+        });
+    }
+
     fn load_standard(&mut self, standard: &'static standard::Standard) -> Result<ModuleId> {
-        if (self.files)(standard.name).is_some() {
-            let message = format!(
-                "`{0}` is a standard module, so the file `{0}.tla` is not read",
-                standard.name
-            );
-            self.out.notes.push(Problem {
-                file: format!("{}.tla", standard.name),
-                text: "".into(),
-                diagnostic: Diagnostic::warning(Span::at(0), message),
-            });
+        if standard::community(standard.name).is_none() && (self.files)(standard.name).is_some() {
+            self.not_read(standard.name);
         }
         let mut names = HashMap::new();
         for extended in standard.extends {
@@ -210,6 +329,7 @@ impl Resolver<'_> {
             let entry = Entry {
                 meaning: Meaning::Def(Vec::new(), def),
                 local: false,
+                passed: false,
             };
             let names = &mut self.out.modules[module.at()].names;
             names.insert(name.to_string(), entry);
@@ -308,6 +428,19 @@ impl Resolver<'_> {
         self.scope.own.insert(name, hidden);
     }
 
+    /// Takes `name` away if it only came along with a module of Qedo.
+    fn give_way(&mut self, name: &str) {
+        let entry = self.scope.names.get(name);
+        if !entry.is_some_and(|entry| entry.passed) {
+            return;
+        }
+        match self.scope.own.remove(name) {
+            Some(Some(hidden)) => self.scope.names.insert(name.to_string(), hidden),
+            Some(None) => self.scope.names.remove(name),
+            None => None,
+        };
+    }
+
     fn add_module(&mut self, name: String, id: ModuleId) {
         self.scope.modules.insert(name.clone(), id);
         self.scope.own_modules.push(name);
@@ -360,10 +493,14 @@ impl Resolver<'_> {
             if entry.local {
                 continue;
             }
+            if !entry.passed {
+                self.give_way(&text);
+            }
             // What this module extends hides the names around it.
             let old = self.scope.names.get(&text);
             match old.filter(|_| self.scope.own.contains_key(&text)) {
                 None => self.insert(text, entry),
+                Some(_) if entry.passed => {}
                 Some(old) => match (&old.meaning, &entry.meaning) {
                     // SANY warns here. The first definition counts for this module.
                     (
@@ -416,10 +553,17 @@ impl Resolver<'_> {
 
     /// Gives `name` a meaning up to the end of the module or of the expression around it.
     fn declare(&mut self, name: &Name, meaning: Meaning, local: bool) -> Result<()> {
-        if self.scope.names.contains_key(&name.text) {
+        self.give_way(&name.text);
+        let old = self.scope.names.get(&name.text);
+        if old.is_some_and(|old| !old.passed) {
             return self.taken(name);
         }
-        self.insert(name.text.clone(), Entry { meaning, local });
+        let entry = Entry {
+            meaning,
+            local,
+            passed: false,
+        };
+        self.insert(name.text.clone(), entry);
         Ok(())
     }
 
@@ -439,8 +583,11 @@ impl Resolver<'_> {
             },
             Some(place) => {
                 let file = &self.out.files[place.file.at()];
-                let line = file.text[..place.span.range().start].matches('\n').count() + 1;
-                if place.file == self.scope.file {
+                let line = file.line(place.span);
+                if library::is_own(&file.name, &file.text) {
+                    let name = library::shown(&file.name);
+                    format!("in the module `{name}`, which comes with Qedo")
+                } else if place.file == self.scope.file {
                     format!("on line {line}")
                 } else {
                     format!("in `{}.tla`, line {line}", file.name)
@@ -523,6 +670,14 @@ impl Resolver<'_> {
         }
         let error = Diagnostic::error(span, format!("unknown name `{name}`"));
         Err(match standard::home(name) {
+            // Then the file of the model does not have the name.
+            Some(home) if standard::find(home).is_none() && (self.files)(home).is_some() => {
+                let help = format!(
+                    "the community module `{home}` defines it, but the model has its own \
+                     `{home}.tla`, which is read instead"
+                );
+                error.with_help(help)
+            }
             Some(home) => error.with_help(format!("the module needs `EXTENDS {home}`")),
             None => error,
         })
@@ -641,6 +796,11 @@ impl Resolver<'_> {
             if entry.local {
                 continue;
             }
+            if !entry.passed {
+                self.give_way(&name);
+            } else if self.scope.names.contains_key(&name) {
+                continue;
+            }
             if let Some(old) = self.scope.names.get(&name) {
                 let same = match (&old.meaning, &entry.meaning) {
                     (Meaning::Def(_, a), Meaning::Def(_, b)) => {
@@ -670,7 +830,13 @@ impl Resolver<'_> {
                 Meaning::Symbol(_) | Meaning::Local(_) => continue,
             };
             let local = unit.local;
-            self.insert(name, Entry { meaning, local });
+            let passed = entry.passed;
+            let entry = Entry {
+                meaning,
+                local,
+                passed,
+            };
+            self.insert(name, entry);
         }
         Ok(())
     }

@@ -428,6 +428,7 @@ impl<'a> Writer<'a> {
         args: Vec<Arg<'a>>,
         env: &Env<'a>,
     ) -> Out<Written> {
+        self.find.uses(def, term, env.place.file);
         let flat = &self.spec.defs[def.at()];
         let body = match &flat.body {
             FlatBody::Standard(takes)
@@ -578,7 +579,9 @@ impl<'a> Writer<'a> {
         let flat = &self.spec.defs[def.at()];
         if flat.recursive {
             let message = "this gives a set without end to a definition that uses itself";
-            return Err(self.problem(term, env, message, "Qedo cannot write that out"));
+            let help = "Qedo cannot write that out. The `.cfg` file can put a smaller set in its \
+                        place, as in `Nat <- MCNat`";
+            return Err(self.problem(term, env, message, help));
         }
         let mut inner = env.clone();
         inner.names.extend(self.bounds(def, args, env)?);
@@ -686,6 +689,7 @@ impl<'a> Writer<'a> {
                     env: inner,
                 }))
             }
+            (Bound::Endless(outer, _), _) => return Err(self.endless(outer.term, &outer.env)),
             _ => unreachable!("a value stays a value"),
         })
     }

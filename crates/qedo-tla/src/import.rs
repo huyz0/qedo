@@ -2,7 +2,7 @@
 
 use crate::flat::{self, Rule};
 use crate::lexer::{lex, Tok};
-use crate::names::{resolve, standard, File, Problem};
+use crate::names::{library, resolve, standard, File, Problem};
 use crate::{cfg, enabled, steps, time, to_qedo};
 use qedo_core::diagnostic::Diagnostic;
 use std::collections::HashSet;
@@ -35,6 +35,36 @@ impl From<Problem> for Box<Failed> {
 /// The model of the module `root` with the settings in the file `config`. `find` has the text of each
 /// other module `M` by this name, without `.tla`.
 pub fn import(
+    root: &str,
+    config: File,
+    find: &dyn Fn(&str) -> Option<String>,
+) -> Result<Imported, Box<Failed>> {
+    // What was read may differ from the file.
+    let in_file = |problem: Problem| {
+        let name = problem.file.strip_suffix(".tla");
+        let Some((name, text)) = name.and_then(|name| Some((name, find(name)?))) else {
+            return problem;
+        };
+        if library::changed(name, &text) != *problem.text {
+            return problem;
+        }
+        let mut diagnostic = problem.diagnostic;
+        diagnostic.span = library::place_before(name, &text, diagnostic.span);
+        Problem {
+            text: text.into(),
+            diagnostic,
+            ..problem
+        }
+    };
+    let mut found = read(root, config, find).map_err(|mut failed| {
+        failed.problem = in_file(failed.problem);
+        failed
+    })?;
+    found.notes = found.notes.into_iter().map(in_file).collect();
+    Ok(found)
+}
+
+fn read(
     root: &str,
     config: File,
     find: &dyn Fn(&str) -> Option<String>,
@@ -91,8 +121,11 @@ fn missing(root: &str, find: &dyn Fn(&str) -> Option<String>) -> Vec<String> {
         if standard::find(&name).is_some() || !known.insert(name.clone()) {
             continue;
         }
-        let Some(text) = find(&name) else {
-            missing.push(name);
+        let own_text = || library::find(&name).map(String::from);
+        let Some(text) = find(&name).or_else(own_text) else {
+            if standard::community(&name).is_none() {
+                missing.push(name);
+            }
             continue;
         };
         let (used, own) = modules_in(&text);

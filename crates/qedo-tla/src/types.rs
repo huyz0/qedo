@@ -31,7 +31,9 @@ pub struct Types {
 /// `starts` and `steps` are formulas that say which values the variables get.
 pub fn find(spec: &Spec, starts: &[Part], steps: &[Part]) -> std::result::Result<Types, Problem> {
     let mut find = Find::new(spec);
-    find.run(starts, steps).map_err(|problem| *problem)?;
+    if let Err(problem) = find.run(starts, steps) {
+        return Err(find.in_model(*problem));
+    }
     Ok(Types {
         kinds: find.kinds,
         variables: find.variables,

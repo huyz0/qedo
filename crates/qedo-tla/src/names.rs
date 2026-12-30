@@ -4,6 +4,7 @@
 //! every use of a name points at its declaration or definition. Nothing is copied for `INSTANCE`,
 //! and the `.cfg` file plays no part yet: it can still change what a name means.
 
+pub mod library;
 mod scope;
 pub mod standard;
 mod term;
@@ -14,7 +15,7 @@ use qedo_core::span::Span;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-pub use scope::resolve;
+pub use scope::{resolve, resolve_as_written};
 
 macro_rules! ids {
     ($($(#[$doc:meta])* $name:ident,)*) => {$(
@@ -83,10 +84,23 @@ impl Modules {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct File {
     pub name: String,
     pub text: Rc<str>,
+    /// What the model has, where Qedo reads other definitions.
+    pub as_written: Option<Rc<str>>,
+}
+
+impl File {
+    /// The number of the line in the file of the model.
+    pub fn line(&self, span: Span) -> usize {
+        let (text, span) = match &self.as_written {
+            Some(text) => (text, library::place_before(&self.name, text, span)),
+            None => (&self.text, span),
+        };
+        text[..span.range().start].matches('\n').count() + 1
+    }
 }
 
 #[derive(Debug)]
@@ -125,6 +139,9 @@ pub struct Entry {
     pub meaning: Meaning,
     /// Declared with `LOCAL`, so that other modules do not see it.
     pub local: bool,
+    /// A module that comes with Qedo only passes it on from another one. Not all versions of these
+    /// modules do that, so any other meaning of the name goes first.
+    pub passed: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]

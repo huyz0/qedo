@@ -54,6 +54,7 @@ fn main() {
     let file = File {
         name: path.file_name().unwrap().to_str().unwrap().to_string(),
         text: text.into(),
+        as_written: None,
     };
     match qedo_tla::flat::flatten(root, modules, &config, &file) {
         Ok(mut spec) => {

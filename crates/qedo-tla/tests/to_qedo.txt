@@ -2414,3 +2414,150 @@ Next == x' = x /\ "n" \in DOMAIN x
 CONSTANTS N = N M = M
 INIT Init
 NEXT Next
+=====
+EXTENDS Integers, Json, IOUtils, CBOR, CSV, TLC
+VARIABLE x
+Init == x = <<JsonSerialize("a", 1), ndJsonSerialize("a", 1), IOSerialize(1, "a", TRUE), CBORSerialize("a", 1), CSVWrite("a", 1, "b"), CSVWriteRecord(1, ",", 1, "a"), TLCSet(1, 2)>>
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, TLCExt
+VARIABLE x
+Init == x = <<AssertEq(1, 2), TLCDefer(1 = 2), TLCNoOp(3), TLCCache(4, {5})>>
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Randomization
+VARIABLE x
+Init == x = RandomSubset(2, 1..3)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Randomization
+VARIABLE x
+Init == x = RandomSetOfSubsets(2, 1, 1..3)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, TLCExt
+VARIABLE x
+Init == x = TLCGetAndSet(1, LAMBDA a, b : a + b, 1, 0)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, TLCExt
+VARIABLE x
+Init == x = TLCGetOrDefault(1, 0)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, TLCExt
+VARIABLE x
+Init == x = TLCModelValue("a")
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, IOUtils
+VARIABLE x
+Init == x = IOEnv.K
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, IOUtils
+VARIABLE x
+Init == x = atoi("1")
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Json
+VARIABLE x
+Init == x = ToJson(<<1>>)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, GraphViz
+VARIABLE x
+Init == x = DotDiGraph([node |-> {1}, edge |-> {}], LAMBDA v : "v", LAMBDA e : "e")
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, FiniteSets
+Graphs == INSTANCE Graphs
+VARIABLE x
+Init == x = Cardinality(Graphs!Path([node |-> {1}, edge |-> {}]))
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, Statistics
+VARIABLE x
+Init == x = ChiSquare([a |-> 1], [a |-> 1], "0.1")
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, FiniteSetsExt
+VARIABLE x
+Init == x = SumSet(Nat)
+Next == x' = x
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, FiniteSetsExt
+VARIABLE x
+Init == x = 0
+Next == x' = x
+Inv == FoldSet(LAMBDA s, a : a \cap s, Nat, {1..4, 1..2}) = 1..2
+\* cfg
+INIT Init
+NEXT Next
+INVARIANT Inv
+=====
+EXTENDS Integers, SequencesExt
+VARIABLE x
+Init == x = <<>>
+Next == x' = FoldSeq(LAMBDA e, a : <<e, a>>, <<>>, x)
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, TLC
+VARIABLE x
+Init == x = 0
+Next == x' = 1 /\ TLCSet(1, x) /\ TLCSet("exit", x = 1)
+\* cfg
+INIT Init
+NEXT Next
+=====
+EXTENDS Integers, FiniteSetsExt
+VARIABLE x
+Init == x = 0
+Next == x' = MapThenSumSet(LAMBDA i : i, Int)
+\* cfg
+INIT Init
+NEXT Next

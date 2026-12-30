@@ -2212,3 +2212,70 @@ action Next (unfair):
 expect "Inv": always all k in keys(h): k == None or k == 1
 
 =====
+\* TLC: 17 states
+\* A net that may hold a message twice.
+EXTENDS Integers, Bags, FiniteSets
+CONSTANTS a, b
+VARIABLES net, got
+TypeOK == IsABag(net) /\ BagToSet(net) \subseteq {a, b}
+Init == net = EmptyBag /\ got = 0
+Send(m) == BagCardinality(net) < 2 /\ net' = net (+) SetToBag({m}) /\ UNCHANGED got
+Take(m) == BagIn(m, net) /\ net' = net (-) SetToBag({m}) /\ got' = CopiesIn(m, net) % 3
+Next == \E m \in {a, b} : Send(m) \/ Take(m)
+\* cfg
+CONSTANTS
+a = a
+b = b
+INIT Init
+NEXT Next
+INVARIANT TypeOK
+-----
+type Names = a | b
+
+var net: partial map Names to int = {}
+var got: int = 0
+
+def BagCardinality(B: partial map Names to int) = Sum(B, keys(B))
+
+def Sum(B: partial map Names to int, All: set of Names) = From(All, B)
+
+def From(S: set of Names, B: partial map Names to int) = (
+    0 if S == {} else B[E(S)] + From(S - {E(S)}, B)
+)
+
+def E(S: set of Names) = choose e in S: true
+
+def n_oplus(B1: partial map Names to int, B2: partial map Names to int) = {
+    e: CopiesIn(e, B1) + CopiesIn(e, B2)
+    for e in keys(B1) | keys(B2)
+}
+
+def CopiesIn(e: Names, B: partial map Names to int) = B[e] if e in keys(B) else 0
+
+def SetToBag(S: set of Names) = {e: 1 for e in S}
+
+def BagIn(e: Names, B: partial map Names to int) = e in keys(B) and B[e] > 0
+
+def n_ominus(B1: partial map Names to int, B2: partial map Names to int) = {
+    e: B1[e] - CopiesIn(e, B2)
+    for e in {e for e in keys(B1) if B1[e] > CopiesIn(e, B2)}
+}
+
+def IsABag(B: partial map Names to int) = all e in keys(B): B[e] >= 0 and B[e] != 0
+
+def BagToSet(B: partial map Names to int) = keys(B)
+
+action Send (unfair):
+    pick m from {a, b}
+    when BagCardinality(net) < 2
+    net = n_oplus(net, SetToBag({m}))
+
+action Take (unfair):
+    pick m from {a, b}
+    when BagIn(m, net)
+    got = CopiesIn(m, net) mod 3
+    net = n_ominus(net, SetToBag({m}))
+
+expect "TypeOK": always IsABag(net) and BagToSet(net) subset of {a, b}
+
+=====

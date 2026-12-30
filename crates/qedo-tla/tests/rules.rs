@@ -32,6 +32,7 @@ fn model(block: &str, rules: &[&str]) -> Result<String, String> {
     let config = File {
         name: "M.cfg".to_string(),
         text: text.into(),
+        as_written: None,
     };
     let find = |name: &str| {
         let body = bodies.get(name)?;

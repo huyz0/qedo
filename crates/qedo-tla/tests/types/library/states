@@ -1,0 +1,653 @@
+State of x1:
+/\ x1 = (1 :> 5 @@ 3 :> 8)
+
+State of x10:
+/\ x10 = (5 :> 1 @@ 7 :> 2 @@ 8 :> 3)
+
+State of x100:
+/\ x100 = {<<>>, <<1>>, <<2>>, <<1, 2>>}
+
+State of x101:
+/\ x101 = {<<>>, <<1>>, <<2>>, <<1, 2>>}
+
+State of x102:
+/\ x102 = 2
+
+State of x103:
+/\ x103 = <<5, 0, 0, 8>>
+
+State of x104:
+/\ x104 = <<5, 0, 0, 8>>
+
+State of x105:
+/\ x105 = <<0, 2, 0>>
+
+State of x106:
+/\ x106 = (a :> 3 @@ b :> 1)
+
+State of x107:
+/\ x107 = (a :> 1)
+
+State of x108:
+/\ x108 = (a :> 1 @@ b :> 1)
+
+State of x109:
+/\ x109 = (a :> 2)
+
+State of x11:
+/\ x11 = (5 :> 1 @@ 7 :> 2 @@ 8 :> 3)
+
+State of x110:
+/\ x110 = (a :> 2 @@ b :> 1)
+
+State of x111:
+/\ x111 = (b :> 1)
+
+State of x112:
+/\ x112 = 6
+
+State of x113:
+/\ x113 = 9
+
+State of x114:
+/\ x114 = 18
+
+State of x115:
+/\ x115 = 12
+
+State of x116:
+/\ x116 = (a :> 2 @@ b :> 2 @@ c :> 1)
+
+State of x117:
+/\ x117 = (a :> 1)
+
+State of x118:
+/\ x118 = <<>>
+
+State of x119:
+/\ x119 = (a :> 2 @@ b :> 1)
+
+State of x12:
+/\ x12 = TRUE
+
+State of x120:
+/\ x120 = <<2, 2, 1>>
+
+State of x121:
+/\ x121 = TRUE
+
+State of x122:
+/\ x122 = FALSE
+
+State of x123:
+/\ x123 = {a, b}
+
+State of x124:
+/\ x124 = TRUE
+
+State of x125:
+/\ x125 = FALSE
+
+State of x126:
+/\ x126 = TRUE
+
+State of x127:
+/\ x127 = FALSE
+
+State of x128:
+/\ x128 = {<<>>, (a :> 1), (a :> 2), (b :> 1), (a :> 1 @@ b :> 1), (a :> 2 @@ b :> 1)}
+
+State of x129:
+/\ x129 = {<<>>}
+
+State of x13:
+/\ x13 = FALSE
+
+State of x130:
+/\ x130 = (a :> 3 @@ b :> 1 @@ c :> 1)
+
+State of x131:
+/\ x131 = (FALSE :> 1 @@ TRUE :> 2)
+
+State of x132:
+/\ x132 = (a :> 2 @@ b :> 1)
+
+State of x133:
+/\ x133 = 3
+
+State of x134:
+/\ x134 = 0
+
+State of x135:
+/\ x135 = 2
+
+State of x136:
+/\ x136 = 0
+
+State of x137:
+/\ x137 = 1
+
+State of x138:
+/\ x138 = 7
+
+State of x139:
+/\ x139 = 6
+
+State of x14:
+/\ x14 = {<<4, 5>>, <<5, 4>>}
+
+State of x140:
+/\ x140 = 0
+
+State of x141:
+/\ x141 = 5
+
+State of x142:
+/\ x142 = 120
+
+State of x143:
+/\ x143 = 10
+
+State of x144:
+/\ x144 = TRUE
+
+State of x145:
+/\ x145 = [num |-> 3, den |-> 2]
+
+State of x146:
+/\ x146 = [num |-> 1, den |-> 4]
+
+State of x147:
+/\ x147 = TRUE
+
+State of x148:
+/\ x148 = { [node |-> {}, edge |-> {}],
+  [node |-> {1}, edge |-> {}],
+  [node |-> {2}, edge |-> {}],
+  [node |-> {3}, edge |-> {}],
+  [node |-> {1, 2}, edge |-> {}],
+  [node |-> {1, 2}, edge |-> {<<1, 2>>}],
+  [node |-> {1, 3}, edge |-> {}],
+  [node |-> {2, 3}, edge |-> {}],
+  [node |-> {2, 3}, edge |-> {<<2, 3>>}],
+  [node |-> {1, 2, 3}, edge |-> {}],
+  [node |-> {1, 2, 3}, edge |-> {<<1, 2>>}],
+  [node |-> {1, 2, 3}, edge |-> {<<2, 3>>}],
+  [node |-> {1, 2, 3}, edge |-> {<<1, 2>>, <<2, 3>>}] }
+
+State of x149:
+/\ x149 = [node |-> 1..3, edge |-> {<<2, 1>>, <<3, 2>>}]
+
+State of x15:
+/\ x15 = {<<4, 4, 5>>, <<4, 5, 4>>, <<4, 5, 5>>, <<5, 4, 4>>, <<5, 4, 5>>, <<5, 5, 4>>}
+
+State of x150:
+/\ x150 = FALSE
+
+State of x151:
+/\ x151 = {<<1>>, <<2>>, <<3>>, <<1, 2>>, <<2, 3>>, <<1, 2, 3>>}
+
+State of x152:
+/\ x152 = TRUE
+
+State of x153:
+/\ x153 = FALSE
+
+State of x154:
+/\ x154 = FALSE
+
+State of x155:
+/\ x155 = ( <<1, 1>> :> TRUE @@
+  <<1, 2>> :> TRUE @@
+  <<1, 3>> :> TRUE @@
+  <<2, 1>> :> FALSE @@
+  <<2, 2>> :> TRUE @@
+  <<2, 3>> :> TRUE @@
+  <<3, 1>> :> FALSE @@
+  <<3, 2>> :> FALSE @@
+  <<3, 3>> :> TRUE )
+
+State of x156:
+/\ x156 = TRUE
+
+State of x157:
+/\ x157 = FALSE
+
+State of x158:
+/\ x158 = TRUE
+
+State of x159:
+/\ x159 = [node |-> {1, 2, 3, 4}, edge |-> {<<1, 2>>, <<2, 3>>}]
+
+State of x16:
+/\ x16 = {(a :> 1 @@ b :> 2), (a :> 2 @@ b :> 1)}
+
+State of x160:
+/\ x160 = FALSE
+
+State of x161:
+/\ x161 = TRUE
+
+State of x162:
+/\ x162 = {2}
+
+State of x163:
+/\ x163 = {2, 3}
+
+State of x164:
+/\ x164 = {2}
+
+State of x165:
+/\ x165 = {1, 2}
+
+State of x166:
+/\ x166 = {2, 3}
+
+State of x167:
+/\ x167 = 1
+
+State of x168:
+/\ x168 = 0
+
+State of x169:
+/\ x169 = {1}
+
+State of x17:
+/\ x17 = FALSE
+
+State of x170:
+/\ x170 = {3}
+
+State of x171:
+/\ x171 = [node |-> {}, edge |-> {}]
+
+State of x172:
+/\ x172 = {[node |-> {1}, edge |-> {}], [node |-> {1}, edge |-> {<<1, 1>>}]}
+
+State of x173:
+/\ x173 = {{3}, {1, 2}}
+
+State of x174:
+/\ x174 = TRUE
+
+State of x175:
+/\ x175 = FALSE
+
+State of x176:
+/\ x176 = {<<1>>, <<2>>, <<3>>, <<1, 2>>, <<2, 1>>}
+
+State of x177:
+/\ x177 = { [node |-> {1, 2}, edge |-> {}],
+  [node |-> {1, 2}, edge |-> {{1}}],
+  [node |-> {1, 2}, edge |-> {{2}}],
+  [node |-> {1, 2}, edge |-> {{1, 2}}],
+  [node |-> {1, 2}, edge |-> {{1}, {2}}],
+  [node |-> {1, 2}, edge |-> {{1}, {1, 2}}],
+  [node |-> {1, 2}, edge |-> {{2}, {1, 2}}],
+  [node |-> {1, 2}, edge |-> {{1}, {2}, {1, 2}}] }
+
+State of x178:
+/\ x178 = {{{1, 2}}, {{1}, {1, 2}}, {{2}, {1, 2}}}
+
+State of x179:
+/\ x179 = { {{{1, 2}, {1, 3}, {2, 3}}},
+  {{{1, 2}, {1, 3}}, {{1, 2}, {1, 3}, {2, 3}}},
+  {{{1, 2}, {2, 3}}, {{1, 2}, {1, 3}, {2, 3}}},
+  {{{1, 3}, {2, 3}}, {{1, 2}, {1, 3}, {2, 3}}},
+  {{{1, 2}, {1, 3}}, {{1, 2}, {2, 3}}, {{1, 2}, {1, 3}, {2, 3}}},
+  {{{1, 2}, {1, 3}}, {{1, 3}, {2, 3}}, {{1, 2}, {1, 3}, {2, 3}}},
+  {{{1, 2}, {2, 3}}, {{1, 3}, {2, 3}}, {{1, 2}, {1, 3}, {2, 3}}},
+  {{{1, 2}}, {{1, 2}, {1, 3}}, {{1, 2}, {2, 3}}, {{1, 2}, {1, 3}, {2, 3}}},
+  {{{1, 3}}, {{1, 2}, {1, 3}}, {{1, 3}, {2, 3}}, {{1, 2}, {1, 3}, {2, 3}}},
+  {{{2, 3}}, {{1, 2}, {2, 3}}, {{1, 3}, {2, 3}}, {{1, 2}, {1, 3}, {2, 3}}},
+  { {{1, 2}, {1, 3}},
+    {{1, 2}, {2, 3}},
+    {{1, 3}, {2, 3}},
+    {{1, 2}, {1, 3}, {2, 3}} } }
+
+State of x18:
+/\ x18 = TRUE
+
+State of x180:
+/\ x180 = FALSE
+
+State of x181:
+/\ x181 = TRUE
+
+State of x182:
+/\ x182 = FALSE
+
+State of x183:
+/\ x183 = TRUE
+
+State of x184:
+/\ x184 = TRUE
+
+State of x185:
+/\ x185 = TRUE
+
+State of x186:
+/\ x186 = TRUE
+
+State of x187:
+/\ x187 = FALSE
+
+State of x188:
+/\ x188 = ( <<1, 1>> :> FALSE @@
+  <<1, 2>> :> TRUE @@
+  <<1, 3>> :> FALSE @@
+  <<2, 1>> :> FALSE @@
+  <<2, 2>> :> FALSE @@
+  <<2, 3>> :> FALSE @@
+  <<3, 1>> :> FALSE @@
+  <<3, 2>> :> FALSE @@
+  <<3, 3>> :> FALSE )
+
+State of x189:
+/\ x189 = TRUE
+
+State of x19:
+/\ x19 = FALSE
+
+State of x190:
+/\ x190 = ( <<1, 1>> :> TRUE @@
+  <<1, 2>> :> TRUE @@
+  <<1, 3>> :> FALSE @@
+  <<2, 1>> :> FALSE @@
+  <<2, 2>> :> TRUE @@
+  <<2, 3>> :> FALSE @@
+  <<3, 1>> :> FALSE @@
+  <<3, 2>> :> FALSE @@
+  <<3, 3>> :> TRUE )
+
+State of x191:
+/\ x191 = FALSE
+
+State of x192:
+/\ x192 = TRUE
+
+State of x193:
+/\ x193 = <<<<1, 2>>, <<1, 1>>, <<2, 1>>, <<2, 0>>>>
+
+State of x194:
+/\ x194 = <<<<1, 1>>, <<1, 2>>, <<2, 0>>, <<2, 1>>>>
+
+State of x195:
+/\ x195 = <<3, 2, 1>>
+
+State of x196:
+/\ x196 = <<>>
+
+State of x197:
+/\ x197 = {(a :> a @@ b :> b), (a :> b @@ b :> a)}
+
+State of x198:
+/\ x198 = {<<1, 2, 3>>, <<1, 3, 2>>, <<2, 1, 3>>, <<2, 3, 1>>, <<3, 1, 2>>, <<3, 2, 1>>}
+
+State of x199:
+/\ x199 = {<<>>}
+
+State of x2:
+/\ x2 = (2 :> 4 @@ 3 :> 9)
+
+State of x20:
+/\ x20 = 13
+
+State of x21:
+/\ x21 = {1, 2}
+
+State of x22:
+/\ x22 = 3
+
+State of x23:
+/\ x23 = 4
+
+State of x24:
+/\ x24 = 55
+
+State of x25:
+/\ x25 = {1, 2, 3}
+
+State of x26:
+/\ x26 = 7
+
+State of x27:
+/\ x27 = 15
+
+State of x28:
+/\ x28 = 42
+
+State of x29:
+/\ x29 = 110
+
+State of x3:
+/\ x3 = (2 :> 7 @@ 3 :> 8)
+
+State of x30:
+/\ x30 = 30
+
+State of x31:
+/\ x31 = 4
+
+State of x32:
+/\ x32 = {1, 2, 3}
+
+State of x33:
+/\ x33 = {1, 3}
+
+State of x34:
+/\ x34 = 5
+
+State of x35:
+/\ x35 = 1
+
+State of x36:
+/\ x36 = {{1, 2}, {1, 3}, {1, 4}, {2, 3}, {2, 4}, {3, 4}}
+
+State of x37:
+/\ x37 = {{}}
+
+State of x38:
+/\ x38 = {}
+
+State of x39:
+/\ x39 = 9
+
+State of x4:
+/\ x4 = (a :> 2)
+
+State of x40:
+/\ x40 = 3
+
+State of x41:
+/\ x41 = {{1, 3}, {2, 3}}
+
+State of x42:
+/\ x42 = 3
+
+State of x43:
+/\ x43 = {5, 7, 8}
+
+State of x44:
+/\ x44 = {}
+
+State of x45:
+/\ x45 = (a :> 2 @@ b :> 1)
+
+State of x46:
+/\ x46 = 3
+
+State of x47:
+/\ x47 = {1, 2, 3, 4}
+
+State of x48:
+/\ x48 = {<<1, 2, 3>>, <<1, 3, 2>>, <<2, 1, 3>>, <<2, 3, 1>>, <<3, 1, 2>>, <<3, 2, 1>>}
+
+State of x49:
+/\ x49 = <<1, 3, 4>>
+
+State of x5:
+/\ x5 = TRUE
+
+State of x50:
+/\ x50 = <<4, 3, 1>>
+
+State of x51:
+/\ x51 = {<<>>, <<1>>, <<2>>, <<1, 2>>, <<2, 1>>}
+
+State of x52:
+/\ x52 = {<<1, 1>>, <<1, 2>>, <<2, 1>>, <<2, 2>>}
+
+State of x53:
+/\ x53 = {<<>>, <<1>>, <<2>>, <<1, 1>>, <<1, 2>>, <<2, 1>>, <<2, 2>>}
+
+State of x54:
+/\ x54 = {<<>>, <<a>>, <<a, a>>, <<a, a, a>>}
+
+State of x55:
+/\ x55 = TRUE
+
+State of x56:
+/\ x56 = FALSE
+
+State of x57:
+/\ x57 = TRUE
+
+State of x58:
+/\ x58 = FALSE
+
+State of x59:
+/\ x59 = <<8, 7, 5>>
+
+State of x6:
+/\ x6 = FALSE
+
+State of x60:
+/\ x60 = <<>>
+
+State of x61:
+/\ x61 = <<2, 3>>
+
+State of x62:
+/\ x62 = <<9, 2, 9, 3>>
+
+State of x63:
+/\ x63 = 2
+
+State of x64:
+/\ x64 = 0
+
+State of x65:
+/\ x65 = 2
+
+State of x66:
+/\ x66 = 3
+
+State of x67:
+/\ x67 = 2
+
+State of x68:
+/\ x68 = <<5, 0, 7, 8>>
+
+State of x69:
+/\ x69 = <<5, 7, 8, 0>>
+
+State of x7:
+/\ x7 = {5, 7, 8}
+
+State of x70:
+/\ x70 = <<5, 0, 8>>
+
+State of x71:
+/\ x71 = <<5, 8>>
+
+State of x72:
+/\ x72 = <<2, 1>>
+
+State of x73:
+/\ x73 = <<1, 2, 1>>
+
+State of x74:
+/\ x74 = <<5, 8>>
+
+State of x75:
+/\ x75 = <<4, 5, 7, 8>>
+
+State of x76:
+/\ x76 = <<5, 7, 8, 4>>
+
+State of x77:
+/\ x77 = <<5, 7>>
+
+State of x78:
+/\ x78 = 8
+
+State of x79:
+/\ x79 = TRUE
+
+State of x8:
+/\ x8 = {1, 2}
+
+State of x80:
+/\ x80 = FALSE
+
+State of x81:
+/\ x81 = FALSE
+
+State of x82:
+/\ x82 = TRUE
+
+State of x83:
+/\ x83 = FALSE
+
+State of x84:
+/\ x84 = {<<>>, <<5>>, <<5, 7>>, <<5, 7, 8>>}
+
+State of x85:
+/\ x85 = {<<>>, <<1>>, <<1, 2>>}
+
+State of x86:
+/\ x86 = <<1, 2>>
+
+State of x87:
+/\ x87 = {<<>>, <<8>>, <<7, 8>>, <<5, 7, 8>>}
+
+State of x88:
+/\ x88 = 3
+
+State of x89:
+/\ x89 = 1
+
+State of x9:
+/\ x9 = <<15, 27, 38>>
+
+State of x90:
+/\ x90 = 20
+
+State of x91:
+/\ x91 = -20
+
+State of x92:
+/\ x92 = <<6, 8, 9>>
+
+State of x93:
+/\ x93 = 6
+
+State of x94:
+/\ x94 = 43
+
+State of x95:
+/\ x95 = 43
+
+State of x96:
+/\ x96 = <<1, 2, 3>>
+
+State of x97:
+/\ x97 = <<>>
+
+State of x98:
+/\ x98 = <<<<1, a>>, <<2, b>>>>
+
+State of x99:
+/\ x99 = <<<<1>>, <<3>>, <<2>>, <<4>>>>
+

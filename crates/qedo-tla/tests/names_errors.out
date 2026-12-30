@@ -822,3 +822,31 @@ M.tla: error: the name `I` has a meaning already, on line 2
   | ^
   = help: in TLA+, no name can hide another one
 
+M.tla: error: unknown name `FoldSet`
+ --> 2:6
+  |
+2 | a == FoldSet(1, 2, 3)
+  |      ^^^^^^^
+  = help: the module needs `EXTENDS FiniteSetsExt`
+
+M.tla: error: unknown name `SortSeq`
+ --> 2:6
+  |
+2 | a == SortSeq(<<>>, 1)
+  |      ^^^^^^^
+  = help: the module needs `EXTENDS TLC`
+
+M.tla: error: the name `SetToBag` has a meaning already, in the module `Bags`, which comes with Qedo
+ --> 3:1
+  |
+3 | SetToBag(S) == S
+  | ^^^^^^^^
+  = help: in TLA+, no name can hide another one
+
+M.tla: error: the name `Permutations` has a meaning already, in the module `TLC`, which comes with Qedo
+ --> 3:1
+  |
+3 | Permutations(S) == S
+  | ^^^^^^^^^^^^
+  = help: in TLA+, no name can hide another one
+

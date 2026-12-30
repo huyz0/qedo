@@ -41,9 +41,12 @@ pub fn write(
     let whole = |all: &[Plain]| all.iter().map(|one| one.whole.clone()).collect::<Vec<_>>();
     let (first, next) = (whole(starts), whole(steps));
     let mut find = Find::new(spec);
-    find.run(&first, &next).map_err(|problem| *problem)?;
+    if let Err(problem) = find.run(&first, &next) {
+        return Err(find.in_model(*problem));
+    }
     let mut writer = Writer::new(spec, find, enabled);
-    written(&mut writer, name, starts, steps, time).map_err(|problem| *problem)
+    let written = written(&mut writer, name, starts, steps, time);
+    written.map_err(|problem| writer.find.in_model(*problem))
 }
 
 fn written<'a>(

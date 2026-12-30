@@ -557,8 +557,7 @@ const N = 3
 var x77: int = Fg(2)
 # ends the run with a mistake
 def no_value = first([])
-def Fg(n: int) = h(n) + h(n) * h(n)
-def h(n: int) = g(n, 3)
+def Fg(n: int) = [h + h * h for h in [g(n, 3)]][0]
 def g(n: int, i: int) = (n if i == 0 else g(n, i - 1) + n) if i in 0..3 else no_value
 
 (LET f[i \in 1..3, j \in 1..2] == IF i = 1 THEN 10 * j ELSE f[i - 1, j] + i IN <<f[<<3, 2>>], f[2, 1]>>)
