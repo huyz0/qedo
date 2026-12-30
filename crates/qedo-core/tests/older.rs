@@ -589,3 +589,49 @@ fn a_variable_of_an_actor_or_a_field_that_is_gone_is_noticed() {
         assert_eq!(asked.rules[0].why_not, Some(why));
     }
 }
+
+#[test]
+fn a_monitor_with_another_name_is_left_out() {
+    let old = "monitor \"up\":\n  var last: 0..9 = 0\n  assert x >= last\n";
+    let asked = both(old, &old.replace("up", "never down"));
+    assert_eq!(rules(&asked), [""; 0]);
+}
+
+#[test]
+fn a_rule_knows_its_own_part_of_the_model() {
+    let old = "expect \"few\": always x < 3\n\
+               monitor \"up\":\n  var last: 0..9 = 0\n  assert x >= last\n";
+    let asked = both(old, "expect \"mine\": always x < 9\n");
+    let monitors: Vec<_> = asked.rules.iter().map(|r| r.is_monitor()).collect();
+    assert_eq!(monitors, [false, true]);
+    let few = &asked.rules[0];
+    let items = asked.model(|_| true).items;
+    let inside: Vec<_> = items.iter().filter(|item| few.has(item.span)).collect();
+    assert_eq!(inside.len(), 1);
+    let own = inside[0].span;
+    let of = |start, end| few.has(qedo_core::Span { start, end });
+    assert!(of(own.start + 1, own.end - 1));
+    assert!(!of(own.start - 1, own.end));
+    assert!(!of(own.start, own.end + 1));
+}
+
+#[test]
+fn the_older_version_starts_behind_all_files_of_the_new_one() {
+    let few = "expect \"few\": always x < 3\n";
+    let lib = "var x: 0..9 = 0\nvar y: 0..9 = 0\n";
+    let new = &format!("use \"lib.qed\" as l\n{lib}");
+    let old = format!("{few}{lib}");
+    // Where the items start, in order. The last one is the rule.
+    let starts = |new: &str, files: Files| {
+        let asked = with_files(&old, new, &[], files);
+        assert_eq!(rules(&asked), ["few removed"]);
+        let items = asked.model(|_| true).items;
+        let mut starts: Vec<_> = items.iter().map(|i| i.span.start as usize).collect();
+        starts.sort();
+        starts
+    };
+    assert_eq!(starts(lib, &[]).last(), Some(&(lib.len() + 1)));
+    let found = starts(new, &[("lib.qed", lib)]);
+    let used = found.iter().find(|&&start| start >= new.len()).unwrap();
+    assert_eq!(found.last(), Some(&(used + lib.len() + 1)));
+}
