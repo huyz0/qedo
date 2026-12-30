@@ -9,7 +9,7 @@ VARIABLES waiting, inside, open
 vars == <<waiting, inside, open>>
 
 others(p) == <<waiting \ {p}>>[1]
-all_here(p) == (LET s == <<IF p \in waiting THEN <<others(p)>> ELSE <<{}>>>> IN [i \in DOMAIN s |-> LET rest == s[i] IN Cardinality(rest[1])])[1] = 2
+all_here(p) == (LET s == (IF p \in waiting THEN <<others(p)>> ELSE <<{}>>) IN [i \in DOMAIN s |-> LET rest == s[i] IN Cardinality(rest)])[1] = 2
 
 TypeOK ==
     /\ waiting \in SUBSET {"ana", "ben", "cleo"}

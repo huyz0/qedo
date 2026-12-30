@@ -11,7 +11,7 @@ var inside: Person or none = none
 var open: Door = left
 
 def others(p: Person) = [rest for rest in [waiting - {p}]][0]
-def all_here(p: Person) = [len(rest[0]) for rest in [[others(p)] if p in waiting else [{}]]][0] == 2
+def all_here(p: Person) = [len(rest) for rest in ([others(p)] if p in waiting else [{}])][0] == 2
 
 action Come(p: Person):
     when p not in waiting and inside == none
