@@ -28,7 +28,7 @@ Qedo is new, so an AI model does not know its syntax. The **Qedo skill** teaches
 
 Later, `npx skills update qedo` gets the newest version.
 
-**By hand:** copy the folder [`skills/qedo`](https://github.com/huyz0/qedo/tree/main/skills/qedo) to the place where your agent looks for skills. For Claude Code that is `.claude/skills/qedo` in a project, or `~/.claude/skills/qedo` for all projects.
+**By hand:** copy the folder [`skills/qedo`](https://github.com/huyz0/qedo/tree/main/skills/qedo) to the place where your agent looks for skills. For Codex, Cursor, GitHub Copilot, Gemini CLI and others that is `.agents/skills/qedo` in a project, or `~/.agents/skills/qedo` for all projects. For Claude Code it is `.claude/skills/qedo` or `~/.claude/skills/qedo`.
 
 **Without skills:** give your assistant the text of [SKILL.md](https://raw.githubusercontent.com/huyz0/qedo/main/skills/qedo/SKILL.md). If it cannot run commands, paste its model into [Studio](pathname:///studio/) and give it the result.
 
@@ -36,10 +36,11 @@ Later, `npx skills update qedo` gets the newest version.
 
 `qedo mcp` is a server for agents that support the [Model Context Protocol](https://modelcontextprotocol.io). The agent then checks models without a terminal, and can read about the language without the skill. The server runs on your computer. It reads the files that the agent names, and changes none.
 
-In Claude Code:
+In Claude Code or Codex, one command adds it:
 
 ```sh
-claude mcp add qedo -- qedo mcp
+claude mcp add qedo -- qedo mcp   # Claude Code
+codex mcp add qedo -- qedo mcp    # Codex
 ```
 
 Other programs ask for a command and its arguments, often in a file like this:
@@ -66,7 +67,7 @@ The first line of a check says `HOLDS`, `FAILS` or `NOT DECIDED`, so that an unf
 
 ## What to ask
 
-The agent uses the skill when you mention Qedo. In Claude Code you can also type `/qedo`. For example:
+The agent uses the skill when you mention Qedo. You can also name the skill yourself: type `/qedo` in Claude Code or `$qedo` in Codex. For example:
 
 - "Model our checkout with Qedo. Two requests can arrive at the same time. Can a customer be charged twice?"
 - "Read `src/lock.go` and write a Qedo model of it. Check that two workers never hold the lock."
