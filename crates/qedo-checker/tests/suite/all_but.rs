@@ -619,17 +619,18 @@ fn the_note_and_copies_with_keys() {
     );
 }
 
-/// A log is about the code. How a check tells states apart says nothing about
-/// that, also where the value to keep does not exist.
+/// A log is about the code. How a check tells states apart and where it stops
+/// says nothing about that, also where that has no value.
 #[test]
 fn a_log_does_not_need_the_value() {
     use qedo_checker::conform::{events, verify};
-    let jar = |start: u32| {
+    let jar_with = |start: u32, setting: &str| {
         format!(
             "var jar: 0..3 = {start}\naction Eat(n: 1..2):\n    when n <= jar\n    jar -= n\n\
-             check:\n    deadlock off\n    ignore all but 6 / jar\n"
+             check:\n    deadlock off\n    {setting}\n"
         )
     };
+    let jar = |start: u32| jar_with(start, "ignore all but 6 / jar");
     let conforms = |src: &str, log: &str| {
         let model = qedo_core::parse(src).model;
         let m = qedo_checker::compile::compile(src, &model)
@@ -647,6 +648,24 @@ fn a_log_does_not_need_the_value() {
     let all = eat(2, 1) + &eat(1, 0);
     let text = conforms(&jar(3), &all);
     assert!(text.contains("✓ the run conforms (2 events)"), "{text}");
+    for (start, limit) in [
+        (3, "explore only where 6 / jar > 0"),
+        (3, "explore only where 6 / (1 - was jar) < 9"),
+    ] {
+        let src = jar_with(start, limit);
+        let text = conforms(&src, &all);
+        assert!(text.contains("✓ the run conforms (2 events)"), "{text}");
+        let text = qedo_checker::render(&report(&src));
+        assert!(
+            text.contains("by zero, in `explore only where`"),
+            "{limit}: {text}"
+        );
+    }
+    let empty = jar_with(0, "explore only where 6 / jar > 0")
+        .replace("n <= jar", "true")
+        .replace("jar -= n", "jar = n");
+    let text = conforms(&empty, &eat(2, 2));
+    assert!(text.contains("✓ the run conforms (1 event)"), "{text}");
     // A check needs it.
     let text = qedo_checker::render(&report(&jar(3)));
     assert!(

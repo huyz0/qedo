@@ -450,6 +450,8 @@ Incomplete: exploration stopped at `explore only where`. Results cover only the 
 
 A step that changes nothing, or only what [`ignore`](#ignore) names, is always fine. If you write several lines with `explore only where`, or join conditions with `and`, all of them must be true.
 
+If the condition has no value, for example because of `1 / x` with `x == 0`, the step to that state is an error, and the check fails. `qedo tests` can’t use such a step. `qedo verify` doesn’t look at this line, and neither does a proof of `qedo induct` (only its search with `--steps` does).
+
 ### Stopping is fine: `deadlock off` {#deadlock-off}
 
 ```qedo

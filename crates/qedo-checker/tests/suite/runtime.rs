@@ -654,9 +654,6 @@ fn limits_on_steps() {
     assert_eq!(limited(&up(rules, limit)), (3, vec!["a".into()], true));
     // It is no deadlock where that is the only step.
     assert_eq!(limited(&up("", limit)), (3, vec![], true));
-    // An error in the limit is like false.
-    let error = "    explore only where 1 / (1 - was x) > 0\n";
-    assert_eq!(limited(&up("", error)).0, 3);
     // No step leads to the start.
     let start = "    explore only where was x != x\n";
     assert_eq!(
@@ -677,6 +674,127 @@ fn limits_on_steps() {
     assert_eq!(limited(&up(named, limit)), (3, vec![], true));
     let states = "    explore only where x < 2\n    explore only where x < 1\n";
     assert_eq!(limited(&up("", states)).0, 2);
+}
+
+/// Why the check says that a step went wrong, and after how many others.
+fn step_error(src: &str) -> Option<(usize, String)> {
+    let report = qedo_checker::check(src).unwrap().remove(0);
+    assert_eq!(report.error, None, "{src}");
+    let of = |r: &&qedo_checker::PropResult| r.name == "no runtime errors";
+    match &report.results.iter().find(of).unwrap().verdict {
+        qedo_checker::Verdict::Fails(t) => {
+            Some((t.steps.len() - 1, t.failure.clone().expect("a reason")))
+        }
+        _ => None,
+    }
+}
+
+/// A step after which a limit has no value is an error, however the model is
+/// checked. It used to count as a step past the limit, so what comes after it
+/// was left out without a word.
+#[test]
+fn an_error_in_a_limit() {
+    let cases = [
+        // On the state. The step to 2 is the error.
+        ("1 / (x - 2) < 9", Some(1)),
+        ("x < 9 and 1 / (x - 2) < 9", Some(1)),
+        // On the step.
+        ("1 / (1 - was x) < 9", Some(1)),
+        ("x != was x and 1 / (1 - was x) < 9", Some(1)),
+        ("lim(2)", Some(1)),
+        // On both: the state counts first, in any order.
+        ("was x < 9 and 1 / (x - 2) < 9", Some(1)),
+        ("1 / (1 - was x) < 9 and 1 / (x - 1) < 9", Some(0)),
+        ("1 / (1 - was x) < 9 and x < 2", None),
+        // Each is looked at only where those before it are true.
+        ("x != 2 and 1 / (x - 2) < 9", None),
+        ("x == 2 or 1 / (x - 2) < 9", None),
+        ("x != 2\n    explore only where 1 / (x - 2) < 9", None),
+        ("1 / (x - 2) < 9\n    explore only where x != 2", Some(1)),
+        ("was x != 1 and 1 / (1 - was x) < 9", None),
+        (
+            "was x != 1\n    explore only where 1 / (1 - was x) < 9",
+            None,
+        ),
+        (
+            "1 / (1 - was x) < 9\n    explore only where was x != 1",
+            Some(1),
+        ),
+        // Nothing is tried from a state that is not followed.
+        ("x < 1 and 1 / (x - 2) < 9", None),
+        ("was x < 0 and 1 / (1 - was x) < 9", None),
+    ];
+    for (limit, steps) in cases {
+        for engine in ["", "    engine simulate\n    runs 50\n"] {
+            let src = format!(
+                "{UP}def lim(n: 0..3) = was x + 1 == x and 1 / (n - x) < 9\n\
+                 expect \"r\": always x < 3 or x == 3\n\
+                 check:\n    deadlock off\n    explore only where {limit}\n{engine}"
+            );
+            let found = step_error(&src);
+            assert_eq!(found.as_ref().map(|f| f.0), steps, "{src}");
+            let why = "Up tried a step and hit an error: division by zero, in `explore only where`";
+            assert!(found.is_none_or(|f| f.1 == why), "{src}");
+        }
+    }
+}
+
+/// A first state needs a value too, but no step leads to it.
+#[test]
+fn an_error_in_a_limit_at_the_start() {
+    let error = |limit: &str| {
+        let src = format!("{UP}check:\n    deadlock off\n    explore only where {limit}\n");
+        let mut reports = qedo_checker::check(&src).unwrap();
+        reports.remove(0).error
+    };
+    let why = "division by zero, in `explore only where`";
+    assert_eq!(error("1 / x < 9").as_deref(), Some(why));
+    assert_eq!(error("x > 0 and 1 / x < 9"), None);
+    assert_eq!(error("x > 0 or 1 / (was x + 1) < 9"), None);
+    // The step from it is the error.
+    assert_eq!(error("1 / was x < 9"), None);
+    let src = format!("{UP}check:\n    explore only where 1 / was x < 9\n");
+    assert_eq!(step_error(&src).unwrap().0, 0);
+}
+
+/// A step that changes nothing is within every limit, so it is no error either.
+#[test]
+fn an_error_in_a_limit_where_nothing_changes() {
+    let src = |step: &str, setting: &str| {
+        format!(
+            "var x: 0..3 = 0\nvar n: 0..3 = 0\naction A:\n    when n < 3\n    {step}\n\
+             check:\n    deadlock off\n{setting}    explore only where 1 / was x < 9\n"
+        )
+    };
+    assert_eq!(step_error(&src("x = x", "")), None);
+    assert!(step_error(&src("n += 1", "")).is_some());
+    assert_eq!(step_error(&src("n += 1", "    ignore n\n")), None);
+    assert_eq!(step_error(&src("n += 1", "    ignore all but x\n")), None);
+    // `ignore all but` needs a value first.
+    let both = "    ignore all but 1 / (x - 1)\n";
+    let why = step_error(&src("x = 1", both)).unwrap().1;
+    assert!(why.ends_with("by zero, in `ignore all but`"), "{why}");
+}
+
+/// The error that is shown is one of the copies in the run that is shown.
+#[test]
+fn an_error_in_a_limit_with_copies() {
+    let src = |limit: &str, symmetry: &str| {
+        format!(
+            "actor W count 3:\n    var n: 0..3 = 0\n    action Up:\n        when n < 3\n        \
+             n += 1\ncheck:\n    symmetry {symmetry}\n    explore only where {limit}\n"
+        )
+    };
+    for limit in [
+        "6 / ((sum w in W: w.n) - 3) < 9",
+        "6 / ((sum w in W: was w.n) - 2) < 9",
+    ] {
+        for symmetry in ["auto", "off"] {
+            let (steps, why) = step_error(&src(limit, symmetry)).unwrap();
+            assert_eq!(steps, 2);
+            assert!(why.ends_with("by zero, in `explore only where`"), "{why}");
+        }
+    }
 }
 
 /// A state is the same whether a step within the limits or one past them leads

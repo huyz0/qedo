@@ -106,6 +106,9 @@ struct Size<'a> {
     numbers: Vec<String>,
     /// What has to hold for a step from a state.
     within: String,
+    /// That `within` has a value, as it must in a state after a step. A step to
+    /// another state is an error. A run from such a first state ends there.
+    decided: String,
     paths: Vec<Path>,
     /// For each rule that is covered, when it is not true.
     breaks: BTreeMap<usize, String>,
@@ -431,17 +434,19 @@ impl<'a> Size<'a> {
         proof.cx.lists = false;
         proof.cx.duties.clear();
         proof.cx.until = until;
-        let mut within = vec![];
+        let (mut within, mut decided) = (vec![], vec![]);
         for e in &m.within {
             proof.cx.was = false;
             let term = proof.cx.truth(&Env::new(&now), e);
             if proof.cx.was {
                 return Err(m.stop(e.span, "`was` in `explore only where`"));
             }
-            within.extend(proof.cx.duties.drain(..).map(|duty| duty.sure));
-            within.push(term?);
+            // The limits before this one decide first, if one is false.
+            let sure = smt::and(proof.cx.duties.drain(..).map(|duty| duty.sure));
+            decided.push(smt::implies(&smt::and(&within), &sure));
+            within.extend([sure, term?]);
         }
-        let within = smt::and(within);
+        let (within, decided) = (smt::and(within), smt::and(decided));
         let (mut paths, _) = proof.sys.steps(&mut proof.cx, &now)?;
         proof.cx.duties.clear();
         // Another sequence has the same runs without a step that changes nothing.
@@ -479,6 +484,7 @@ impl<'a> Size<'a> {
             starts,
             numbers,
             within,
+            decided,
             paths,
             breaks,
             names,
@@ -566,6 +572,7 @@ impl<'a> Size<'a> {
                 add(format!("(define-fun {name}@{} () {sort} {value})", i + 1));
             }
             add(format!("(assert {})", self.at(numbers, i + 1)));
+            add(format!("(assert {})", self.at(&self.decided, i + 1)));
         }
         add(format!(
             "(assert {})",

@@ -1,0 +1,15 @@
+# A limit without a value is an error, not a place to stop.
+model "Log"
+
+var n: 0..4 = 0
+var log: list of 1..2 max 2 = [1, 2]
+
+action Next:
+    when n < 4
+    n += 1
+
+expect "the end is never reached": always n < 4
+
+check:
+    explore only where log[n] > 0
+    deadlock off

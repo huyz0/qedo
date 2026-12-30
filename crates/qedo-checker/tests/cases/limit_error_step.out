@@ -1,0 +1,10 @@
+Checking "Fill"
+  ✗ "it is never full" fails after 2 steps:
+    0. initial state: level = 0
+    1. Pour: level = 3
+    2. Pour: level = 6
+  ✗ no runtime errors fails after 1 step:
+    0. initial state: level = 0
+    1. Pour: level = 2
+    Pour tried a step and hit an error: division by zero, in `explore only where`
+5 reachable states, 10 steps, longest shortest path 2.

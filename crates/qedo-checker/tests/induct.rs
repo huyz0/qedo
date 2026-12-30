@@ -183,9 +183,10 @@ fn patterns_and_their_examples_are_proved() {
 fn failures(file: &str) -> Vec<String> {
     let out = qedo(&["check", "--time-limit", "20s", file]);
     let text = String::from_utf8(out.stdout).unwrap();
-    // `check:` says what to compare. That is not part of the model, so an error
-    // in it is not one of a step.
-    let compared = text.contains(", in `ignore all but`\n");
+    // `check:` says what to compare and where to stop. That is not part of the
+    // model, so for a proof an error in it is not one of a step.
+    let of_check = [", in `ignore all but`\n", ", in `explore only where`\n"];
+    let of_check = of_check.iter().any(|place| text.contains(place));
     let failed = text.lines().filter_map(|l| l.trim().strip_prefix("✗ "));
     let name = |line: &str| match line {
         l if l.starts_with("no runtime errors") => "no step fails".to_owned(),
@@ -194,7 +195,7 @@ fn failures(file: &str) -> Vec<String> {
     };
     let failed = failed.map(name);
     failed
-        .filter(|name| !(compared && name == "no step fails"))
+        .filter(|name| !(of_check && name == "no step fails"))
         .collect()
 }
 

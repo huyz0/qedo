@@ -934,3 +934,24 @@ fn parts_of_a_value_from_a_constant_set_depend_on_each_other() {
                then b\n        m[1] = 1\ncheck:\n    deadlock off\n";
     same(&format!("{set}{own}"));
 }
+
+/// Another step can make a step possible that is an error of the limit now, also
+/// if that step does not read what the other one changes.
+#[test]
+fn a_limit_without_a_value() {
+    let src = "var c: 0..1 = 0\nvar d: 0..1 = 0\nvar p: 0..1 = 0\nvar done: 0..1 = 0\n\
+               var z: 0..1 = 0\naction V:\n    when c == 0\n    c = 1\n\
+               action U:\n    when d == 0\n    d = 1\n\
+               action A:\n    when done == 0\n    done = 1\n    p = d\n\
+               action B:\n    when p == 1 and z == 0\n    z = 1\n\
+               expect \"z\": always z == 0\n\
+               check:\n    deadlock off\n    explore only where ";
+    same(&format!("{src}6 / (c + 1 - d) < 9\n"));
+    // Where nothing goes wrong, orders are skipped as before.
+    let (all, some) = same(
+        "var x: 0..1 = 0\nactor P count 2:\n    var n: 0..3 = 0\n    action Up:\n        \
+         when n < 3\n        n += 1\naction X:\n    x = 1\n\
+         check:\n    deadlock off\n    explore only where 6 / (x + 1) < 9\n",
+    );
+    assert!(some < all, "{some} of {all} states");
+}
