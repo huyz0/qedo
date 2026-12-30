@@ -1506,7 +1506,14 @@ fn expand_state(
         }
     }
     if let (Some(plan), false) = (cx.plan, patience.gave_up.get()) {
-        if let Some(chosen) = plan.choose(m, s, &waiting) {
+        // Whether `explore only where` has a value after a step depends on more
+        // than what the step reads, so any other step may make it possible.
+        let open = x.error.is_some() && !m.settings.constraint.is_empty();
+        let chosen = match open {
+            true => None,
+            false => plan.choose(m, s, &waiting),
+        };
+        if let Some(chosen) = chosen {
             // The others may only wait if one of these steps leads to a state
             // that comes later, and so on: they are taken there at the latest.
             let mut later = false;
