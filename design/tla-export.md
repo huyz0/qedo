@@ -203,8 +203,6 @@ Some differences remain, because TLC works in another way:
 - Qedo ends the search with an error where a definition calls itself several
   hundred times in a row. TLC goes on for longer.
 - TLC has no numbers above 2,147,483,647 and stops with an error at one.
-- In `explore only where`, a condition that has no value counts as false in Qedo.
-  TLC stops there.
 - TLC looks at `done when` in every state, Qedo only where no step is
   possible. A condition that has no value in some state stops TLC there.
 - TLC reads only plain letters, so others in the message of an `assert` turn

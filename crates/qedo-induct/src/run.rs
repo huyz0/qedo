@@ -106,8 +106,8 @@ struct Size<'a> {
     numbers: Vec<String>,
     /// What has to hold for a step from a state.
     within: String,
-    /// That `within` has a value, as it must in each state of a run. A step to
-    /// another state is an error.
+    /// That `within` has a value, as it must in a state after a step. A step to
+    /// another state is an error. A run from such a first state ends there.
     decided: String,
     paths: Vec<Path>,
     /// For each rule that is covered, when it is not true.
@@ -558,7 +558,6 @@ impl<'a> Size<'a> {
         add(format!("(assert {})", self.at(start, 0)));
         let numbers = &self.numbers[asked.numbers];
         add(format!("(assert {})", self.at(numbers, 0)));
-        add(format!("(assert {})", self.at(&self.decided, 0)));
         for (i, next) in asked.path.iter().enumerate() {
             let path = &self.paths[*next];
             for (name, sort) in symbols(cx, path) {

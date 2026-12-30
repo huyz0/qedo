@@ -70,6 +70,9 @@ pub(crate) enum Step {
         progress: bool,
         /// How often a simulation takes it: 1, unless a `pick` is weighted.
         share: f64,
+        /// It goes past a limit on steps (`explore only where`), so nothing
+        /// is followed after it.
+        past: bool,
     },
     Error(EvalError),
     Beyond(Beyond),
@@ -462,7 +465,7 @@ pub fn some_successors(m: &Model, state: &[Value], u: usize, only: Option<Only>)
 }
 
 /// Makes an error of each step after which `ignore all but` or `explore only
-/// where` has no value.
+/// where` has no value, and marks those past a limit.
 fn keep(m: &Model, state: &[Value], steps: &mut [Step]) {
     let settings = &m.settings;
     if settings.all_but.is_none()
@@ -476,6 +479,7 @@ fn keep(m: &Model, state: &[Value], steps: &mut [Step]) {
             changes,
             events,
             progress,
+            past,
             ..
         } = step
         else {
@@ -485,12 +489,13 @@ fn keep(m: &Model, state: &[Value], steps: &mut [Step]) {
             base: state,
             over: changes,
         };
-        let kept = crate::ignored::kept(m, after).and_then(Result::err);
-        let error = kept.or_else(|| {
-            crate::explore::limit_error(m, state, changes, events.as_slice(), *progress)
+        let kept = crate::ignored::kept(m, after).unwrap_or(Ok(Value::None));
+        let within = kept.and_then(|_| {
+            crate::explore::within_limits(m, state, changes, events.as_slice(), *progress)
         });
-        if let Some(e) = error {
-            *step = Step::Error(e);
+        match within {
+            Ok(within) => *past = !within,
+            Err(e) => *step = Step::Error(e),
         }
     }
 }
@@ -571,6 +576,7 @@ fn one_change(slot: usize, v: Value) -> Step {
         events: Events::default(),
         progress: false,
         share: 1.0,
+        past: false,
     }
 }
 
@@ -858,6 +864,7 @@ fn unit_steps(m: &Model, state: &[Value], u: usize, bounds: Bounds, out: &mut Ve
                 events: Events::default(),
                 progress: false,
                 share: 1.0,
+                past: false,
             }));
         }
         UnitKind::Tick => {
@@ -880,6 +887,7 @@ fn unit_steps(m: &Model, state: &[Value], u: usize, bounds: Bounds, out: &mut Ve
                     events: Events::default(),
                     progress: false,
                     share: 1.0,
+                    past: false,
                 });
             }
         }
@@ -1018,6 +1026,7 @@ fn run_monitors(
         events,
         progress,
         share,
+        ..
     } = o
     else {
         return out.push(o);
@@ -1060,12 +1069,14 @@ fn run_monitors(
         events: events.clone(),
         progress,
         share,
+        past: false,
     }));
     out.push(Step::Next {
         changes: last.0,
         events,
         progress,
         share: last.1,
+        past: false,
     });
 }
 
@@ -1197,6 +1208,7 @@ impl Run<'_> {
             events,
             progress: self.progress,
             share: 1.0,
+            past: false,
         });
     }
 

@@ -729,40 +729,32 @@ fn in_limits(m: &Model, state: eval::St) -> Result<bool, EvalError> {
     })
 }
 
-/// Whether `explore only where` lets a run go on after a step from `before` with
-/// these `changes`. A step that changes nothing does not go past a limit. What
-/// `ignore` names does not count, or it would matter which of its values the
-/// search met first.
-pub fn followed(
+/// Whether a step is within the limits on steps, or the error if `explore only
+/// where` has no value after it. Those limits cannot fail where one on the state
+/// is false.
+pub(crate) fn within_limits(
     m: &Model,
     before: &[Value],
     changes: &[(u32, Value)],
     events: &[Event],
     progress: bool,
-) -> bool {
-    in_step_limits(m, before, changes, events, progress).unwrap_or(false)
-}
-
-/// The error of a step after which `explore only where` has no value. Limits on
-/// steps do not matter where one on the state is false.
-pub(crate) fn limit_error(
-    m: &Model,
-    before: &[Value],
-    changes: &[(u32, Value)],
-    events: &[Event],
-    progress: bool,
-) -> Option<EvalError> {
+) -> Result<bool, EvalError> {
     let after = eval::St {
         base: before,
         over: changes,
     };
-    match in_limits(m, after) {
-        Ok(true) => in_step_limits(m, before, changes, events, progress).err(),
-        Ok(false) => None,
-        Err(e) => Some(e),
+    let inside = in_limits(m, after)?;
+    let within = in_step_limits(m, before, changes, events, progress);
+    match inside {
+        true => within,
+        false => Ok(within.unwrap_or(false)),
     }
 }
 
+/// Whether `explore only where` lets a run go on after a step from `before` with
+/// these `changes`, or the error if it has no value there. A step that changes
+/// nothing does not go past a limit. What `ignore` names does not count, or it
+/// would matter which of its values the search met first.
 fn in_step_limits(
     m: &Model,
     before: &[Value],
@@ -786,7 +778,8 @@ fn in_step_limits(
     }
 }
 
-/// [`followed`] for a step that leads to the state `after`.
+/// Whether `explore only where` lets a run go on after a step to the state
+/// `after`. A step after which it has no value is an error, so nobody asks.
 pub fn followed_to(
     m: &Model,
     before: &[Value],
@@ -796,7 +789,7 @@ pub fn followed_to(
 ) -> bool {
     m.settings.step_limits.is_empty() || {
         let changes: Vec<_> = (0..).zip(after.iter().cloned()).collect();
-        followed(m, before, &changes, events, progress)
+        in_step_limits(m, before, &changes, events, progress).unwrap_or(false)
     }
 }
 
@@ -1578,6 +1571,7 @@ fn add_step(
         events,
         progress,
         share,
+        past,
     } = o
     else {
         return None;
@@ -1595,8 +1589,7 @@ fn add_step(
             watch_hit(m, &cx.watches[w], s, after, events.as_slice(), progress).map(|h| (w, h))
         })
         .collect();
-    if !m.settings.step_limits.is_empty() && !followed(m, s, &changes, events.as_slice(), progress)
-    {
+    if past {
         changes.push((m.slots.len() as u32, PAST));
     }
     let start = b.bytes.len();
