@@ -109,6 +109,21 @@ pub(super) struct Scope {
     pub old: Vec<LocalId>,
 }
 
+/// A module that something uses.
+enum Open {
+    Known(Option<ModuleId>),
+    Read(Box<OpenModule>),
+}
+
+/// A module whose text is read, but not its names.
+struct OpenModule {
+    module: ast::Module,
+    file: FileId,
+    /// The names of the module that uses it.
+    around: Scope,
+    is_shipped: bool,
+}
+
 /// Where the text of a module is from.
 enum Text {
     Standard(&'static standard::Standard),
@@ -152,19 +167,31 @@ impl Resolver<'_> {
 
     // --- modules ---
 
-    /// The module in the file `name.tla`, or the standard one. `None` if there is none.
+    /// The module in the file `name.tla`, or the standard one. `None` if there is none. It calls
+    /// itself for the modules that this one uses, so it keeps little on the stack.
     fn load(&mut self, name: &str) -> Result<Option<ModuleId>> {
+        let open = match self.open_module(name)? {
+            Open::Known(known) => return Ok(known),
+            Open::Read(open) => open,
+        };
+        let module = self.module(&open.module, None);
+        self.close_module(*open, module)
+    }
+
+    /// Reads the text of the module `name`, if it is not known yet.
+    fn open_module(&mut self, name: &str) -> Result<Open> {
         if let Some(Some(known)) = self.loaded.get(name) {
-            return Ok(Some(*known));
+            return Ok(Open::Known(Some(*known)));
         }
+        let known = |module| Open::Known(Some(module));
         if let Some(standard) = standard::find(name) {
-            return self.load_standard(standard).map(Some);
+            return self.load_standard(standard).map(known);
         }
         let (file, is_shipped) = match self.text_of(name) {
-            Text::Standard(standard) => return self.load_standard(standard).map(Some),
+            Text::Standard(standard) => return self.load_standard(standard).map(known),
             Text::Model(file) => (file, false),
             Text::Shipped(file) => (file, true),
-            Text::Missing => return Ok(None),
+            Text::Missing => return Ok(Open::Known(None)),
         };
         self.loaded.insert(name.to_string(), None);
         let text = file.text.clone();
@@ -175,23 +202,39 @@ impl Resolver<'_> {
         };
         let around = mem::replace(&mut self.scope, scope);
         let module = crate::parse(&text).and_then(|module| {
-            if module.name.text == name {
-                self.module(&module, None)
-            } else {
-                let found = &module.name.text;
-                let message = format!(
-                    "the file `{name}.tla` has to hold the module `{name}`, but this is `{found}`"
-                );
-                error(module.name.span, message)
+            let found = &module.name.text;
+            if found == name {
+                return Ok(module);
             }
+            let message = format!(
+                "the file `{name}.tla` has to hold the module `{name}`, but this is `{found}`"
+            );
+            error(module.name.span, message)
         });
         // The first mistake decides which file the message is about.
         let module = module.inspect_err(|_| {
             self.failed.get_or_insert(file);
         })?;
-        self.scope = around;
-        self.loaded.insert(name.to_string(), Some(module));
-        if is_shipped {
+        Ok(Open::Read(Box::new(OpenModule {
+            module,
+            file,
+            around,
+            is_shipped,
+        })))
+    }
+
+    /// Goes back to the module that uses this one.
+    fn close_module(
+        &mut self,
+        open: OpenModule,
+        module: Result<ModuleId>,
+    ) -> Result<Option<ModuleId>> {
+        let module = module.inspect_err(|_| {
+            self.failed.get_or_insert(open.file);
+        })?;
+        self.scope = open.around;
+        self.loaded.insert(open.module.name.text, Some(module));
+        if open.is_shipped {
             self.mark_passed(module);
         }
         Ok(Some(module))
