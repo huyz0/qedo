@@ -39,7 +39,7 @@ Then open the Command Palette in VS Code, choose **Extensions: Install from VSIX
 | Take the run another way          | **Choose the Next Step** in the debug toolbar                                                    |
 | Explore without a check           | **Qedo: Choose Every Step**                                                                      |
 | See the model and its runs        | **Show Diagrams**. During debugging, the diagrams follow the run.                                |
-| Let an AI agent check models      | The chat of VS Code finds the [Qedo tools](ai.md#give-the-agent-tools) by itself. Agents with their own settings, such as Claude Code or Codex, need them added. |
+| Let an AI agent check models      | The chat of VS Code finds the [Qedo tools](ai.md#give-the-agent-tools) by itself. For agents with their own settings, such as Claude Code or Codex, install the `qedo` command and add the tools there. |
 
 The editor also colours the text, shows mistakes while you type and lists the parts of a model in the Outline.
 

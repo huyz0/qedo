@@ -16,7 +16,7 @@ This extension has everything in it. You need no other program and no terminal.
 - **Steps through runs.** Go forwards, back, or to a breakpoint. **Choose the Next Step** takes the run another way. **Choose Every Step** starts from nothing and lets you explore.
 - **Draws diagrams.** **Show Diagrams** draws the model, its states and the messages between its parts. During debugging, the diagrams follow the run.
 - **Helps you write.** It colours the text, shows mistakes while you type and lists the parts of a model in the Outline.
-- **Helps AI agents.** The chat of VS Code can check models and explore runs with the Qedo tools. For agents with their own settings, such as Claude Code or Codex, [add the tools there](https://huyz0.github.io/qedo/docs/ai#give-the-agent-tools).
+- **Helps AI agents.** The chat of VS Code can check models and explore runs with the Qedo tools. For agents with their own settings, such as Claude Code or Codex, install the `qedo` command and [add the tools there](https://huyz0.github.io/qedo/docs/ai#give-the-agent-tools).
 
 The model never leaves your computer.
 

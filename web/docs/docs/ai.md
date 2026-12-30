@@ -36,7 +36,7 @@ Later, `npx skills update qedo` gets the newest version.
 
 `qedo mcp` is a server for agents that support the [Model Context Protocol](https://modelcontextprotocol.io). The agent then checks models without a terminal, and can read about the language without the skill. The server runs on your computer. It reads the files that the agent names, and changes none.
 
-In Claude Code or Codex, one command adds it:
+It needs the `qedo` command from [step 1](#set-it-up), also if you have the VS Code extension. In Claude Code or Codex, one command adds it:
 
 ```sh
 claude mcp add qedo -- qedo mcp   # Claude Code
