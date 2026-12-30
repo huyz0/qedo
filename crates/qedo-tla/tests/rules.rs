@@ -148,3 +148,50 @@ fn mistakes() {
     }
     golden(&folder("rules_errors.out"), &out);
 }
+
+/// `Can(m)` means the same as its text with `m` in the place of `w`. TLC says so for a variable, but
+/// not for one of an instance, so `tests/rules.txt` cannot have this.
+#[test]
+fn own_variable_as_an_argument() {
+    let block = r"EXTENDS Integers
+VARIABLE x
+Init == x = 0
+Next == x' = 1 - x
+I == INSTANCE A WITH n <- x + 1, m <- 0
+Good == [](I!Can(1) /\ I!Both)
+Bad == <>I!Other
+\* A
+EXTENDS Integers
+VARIABLES n, m
+Can(w) == ENABLED (n' = 4 /\ m' = 3 /\ w' = w)
+Is(w, k) == ENABLED (n' = 4 /\ m' = 3 /\ w' = k)
+Both == Is(m, 3) /\ Is(n, 4)
+Other == Can(m) \/ Can(n) \/ Is(m, 4) \/ Is(n, 3)
+\* cfg
+INIT Init
+NEXT Next
+";
+    assert!(holds(&model(block, &["Good"]).unwrap()));
+    assert!(!holds(&model(block, &["Bad"]).unwrap()));
+}
+
+/// `ENABLED` needs a new `n` here, but no part of the step says what it is. TLC stops there.
+#[test]
+fn variable_of_an_instance_without_a_new_value() {
+    let block = r"EXTENDS Integers
+VARIABLE x
+Init == x = 0
+Next == x' = 1 - x
+I == INSTANCE A WITH n <- x + 1
+Rule == []I!Can
+\* A
+EXTENDS Integers
+VARIABLE n
+Can == ENABLED (n' > 0)
+\* cfg
+INIT Init
+NEXT Next
+";
+    let text = model(block, &["Rule"]).unwrap();
+    assert!(text.contains("def Can = no_value\n"), "{text}");
+}

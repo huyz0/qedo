@@ -7,6 +7,7 @@
 mod formulas;
 mod sort;
 
+use crate::asked;
 use crate::flat::Spec;
 use crate::names::*;
 use crate::write_out::{place_of, problem, problem_at, Result};
@@ -139,6 +140,7 @@ pub enum FormulaKind {
 /// `spec`: for arguments of definitions that are written out, and copies of the `LET`s in them. So
 /// [`crate::flat::Levels`] that were made before do not know all of it.
 pub fn read(spec: &mut Spec) -> std::result::Result<Time, Problem> {
+    asked::write_out(spec).map_err(|problem| *problem)?;
     let new = spec.defs.len();
     let written = formulas::rules(spec).map_err(|problem| *problem)?;
     let (time, levels) = sort::sort(spec, &written, new).map_err(|problem| *problem)?;

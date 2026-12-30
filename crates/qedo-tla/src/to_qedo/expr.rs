@@ -965,9 +965,9 @@ impl<'a> Writer<'a> {
                     false => join(Op::Or, vec![same, action]),
                 })
             }
-            TermKind::Fair { .. } | TermKind::Free { .. } => {
-                return Err(self.not_a_value(term, env));
-            }
+            // [`crate::enabled`] knows the names that have a new value of their own in it.
+            TermKind::Free { body, .. } => return self.write(body, env),
+            TermKind::Fair { .. } => return Err(self.not_a_value(term, env)),
         })
     }
 

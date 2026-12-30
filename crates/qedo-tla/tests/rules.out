@@ -2373,3 +2373,349 @@ check:
     int in -2147483648..2147483647
     deadlock off
 =====
+\* TLC: Up yes, Far no, Set yes, Less yes, If yes, New yes, Some yes, Can no, Late yes, Again yes, Steps yes, Inner no, Let no
+EXTENDS Integers
+VARIABLES a, b
+v == <<a, b>>
+Init == a = 0 /\ b = 0
+Next == (a < 3 /\ a' = a + 1 /\ UNCHANGED b) \/ (a = 3 /\ b' = 1 - b /\ UNCHANGED a)
+Spec == Init /\ [][Next]_v /\ WF_v(Next)
+\* `ENABLED` asks for a new `n`, not for a new `a`: no `a % 2` is 2, but a new `n` can be.
+Half == INSTANCE Simple WITH n <- a \div 2, m <- b
+Odd == INSTANCE Simple WITH n <- a % 2, m <- b
+Up == Half!FairUp
+Far == Half!FairFar
+Set == Half!FairSet
+Less == Odd!FairUp
+If == Half!FairIf
+New == \A k \in 1..2 : k = 2 \/ Half!To(k)
+Some == \E k \in 1..2 : Odd!To(k)
+Can == []Half!Can
+Late == <>[]~Half!Can
+Again == []<>Half!Many
+Steps == [][Half!Can \/ a > 1]_v
+Inner == Half!Next!Fair
+Let == LET I == INSTANCE Simple WITH n <- a - b, m <- 0 IN I!To(3) /\ []I!Many
+\* Simple
+EXTENDS Integers
+VARIABLES n, m
+vars == <<n, m>>
+Plus(k) == n + k
+Up == n < 1 /\ n' = Plus(1) /\ UNCHANGED m
+Far == n' = 5 /\ m' = Plus(1)'
+Set == n' \in {n, 7} /\ n' > m /\ m' = n' /\ vars' # vars
+If == (IF n = 0 THEN n' = 1 ELSE UNCHANGED n) /\ UNCHANGED m
+FairUp == WF_vars(Up)
+FairFar == WF_vars(Far)
+FairSet == SF_vars(Set)
+FairIf == WF_vars(If)
+To(k) == WF_n(n = k - 1 /\ n' = k)
+Can == ENABLED (Up /\ ENABLED <<Up>>_n)
+Many == ENABLED (\E k \in 1..2 : n' = k /\ m' = n' + n /\ m' > 2)
+Next == INSTANCE Next WITH z <- 2 * n + 1
+\* Next
+EXTENDS Integers
+VARIABLE z
+Fair == WF_z(z' = z + 2) \/ SF_z(z' = z - 1)
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+-----
+var a: int = 0
+var b: int = 0
+
+# divides and rounds down
+def divide(a: int, b: int) = (a - a mod b) / b if b > 0 else divide(-a, -b) if b < 0 else a / b
+
+def n = divide(a, 2)
+
+def vars(new_Half_n: int) = (new_Half_n, b)
+
+def Plus(k: int) = n + k
+
+def Vars = (n, b)
+
+def vars_2(new_Half_n: int, new_b: int) = (new_Half_n, new_b)
+
+def Plus_2(k: int, new_Half_n: int) = new_Half_n + k
+
+def N = a mod 2
+
+def vars_3(new_Odd_n: int) = (new_Odd_n, b)
+
+def Plus_3(k: int) = N + k
+
+def vars_4 = (N, b)
+
+def Can = n < 1 and n < 1 and Plus(1) != n
+
+def Many = some k in 1..2: k + n > 2
+
+def v = (a, b)
+
+def z = 2 * n + 1
+
+def n_2 = a - b
+
+def Many_2 = some k in 1..2: k + n_2 > 2
+
+action Next:
+    when a < 3
+    a += 1
+
+action Next_2:
+    when a == 3
+    b = 1 - b
+
+fair: Next or Next_2
+
+expect "Half!FairUp": always eventually (
+    not (n < 1 and vars(Plus(1)) != Vars)
+    or (was Vars != Vars and was (n < 1) and n == was Plus(1) and was b == b)
+)
+
+expect "Half!FairFar": always eventually (
+    vars_2(5, Plus_2(1, 5)) == Vars or (was Vars != Vars and n == 5 and b == Plus(1))
+)
+
+expect "Half!FairSet": (eventually always (
+    not (
+        some new_Half_n in {n, 7}: (
+            new_Half_n > b
+            and [
+                vars_2(new_Half_n, new_b) != Vars and vars_2(new_Half_n, new_b) != Vars
+                for new_b in [new_Half_n]
+            ][0]
+        )
+    )
+)) or (always eventually (
+    was Vars != Vars and n in was {n, 7} and n > was b and b == n and Vars != was Vars
+))
+
+expect "Odd!FairUp": always eventually (
+    not (N < 1 and vars_3(Plus_3(1)) != vars_4)
+    or (was vars_4 != vars_4 and was (N < 1) and N == was Plus_3(1) and was b == b)
+)
+
+expect "Half!FairIf": always eventually (
+    not ((n == 0 and vars(1) != Vars) or (n != 0 and Vars != Vars))
+    or (was Vars != Vars and (n == 1 if was (n == 0) else was n == n) and was b == b)
+)
+
+expect "New": for each k in 1..2: (k == 2) or (always eventually (
+    not (n == k - 1 and k != n) or (was n != n and was (n == k - 1) and n == k)
+))
+
+expect "Some": (always eventually (
+    not (N == 1 - 1 and 1 != N) or (was N != N and was (N == 1 - 1) and N == 1)
+)) or (always eventually (
+    not (N == 2 - 1 and 2 != N) or (was N != N and was (N == 2 - 1) and N == 2)
+))
+
+expect "Can": always Can
+
+expect "Late": eventually always not Can
+
+expect "Again": always eventually Many
+
+expect "Steps": always was v == v or was (Can or a > 1)
+
+expect "Half!Next!Fair": (always eventually z + 2 == z or (was z != z and z == was (z + 2))) or ((eventually always z - 1 == z) or (always eventually was z != z and z == was (z - 1)))
+
+expect "Let": always eventually (
+    not (n_2 == 3 - 1 and 3 != n_2) or (was n_2 != n_2 and was (n_2 == 3 - 1) and n_2 == 3)
+)
+
+expect "Let 2": always Many_2
+
+check:
+    int in -2147483648..2147483647
+    deadlock off
+=====
+\* TLC: Later yes, Turn no, Both yes
+EXTENDS Integers
+VARIABLES a, b
+v == <<a, b>>
+Init == a = 0 /\ b = 0
+Next == (a' = (a + 1) % 4 /\ UNCHANGED b) \/ (b' = 1 - b /\ UNCHANGED a)
+I == INSTANCE Simple WITH n <- a \div 2, m <- a
+Spec == Init /\ [][Next]_v /\ I!Live
+Later == []<>(a = 2)
+Turn == []<>(b = 1)
+Both == []<>(a = 1) /\ <>(a = 3)
+\* Simple
+EXTENDS Integers
+VARIABLES n, m
+Live == WF_n(n' = 1 - n) /\ WF_m(m' = (m + 1) % 4)
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+-----
+var a: int = 0
+var b: int = 0
+
+# divides and rounds down
+def divide(a: int, b: int) = (a - a mod b) / b if b > 0 else divide(-a, -b) if b < 0 else a / b
+
+def n = divide(a, 2)
+
+action Next (unfair):
+    a = (a + 1) mod 4
+
+action Next_2 (unfair):
+    b = 1 - b
+
+expect "Later": ((always eventually 1 - n == n or (was n != n and n == was (1 - n))) and (always eventually (a + 1) mod 4 == a or (was a != a and a == was ((a + 1) mod 4)))) implies (always eventually a == 2)
+
+expect "Turn": ((always eventually 1 - n == n or (was n != n and n == was (1 - n))) and (always eventually (a + 1) mod 4 == a or (was a != a and a == was ((a + 1) mod 4)))) implies (always eventually b == 1)
+
+expect "Both": ((always eventually 1 - n == n or (was n != n and n == was (1 - n))) and (always eventually (a + 1) mod 4 == a or (was a != a and a == was ((a + 1) mod 4)))) implies (always eventually a == 1)
+
+expect "Both 2": ((always eventually 1 - n == n or (was n != n and n == was (1 - n))) and (always eventually (a + 1) mod 4 == a or (was a != a and a == was ((a + 1) mod 4)))) implies (eventually a == 3)
+
+check:
+    int in -2147483648..2147483647
+    deadlock off
+=====
+\* TLC: Same no, Twice yes, Named no, Old yes, Step yes, Not no, Both no, Let yes, More no, Size yes, Zero yes, Given yes, Lambda yes, Box yes, Keep yes, Own yes
+EXTENDS Integers, Ops
+CONSTANT K
+VARIABLES a, b
+v == <<a, b>>
+Init == a = 0 /\ b = 0
+Next == (a' = (a + 1) % 4 /\ UNCHANGED b) \/ (b' = 1 - b /\ UNCHANGED a)
+Spec == Init /\ [][Next]_v /\ WF_v(Next)
+\* `Can(b)` asks for a new `b`.
+Can(w) == ENABLED (a' = 1 /\ b' = 1 - b /\ UNCHANGED w)
+Use(F(_), k) == F(k)
+RECURSIVE Sum(_)
+Sum(k) == IF k = 0 THEN 0 ELSE k + Sum(k - 1)
+Is(k, w) == ENABLED (a' = k /\ (w + k)' = 2 * k)
+If(A) == ENABLED (A /\ b' = 1 - b)
+Lets(w) == LET n == w + 1  Go(k) == ENABLED (b' = k /\ n' = k + 1) IN Go(1) /\ Go(w)
+Changes(w) == ENABLED <<a' = 2 /\ b' = b>>_w
+Two(w, k) == IF k = 1 THEN Changes(w) ELSE Can(k) \/ Changes(<<w, k>>)
+I == INSTANCE Simple WITH n <- a \div 2, m <- 0
+J == INSTANCE Simple WITH n <- a, m <- b
+Same == []Can(b)
+Twice == []Can(Sum(K))
+Named == LET c == b IN []<>Can(<<c, 1>>)
+Old == \A k \in 0..1 : [](Can(k) /\ Is(k, a))
+Step == [](If(a' = 3) /\ If(Next) /\ If(TRUE))
+Not == []If(a' = a /\ b' = b + 1)
+Both == [](Two(a, b) \/ Two(b, 1))
+Let == []Lets(b)
+More == []<>~Changes(a)
+Size == []Other(b)
+Zero == []I!Zero
+Given == [](I!Out(a = 5) \/ a # 5)
+Lambda == [](ENABLED (a' = 1 /\ Use(LAMBDA k : k + 1, a)' = 2))
+Box == []If([a = 9]_a)
+Keep == []I!Keep(a)
+Own == []J!Own
+\* Ops
+EXTENDS Integers
+Other(w) == ENABLED (w' = 7)
+\* Simple
+EXTENDS Integers
+VARIABLES n, m
+Double == 2 * m
+\* `m` is 0, but its new value can be another one.
+Zero == ENABLED (m' = 1 /\ Double' = 2)
+Keep(w) == ENABLED (n' = 1 /\ w' = w)
+To(w, k) == ENABLED (n' = 1 /\ m' = 1 /\ w' = k)
+Own == LET own == To(m, 1) IN own
+Out(P) == ENABLED (P /\ n' = 1)
+\* cfg
+CONSTANT K = 2
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+-----
+const K = 2
+
+var a: int = 0
+var b: int = 0
+
+def Can(w: int) = w == w
+
+def Sum(k: int) = 0 if k == 0 else k + Sum(k - 1)
+
+def c(new_b: int) = new_b
+
+def C = b
+
+def If(A: bool) = A
+
+def W(new_a: int) = (new_a, b)
+
+def w_2 = (a, b)
+
+def w_3 = (b, 1)
+
+def Go(k: int) = n(k) == k + 1
+
+def n(new_b: int) = new_b + 1
+
+def Other = true
+
+def Zero = Double(1) == 2
+
+def Double(new_I_m: int) = 2 * new_I_m
+
+def Out(P: bool) = P
+
+def Use(k: int) = k + 1
+
+def Keep = true
+
+def Own = own
+
+def own = 1 == 1
+
+action Next:
+    a = (a + 1) mod 4
+
+action Next_2:
+    b = 1 - b
+
+fair: Next or Next_2
+
+expect "Same": always 1 - b == b
+
+expect "Twice": always Can(Sum(K))
+
+expect "Named": always eventually c(1 - b) == C and 1 == 1
+
+expect "Old": for each k in 0..1: always Can(k) and k + k == 2 * k
+
+expect "Step": always (b == 1 - b or 1 - b == 1 - b) and If(true)
+
+expect "Not": always b + 1 == 1 - b
+
+expect "Both": always (
+    (2 != a if b == 1 else 1 - b == b or W(2) != w_2)
+    or (b != b if 1 == 1 else Can(1) or w_3 != w_3)
+)
+
+expect "Let": always Go(1) and Go(b)
+
+expect "More": always eventually 2 == a
+
+expect "Size": always Other
+
+expect "Zero": always Zero
+
+expect "Given": always Out(a == 5) or a != 5
+
+expect "Lambda": always Use(1) == 2
+
+expect "Box": always a == 9 or true
+
+expect "Keep": always Keep
+
+expect "Own": always Own
+
+check:
+    int in -2147483648..2147483647
+    deadlock off
+=====

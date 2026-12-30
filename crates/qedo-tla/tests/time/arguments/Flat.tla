@@ -4,7 +4,7 @@ VARIABLES x_0, y_1, free_50, free_53
 D21_Up_0 == (((((x_0)') = (((((x_0) + (1))) % (3))))) /\ ((((y_1)') = (y_1))))
 D27_Flip_0 == (((((y_1)') = (((1) - (y_1))))) /\ ((((x_0)') = (x_0))))
 D28_vars_0 == <<x_0, y_1>>
-D60_Spec_0 == (((LET D31_init_0 == ((((x_0) = (0))) /\ (((y_1) = (0))))  IN D31_init_0)) /\ (([] ([(((LET D32_next_0 == ((D21_Up_0) \/ (D27_Flip_0))  IN D32_next_0)) /\ free_50' = free_50) /\ free_53' = free_53]_(<<<<D28_vars_0, free_50>>, free_53>>)))) /\ ((\A li_27 \in ((0) .. (1)) : WF_(D28_vars_0)((LET D33_A_0(li_23) == (IF ((li_23) = (0)) THEN D21_Up_0 ELSE D27_Flip_0)  IN D33_A_0(li_27))))))
+D60_Spec_0 == (((LET D32_init_0 == ((((x_0) = (0))) /\ (((y_1) = (0))))  IN D32_init_0)) /\ (([] ([(((LET D33_next_0 == ((D21_Up_0) \/ (D27_Flip_0))  IN D33_next_0)) /\ free_50' = free_50) /\ free_53' = free_53]_(<<<<D28_vars_0, free_50>>, free_53>>)))) /\ ((\A li_27 \in ((0) .. (1)) : WF_(D28_vars_0)((LET D31_A_0(li_23) == (IF ((li_23) = (0)) THEN D21_Up_0 ELSE D27_Flip_0)  IN D31_A_0(li_27))))))
 R_14_SPECIFICATION == D60_Spec_0 /\ free_50 = 0 /\ free_53 = 0
 D61_Nested_1 == (<> (((x_0) = (2))))
 R_0_PROPERTY == D61_Nested_1

@@ -72,8 +72,8 @@ EXTENDS Integers
 VARIABLE x
 Init == x = 0
 Next == x' = 1 - x
-I == INSTANCE A WITH a <- x + 1
-Rule == I!Live
+I(k) == INSTANCE A WITH a <- x + k
+Rule == I(1)!Live
 \* A
 VARIABLE a
 Live == WF_a(a' = 1)
@@ -82,12 +82,12 @@ INIT Init
 NEXT Next
 PROPERTY Rule
 -----
-A.tla: error: Qedo cannot check the fairness of an instance with other variables yet
+A.tla: error: Qedo cannot check this in an instance with parameters
  --> 3:9
   |
 3 | Live == WF_a(a' = 1)
   |         ^^^^^^^^^^^^
-  = help: to check all but the fairness, define `P == A!Init /\ [][A!Next]_(A!vars)` for the instance `A`, and name `P` as the `PROPERTY`
+  = help: what a variable of the instance stands for may depend on the parameters. Make an instance without parameters for each value
 =====
 EXTENDS Integers
 VARIABLE x
@@ -129,28 +129,6 @@ M.tla: error: `x'` has no value here yet
 EXTENDS Integers
 VARIABLE x
 Init == x = 0
-I == INSTANCE A WITH a <- x, b <- x + 0
-Spec == Init /\ [][I!Step]_x /\ I!Live
-Rule == <>(x = 1)
-\* A
-EXTENDS Integers
-VARIABLES a, b
-Step == a' = 1 - a /\ b' > 0
-Live == WF_a(Step)
-\* cfg
-SPECIFICATION Spec
-PROPERTY Rule
------
-A.tla: error: Qedo cannot check the fairness of an instance with other variables yet
- --> 5:9
-  |
-5 | Live == WF_a(Step)
-  |         ^^^^^^^^^^
-  = help: to check all but the fairness, define `P == A!Init /\ [][A!Next]_(A!vars)` for the instance `A`, and name `P` as the `PROPERTY`
-=====
-EXTENDS Integers
-VARIABLE x
-Init == x = 0
 A0 == x < 5 /\ x' = x
 A1 == ENABLED A0 /\ ENABLED A0 /\ x' = x
 A2 == ENABLED A1 /\ ENABLED A1 /\ x' = x
@@ -181,19 +159,99 @@ EXTENDS Integers
 VARIABLE x
 Init == x = 0
 Next == x' = 1 - x
-Can(A) == ENABLED A
-Rule == [](Can(Next))
+I == INSTANCE A WITH a <- x
+Rule == [](I!Can(x))
+\* A
+VARIABLE a
+Can(w) == ENABLED (a' = 1 /\ w' = w)
 \* cfg
 INIT Init
 NEXT Next
 PROPERTY Rule
 -----
-M.tla: error: this is about a step, not a value
- --> 5:9
+M.tla: error: it is not clear which new `x` this asks for
+ --> 7:12
   |
-5 | Next == x' = 1 - x
-  |         ^^
-  = help: only a step or a rule about time can have it. If `ENABLED` asks for it through a parameter, write it in the place of the parameter
+7 | Rule == [](I!Can(x))
+  |            ^^^^^^^^
+  = help: the instance has a variable that stands for `x`, and `ENABLED` and fairness choose a new value for it. Write the definition without this argument in the module of the instance
+=====
+EXTENDS Integers
+VARIABLE x
+Init == x = 0
+Next == x' = 1 - x
+I == INSTANCE A WITH a <- x
+Rule == I!Fair(x' = 1 - x)
+\* A
+VARIABLE a
+Fair(X) == WF_a(a' = 1 /\ X)
+\* cfg
+INIT Init
+NEXT Next
+PROPERTY Rule
+-----
+M.tla: error: it is not clear which new `x` this asks for
+ --> 7:9
+  |
+7 | Rule == I!Fair(x' = 1 - x)
+  |         ^^^^^^^^^^^^^^^^^^
+  = help: the instance has a variable that stands for `x`, and `ENABLED` and fairness choose a new value for it. Write the definition without this argument in the module of the instance
+=====
+EXTENDS Integers
+VARIABLE x
+Init == x = 0
+Next == x' = 1 - x
+Can(w) == ENABLED (w' = 1)
+Use(F(_)) == F(x)
+Rule == [](Use(Can))
+\* cfg
+INIT Init
+NEXT Next
+PROPERTY Rule
+-----
+M.tla: error: Qedo cannot import this as an argument
+ --> 8:16
+  |
+8 | Rule == [](Use(Can))
+  |                ^^^
+  = help: it has an `ENABLED` that asks for the new value of its parameter. Write what it does in the place where it is used
+=====
+EXTENDS Integers
+VARIABLE x
+Init == x = 0
+Next == x' = 1 - x
+Use(F(_)) == F(x)
+Rule == [](Use(LAMBDA w : ENABLED (w' = 1)))
+\* cfg
+INIT Init
+NEXT Next
+PROPERTY Rule
+-----
+M.tla: error: Qedo cannot import this as an argument
+ --> 7:16
+  |
+7 | Rule == [](Use(LAMBDA w : ENABLED (w' = 1)))
+  |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  = help: it has an `ENABLED` that asks for the new value of its parameter. Write what it does in the place where it is used
+=====
+EXTENDS Integers
+VARIABLE x
+Init == x = 0
+Next == x' = 1 - x
+RECURSIVE Can(_, _)
+Can(w, k) == IF k = 0 THEN ENABLED (w' = 1) ELSE Can(w, k - 1)
+Rule == [](Can(x, 1))
+\* cfg
+INIT Init
+NEXT Next
+PROPERTY Rule
+-----
+M.tla: error: Qedo cannot import `ENABLED` in `Can`, which uses itself
+ --> 8:12
+  |
+8 | Rule == [](Can(x, 1))
+  |            ^^^^^^^^^
+  = help: it asks for the new value of a parameter; write it in the place where it is used
 =====
 EXTENDS Integers
 VARIABLE x

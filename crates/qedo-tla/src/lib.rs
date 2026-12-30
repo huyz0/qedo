@@ -8,6 +8,7 @@
 //! [`steps::plain`] gives each variable its new value in one place. This crate needs no Java, so it
 //! also works in a browser.
 
+mod asked;
 pub mod ast;
 pub mod branches;
 pub mod cfg;

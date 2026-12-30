@@ -828,3 +828,430 @@ Ev == [](a = 1 => <>(a # 1))
 SPECIFICATION Spec
 CHECK_DEADLOCK FALSE
 CONSTANT P = {1, 2}
+=====
+\* TLC: P0 yes, P1 yes, P2 no, P3 yes
+EXTENDS Integers, Sequences
+VARIABLES a, b, f, q
+v == <<a, b, f, q>>
+Half(x) == x \div 2
+Init == a = 0 /\ b = 0 /\ f = [i \in 1..2 |-> 0] /\ q = <<>>
+Next ==
+  \/ q # <<>> /\ q' = <<>> /\ a' = 0 /\ UNCHANGED <<b, f>>
+  \/ f' = [f EXCEPT ![1] = 1 - @] /\ UNCHANGED <<a, b, q>>
+  \/ Len(q) < 2 /\ q' = Append(q, 1) /\ UNCHANGED <<a, b, f>>
+  \/ a' = (a + 1) % 3 /\ b' = a % 2 /\ UNCHANGED <<f, q>>
+Spec == Init /\ [][Next]_v /\ WF_v(f' = [f EXCEPT ![1] = 1 - @] /\ UNCHANGED <<a, b, q>>)
+A == INSTANCE S WITH n <- Half(a), g <- [i \in 1..2 |-> f[3 - i]]
+P0 == A!P0
+P1 == A!P1
+P2 == A!P2
+P3 == A!P3
+\* S
+EXTENDS Integers
+VARIABLES n, g
+vars == <<n, g>>
+Sum == g[1] + g[2]
+Up(v) == (v + 1) % 3
+Give(v) == n' = v
+A1(p) ==
+  /\ IF g[p] = 1 THEN n' = 0 ELSE UNCHANGED n
+  /\ UNCHANGED g
+A2(p) ==
+  /\ \A i \in 1..2 : g[i] <= n
+  /\ IF Sum # Sum THEN g' = [i \in 1..2 |-> 0] ELSE UNCHANGED g
+  /\ (n' = g[1] \/ n' = Sum)
+Next == \E p \in 1..2 : A1(p) \/ A2(p)
+P0 == SF_Sum((A1(1) \/ A2(1)))
+P1 == WF_n((\E p \in 1..2 : A1(p)))
+P2 == \A p \in 1..2 : WF_vars(A2(p))
+P3 == WF_Sum((A1(2) /\ n' # n))
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+=====
+\* TLC: P0 no, P1 no, P2 no, P3 yes
+EXTENDS Integers, Sequences
+VARIABLES a, b, f, q
+v == <<a, b, f, q>>
+Half(x) == x \div 2
+Init == a = 0 /\ b = 0 /\ f = [i \in 1..2 |-> 0] /\ q = <<>>
+Next ==
+  \/ a' = (a + 1) % 3 /\ b' = a % 2 /\ UNCHANGED <<f, q>>
+  \/ a' = (a + 1) % 4 /\ UNCHANGED <<b, f, q>>
+  \/ a = 2 /\ f' = [f EXCEPT ![2] = b] /\ UNCHANGED <<a, b, q>>
+  \/ Len(q) < 2 /\ q' = Append(q, 1) /\ UNCHANGED <<a, b, f>>
+Spec == Init /\ [][Next]_v /\ WF_v(a' = (a + 1) % 3 /\ b' = a % 2 /\ UNCHANGED <<f, q>>)
+A == INSTANCE S WITH n <- Len(q), g <- [f EXCEPT ![1] = b]
+P0 == A!P0
+P1 == A!P1
+P2 == A!P2
+P3 == A!P3
+\* S
+EXTENDS Integers
+VARIABLES n, g
+vars == <<n, g>>
+Sum == g[1] + g[2]
+Up(v) == (v + 1) % 3
+Give(v) == n' = v
+A1(p) ==
+  /\ \E k \in 0..n : n' = n - k
+  /\ n' \in 0..1
+  /\ UNCHANGED g
+A2(p) ==
+  /\ g' \in [1..2 -> 0..1]
+  /\ IF \A i \in 1..2 : g[i] <= n THEN n' = 0 ELSE UNCHANGED n
+Next == \E p \in 1..2 : A1(p) \/ A2(p)
+P0 == \A p \in 1..2 : SF_vars(A2(p))
+P1 == WF_<<vars, n>>((\E p \in 1..2 : A1(p)))
+P2 == SF_vars((\E p \in 1..2 : A1(p))) \/ <>[](n = 1)
+P3 == ([]<>(n = 0)) => WF_vars(A1(1))
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+=====
+\* TLC: P0 yes, P1 no, P2 no, P3 no
+EXTENDS Integers, Sequences
+VARIABLES a, b, f, q
+v == <<a, b, f, q>>
+Half(x) == x \div 2
+Init == a = 0 /\ b = 0 /\ f = [i \in 1..2 |-> 0] /\ q = <<>>
+Next ==
+  \/ a' = (a + 1) % 3 /\ b' = a % 2 /\ UNCHANGED <<f, q>>
+  \/ a = 2 /\ f' = [f EXCEPT ![2] = b] /\ UNCHANGED <<a, b, q>>
+Spec == Init /\ [][Next]_v /\ WF_v(Next)
+A == INSTANCE S WITH n <- Len(q), g <- f
+P0 == A!P0
+P1 == A!P1
+P2 == A!P2
+P3 == A!P3
+\* S
+EXTENDS Integers
+VARIABLES n, g
+vars == <<n, g>>
+Sum == g[1] + g[2]
+Up(v) == (v + 1) % 3
+Give(v) == n' = v
+A1(p) ==
+  /\ (n' = 1 \/ n' = Up(n))
+  /\ n' \in 0..1
+  /\ IF n' = n THEN g' = g ELSE UNCHANGED g
+A2(p) ==
+  /\ \A i \in 1..2 : g[i] <= n
+  /\ IF n < 1 THEN g' = [g EXCEPT ![2] = 1 - @] ELSE UNCHANGED g
+  /\ Give(Sum)
+Next == \E p \in 1..2 : A1(p) \/ A2(p)
+P0 == SF_Sum((A1(2) /\ n' # n))
+P1 == ([]<>(n = 0)) => WF_vars((\E p \in 1..2 : A1(p)))
+P2 == ([]<>(n = 0)) => WF_vars(A1(1))
+P3 == SF_Sum((A1(1) \/ A2(1)))
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+=====
+\* TLC: P0 no, P1 yes, P2 yes, P3 yes
+EXTENDS Integers, Sequences
+VARIABLES a, b, f, q
+v == <<a, b, f, q>>
+Half(x) == x \div 2
+Init == a = 0 /\ b = 0 /\ f = [i \in 1..2 |-> 0] /\ q = <<>>
+Next ==
+  \/ a' = (a + 1) % 3 /\ b' = a % 2 /\ UNCHANGED <<f, q>>
+  \/ q # <<>> /\ q' = <<>> /\ a' = 0 /\ UNCHANGED <<b, f>>
+Spec == Init /\ [][Next]_v /\ WF_v(a' = (a + 1) % 3 /\ b' = a % 2 /\ UNCHANGED <<f, q>>)
+A == INSTANCE T WITH m <- 2 - a \div 2, h <- [i \in 1..2 |-> IF i = a THEN 1 ELSE b]
+P0 == A!P0
+P1 == A!P1
+P2 == A!P2
+P3 == A!P3
+\* T
+EXTENDS Integers
+VARIABLES m, h
+B == INSTANCE S WITH n <- (m + 1) % 3, g <- h
+P0 == B!P0
+P1 == B!P1
+P2 == B!P2
+P3 == B!P3
+\* S
+EXTENDS Integers
+VARIABLES n, g
+vars == <<n, g>>
+Sum == g[1] + g[2]
+Up(v) == (v + 1) % 3
+Give(v) == n' = v
+A1(p) ==
+  /\ \A i \in 1..2 : g[i] <= n
+  /\ g' = [g EXCEPT ![p] = 1 - @]
+  /\ LET d == 1 IN n' = (d + 1) % 3
+A2(p) ==
+  /\ n' \in 0..2
+  /\ IF n' > 0 THEN g' = [g EXCEPT ![1] = 1 - @] ELSE UNCHANGED g
+Next == \E p \in 1..2 : A1(p) \/ A2(p)
+P0 == [](ENABLED A1(1) \/ n = 1)
+P1 == []<>(ENABLED A2(2))
+P2 == ENABLED (A1(1) \/ A2(1)) ~> n = 2
+P3 == ENABLED Next ~> n = 2
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+=====
+\* TLC: P0 yes, P1 yes, P2 no, P3 yes
+EXTENDS Integers, Sequences
+VARIABLES a, b, f, q
+v == <<a, b, f, q>>
+Half(x) == x \div 2
+Init == a = 0 /\ b = 0 /\ f = [i \in 1..2 |-> 0] /\ q = <<>>
+Next ==
+  \/ a' = (a + 1) % 3 /\ b' = a % 2 /\ UNCHANGED <<f, q>>
+  \/ b' = 1 - b /\ UNCHANGED <<a, f, q>>
+Spec == Init /\ [][Next]_v /\ WF_v(Next)
+A == INSTANCE S WITH n <- b, g <- [i \in 1..2 |-> f[3 - i]]
+P0 == A!P0
+P1 == A!P1
+P2 == A!P2
+P3 == A!P3
+\* S
+EXTENDS Integers
+VARIABLES n, g
+vars == <<n, g>>
+Sum == g[1] + g[2]
+Up(v) == (v + 1) % 3
+Give(v) == n' = v
+A1(p) ==
+  /\ g[p] = 1
+  /\ UNCHANGED g
+  /\ \A i \in 1..2 : g[i] <= n
+  /\ IF Sum = n THEN n' = Sum ELSE UNCHANGED n
+A2(p) ==
+  /\ (n' = 0 \/ n' = 1)
+  /\ n' > 0
+  /\ UNCHANGED g
+Next == \E p \in 1..2 : A1(p) \/ A2(p)
+P0 == ([]<>(n = 0)) => WF_vars(A2(2))
+P1 == WF_vars(Next)
+P2 == [](ENABLED (A1(1) /\ n' = n) \/ n = 2)
+P3 == [](ENABLED (A1(1) /\ n' = n) => ENABLED A2(2))
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+=====
+\* TLC: P0 yes, P1 no, P2 yes, P3 yes
+EXTENDS Integers, Sequences
+VARIABLES a, b, f, q
+v == <<a, b, f, q>>
+Half(x) == x \div 2
+Init == a = 0 /\ b = 0 /\ f = [i \in 1..2 |-> 0] /\ q = <<>>
+Next ==
+  \/ Len(q) < 2 /\ q' = Append(q, 1) /\ UNCHANGED <<a, b, f>>
+  \/ a' = (a + 1) % 3 /\ b' = a % 2 /\ UNCHANGED <<f, q>>
+  \/ b' = 1 - b /\ UNCHANGED <<a, f, q>>
+  \/ a' = (a + 1) % 4 /\ UNCHANGED <<b, f, q>>
+Spec == Init /\ [][Next]_v /\ WF_v(a' = (a + 1) % 3 /\ b' = a % 2 /\ UNCHANGED <<f, q>>)
+A == INSTANCE S WITH n <- Len(q), g <- [i \in 1..2 |-> f[3 - i]]
+P0 == A!P0
+P1 == A!P1
+P2 == A!P2
+P3 == A!P3
+\* S
+EXTENDS Integers
+VARIABLES n, g
+vars == <<n, g>>
+Sum == g[1] + g[2]
+Up(v) == (v + 1) % 3
+Give(v) == n' = v
+A1(p) ==
+  /\ \E i \in 1..2 : g' = [g EXCEPT ![i] = 0]
+  /\ (\E i \in 1..2 : g'[i] = 1)
+  /\ UNCHANGED n
+  /\ g'[p] = 1
+A2(p) ==
+  /\ Give(g[1])
+  /\ g' \in [1..2 -> 0..1]
+Next == \E p \in 1..2 : A1(p) \/ A2(p)
+P0 == ENABLED <<A1(1)>>_vars ~> n = 1
+P1 == [](\A i \in 0..1 : n = i => ENABLED (A1(1) /\ n' # i))
+P2 == [][ENABLED A2(2) \/ ENABLED <<Next>>_vars]_vars
+P3 == ENABLED <<A1(1)>>_vars ~> n = 0
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+=====
+\* TLC: P0 no, P1 yes, P2 no, P3 no
+EXTENDS Integers, Sequences
+VARIABLES a, b, f, q
+v == <<a, b, f, q>>
+Half(x) == x \div 2
+Init == a = 0 /\ b = 0 /\ f = [i \in 1..2 |-> 0] /\ q = <<>>
+Next ==
+  \/ q # <<>> /\ q' = <<>> /\ a' = 0 /\ UNCHANGED <<b, f>>
+  \/ f' = [f EXCEPT ![1] = 1 - @] /\ UNCHANGED <<a, b, q>>
+  \/ b' = 1 - b /\ UNCHANGED <<a, f, q>>
+Spec == Init /\ [][Next]_v /\ WF_v(q # <<>> /\ q' = <<>> /\ a' = 0 /\ UNCHANGED <<b, f>>)
+A == INSTANCE S WITH n <- Len(q), g <- f
+P0 == A!P0
+P1 == A!P1
+P2 == A!P2
+P3 == A!P3
+\* S
+EXTENDS Integers
+VARIABLES n, g
+vars == <<n, g>>
+Sum == g[1] + g[2]
+Up(v) == (v + 1) % 3
+Give(v) == n' = v
+A1(p) ==
+  /\ IF Sum = (n + 1) % 3 THEN g' = [i \in 1..2 |-> n % 2] ELSE UNCHANGED g
+  /\ Sum = g[2]
+  /\ g[2] <= (n + 1) % 3
+  /\ (\E i \in 1..2 : g'[i] = 1)
+  /\ Sum' = Sum
+  /\ UNCHANGED n
+A2(p) ==
+  /\ Give(Up(n))
+  /\ IF n' \in 0..1 THEN g' = g ELSE UNCHANGED g
+Next == \E p \in 1..2 : A1(p) \/ A2(p)
+P0 == [](ENABLED (\E p \in 1..2 : A1(p)) \/ n = 2)
+P1 == [](ENABLED A1(1) \/ n = 0)
+P2 == []<><<ENABLED <<A1(1)>>_vars>>_vars
+P3 == \A p \in 1..2 : WF_vars(A2(p))
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+=====
+\* TLC: P0 no, P1 no, P2 yes, P3 no
+EXTENDS Integers, Sequences
+VARIABLES a, b, f, q
+v == <<a, b, f, q>>
+Half(x) == x \div 2
+Init == a = 0 /\ b = 0 /\ f = [i \in 1..2 |-> 0] /\ q = <<>>
+Next ==
+  \/ a < 3 /\ a' = a + 1 /\ UNCHANGED <<b, f, q>>
+  \/ a = 2 /\ f' = [f EXCEPT ![2] = b] /\ UNCHANGED <<a, b, q>>
+Spec == Init /\ [][Next]_v /\ TRUE
+A == INSTANCE S WITH n <- a + b, g <- f
+P0 == A!P0
+P1 == A!P1
+P2 == A!P2
+P3 == A!P3
+\* S
+EXTENDS Integers
+VARIABLES n, g
+vars == <<n, g>>
+Sum == g[1] + g[2]
+Up(v) == (v + 1) % 3
+Give(v) == n' = v
+A1(p) ==
+  /\ LET d == n IN n' = (d + 1) % 3
+  /\ g' = g
+A2(p) ==
+  /\ Give((n + 1) % 3)
+  /\ n' <= (n + 1) % 3
+  /\ g' \in [1..2 -> 0..1]
+Next == \E p \in 1..2 : A1(p) \/ A2(p)
+P0 == [](ENABLED Next => ENABLED (n' = 1 /\ n # 1 /\ g[1] = 0))
+P1 == SF_vars(A1(1) /\ ENABLED A2(2))
+P2 == [](\A i \in 0..1 : n = i => ENABLED (A1(1) /\ n' # i))
+P3 == <>[](~ ENABLED <<Next>>_vars)
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+=====
+\* TLC: P0 no, P1 no, P2 no, P3 no
+EXTENDS Integers, Sequences
+VARIABLES a, b, f, q
+v == <<a, b, f, q>>
+Half(x) == x \div 2
+Init == a = 0 /\ b = 0 /\ f = [i \in 1..2 |-> 0] /\ q = <<>>
+Next ==
+  \/ q # <<>> /\ q' = <<>> /\ a' = 0 /\ UNCHANGED <<b, f>>
+  \/ f' = [f EXCEPT ![1] = 1 - @] /\ UNCHANGED <<a, b, q>>
+  \/ a' = (a + 1) % 4 /\ UNCHANGED <<b, f, q>>
+  \/ a < 3 /\ a' = a + 1 /\ UNCHANGED <<b, f, q>>
+A == INSTANCE T WITH m <- a, h <- [f EXCEPT ![1] = b]
+Spec == Init /\ [][Next]_v /\ A!Q0
+P0 == <>(a = 1)
+P1 == []<>(b = 1)
+P2 == <>[](f[1] = 0) => <>(a = 2)
+P3 == []<>(a = 0 \/ q # <<>>)
+\* T
+EXTENDS Integers
+VARIABLES m, h
+B == INSTANCE S WITH n <- (m + 1) % 3, g <- [i \in 1..2 |-> h[3 - i]]
+P0 == B!P0
+P1 == B!P1
+P2 == B!P2
+P3 == B!P3
+Q0 == B!Q0
+Q1 == B!Q1
+\* S
+EXTENDS Integers
+VARIABLES n, g
+vars == <<n, g>>
+Sum == g[1] + g[2]
+Up(v) == (v + 1) % 3
+Give(v) == n' = v
+A1(p) ==
+  /\ Give(g[2])
+  /\ IF n' # n THEN g' = [i \in 1..2 |-> IF i = 1 THEN g[2] ELSE 0] ELSE UNCHANGED g
+A2(p) ==
+  /\ g' = [i \in 1..2 |-> 0]
+  /\ IF n <= 1 THEN n' = Sum ELSE UNCHANGED n
+Next == \E p \in 1..2 : A1(p) \/ A2(p)
+P0 == WF_g((\E p \in 1..2 : A1(p)))
+P1 == \A p \in 1..2 : WF_vars(A2(p))
+P2 == WF_n(A1(1))
+P3 == SF_vars((\E p \in 1..2 : A1(p))) \/ <>[](n = 1)
+Q0 == SF_Sum(Next)
+Q1 == WF_<<g, n>>(A1(1))
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+=====
+\* TLC: P0 yes, P1 no, P2 yes, P3 yes
+EXTENDS Integers, Sequences
+VARIABLES a, b, f, q
+v == <<a, b, f, q>>
+Half(x) == x \div 2
+Init == a = 0 /\ b = 0 /\ f = [i \in 1..2 |-> 0] /\ q = <<>>
+Next ==
+  \/ q # <<>> /\ q' = <<>> /\ a' = 0 /\ UNCHANGED <<b, f>>
+  \/ a' = (a + 1) % 4 /\ UNCHANGED <<b, f, q>>
+  \/ b' = 1 - b /\ UNCHANGED <<a, f, q>>
+A == INSTANCE T WITH m <- a % 2, h <- [i \in 1..2 |-> f[3 - i]]
+Spec == Init /\ [][Next]_v /\ A!Q0 /\ A!Q1
+P0 == <>(a = 1)
+P1 == []<>(b = 1)
+P2 == <>[](f[1] = 0) => <>(a = 2)
+P3 == []<>(a = 0 \/ q # <<>>)
+\* T
+EXTENDS Integers
+VARIABLES m, h
+B == INSTANCE S WITH n <- m, g <- h
+P0 == B!P0
+P1 == B!P1
+P2 == B!P2
+P3 == B!P3
+Q0 == B!Q0
+Q1 == B!Q1
+\* S
+EXTENDS Integers
+VARIABLES n, g
+vars == <<n, g>>
+Sum == g[1] + g[2]
+Up(v) == (v + 1) % 3
+Give(v) == n' = v
+A1(p) ==
+  /\ UNCHANGED g
+  /\ LET d == 1 IN n' = (d + 1) % 3
+A2(p) ==
+  /\ IF \A i \in 1..2 : g[i] <= n THEN g' = [i \in 1..2 |-> g[3 - i]] ELSE UNCHANGED g
+  /\ CASE n = 0 -> n' = 1 [] n = 1 -> n' = 1 [] OTHER -> n' = 0
+Next == \E p \in 1..2 : A1(p) \/ A2(p)
+P0 == SF_vars((A1(2) /\ n' # n)) \/ <>[](n = 1)
+P1 == WF_vars(Next)
+P2 == ([]<>(n = 0)) => WF_vars(A1(1))
+P3 == WF_Sum(A2(2))
+Q0 == SF_vars(Next)
+Q1 == WF_<<g, n>>(A2(2))
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE

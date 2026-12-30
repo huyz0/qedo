@@ -7,7 +7,7 @@
 pub(crate) mod find;
 mod kind;
 mod operators;
-mod scope;
+pub(crate) mod scope;
 
 pub use kind::*;
 

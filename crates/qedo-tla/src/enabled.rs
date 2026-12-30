@@ -6,7 +6,7 @@
 use crate::flat::{FlatBody, Spec};
 use crate::names::*;
 use crate::steps::{self, Body, Item, New, Plain};
-use crate::time::{Formula, FormulaKind, Kind, Time};
+use crate::time::{Fair, Formula, FormulaKind, Kind, Time};
 use crate::write_out::Part;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -36,6 +36,24 @@ impl Enabled {
     pub fn has(&self, action: &Term) -> bool {
         self.found.contains_key(&Rc::as_ptr(&action.kind))
     }
+
+    /// Finds the branches of the `A` in `asked`, if that is `ENABLED A` and nobody has looked at it.
+    /// For `free`, see [`steps::possible`].
+    fn look(&mut self, spec: &mut Spec, asked: &Part, free: &[DefId], waiting: &mut Vec<Part>) {
+        let TermKind::Op(op, args) = &*asked.term.kind else {
+            return;
+        };
+        if op.name != "ENABLED" || self.has(&args[0]) || self.found.len() == MAX_COUNT {
+            return;
+        }
+        let (file, term) = (asked.file, args[0].clone());
+        let found = steps::possible(spec, &Part { file, term }, free);
+        for plain in found.iter().flatten() {
+            parts_of(&plain.body, waiting);
+        }
+        let kept = (args[0].clone(), found);
+        self.found.insert(Rc::as_ptr(&args[0].kind), kept);
+    }
 }
 
 /// All that `starts`, `steps`, `time` and the definitions of `spec` ask. This adds definitions and
@@ -46,7 +64,12 @@ pub fn find(spec: &mut Spec, starts: &[Plain], steps: &[Plain], time: &Time) -> 
     for plain in starts.iter().chain(steps) {
         parts_of(&plain.body, &mut waiting);
     }
-    of_time(time, &mut waiting);
+    let mut fair = Vec::new();
+    of_time(time, &mut waiting, &mut fair);
+    // These come first, as the others know nothing of `free`.
+    for fair in fair {
+        all.look(spec, &fair.enabled, &fair.free, &mut waiting);
+    }
     for promise in &time.promises {
         let found = steps::plain(spec, &promise.fair.act.action);
         for plain in found.iter().flatten() {
@@ -69,61 +92,55 @@ pub fn find(spec: &mut Spec, starts: &[Plain], steps: &[Plain], time: &Time) -> 
         let mut terms = vec![&term];
         while let Some(term) = terms.pop() {
             terms.extend(term.kind.inside());
-            let TermKind::Op(op, args) = &*term.kind else {
-                continue;
+            // `Free` comes before the `ENABLED` in it, which is then known.
+            let (term, free) = match &*term.kind {
+                TermKind::Free { defs, body } => (body.clone(), &defs[..]),
+                _ => (term.clone(), &[][..]),
             };
-            if op.name != "ENABLED" {
-                continue;
-            }
-            if all.has(&args[0]) || all.found.len() == MAX_COUNT {
-                continue;
-            }
-            let term = args[0].clone();
-            let found = steps::possible(spec, &Part { file, term });
-            for plain in found.iter().flatten() {
-                parts_of(&plain.body, &mut waiting);
-            }
-            let kept = (args[0].clone(), found);
-            all.found.insert(Rc::as_ptr(&args[0].kind), kept);
+            all.look(spec, &Part { file, term }, free, &mut waiting);
         }
     }
 }
 
 /// The sets and conditions around promises and properties are constant, so nothing in them asks.
-fn of_time(time: &Time, waiting: &mut Vec<Part>) {
+fn of_time<'a>(time: &'a Time, waiting: &mut Vec<Part>, fair: &mut Vec<&'a Fair>) {
     for promise in &time.promises {
         waiting.push(promise.fair.enabled.clone());
+        fair.push(&promise.fair);
     }
     for formula in &time.assumed {
-        of_formula(formula, waiting);
+        of_formula(formula, waiting, fair);
     }
     for property in &time.properties {
         match &property.kind {
             Kind::Start(part) | Kind::Always(part) => waiting.push(part.clone()),
             Kind::Steps(act) => waiting.extend([act.action.clone(), act.sub.clone()]),
-            Kind::Time(formula) => of_formula(formula, waiting),
+            Kind::Time(formula) => of_formula(formula, waiting, fair),
         }
     }
 }
 
-fn of_formula(formula: &Formula, waiting: &mut Vec<Part>) {
+fn of_formula<'a>(formula: &'a Formula, waiting: &mut Vec<Part>, fair: &mut Vec<&'a Fair>) {
     match &formula.kind {
         FormulaKind::State(part) => waiting.push(part.clone()),
         FormulaKind::Not(one) | FormulaKind::Always(one) | FormulaKind::Eventually(one) => {
-            of_formula(one, waiting);
+            of_formula(one, waiting, fair);
         }
         FormulaKind::And(all) | FormulaKind::Or(all) => {
-            all.iter().for_each(|one| of_formula(one, waiting));
+            all.iter().for_each(|one| of_formula(one, waiting, fair));
         }
         FormulaKind::Implies(all) | FormulaKind::LeadsTo(all) => {
-            all.iter().for_each(|one| of_formula(one, waiting));
+            all.iter().for_each(|one| of_formula(one, waiting, fair));
         }
-        FormulaKind::If(all) => all.iter().for_each(|one| of_formula(one, waiting)),
-        FormulaKind::Each { body, .. } => of_formula(body, waiting),
+        FormulaKind::If(all) => all.iter().for_each(|one| of_formula(one, waiting, fair)),
+        FormulaKind::Each { body, .. } => of_formula(body, waiting, fair),
         FormulaKind::Often(act) | FormulaKind::AtLast(act) | FormulaKind::Steps(act) => {
             waiting.extend([act.action.clone(), act.sub.clone()]);
         }
-        FormulaKind::Fair(fair) => waiting.push(fair.enabled.clone()),
+        FormulaKind::Fair(one) => {
+            waiting.push(one.enabled.clone());
+            fair.push(one);
+        }
         FormulaKind::Once(_) => {}
     }
 }

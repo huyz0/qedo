@@ -44,8 +44,8 @@ EXTENDS Integers
 VARIABLE x
 Init == x = 0
 Next == x' = 1 - x
-I == INSTANCE A WITH a <- x + 1
-Rule == I!Live
+I(k) == INSTANCE A WITH a <- x + k
+Rule == I(1)!Live
 \* A
 VARIABLE a
 Live == WF_a(a' = 1)
@@ -80,21 +80,6 @@ PROPERTY Rule
 EXTENDS Integers
 VARIABLE x
 Init == x = 0
-I == INSTANCE A WITH a <- x, b <- x + 0
-Spec == Init /\ [][I!Step]_x /\ I!Live
-Rule == <>(x = 1)
-\* A
-EXTENDS Integers
-VARIABLES a, b
-Step == a' = 1 - a /\ b' > 0
-Live == WF_a(Step)
-\* cfg
-SPECIFICATION Spec
-PROPERTY Rule
-=====
-EXTENDS Integers
-VARIABLE x
-Init == x = 0
 A0 == x < 5 /\ x' = x
 A1 == ENABLED A0 /\ ENABLED A0 /\ x' = x
 A2 == ENABLED A1 /\ ENABLED A1 /\ x' = x
@@ -118,8 +103,60 @@ EXTENDS Integers
 VARIABLE x
 Init == x = 0
 Next == x' = 1 - x
-Can(A) == ENABLED A
-Rule == [](Can(Next))
+I == INSTANCE A WITH a <- x
+Rule == [](I!Can(x))
+\* A
+VARIABLE a
+Can(w) == ENABLED (a' = 1 /\ w' = w)
+\* cfg
+INIT Init
+NEXT Next
+PROPERTY Rule
+=====
+EXTENDS Integers
+VARIABLE x
+Init == x = 0
+Next == x' = 1 - x
+I == INSTANCE A WITH a <- x
+Rule == I!Fair(x' = 1 - x)
+\* A
+VARIABLE a
+Fair(X) == WF_a(a' = 1 /\ X)
+\* cfg
+INIT Init
+NEXT Next
+PROPERTY Rule
+=====
+EXTENDS Integers
+VARIABLE x
+Init == x = 0
+Next == x' = 1 - x
+Can(w) == ENABLED (w' = 1)
+Use(F(_)) == F(x)
+Rule == [](Use(Can))
+\* cfg
+INIT Init
+NEXT Next
+PROPERTY Rule
+=====
+EXTENDS Integers
+VARIABLE x
+Init == x = 0
+Next == x' = 1 - x
+Use(F(_)) == F(x)
+Rule == [](Use(LAMBDA w : ENABLED (w' = 1)))
+\* cfg
+INIT Init
+NEXT Next
+PROPERTY Rule
+=====
+EXTENDS Integers
+VARIABLE x
+Init == x = 0
+Next == x' = 1 - x
+RECURSIVE Can(_, _)
+Can(w, k) == IF k = 0 THEN ENABLED (w' = 1) ELSE Can(w, k - 1)
+Rule == [](Can(x, 1))
 \* cfg
 INIT Init
 NEXT Next
