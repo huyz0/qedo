@@ -53,6 +53,7 @@ An option comes after `check`: `qedo check --time-limit 10m cookie-jar.qed`.
 | `--json`                               | prints the answer [for a program](#json-and-pictures) instead of a person, for one file                                                                                                                                                                                                                                                                 |
 | `--model NAME`, `--exclude-model NAME` | chooses by name, if one file has several models. `"Jar*"` means every name that begins with Jar.                                                                                                                                                                                                                                                        |
 | `--all`                                | checks all models in the file, each by itself. Without it or `--model`, a `.qed` file is read as one model.                                                                                                                                                                                                                                             |
+| `--rules-of old.qed`                   | checks the [rules of an older version](#rules-of) of the model instead of its own, as far as they are different now                                                                                                                                                                                                                                     |
 
 ### How a script can tell {#exit-codes}
 
@@ -812,6 +813,79 @@ refines "patterns/lock" where:
 
 Each line with `means` explains a word of the simple model in the words of this one. [Refinement](generated/refinement.md) goes through it slowly, and [Patterns](generated/patterns.md) lists the ready-made models.
 
+## Did a change make a rule weaker? `--rules-of` {#rules-of}
+
+A change to a model can also change its rules. Then every rule can hold only because one of them asks for less than before. Give Qedo the version from before the change, and it checks the old rules on the new model:
+
+```sh
+git show main:cookie-jar.qed > old.qed
+qedo check --rules-of old.qed cookie-jar.qed
+```
+
+If the model [uses other files](language/modules.md), also those must be the old ones. Then get the whole folder as it was: `git worktree add ../before main`, and give Qedo `--rules-of ../before/cookie-jar.qed`.
+
+Say that this was the old version:
+
+```qedo title="old.qed"
+model "Cookie jar"
+
+const LIMIT = 3
+var jar: 0..5 = 0
+
+action Bake:
+    when jar < 3
+    jar += 1
+
+action Eat:
+    when jar > 0
+    jar -= 1
+
+expect "never too full": always jar <= LIMIT
+```
+
+Then somebody lets `Bake` go on until there are 5 cookies. The rule doesn’t hold any more, so they change `LIMIT` too:
+
+```qedo title="cookie-jar.qed"
+model "Cookie jar"
+
+const LIMIT = 5
+var jar: 0..5 = 0
+
+action Bake:
+    when jar < 5
+    jar += 1
+
+action Eat:
+    when jar > 0
+    jar -= 1
+
+expect "never too full": always jar <= LIMIT
+```
+
+`qedo check` finds nothing wrong with that. With `--rules-of`, it says:
+
+```text
+Rules of old.qed that the model does not have as they were:
+  "never too full": something that it uses is defined in another way now
+
+Checking "Cookie jar"
+  ✗ "never too full" fails after 4 steps:
+    0. initial state: jar = 0
+    1. Bake: jar = 1
+    2. Bake: jar = 2
+    3. Bake: jar = 3
+    4. Bake: jar = 4
+```
+
+That doesn’t say who is right. Maybe there is a bigger jar now. But somebody should have decided so.
+
+- Qedo checks a rule if it is gone, if it says something else, or if a `def` or `const` that it uses is different. That goes for each `expect`, `scenario` and `monitor`. A new name or a new comment for a rule changes nothing. The model’s own rules are not checked again.
+- What happens is up to the new model: its variables, types, actors, actions and channels, and what it promises and leaves out. That includes each `const` that they use, or that `check:` tries several values of, because it says how big the model is. All that is taken from the old version is the rule, with each `def`, and each `const` that only rules use.
+- A rule can be about something that is not there any more, or that means something else now. Then a line below it says `not checked` and why. That is not a failure. `refines` is never checked again, only listed if it is different.
+- If the versions differ in `assume`, `fair`, `done when` or `check:`, or in a `def` behind one of these, lines that start with `Also` say so. A rule can also hold because of those.
+
+The [exit code](#exit-codes) is the one for a model with the old rules, so it is also 1 if nobody can go on. If there was nothing to check, it is 0.
+
 ## Answers for programs, and pictures {#json-and-pictures}
 
 `qedo check --json cookie-jar.qed` prints the answer as **JSON**, a form that programs can read easily. Below `models`, there is one entry for each size. These are the parts that you will need most:
@@ -828,6 +902,9 @@ Each line with `means` explains a word of the simple model in the words of this 
 | `check.graph`             | all states and steps, if there are at most 64 states and no orders were skipped. Each step of a story says `at` which of them it is, counted from 0          |
 | `check.error`             | why the model could not start                                                                                                                                |
 | `errors`, beside `models` | the mistakes in the text of the model. Then there are no models.                                                                                             |
+| `olderRules`, `premises`  | beside `models`, with [`--rules-of`](#rules-of): the old rules that are different, and other changes                                                         |
+
+Each of the `olderRules` has a `name`, its old `text`, its `place` in the older version, and `now`: `removed`, `reworded`, or `redefined` if something that it uses is different. `notChecked` is why Qedo couldn’t check it, or `null`. If there is nothing to check, `models` is empty. If a `monitor` stops with an error, it gets entries of its own there, so that the other rules are still checked. Each of the `premises` has a `text`, a `place` and `now`: `removed`, `added` or `redefined`.
 
 To get a picture, open the model in [Studio](generated/studio-guide.md). To save one as a file, use the program `qedo-render` in the Qedo repository:
 

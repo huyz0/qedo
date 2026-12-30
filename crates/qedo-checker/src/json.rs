@@ -15,6 +15,7 @@ use crate::report::{describe_step, Report, StateGraph};
 use crate::ty::Beyond;
 use crate::value::{Names, Value};
 use qedo_core::ast::{Expr, ExprKind, ItemKind, ViewItem};
+use qedo_core::older::{Asked, Change, Now, Piece};
 use qedo_core::LineIndex;
 use std::fmt::Write as _;
 
@@ -23,15 +24,26 @@ pub const VERSION: u32 = 1;
 
 /// The whole document for the reports of one source file.
 pub fn document(src: &str, reports: &[Report]) -> String {
-    render_document(src, reports, false)
+    render_document(src, reports, None, false)
+}
+
+/// [`document`] for the rules of an older version ([`crate::check_older`]),
+/// with what became of each.
+pub fn older_document(src: &str, reports: &[Report], asked: &Asked) -> String {
+    render_document(src, reports, Some(asked), false)
 }
 
 /// Browser editor variant with source ranges, leaving the versioned export unchanged.
 pub fn editor_document(src: &str, reports: &[Report]) -> String {
-    render_document(src, reports, true)
+    render_document(src, reports, None, true)
 }
 
-fn render_document(src: &str, reports: &[Report], positions: bool) -> String {
+fn render_document(
+    src: &str,
+    reports: &[Report],
+    asked: Option<&Asked>,
+    positions: bool,
+) -> String {
     let lines = LineIndex::new(src);
     let view = view_hints(src);
     let mut w = W::default();
@@ -44,12 +56,58 @@ fn render_document(src: &str, reports: &[Report], positions: bool) -> String {
         // Sets of all maps that this makes go with the copy.
         let r = &r.clone();
         w.item();
-        model(&mut w, src, &lines, r, &view, positions);
+        model(&mut w, src, &lines, r, &view, positions, asked.is_none());
     }
     w.close(']');
+    if let Some(asked) = asked {
+        older(&mut w, asked);
+    }
     w.close('}');
     w.out.push('\n');
     w.out
+}
+
+fn older(w: &mut W, asked: &Asked) {
+    let piece = |w: &mut W, piece: &Piece| {
+        w.key("place");
+        w.opt_str(piece.place.as_deref());
+        w.key("text");
+        w.str(&piece.text);
+    };
+    w.key("olderRules");
+    w.open('[');
+    for rule in &asked.rules {
+        w.item();
+        w.open('{');
+        w.key("name");
+        w.str(&rule.name);
+        piece(w, &rule.piece);
+        w.key("now");
+        w.str(match rule.now {
+            Now::Removed => "removed",
+            Now::Reworded => "reworded",
+            Now::Redefined => "redefined",
+        });
+        w.key("notChecked");
+        w.opt_str(rule.why_not.as_deref());
+        w.close('}');
+    }
+    w.close(']');
+    w.key("premises");
+    w.open('[');
+    for premise in &asked.premises {
+        w.item();
+        w.open('{');
+        piece(w, &premise.piece);
+        w.key("now");
+        w.str(match premise.now {
+            Change::Removed => "removed",
+            Change::Added => "added",
+            Change::Redefined => "redefined",
+        });
+        w.close('}');
+    }
+    w.close(']');
 }
 
 /// The document for a model that did not compile: its diagnostics.
@@ -303,7 +361,15 @@ fn line(src: &str, lines: &LineIndex, offset: u32) -> usize {
     lines.line_col(src, offset).0
 }
 
-fn model(w: &mut W, src: &str, lines: &LineIndex, r: &Report, view: &[Hint], positions: bool) {
+fn model(
+    w: &mut W,
+    src: &str,
+    lines: &LineIndex,
+    r: &Report,
+    view: &[Hint],
+    positions: bool,
+    own_rules: bool,
+) {
     let m = &r.model;
     w.open('{');
     w.key("name");
@@ -389,7 +455,11 @@ fn model(w: &mut W, src: &str, lines: &LineIndex, r: &Report, view: &[Hint], pos
             position(w, src, lines, p.span);
         } else {
             w.key("line");
-            w.num(line(src, lines, p.span.start));
+            match own_rules {
+                true => w.num(line(src, lines, p.span.start)),
+                // It is in another file: `olderRules` says where.
+                false => w.raw("null"),
+            }
         }
         w.close('}');
     }

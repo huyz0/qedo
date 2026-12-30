@@ -28,6 +28,7 @@ pub struct Source {
     pub path: String,
     base: u32,
     text: String,
+    lines: LineIndex,
     /// Where the model names it.
     at: Span,
 }
@@ -36,6 +37,7 @@ pub struct Source {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Sources {
     own: String,
+    lines: LineIndex,
     files: Vec<Source>,
     /// Whether the text was put together from annotations in code, so that
     /// the lines of it are not those of any file.
@@ -47,6 +49,7 @@ impl Sources {
     pub fn new(src: &str, model: &Model) -> Sources {
         Sources {
             own: src.to_owned(),
+            lines: LineIndex::new(src),
             files: model.files.clone(),
             made: false,
         }
@@ -56,13 +59,14 @@ impl Sources {
     /// place, if it has one: `line 3`, or `lock.qed, line 3`.
     pub fn read(&self, span: Span) -> Option<(&str, Option<String>)> {
         let file = self.files.iter().rev().find(|f| f.base <= span.start);
-        let (text, base) = file.map_or((&self.own, 0), |f| (&f.text, f.base));
+        let own = (&self.own, &self.lines, 0);
+        let (text, lines, base) = file.map_or(own, |f| (&f.text, &f.lines, f.base));
         let start = span.start - base;
         let part = text.get(start as usize..span.end.checked_sub(base)? as usize)?;
         if part.trim().is_empty() {
             return None;
         }
-        let (line, _) = LineIndex::new(text).line_col(text, start);
+        let (line, _) = lines.line_col(text, start);
         let place = match file {
             Some(file) => Some(format!("{}, line {line}", file.path)),
             None if self.made => None,
@@ -81,8 +85,7 @@ impl Model {
         let Some(first) = file(span) else {
             return (span, None);
         };
-        let lines = LineIndex::new(&first.text);
-        let (line, _) = lines.line_col(&first.text, span.start - first.base);
+        let (line, _) = first.lines.line_col(&first.text, span.start - first.base);
         let mut at = first.at;
         while let Some(outer) = file(at) {
             at = outer.at;
@@ -162,7 +165,7 @@ pub fn expand(model: &mut Model, end: usize, load: Option<Load>) -> Vec<Diagnost
 
 /// What a name of a file declares.
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Kind {
+pub(crate) enum Kind {
     Const,
     /// A value of an enum or union, which patterns can match.
     Value,
@@ -189,10 +192,10 @@ impl Kind {
     }
 }
 
-type Kinds = BTreeMap<String, Kind>;
+pub(crate) type Kinds = BTreeMap<String, Kind>;
 
 /// The name that an item declares, if it can be used elsewhere.
-fn declares(item: &mut ItemKind) -> Option<(&mut Ident, Kind)> {
+pub(crate) fn declares(item: &mut ItemKind) -> Option<(&mut Ident, Kind)> {
     Some(match item {
         ItemKind::Const { name, .. } => (name, Kind::Const),
         ItemKind::Type { name, .. } => (name, Kind::Type),
@@ -206,7 +209,7 @@ fn declares(item: &mut ItemKind) -> Option<(&mut Ident, Kind)> {
 }
 
 /// Every name that a file declares.
-fn kinds(items: &mut [Item]) -> Kinds {
+pub(crate) fn kinds(items: &mut [Item]) -> Kinds {
     let mut all = Kinds::new();
     let mut names = vec![];
     for item in items {
@@ -233,7 +236,7 @@ fn kinds(items: &mut [Item]) -> Kinds {
 
 /// The values that a file declares, with the name of the type or constant that
 /// declares each. A constant declares only names that nothing else does.
-fn value_sources(items: &mut [Item]) -> BTreeMap<String, String> {
+pub(crate) fn value_sources(items: &mut [Item]) -> BTreeMap<String, String> {
     let mut all = BTreeMap::new();
     for item in items.iter_mut() {
         if let ItemKind::Type {
@@ -488,6 +491,7 @@ impl Linker<'_> {
         self.files.push(Source {
             path: path.clone(),
             base,
+            lines: LineIndex::new(&text),
             text,
             at,
         });
@@ -767,6 +771,80 @@ impl Linker<'_> {
     }
 }
 
+/// What `item` uses of the `known` names of its model, and `.x` for each `p.x`
+/// in it. Each name gets the one that `map` has for it.
+pub(crate) fn meet(
+    item: &mut ItemKind,
+    known: &Kinds,
+    map: &BTreeMap<String, String>,
+) -> BTreeSet<String> {
+    let aliases = BTreeSet::new();
+    let rename = Rename {
+        map,
+        inside: known,
+        module: None,
+    };
+    let mut names = Names::new(&aliases, Some(rename));
+    names.item(item);
+    names.met
+}
+
+/// The variables of the actors and the fields of the records and messages, each
+/// as `.x`.
+pub(crate) fn parts(items: &[Item]) -> BTreeSet<String> {
+    let of_type = |fields: &[Field]| fields.iter().map(|f| f.name.name.clone()).collect();
+    let names = items.iter().flat_map(|item| -> Vec<String> {
+        match &item.kind {
+            ItemKind::Actor(a) => own_names(&a.items).into_keys().collect(),
+            ItemKind::Type { def, .. } => match def {
+                TypeDef::Record(fields) => of_type(fields),
+                TypeDef::Union(variants) => {
+                    let fields = variants.iter().flat_map(|v| v.fields.clone());
+                    of_type(&fields.collect::<Vec<_>>())
+                }
+                TypeDef::Alias(_) => vec![],
+            },
+            _ => vec![],
+        }
+    });
+    names.map(|name| format!(".{name}")).collect()
+}
+
+/// Reads an older version of a model, called `path`, whose spans start after
+/// everything in `model`. Its `refines` stay.
+pub(crate) fn read_beside(
+    model: &Model,
+    end: usize,
+    path: &str,
+    text: &str,
+    load: Option<Load>,
+) -> crate::ParseResult {
+    let last = |f: &Source| f.base as usize + f.text.len();
+    let base = model.files.last().map_or(end, last) + 1;
+    let padded = "\n".repeat(base) + text;
+    let mut parsed = crate::parse(&padded);
+    let errors = match parsed.has_errors() {
+        true => vec![],
+        false => expand(&mut parsed.model, padded.len(), load),
+    };
+    parsed.diagnostics.extend(errors);
+    let own = Source {
+        path: path.into(),
+        base: base as u32,
+        text: text.into(),
+        lines: LineIndex::new(text),
+        at: Span::default(),
+    };
+    for file in &mut parsed.model.files {
+        file.path = join(path, &file.path);
+    }
+    parsed.model.files.insert(0, own);
+    for problem in &mut parsed.diagnostics {
+        *problem = parsed.model.place(problem.clone());
+    }
+    parsed
+}
+
 /// Notes for each `refines` in the file at `path` where it is, and what it can
 /// say something about.
 fn place_refines(items: &mut [Item], path: &str) {
@@ -962,6 +1040,8 @@ struct Names<'n> {
     uses: Option<&'n mut Uses>,
     /// Names of modules in patterns, and whether they are matched.
     dotted: Vec<(Ident, bool)>,
+    /// The declarations around it that it uses, and `.x` for each `p.x`.
+    met: BTreeSet<String>,
     errors: Vec<Diagnostic>,
 }
 
@@ -978,6 +1058,7 @@ impl<'n> Names<'n> {
             copy: None,
             uses: None,
             dotted: vec![],
+            met: BTreeSet::new(),
             errors: vec![],
         }
     }
@@ -1007,7 +1088,12 @@ impl<'n> Names<'n> {
     }
 
     /// The name in the model of what is not an actor's or monitor's own.
-    fn outside(&self, n: &mut Ident) {
+    fn outside(&mut self, n: &mut Ident) {
+        self.met.insert(n.name.clone());
+        self.renamed(n);
+    }
+
+    fn renamed(&self, n: &mut Ident) {
         let Some(rename) = self.rename else { return };
         if let Some(new) = rename.map.get(&n.name) {
             n.name.clone_from(new);
@@ -1025,7 +1111,7 @@ impl<'n> Names<'n> {
             return;
         }
         let name = n.name.clone();
-        self.outside(n);
+        self.renamed(n);
         self.apart(&name, n);
         self.scope.push((name, n.name.clone(), compared));
     }
@@ -1072,7 +1158,8 @@ impl<'n> Names<'n> {
         if n.name == "me" || n.name == "_" || self.owned(n) {
             return;
         }
-        if !self.local(n) {
+        let local = self.local(n);
+        if !local {
             self.uses(|uses| {
                 uses.values.insert(n.name.clone());
             });
@@ -1082,7 +1169,11 @@ impl<'n> Names<'n> {
             }
         }
         let old = n.name.clone();
-        self.outside(n);
+        if local {
+            self.renamed(n);
+        } else {
+            self.outside(n);
+        }
         self.apart(&old, n);
     }
 
@@ -1512,7 +1603,8 @@ impl<'n> Names<'n> {
                 }
                 self.event(rhs);
             }
-            ExprKind::Field { base, .. } => {
+            ExprKind::Field { base, field } => {
+                self.met.insert(format!(".{}", field.name));
                 self.who(base);
                 self.join(e);
             }
@@ -1659,7 +1751,8 @@ impl<'n> Names<'n> {
     fn expr(&mut self, e: &mut Expr) {
         match &mut e.kind {
             ExprKind::Name(n) => self.name(n),
-            ExprKind::Field { base, .. } => {
+            ExprKind::Field { base, field } => {
+                self.met.insert(format!(".{}", field.name));
                 self.expr(base);
                 self.join(e);
             }

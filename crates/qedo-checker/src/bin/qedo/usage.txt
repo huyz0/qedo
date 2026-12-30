@@ -1,7 +1,7 @@
 usage: qedo check [--json] [--workers N] [--time-limit T] [--progress]
                    [--max-states N] [--max-depth N] [--no-symmetry]
                    [--skip-orders] [--disk DIR [--resume] [--checkpoint-every T]]
-                   [--simulate [--runs N] [--seed N]] <model>...
+                   [--simulate [--runs N] [--seed N]] [--rules-of OLD.qed] <model>...
                    [--all | --model PATTERN ...] [--exclude-model PATTERN ...]
        qedo models <source>... [--json] [--model PATTERN ...] [--exclude-model PATTERN ...]
        qedo schedules <model> [--model NAME] --action <Actor.action> [--points N] [--max N] [--sample N --seed S | --replay <ids>]

@@ -51,6 +51,7 @@ Give it several files to check them one after another. These options help when a
 | steps rarely affect each other | `--skip-orders`          | Does not try orders that make no difference.                                           |
 | it runs out of memory          | `--disk states/`         | Keeps its work in a folder on the disk. Not on Windows.                                |
 | the model is far too big       | `--simulate --runs 1000` | Follows random runs. This can find bugs, but it proves nothing.                        |
+| the rules changed too          | `--rules-of old.qed`     | Checks [the rules of the older version](checking.md#rules-of).                         |
 | a script reads the result      | `--json`                 | Prints JSON, for one file at a time.                                                   |
 
 If a check is slow, first make the model smaller. Two or three workers are often enough to show a bug. [Checking models](checking.md) lists every option, explains the results and helps with common mistakes.

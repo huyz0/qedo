@@ -177,6 +177,11 @@ pub fn compile_unplaced(src: &str, model: &ast::Model) -> Result<Vec<Model>, Vec
     Ok(models)
 }
 
+/// What is wrong with a model, where it is in the text of each file.
+pub(crate) fn mistakes(src: &str, model: &ast::Model) -> Vec<Diagnostic> {
+    compile_all(src, model).err().unwrap_or_default()
+}
+
 fn compile_all(src: &str, model: &ast::Model) -> Result<Vec<Model>, Vec<Diagnostic>> {
     // Without the module every use of its names would be an error too.
     let missing: Vec<_> = model
