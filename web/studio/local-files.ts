@@ -1,4 +1,3 @@
-import { tla } from "./site.ts";
 import type { TlaFile } from "./tla-files.ts";
 // File handles are scoped to this page. Never persist paths, permissions or sources.
 interface PickerOptions {
@@ -29,14 +28,12 @@ const types = [
   { description: "Qedo specification", accept: { "text/plain": [".qed"] } },
 ];
 /** What Studio opens, besides what it writes. */
-const readable = tla
-  ? [
-      {
-        description: "Qedo and TLA+",
-        accept: { "text/plain": [".qed", ".tla", ".cfg"] },
-      },
-    ]
-  : types;
+const readable = [
+  {
+    description: "Qedo and TLA+",
+    accept: { "text/plain": [".qed", ".tla", ".cfg"] },
+  },
+];
 /** The endings of the files that Studio opens. */
 export const endings = readable.flatMap((t) => t.accept["text/plain"]);
 export interface LocalFile {
@@ -72,7 +69,7 @@ async function readTla(file: File): Promise<TlaFile> {
       : { file: name, error: "this is not a UTF-8 text file" };
   }
 }
-const isTla = (name: string) => tla && /\.(tla|cfg)$/i.test(name);
+const isTla = (name: string) => /\.(tla|cfg)$/i.test(name);
 /** A file that was moved, or that the reader may not open. */
 const unreachable = (file: string): TlaFile => ({
   file,

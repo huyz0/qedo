@@ -143,6 +143,13 @@ fn files_that_are_no_text_are_named() {
     let messages = folder.fails("Bank.tla --modules shared");
     let expected = "ERROR cannot read shared/Money.tla: it is not UTF-8. Save it in that form\n";
     assert_eq!(messages, expected);
+    for name in ["Bank.cfg", "Bank.tla"] {
+        folder.write(name, b"\xff\xfe");
+        let messages = folder.fails("Bank.tla");
+        let expected = format!("ERROR cannot read {name}: it is not UTF-8");
+        assert!(messages.starts_with(&expected), "{messages}");
+        folder.write("Bank.cfg", CONFIG);
+    }
 }
 
 /// A slip must not write over the model for TLC.

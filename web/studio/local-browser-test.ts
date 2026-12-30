@@ -111,7 +111,7 @@ await withServer(answer, (upstream) =>
       await account.getByText("does not accept the sign-in of gh").waitFor();
       signIn = { output: "secret" };
       await open("a/b");
-      await status.getByText("1 model in a/b").waitFor();
+      await status.getByText("2 models in a/b").waitFor();
       await account.getByText("Signed in as mira with gh.").waitFor();
       await open("a/b@gone");
       await status.getByText("no branch, tag or commit gone").waitFor();
@@ -169,18 +169,18 @@ await withServer(answer, (upstream) =>
       await page.evaluate(() => {
         location.hash = "#repo=a%2Fb";
       });
-      await status.getByText("1 model in a/b").waitFor();
+      await status.getByText("2 models in a/b").waitFor();
       await account.getByText("Signed in as mira").waitFor();
       slow = 0;
       // A file that was in the list is not simply missing.
       trouble = new Refusal(404, "");
-      await page.locator("#repoList button").last().click();
+      await page.locator("#repoList button").getByText("bank.qed").click();
       await status.getByText("GitHub does not show bank.qed to you").waitFor();
       trouble = new Refusal(
         403,
         "Approve at https://github.com/orgs/x/sso?a=B",
       );
-      await page.locator("#repoList button").last().click();
+      await page.locator("#repoList button").getByText("bank.qed").click();
       await status.getByText("Approve at").waitFor();
       assert.match((await link.getAttribute("href")) ?? "", /a=B$/);
       await page.keyboard.press("Escape");
@@ -188,7 +188,7 @@ await withServer(answer, (upstream) =>
       // Bitbucket has the same dialog, with a sign-in of its own.
       trouble = undefined;
       await page.click("#openRepo");
-      await status.getByText("1 model in a/b").waitFor();
+      await status.getByText("2 models in a/b").waitFor();
       await page
         .getByRole("button", { name: "Bitbucket", exact: true })
         .click();
@@ -202,7 +202,7 @@ await withServer(answer, (upstream) =>
       await account.getByText("Signed in as Mira K with twg.").waitFor();
       problems.length = 0;
       await open("https://github.com/a/b");
-      await status.getByText("1 model in a/b").waitFor();
+      await status.getByText("2 models in a/b").waitFor();
       await account.getByText("Signed in as mira with gh.").waitFor();
       await open("https://bitbucket.org/a/b/src/feature%2Fx/bank.qed");
       // GitHub has the same file, which is open already.
@@ -219,7 +219,7 @@ await withServer(answer, (upstream) =>
       assert.deepEqual(problems, []);
       // A short address keeps its site when the dialog opens again.
       await page.click("#openRepo");
-      await status.getByText("1 model in a/b").waitFor();
+      await status.getByText("2 models in a/b").waitFor();
       assert.equal(
         await page.locator("#repoHost [aria-pressed=true]").textContent(),
         "Bitbucket",
@@ -227,31 +227,21 @@ await withServer(answer, (upstream) =>
       await page.keyboard.press("Escape");
 
       // A linked TLA+ model takes the dialog over from the repository.
-      const importing = await serve(
-        html.replace("<html ", "<html data-tla "),
-        0,
-        api,
-      );
-      try {
-        const other = await browser.newPage();
-        other.setDefaultTimeout(10_000);
-        const failures: string[] = [];
-        other.on("pageerror", (error) => failures.push(error.message));
-        await other.goto(importing.address);
-        await other.evaluate(() => {
-          location.hash = "#repo=a/b&model=MC.cfg";
-        });
-        await other
-          .locator("#tlaStatus")
-          .getByText("Studio cannot import this model.")
-          .waitFor();
-        assert.equal(await other.inputValue("#tlaModule"), "MC");
-        assert.deepEqual(failures, []);
-        await other.close();
-      } finally {
-        importing.server.closeAllConnections();
-        importing.server.close();
-      }
+      const other = await browser.newPage();
+      other.setDefaultTimeout(10_000);
+      const failures: string[] = [];
+      other.on("pageerror", (error) => failures.push(error.message));
+      await other.goto(address);
+      await other.evaluate(() => {
+        location.hash = "#repo=a/b&model=MC.cfg";
+      });
+      await other
+        .locator("#tlaStatus")
+        .getByText("Studio cannot import this model.")
+        .waitFor();
+      assert.equal(await other.inputValue("#tlaModule"), "MC");
+      assert.deepEqual(failures, []);
+      await other.close();
 
       server.closeAllConnections();
       await new Promise((done) => server.close(done));

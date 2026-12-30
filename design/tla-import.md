@@ -7,6 +7,7 @@ qedo import --tla Jar.tla --out jar.qed
 qedo check jar.qed
 ```
 
+You can also open the files in [Studio](../web/studio/README.md#open-a-tla-model).
 You need no Java and no other tool. The new model is ordinary Qedo: you can
 read it, change it and check it. The TLA+ files stay as they are.
 
