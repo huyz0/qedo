@@ -252,6 +252,7 @@ export const lists = [
   "Reading results",
   "Proofs for every size",
   "A second opinion from TLC",
+  "Models in TLA+",
   "Following a simpler model",
   "Common model errors",
   "Keeping the state space small",

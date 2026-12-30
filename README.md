@@ -121,7 +121,8 @@ sagas and other common designs to check against. To build a model from other
 files, write [`use "lock.qed" as Lock`](design/modules.md).
 
 To get a second opinion from TLC or carry on in TLA+, write the model as a
-TLA+ module with [`qedo export --tla`](design/tla-export.md).
+TLA+ module with [`qedo export --tla`](design/tla-export.md). To bring a TLA+
+model to Qedo, use [`qedo import --tla`](design/tla-import.md).
 
 Libraries for writing the events and running the generated tests plug into
 each language's usual logging: [Rust](crates/qedo-trace) (`tracing`),

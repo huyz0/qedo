@@ -8,7 +8,8 @@ cd tla && java -cp tla2tools.jar tlc2.TLC -config lock_2.cfg lock_2.tla
 ```
 
 Use it to get a second opinion from another checker, or to carry on in TLA+
-when a model needs something that Qedo does not have.
+when a model needs something that Qedo does not have. The other way is
+[Import from TLA+](tla-import.md).
 
 ## What you get
 

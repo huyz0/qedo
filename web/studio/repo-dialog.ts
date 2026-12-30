@@ -13,7 +13,7 @@ import {
 } from "./github.ts";
 import type * as T from "./types.ts";
 import { elementOf } from "./guards.ts";
-import { local, privateAdvice, tla } from "./site.ts";
+import { local, privateAdvice } from "./site.ts";
 import { isTla, type TlaFile } from "./tla-files.ts";
 import { readModel, tlaModels } from "./tla-repo.ts";
 
@@ -164,7 +164,7 @@ export function installRepos({
         if (active.signal.aborted) return;
         last = repo;
         const wanted = model ?? path;
-        if (/\.qed$/i.test(wanted) || (tla && isTla(wanted)))
+        if (/\.qed$/i.test(wanted) || isTla(wanted))
           await choose(repo, wanted, active.signal);
         else list(repo, wanted);
       } catch (error) {
@@ -210,7 +210,7 @@ export function installRepos({
     }
 
     function list(repo: Repo, folder: string) {
-      const folders = modelFolders(repo, tla ? tlaModels(repo) : []);
+      const folders = modelFolders(repo, tlaModels(repo));
       const total = folders.reduce((n, [, paths]) => n + paths.length, 0);
       const name = repo.owner + "/" + repo.name;
       const version =
@@ -224,14 +224,7 @@ export function installRepos({
         : "";
       if (!total) {
         report(
-          "No " +
-            (tla ? "Qedo or TLA+ models" : ".qed files") +
-            " in " +
-            name +
-            " (" +
-            version +
-            ")." +
-            partial,
+          "No Qedo or TLA+ models in " + name + " (" + version + ")." + partial,
         );
         return;
       }

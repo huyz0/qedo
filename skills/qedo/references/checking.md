@@ -13,6 +13,7 @@
 | `qedo induct --try 'expect "name": …' a.qed` | the same, together with a helper rule that is not in the file (`--try` once for each rule) | as above, for the rules of the model only |
 | `qedo induct --steps 8 a.qed` | looks for a run of at most 8 steps that breaks a rule, also with large numbers (downloads Z3 the first time) | 1 found one, 3 none, 2 not decided |
 | `qedo export --tla a.qed [--out DIR]` | writes the model for TLA+'s checker, TLC | 0, 2 the model has a mistake or a step without a translation |
+| `qedo import --tla A.tla [--config A.cfg] [--modules DIR] [--out a.qed]` | writes a TLA+ model as a model for Qedo | 0, 2 a mistake, or something that Qedo cannot import |
 | `qedo verify …`, `qedo tests …` | check real code against the model | see conformance.md |
 
 Options of `qedo check`:
@@ -62,6 +63,10 @@ Checking "Two transfers"
 ## A second opinion from TLC
 
 `qedo export --tla model.qed --out tla` writes `model.tla`, a `model.cfg` with the rules that must hold, and one `model_<rule>.cfg` for each `possible` rule and scenario. A sweep gives one numbered module for each combination. Run TLC with `java -cp tla2tools.jar tlc2.TLC -config model.cfg model.tla`. For a `possible` rule, TLC must report its invariant as violated: that run shows how it happens. `always possible`, `next` and `until` cannot be said in TLA+: such rules are left out, with a line `LEFT OUT` for each. TLC may count more states, because the module remembers the last step for rules that ask about it, and because TLC does not follow `symmetry auto` or `skip orders on`.
+
+## Models in TLA+
+
+`qedo import --tla Bank.tla --out bank.qed` writes a TLA+ model as a model for Qedo, with the settings in `Bank.cfg` next to it (or `--config other.cfg`). Modules are read from the same folder and from those that `--modules DIR` names. Standard modules and most of the community modules need no file. Text that is put together (outside `Print` and `Assert`), `TLCGet`, `RandomElement` and sets without end whose values are all needed cannot be imported: the message says why and where. Without `SYMMETRY`, TLC can count more states than Qedo; compare with `symmetry off`. In the `.cfg` file, `Nat <- SmallNat` puts a smaller set in place of `Nat`.
 
 ## Following a simpler model
 

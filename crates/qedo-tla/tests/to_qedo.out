@@ -794,7 +794,7 @@ M.tla: error: Qedo has no values for what this may be
   |
 5 | Init == x = ("ab" \o "c")
   |              ^^^^^^^^^^^
-  = help: text that is put together, `ToString`, `TLCGet`, `IOEnv` and the like cannot be imported
+  = help: text that is put together, `ToString`, `TLCGet`, `IOEnv` and the like cannot be imported. Look at `\o` in line 5 of `M.tla`
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S
@@ -2621,7 +2621,7 @@ M.tla: error: Qedo has no values for what this may be
   |
 5 | Init == x = ({1, ToString(1)})
   |               ^
-  = help: text that is put together, `ToString`, `TLCGet`, `IOEnv` and the like cannot be imported
+  = help: text that is put together, `ToString`, `TLCGet`, `IOEnv` and the like cannot be imported. Look at `ToString` in line 5 of `M.tla`
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S

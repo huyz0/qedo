@@ -11,4 +11,5 @@ repository.workspace = true
 qedo-core.workspace = true
 
 [dev-dependencies]
-qedo-checker.workspace = true
+# Without a version, since `qedo-checker` needs this crate to be published first.
+qedo-checker = { path = "../qedo-checker" }

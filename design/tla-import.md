@@ -1,0 +1,192 @@
+# Import from TLA+
+
+`qedo import --tla` turns a TLA+ model into a model for Qedo:
+
+```sh
+qedo import --tla Jar.tla --out jar.qed
+qedo check jar.qed
+```
+
+You can also open the files in [Studio](../web/studio/README.md#open-a-tla-model).
+You need no Java and no other tool. The new model is ordinary Qedo: you can
+read it, change it and check it. The TLA+ files stay as they are.
+
+## What it reads
+
+| Option | What it does |
+| --- | --- |
+| `Jar.tla` | the module to import. Modules that it uses are read from the same folder |
+| `--config small.cfg` | the settings for TLC, the checker of TLA+. Without this option, Qedo reads `Jar.cfg` |
+| `--modules DIR` | another folder with modules. You can give the option several times |
+| `--out jar.qed` | the file to write. Without this option, Qedo prints the model |
+
+The command ends with exit code 2 if it cannot import the model. Then it says
+why, with the place in your file. It never leaves out a rule or a step without
+a word.
+
+For PlusCal, run the translator of TLA+ first. Qedo reads the module that it
+writes.
+
+## What you get
+
+Here is a small model in TLA+. Two kids take cookies from a jar:
+
+```text title="Jar.tla"
+---- MODULE Jar ----
+EXTENDS Naturals, FiniteSets
+CONSTANT Kids, Size
+VARIABLES jar, full
+
+vars == <<jar, full>>
+
+Init == jar = Size /\ full = {}
+Take(k) == /\ jar > 0
+           /\ k \notin full
+           /\ jar' = jar - 1
+           /\ full' = full \cup {k}
+Next == \E k \in Kids : Take(k)
+Spec == Init /\ [][Next]_vars /\ WF_vars(Next)
+
+NoneLost == jar + Cardinality(full) = Size
+AllFed == <>(full = Kids)
+====
+```
+
+```text title="Jar.cfg"
+CONSTANTS
+    Kids = {ana, ben}
+    Size = 3
+SPECIFICATION Spec
+INVARIANT NoneLost
+PROPERTY AllFed
+CHECK_DEADLOCK FALSE
+```
+
+This is what Qedo writes:
+
+```qedo
+model "Jar"
+
+const Size = 3
+type Kids = ana | ben
+
+var jar: int = Size
+var full: set of Kids = {}
+
+action Take(k: Kids):
+    when jar > 0
+    when k not in full
+    jar -= 1
+    full = full | {k}
+
+fair: Take
+
+expect "NoneLost": always jar + len(full) == Size
+
+expect "AllFed": eventually full == Kids
+
+check:
+    int in -2147483648..2147483647
+    deadlock off
+```
+
+| TLA+ | Qedo |
+| --- | --- |
+| a variable | a `var`. Qedo finds its type from the first values and the steps |
+| a set of model values, `Kids = {ana, ben}` | a type, `type Kids = ana \| ben` |
+| each part of `Next` between `\/` | an `action` |
+| `\E k \in S :` around a step | a parameter of the action, or `pick` |
+| `INVARIANT` | `expect … always` |
+| `PROPERTY` with `[]`, `<>` and `~>` | `always`, `eventually` and `leads to` |
+| `[][A]_v` | a rule about each step, with `was` for the values before it |
+| fairness, `WF` and `SF` | `fair` and `strongly fair` |
+| an action without fairness | `(unfair)`: it may wait for ever |
+| `ENABLED` | the conditions of the step |
+| `CONSTRAINT` and `ACTION_CONSTRAINT` | `explore only where` |
+| `VIEW` | `ignore all but` |
+| `CHECK_DEADLOCK FALSE` | `deadlock off` |
+| functions, sequences, records | maps, lists, records |
+
+Qedo knows the standard modules, and these from the
+[community modules](https://github.com/tlaplus/CommunityModules): `Bitwise`, `BagsExt`,
+`Combinatorics`, `DyadicRationals`, `FiniteSetsExt`, `Folds`, `Functions`,
+`Graphs`, `Quorum`, `Relation`, `SequencesExt`, `UndirectedGraphs` and
+`VectorClocks`.
+If your folder has its own file for one of these, Qedo reads that. Modules for
+files, texts and pictures, such as `IOUtils`, `Json` and `SVG`, can stand after
+`EXTENDS`, but most of their operators cannot be imported. The same goes for
+modules with theorems. `RealTime` cannot be used.
+
+## Read the result
+
+For the jar, `qedo check jar.qed` says:
+
+```text
+Checking "Jar"
+  ✓ "NoneLost" holds
+  ✓ "AllFed" holds
+      relies on fairness: a change by Take (line 15) happens some day if it stays possible
+  ✓ no runtime errors
+All 3 properties hold in all 4 reachable states.
+```
+
+A line with `✓` is a rule that holds, and `✗` is an error. Below an error comes
+the run that leads to it, as in the error trace of TLC. [Checking
+models](../skills/qedo/references/checking.md) explains the rest.
+
+**The number of states can be smaller than in TLC.** Qedo counts states as one
+that differ only in which of several equal names is which, as TLC does with
+`SYMMETRY`. To compare the numbers, add `symmetry off` below `check:`.
+
+**A model with a `CONSTRAINT` gives `Incomplete`.** Qedo says this whenever it
+did not look at every state. TLC says that no error has been found, which means
+the same here.
+
+## Where Qedo and TLC differ
+
+The two checkers agree in most models. They differ in these cases:
+
+| Case | TLC | Qedo |
+| --- | --- | --- |
+| a variable gets a number with more than 32 bits | stops with an error | does not follow that step, goes on with the others, and says `Incomplete` |
+| a rule or condition computes such a number | stops with an error | computes it, up to 63 bits. A rule with a larger number fails, and says that the number is too large |
+| a rule fails | stops | goes on and looks for other errors. If your model has no end, such as a counter without a limit, that takes up to 5,000,000 states. Give it a `CONSTRAINT` |
+| no state can be the first one | finds 0 states and no error | stops with an error |
+| `7 % -2` | stops with an error | gives a result |
+| `y' = 7 \div n /\ n > 0`, where `n` is 0 | stops, because it reads from left to right | asks all conditions of a step first, so the step is not possible |
+| `(n = 0 \/ 7 \div n = 1)` as a condition of a step | tries both sides, and stops | stops looking at the first side that is true |
+| `{1, "a"}` | stops, because it cannot compare them | has values of several types |
+| `CHOOSE x \in S : P(x)`, if several values fit | takes the first in its own order | takes the first in its order, which can be another one |
+| `Assert(P, "text")` inside a value | shows the text | stops too, but says `` `first` of an empty list `` |
+| `Print`, `PrintT`, `TLCSet`, and operators that write files | print or write | do nothing. They count as `TRUE` |
+| `SYMMETRY` | uses it | finds out by itself which names are alike |
+| `ALIAS` | changes how an error trace is shown | does not use it |
+| a definition that uses itself more than about 200 times inside each other | goes on, if Java has enough memory for it | stops with an error |
+
+If a rule needs one certain value of `CHOOSE`, write a condition that only this
+value fits.
+
+## What Qedo cannot import
+
+- **Text.** Qedo has names, not text. `x = "red"` is fine. Text that is put
+  together is not, such as `"a" \o "b"`, `ToString` and `ToJson`. Inside
+  `Print`, `PrintT` and `Assert` it is fine.
+- **What is about a run of TLC**, such as `TLCGet`, `RandomElement` and
+  `POSTCONDITION`.
+- **Sets without end** where all their values are needed. `x \in Nat` is fine
+  as a condition. For `\E n \in Nat`, put a smaller set in its place in the
+  `.cfg` file: `Nat <- SmallNat`.
+- **Hidden variables**, `\EE` and `\AA`. TLC cannot check them either.
+- **Fairness of another specification.** For `A == INSTANCE Simple`, the
+  property `A!Spec` cannot be imported if it has `WF` or `SF` and `Simple` has
+  other variables than your model. You can check everything but the fairness:
+  define `Follows == A!Init /\ [][A!Next]_(A!vars)` in your model, and write
+  `PROPERTY Follows`.
+- **Steps joined with `\cdot`.**
+- **Real numbers**, and proofs. Qedo skips proofs in your files.
+
+We try the import with every model in the
+[TLA+ examples](https://github.com/tlaplus/Examples) that TLC checks completely.
+Of these 188, Qedo imports 171.
+
+To go the other way, see [Export to TLA+](tla-export.md).

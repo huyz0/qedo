@@ -418,14 +418,23 @@ impl<'a> Copier<'a> {
                 (self.target(&node.0, node.1, &root, 0)?, takes)
             }
             found => {
-                let module = &self.modules.modules[root.module.at()].name;
+                let Module {
+                    name: module, file, ..
+                } = &self.modules.modules[root.module.at()];
+                let file = file.expect("the model has a file");
                 let message = match found {
                     Found::Symbol(_) => format!("`{}` is a variable", name.text),
                     Found::Fact(_) => format!("`{}` is an assumption or a theorem", name.text),
                     Found::Instance => format!("`{}` is an instance of a module", name.text),
                     _ => format!("the module `{module}` has no `{}`", name.text),
                 };
-                let help = format!("name a definition of `{module}` here");
+                let text = &self.modules.files[file.at()].text;
+                let help = match text.contains("--algorithm") || text.contains("--fair algorithm") {
+                    true if !text.contains("BEGIN TRANSLATION") => {
+                        "run the translator of PlusCal first, which adds it to the file".to_string()
+                    }
+                    _ => format!("name a definition of `{module}` here"),
+                };
                 return wrong_config(self.config, name.span, message, help);
             }
         };

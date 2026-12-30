@@ -125,6 +125,8 @@ pub struct Find<'a> {
     needs: Vec<usize>,
     /// Where each definition is used first.
     used: HashMap<DefId, Place>,
+    /// The first operator whose value Qedo has no form for, as `ToString`.
+    pub unclear: Option<(&'a str, Place)>,
 }
 
 /// Something that ends the work.
@@ -171,6 +173,7 @@ impl<'a> Find<'a> {
             place: Location::default(),
             needs: Vec::new(),
             used: HashMap::new(),
+            unclear: None,
         }
     }
 
@@ -901,6 +904,16 @@ impl<'a> Find<'a> {
 
     /// `term` is the use.
     fn call(&mut self, term: &'a Term, def: DefId, args: &'a [Term], mode: Mode) -> Out<TypeId> {
+        let before = self.unclear;
+        let found = self.call_of(term, def, args, mode);
+        // Qedo needs no value for what these show.
+        if ["Print", "PrintT", "Assert"].contains(&&*self.spec.defs[def.at()].name) {
+            self.unclear = before;
+        }
+        found
+    }
+
+    fn call_of(&mut self, term: &'a Term, def: DefId, args: &'a [Term], mode: Mode) -> Out<TypeId> {
         let flat = &self.spec.defs[def.at()];
         let before = self.needs.len();
         let mut meanings = Vec::new();
@@ -937,7 +950,15 @@ impl<'a> Find<'a> {
                 let args = self.values(args)?;
                 return Ok(self.given(given, &args));
             }
-            FlatBody::Standard(_) => return self.standard(&flat.name, args),
+            FlatBody::Standard(_) => {
+                let found = self.standard(&flat.name, args)?;
+                if self.kinds.get(found).is_unknown {
+                    let (file, span) = (place.file, term.span);
+                    self.unclear
+                        .get_or_insert((&flat.name, Place { file, span }));
+                }
+                return Ok(found);
+            }
         }
         let id = self.case_for(term, def, args, names, place, mode)?;
         Ok(self.result(id))

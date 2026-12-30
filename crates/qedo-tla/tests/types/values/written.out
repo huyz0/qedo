@@ -839,7 +839,7 @@ def no_value = first([])
 
 IF N > 2 THEN 1 ELSE Tail("abc")
 Terms.tla: error: Qedo has no values for what this may be
-    = help: text that is put together, `ToString`, `TLCGet`, `IOEnv` and the like cannot be imported
+    = help: text that is put together, `ToString`, `TLCGet`, `IOEnv` and the like cannot be imported. Look at `Tail` in line 185 of `Terms.tla`
 
 Range(q)
 const N = 3

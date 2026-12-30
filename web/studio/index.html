@@ -55,7 +55,13 @@
         id="replayFile"
         accept=".json,application/json"
       />
-      <input hidden type="file" id="localInput" accept=".qed" multiple />
+      <input
+        hidden
+        type="file"
+        id="localInput"
+        accept=".qed,.tla,.cfg"
+        multiple
+      />
       <button id="openFile" data-i="FolderOpen" aria-label="Open local file">
         Open
       </button>
@@ -203,7 +209,7 @@
       </form>
     </dialog>
     <div id="dropFiles" hidden data-i="FolderOpen">
-      <b>Open .qed files</b><span>Drop here to edit locally</span>
+      <b>Open .qed, .tla or .cfg files</b><span>Drop here to edit locally</span>
     </div>
     <div id="toast" role="status" popover="manual"></div>
   </body>

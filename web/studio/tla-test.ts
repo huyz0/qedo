@@ -32,16 +32,6 @@ export async function testTla(browser: Browser) {
   const failures: Error[] = [];
   page.on("pageerror", (e) => failures.push(e));
   page.setDefaultTimeout(10_000);
-  const start = async (on: boolean) => {
-    const body = on ? html.replace("<html ", "<html data-tla ") : html;
-    await page.route(
-      origin,
-      (route) => route.fulfill({ body, contentType: "text/html" }),
-      { times: 1 },
-    );
-    await page.goto(origin);
-    await page.waitForSelector(".node", { state: "attached" });
-  };
   await page.addInitScript(() => {
     window.requests = [];
     window.importing = 0;
@@ -248,19 +238,13 @@ export async function testTla(browser: Browser) {
     assert.equal(await page.innerText("#fileStatus"), "In memory");
   }
 
-  // Nothing shows while it is off.
-  await start(false);
-  assert.equal(await page.getAttribute("#localInput", "accept"), ".qed");
-  assert.equal(
-    await page.getAttribute("#openFile", "title"),
-    "Open local .qed files (Ctrl O)",
+  await page.route(
+    origin,
+    (route) => route.fulfill({ body: html, contentType: "text/html" }),
+    { times: 1 },
   );
-  assert.equal(await page.textContent("#dropFiles b"), "Open .qed files");
-  await drop({ "Bank.tla": bank, "Bank.cfg": config });
-  await page.getByText("Skipped 2 file(s). Choose UTF-8 .qed files.").waitFor();
-  assert.equal(await page.locator("#tla").count(), 0);
-
-  await start(true);
+  await page.goto(origin);
+  await page.waitForSelector(".node", { state: "attached" });
   assert.equal(
     await page.getAttribute("#localInput", "accept"),
     ".qed,.tla,.cfg",
@@ -506,11 +490,25 @@ export async function testTla(browser: Browser) {
   await page.keyboard.press("Escape");
   await closed();
   await repositories();
-  // On a phone nothing is wider than the page.
-  await page.setViewportSize({ width: 360, height: 700 });
+  // The importer itself writes the model of the page about the import.
   await page.evaluate(() => {
     delete window.importer;
   });
+  const about = await readFile(
+    new URL("../../design/tla-import.md", import.meta.url),
+    "utf8",
+  );
+  const block = (start: string) =>
+    about.split("```" + start + "\n")[1]?.split("```\n")[0] ?? "";
+  const named = (name: string) => block('text title="' + name + '"');
+  await drop({ "Jar.tla": named("Jar.tla"), "Jar.cfg": named("Jar.cfg") });
+  await page.locator("#filename").getByText("Jar.qed").waitFor();
+  await closed();
+  await page.locator("#status").getByText("All passed").waitFor();
+  assert.match(await page.innerText(".cm-content"), /action Take\(k: Kids\):/);
+
+  // On a phone nothing is wider than the page.
+  await page.setViewportSize({ width: 360, height: 700 });
   await drop({ "Bank.tla": broken, "Bank.cfg": config });
   await page.waitForSelector("#tlaSource mark");
   assert.ok(

@@ -103,6 +103,22 @@ view:
 
 The last rule makes a state easy to find in a large graph: here, every state where both clients are served. Open `request-reply.qed` to try it. [Views and colours](../../skills/qedo/references/views.md) lists all the rules.
 
+## Open a TLA+ model
+
+Choose **Open** and select the `.tla` files of a model together with its
+`.cfg` file, or drop them on the page. Studio writes the model for Qedo and
+opens it as a draft. The TLA+ files stay as they are.
+
+- If there are several modules or `.cfg` files, choose which ones to use.
+- If something is missing or cannot be imported, Studio shows the place in your
+  file and says why.
+- It works with the models in a repository too: pick a `.cfg` file from its
+  list.
+
+[Import from TLA+](../../design/tla-import.md) shows an example and says what
+Qedo cannot import. For a model that needs more than 15 seconds, use
+`qedo import --tla` on the command line.
+
 ## Replay a run of real code
 
 **Replay report** opens a file that [`qedo prove` or `qedo verify`](../../design/implementation-bindings.md#phase-8--source-linked-replay-and-diagnostics) wrote with `--studio`. It shows a failed proof or a logged run of your program beside the model and the source of the program. The file contains that source, so share it with care.
@@ -110,10 +126,10 @@ The last rule makes a state easy to find in a large graph: here, every state whe
 ## Open a GitHub repository
 
 Choose **GitHub**, enter `owner/name` or paste an address from github.com, and
-pick a model. Studio lists every `.qed` file at one commit, with folders of
-tests last. It skips the folders that the command line skips, such as
-`node_modules` and `target`. An address of a branch, folder or file works too,
-and so does `owner/name@branch`.
+pick a model. Studio lists every `.qed` file and every TLA+ model with a `.cfg`
+file at one commit, with folders of tests last. It skips the folders that the
+command line skips, such as `node_modules` and `target`. An address of a branch,
+folder or file works too, and so does `owner/name@branch`.
 
 - The browser reads the files straight from GitHub. GitHub sees your IP address
   and what you open. Studio asks it for nothing until you open a repository or
