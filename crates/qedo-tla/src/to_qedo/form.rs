@@ -37,6 +37,12 @@ pub enum Function {
 pub type Refused = (&'static str, &'static str);
 type Result<T> = std::result::Result<T, Refused>;
 
+/// For text, and what only TLC knows.
+pub const NO_VALUES: Refused = (
+    "Qedo has no values for what this may be",
+    "text that is put together, `ToString`, `TLCGet`, `IOEnv` and the like cannot be imported",
+);
+
 pub const MIXED: Refused = (
     "Qedo cannot change these values into the form that they need here",
     "values of several kinds come together in this place, such as lists and records",
@@ -65,10 +71,7 @@ impl Form {
 pub fn form(kinds: &Kinds, id: TypeId) -> Result<Form> {
     let kind = kinds.get(id).clone();
     if kind.is_unknown {
-        return Err((
-            "Qedo has no values for what this may be",
-            "text that is put together, `ToString`, `TLCGet`, `IOEnv` and the like cannot be imported",
-        ));
+        return Err(NO_VALUES);
     }
     if kind.set.is_some() && kind.function.is_some() {
         return Err((

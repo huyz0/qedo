@@ -82,12 +82,12 @@ INIT Init
 NEXT Next
 PROPERTY Rule
 -----
-A.tla: error: Qedo cannot check a promise of an instance with other variables yet
+A.tla: error: Qedo cannot check the fairness of an instance with other variables yet
  --> 3:9
   |
 3 | Live == WF_a(a' = 1)
   |         ^^^^^^^^^^^^
-  = help: take the rules about time out of the `.cfg` file to import the rest
+  = help: to check all but the fairness, define `P == A!Init /\ [][A!Next]_(A!vars)` for the instance `A`, and name `P` as the `PROPERTY`
 =====
 EXTENDS Integers
 VARIABLE x
@@ -141,12 +141,12 @@ Live == WF_a(Step)
 SPECIFICATION Spec
 PROPERTY Rule
 -----
-A.tla: error: Qedo cannot check a promise of an instance with other variables yet
+A.tla: error: Qedo cannot check the fairness of an instance with other variables yet
  --> 5:9
   |
 5 | Live == WF_a(Step)
   |         ^^^^^^^^^^
-  = help: take the rules about time out of the `.cfg` file to import the rest
+  = help: to check all but the fairness, define `P == A!Init /\ [][A!Next]_(A!vars)` for the instance `A`, and name `P` as the `PROPERTY`
 =====
 EXTENDS Integers
 VARIABLE x
@@ -244,4 +244,63 @@ M.tla: error: this is too long for Qedo
 7 | D3(a) == x' >= a /\ D2(a + a)
   |                     ^^^^^^^^^
   = help: Qedo writes out a definition about a step at each use
+=====
+EXTENDS Integers, Sequences, TLC
+VARIABLES s, n
+Name(k) == ToString(k)
+Init == s = "red" /\ n = 0 /\ PrintT("a " \o ToString(1))
+Next == s' = Name(n) /\ n' = 1 - n
+\* cfg
+INIT Init
+NEXT Next
+-----
+M.tla: error: Qedo has no values for what this may be
+ --> 5:13
+  |
+5 | Init == s = "red" /\ n = 0 /\ PrintT("a " \o ToString(1))
+  |             ^^^^^
+  = help: text that is put together, `ToString`, `TLCGet`, `IOEnv` and the like cannot be imported. Look at `ToString` in line 4 of `M.tla`
+=====
+EXTENDS Integers
+(* --algorithm A
+variables x = 0;
+begin
+  a: x := 1;
+end algorithm; *)
+\* cfg
+SPECIFICATION Spec
+-----
+M.cfg: error: the module `M` has no `Spec`
+ --> 1:15
+  |
+1 | SPECIFICATION Spec
+  |               ^^^^
+  = help: run the translator of PlusCal first, which adds it to the file
+=====
+EXTENDS Integers
+(* --fair algorithm A { variables x = 0; { a: x := 1 } } *)
+\* cfg
+SPECIFICATION Spec
+-----
+M.cfg: error: the module `M` has no `Spec`
+ --> 1:15
+  |
+1 | SPECIFICATION Spec
+  |               ^^^^
+  = help: run the translator of PlusCal first, which adds it to the file
+=====
+EXTENDS Integers
+(* --algorithm A { variables x = 0; { a: x := 1 } } *)
+\* BEGIN TRANSLATION
+VARIABLE x
+\* END TRANSLATION
+\* cfg
+SPECIFICATION Spec
+-----
+M.cfg: error: the module `M` has no `Spec`
+ --> 1:15
+  |
+1 | SPECIFICATION Spec
+  |               ^^^^
+  = help: name a definition of `M` here
 =====

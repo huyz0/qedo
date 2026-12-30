@@ -81,7 +81,7 @@ export async function openLocal(
   handle?: FileSystemFileHandle,
 ): Promise<Opened | TlaFile> {
   if (isTla(file.name)) return readTla(file);
-  if (!/\.qed$/i.test(file.name)) throw Error("Choose a .qed file.");
+  if (!/\.qed$/i.test(file.name)) throw Error("Choose a .qed, .tla or .cfg file.");
   const raw = await read(file);
   return {
     name: file.name.replace(/\.qed$/i, "") || "untitled",
@@ -114,10 +114,10 @@ export function droppedFiles(data: DataTransfer) {
   if (!items.length) return Array.from(data.files, (file) => openLocal(file));
   return items.map(async (item) => {
     const file = item.getAsFile();
-    if (!file) throw Error("Drop .qed files, not folders.");
+    if (!file) throw Error("Drop files, not folders.");
     const handle = await item.getAsFileSystemHandle?.().catch(() => null);
     if (handle?.kind === "directory")
-      throw Error("Choose individual .qed files.");
+      throw Error("Choose individual files.");
     return openLocal(
       file,
       typeof FileSystemFileHandle !== "undefined" &&

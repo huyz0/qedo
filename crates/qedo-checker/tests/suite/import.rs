@@ -68,7 +68,7 @@ fn a_model_is_printed_or_written() {
     assert_eq!((code, &*messages), (0, ""));
     assert!(model.starts_with("model \"Bank\"\n"), "{model}");
 
-    let args = "import --modules none --tla Bank.tla --modules shared --out bank.qed";
+    let args = "import --modules . --tla Bank.tla --modules shared --out bank.qed";
     assert_eq!(folder.run(args), (0, "bank.qed\n".into(), String::new()));
     assert_eq!(folder.read("bank.qed"), model);
     let (code, result, _) = folder.run("check bank.qed");
@@ -85,8 +85,20 @@ fn the_settings_can_be_in_another_file() {
     );
     let args = "Bank.tla --modules shared --config shared/tight.cfg";
     let messages = folder.fails(args);
-    assert!(messages.starts_with("tight.cfg: "), "{messages}");
+    assert!(messages.starts_with("shared/tight.cfg: "), "{messages}");
     assert!(messages.contains("Tight"), "{messages}");
+}
+
+/// With several folders, the name of the file alone would not say which one it is.
+#[test]
+fn a_mistake_has_the_folder() {
+    let folder = Folder::new("place");
+    folder.write("shared/Money.tla", MONEY.replace("1 - n", "1 -"));
+    let messages = folder.fails("Bank.tla --modules shared");
+    assert!(
+        messages.starts_with("shared/Money.tla: error: "),
+        "{messages}"
+    );
 }
 
 /// A file in the folder of the model goes before one of another folder.
@@ -117,10 +129,19 @@ fn what_is_missing_is_named() {
         messages.ends_with("Missing: Money.tla. Name their folder with `--modules`\n"),
         "{messages}"
     );
-    assert_eq!(
-        folder.fails("Other.tla --config Bank.cfg"),
-        "ERROR there is no Other.tla\n"
+    // Another folder may have a file with this name.
+    let messages = folder.fails("Money.tla --config Bank.cfg --modules shared");
+    assert!(
+        messages.starts_with("ERROR cannot read Money.tla: "),
+        "{messages}"
     );
+    let messages = folder.fails("Other.tla");
+    assert!(
+        messages.starts_with("ERROR cannot read Other.tla: "),
+        "{messages}"
+    );
+    let messages = folder.fails("Bank.tla --modules shared --modules Bank.cfg");
+    assert_eq!(messages, "ERROR there is no folder Bank.cfg\n");
     let messages = folder.fails("shared/Money.tla");
     assert!(
         messages.starts_with("ERROR there is no shared/Money.cfg, "),
@@ -128,7 +149,7 @@ fn what_is_missing_is_named() {
     );
     let messages = folder.fails("Bank.tla --config No.cfg");
     assert!(
-        messages.starts_with("ERROR cannot read No.cfg: "),
+        messages.starts_with("ERROR there is no No.cfg, "),
         "{messages}"
     );
 }
@@ -191,4 +212,7 @@ fn the_example_of_the_page() {
     }
     let expected = (0, block("qedo").to_string(), String::new());
     assert_eq!(folder.run("import --tla Jar.tla"), expected);
+    folder.write("jar.qed", block("qedo"));
+    let (_, result, _) = folder.run("check jar.qed");
+    assert!(result.starts_with(block("text")), "{result}");
 }

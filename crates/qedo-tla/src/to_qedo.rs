@@ -24,6 +24,7 @@ use crate::types::find::{Find, Location, Out};
 use crate::write_out::{place_of, problem_at};
 use expr::{Env, Writer};
 use fair::Kept;
+use form::NO_VALUES;
 use model::Parts;
 use std::iter;
 
@@ -42,11 +43,34 @@ pub fn write(
     let (first, next) = (whole(starts), whole(steps));
     let mut find = Find::new(spec);
     if let Err(problem) = find.run(&first, &next) {
-        return Err(find.in_model(*problem));
+        return Err(find.in_model(with_source(spec, &find, *problem)));
     }
     let mut writer = Writer::new(spec, find, enabled);
     let written = written(&mut writer, name, starts, steps, time);
-    written.map_err(|problem| writer.find.in_model(*problem))
+    let find = &writer.find;
+    written.map_err(|problem| find.in_model(with_source(spec, find, *problem)))
+}
+
+/// The same problem with the operator that it may come from, if the problem is a value that Qedo has
+/// no form for. Its place is where the value is needed, which can be far away.
+fn with_source(spec: &Spec, find: &Find, mut problem: Problem) -> Problem {
+    let (message, why) = NO_VALUES;
+    let Some((name, place)) = find
+        .unclear
+        .filter(|_| problem.diagnostic.message == message)
+    else {
+        return problem;
+    };
+    let file = &spec.files[place.file.at()];
+    if !crate::names::library::is_own(&file.name, &file.text) {
+        let line = file.line(place.span);
+        let help = format!(
+            "{why}. Look at `{name}` in line {line} of `{}.tla`",
+            file.name
+        );
+        problem.diagnostic.help = Some(help);
+    }
+    problem
 }
 
 fn written<'a>(

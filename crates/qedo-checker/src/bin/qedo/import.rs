@@ -2,7 +2,7 @@
 
 use super::{parse_args, usage};
 use qedo_tla::import::import;
-use qedo_tla::names::File;
+use qedo_tla::names::{File, Problem};
 use std::cell::RefCell;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -42,50 +42,65 @@ pub(super) fn run(rest: &[String]) -> ExitCode {
     if out.is_some_and(|out| !is(out, "qed")) {
         return fail("the file for `--out` has to end with `.qed`");
     }
-    let beside = path.with_extension("cfg");
-    let config = args.value("--config").map_or(&*beside, Path::new);
-    let text = match read(config) {
-        Ok(text) => text,
-        Err(_) if args.value("--config").is_none() && !config.exists() => {
-            let config = config.display();
-            return fail(&format!(
-                "there is no {config}, which says what TLC has to check. Name the file with \
-                 `--config`"
-            ));
-        }
+    let mut folders = vec![path.parent().unwrap_or(Path::new("")).to_path_buf()];
+    folders.extend(args.all("--modules").into_iter().map(PathBuf::from));
+    if let Some(folder) = folders[1..].iter().find(|folder| !folder.is_dir()) {
+        return fail(&format!("there is no folder {}", folder.display()));
+    }
+    let model = match read(path) {
+        Ok(model) => model,
         Err(why) => return fail(&why),
     };
-    let config = File {
-        name: config
-            .file_name()
-            .map_or_else(String::new, |name| name.to_string_lossy().into()),
-        text: text.into(),
+    let config = match args.value("--config") {
+        Some(config) => PathBuf::from(config),
+        None => path.with_extension("cfg"),
+    };
+    if !config.exists() {
+        return fail(&format!(
+            "there is no {}, which says what TLC has to check. Name the file with `--config`",
+            config.display()
+        ));
+    }
+    let settings = match read(&config) {
+        Ok(settings) => settings,
+        Err(why) => return fail(&why),
+    };
+    let settings = File {
+        name: config.display().to_string(),
+        text: settings.into(),
         as_written: None,
     };
-    let own = path.parent().unwrap_or(Path::new("")).to_path_buf();
-    let mut folders = vec![own];
-    folders.extend(args.all("--modules").into_iter().map(PathBuf::from));
-    let unreadable = RefCell::new(None);
-    let find = |name: &str| {
-        let files = folders
+    let place = |name: &str| {
+        let mut files = folders
             .iter()
             .map(|folder| folder.join(format!("{name}.tla")));
-        let file = files.into_iter().find(|file| file.exists())?;
-        let text = read(&file);
+        files.find(|file| file.exists())
+    };
+    let unreadable = RefCell::new(None);
+    let find = |name: &str| {
+        if name == root {
+            return Some(model.clone());
+        }
+        let text = read(&place(name)?);
         text.map_err(|why| unreadable.borrow_mut().get_or_insert(why).clone())
             .ok()
     };
-    if find(root).is_none() && unreadable.borrow().is_none() {
-        return fail(&format!("there is no {}", path.display()));
-    }
-    let found = import(root, config, &find);
+    let found = import(root, settings, &find);
     if let Some(why) = &*unreadable.borrow() {
         return fail(why);
     }
+    // With the folder, as there can be several.
+    let render = |mut problem: Problem| {
+        let name = problem.file.strip_suffix(".tla");
+        if let Some(file) = name.and_then(place) {
+            problem.file = file.display().to_string();
+        }
+        problem.render()
+    };
     let model = match found {
         Ok(model) => model,
         Err(failed) => {
-            eprintln!("{}", failed.problem.render());
+            eprintln!("{}", render(failed.problem));
             if !failed.missing.is_empty() {
                 let names = failed.missing.join(".tla, ");
                 eprintln!("Missing: {names}.tla. Name their folder with `--modules`");
@@ -93,8 +108,8 @@ pub(super) fn run(rest: &[String]) -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    for note in &model.notes {
-        eprintln!("{}", note.render());
+    for note in model.notes {
+        eprintln!("{}", render(note));
     }
     let Some(out) = out else {
         print!("{}", model.text);

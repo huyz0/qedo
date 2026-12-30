@@ -713,6 +713,7 @@ A runner takes an adapter with three operations: `reset(initial state)`, `run(st
 | Model-based testing (built, §8.5) | `qedo tests model.qed` writes test cases; runners for Go, Rust, Java/Kotlin and TypeScript drive real code through them | Quint MBT, P |
 | Trace export | Qedo Trace JSON, also Quint ITF-compatible | Quint ITF |
 | TLA+ export (built, [tla-export.md](tla-export.md)) | `qedo export --tla` for TLC, Apalache or TLAPS; also used to cross-check the checker | Quint, PlusCal |
+| TLA+ import (built, [tla-import.md](tla-import.md)) | `qedo import --tla`, for a module with its `.cfg` file | none |
 | Block editor | blocks that map 1:1 to the text syntax (same AST), for classrooms | proposal 03 |
 | Weighted choice (built, without the estimates) | `pick v from S weighted {a: 9, b: 1}` makes `simulate` take `a` nine times as often as `b`, for estimates such as "violated in 0.3% of runs"; exhaustive engines treat it as plain choice. A weight is a whole number from 1, the same in every step, and a value without one counts as 1. The weights divide the steps of the `pick` among its values and do not make its action more frequent | UPPAAL SMC, PRISM (simulation only) |
 | REPL | `qedo repl`: load a model, run actions by name, evaluate expressions | Quint REPL |

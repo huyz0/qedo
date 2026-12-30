@@ -65,7 +65,7 @@ Checking "Two transfers"
 
 ## Models in TLA+
 
-`qedo import --tla Bank.tla --out bank.qed` writes a TLA+ model as a model for Qedo, with the settings in `Bank.cfg` next to it (or `--config other.cfg`). Modules are read from the same folder and from those that `--modules DIR` names. Standard modules and most of the community modules need no file. Text that is put together, `TLCGet`, `RandomElement` and sets without end whose values are all needed cannot be imported: the message names the place. In the `.cfg` file, `Nat <- SmallNat` puts a smaller set in place of `Nat`.
+`qedo import --tla Bank.tla --out bank.qed` writes a TLA+ model as a model for Qedo, with the settings in `Bank.cfg` next to it (or `--config other.cfg`). Modules are read from the same folder and from those that `--modules DIR` names. Standard modules and most of the community modules need no file. Text that is put together (outside `Print` and `Assert`), `TLCGet`, `RandomElement` and sets without end whose values are all needed cannot be imported: the message says why and where. Without `SYMMETRY`, TLC can count more states than Qedo; compare with `symmetry off`. In the `.cfg` file, `Nat <- SmallNat` puts a smaller set in place of `Nat`.
 
 ## Following a simpler model
 

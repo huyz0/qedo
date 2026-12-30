@@ -338,8 +338,10 @@ impl<'a> Writer<'a> {
     /// possible again and again, or for good.
     pub fn kept(&mut self, fair: &'a Fair, env: &Env<'a>) -> Out<Formula> {
         if !fair.free.is_empty() {
-            let message = "Qedo cannot check a promise of an instance with other variables yet";
-            let help = "take the rules about time out of the `.cfg` file to import the rest";
+            let message = "Qedo cannot check the fairness of an instance with other variables yet";
+            let help =
+                "to check all but the fairness, define `P == A!Init /\\ [][A!Next]_(A!vars)` \
+                        for the instance `A`, and name `P` as the `PROPERTY`";
             return Err(self.time_problem(fair.place, message, help));
         }
         let possible = self.state(&fair.enabled, env)?;

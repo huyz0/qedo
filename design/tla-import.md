@@ -99,7 +99,8 @@ check:
 | `INVARIANT` | `expect … always` |
 | `PROPERTY` with `[]`, `<>` and `~>` | `always`, `eventually` and `leads to` |
 | `[][A]_v` | a rule about each step, with `was` for the values before it |
-| `WF` and `SF` | `fair` and `strongly fair` |
+| fairness, `WF` and `SF` | `fair` and `strongly fair` |
+| an action without fairness | `(unfair)`: it may wait for ever |
 | `ENABLED` | the conditions of the step |
 | `CONSTRAINT` and `ACTION_CONSTRAINT` | `explore only where` |
 | `VIEW` | `ignore all but` |
@@ -111,27 +112,56 @@ Qedo knows the standard modules, and these from the
 `Combinatorics`, `DyadicRationals`, `FiniteSetsExt`, `Folds`, `Functions`,
 `Graphs`, `Quorum`, `Relation`, `SequencesExt`, `UndirectedGraphs` and
 `VectorClocks`.
-If your folder has its own file for one of these, Qedo reads that.
+If your folder has its own file for one of these, Qedo reads that. Modules for
+files, texts and pictures, such as `IOUtils`, `Json` and `SVG`, can stand after
+`EXTENDS`, but most of their operators cannot be imported. The same goes for
+modules with theorems. `RealTime` cannot be used.
+
+## Read the result
+
+For the jar, `qedo check jar.qed` says:
+
+```text
+Checking "Jar"
+  ✓ "NoneLost" holds
+  ✓ "AllFed" holds
+      relies on fairness: a change by Take (line 15) happens some day if it stays possible
+  ✓ no runtime errors
+All 3 properties hold in all 4 reachable states.
+```
+
+A line with `✓` is a rule that holds, and `✗` is an error. Below an error comes
+the run that leads to it, as in the error trace of TLC. [Checking
+models](../skills/qedo/references/checking.md) explains the rest.
+
+**The number of states can be smaller than in TLC.** Qedo counts states as one
+that differ only in which of several equal names is which, as TLC does with
+`SYMMETRY`. To compare the numbers, add `symmetry off` below `check:`.
+
+**A model with a `CONSTRAINT` gives `Incomplete`.** Qedo says this whenever it
+did not look at every state. TLC says that no error has been found, which means
+the same here.
 
 ## Where Qedo and TLC differ
 
-The two checkers agree in most models. A model for one of them can still give
-another result in these cases:
+The two checkers agree in most models. They differ in these cases:
 
 | Case | TLC | Qedo |
 | --- | --- | --- |
 | a variable gets a number with more than 32 bits | stops with an error | does not follow that step, goes on with the others, and says `Incomplete` |
-| a rule or condition computes such a number | stops with an error | computes it |
+| a rule or condition computes such a number | stops with an error | computes it, up to 63 bits. A rule with a larger number fails, and says that the number is too large |
+| a rule fails | stops | goes on and looks for other errors. If your model has no end, such as a counter without a limit, that takes up to 5,000,000 states. Give it a `CONSTRAINT` |
+| no state can be the first one | finds 0 states and no error | stops with an error |
 | `7 % -2` | stops with an error | gives a result |
 | `y' = 7 \div n /\ n > 0`, where `n` is 0 | stops, because it reads from left to right | asks all conditions of a step first, so the step is not possible |
 | `(n = 0 \/ 7 \div n = 1)` as a condition of a step | tries both sides, and stops | stops looking at the first side that is true |
 | `{1, "a"}` | stops, because it cannot compare them | has values of several types |
 | `CHOOSE x \in S : P(x)`, if several values fit | takes the first in its own order | takes the first in its order, which can be another one |
-| `Assert(P, "text")` inside a value | shows the text | stops too, but with another message |
+| `Assert(P, "text")` inside a value | shows the text | stops too, but says `` `first` of an empty list `` |
 | `Print`, `PrintT`, `TLCSet`, and operators that write files | print or write | do nothing. They count as `TRUE` |
 | `SYMMETRY` | uses it | finds out by itself which names are alike |
-| `ALIAS` | changes how a story is shown | has no use for it |
-| a definition that uses itself more than about 200 times inside each other | goes on | stops with an error |
+| `ALIAS` | changes how an error trace is shown | does not use it |
+| a definition that uses itself more than about 200 times inside each other | goes on, if Java has enough memory for it | stops with an error |
 
 If a rule needs one certain value of `CHOOSE`, write a condition that only this
 value fits.
@@ -139,16 +169,20 @@ value fits.
 ## What Qedo cannot import
 
 - **Text.** Qedo has names, not text. `x = "red"` is fine. Text that is put
-  together is not, such as `"a" \o "b"`, `ToString` and `ToJson`.
+  together is not, such as `"a" \o "b"`, `ToString` and `ToJson`. Inside
+  `Print`, `PrintT` and `Assert` it is fine.
 - **What is about a run of TLC**, such as `TLCGet`, `RandomElement` and
   `POSTCONDITION`.
 - **Sets without end** where all their values are needed. `x \in Nat` is fine
   as a condition. For `\E n \in Nat`, put a smaller set in its place in the
   `.cfg` file: `Nat <- SmallNat`.
 - **Hidden variables**, `\EE` and `\AA`. TLC cannot check them either.
-- **A specification as a property**, if it has `WF` or `SF` and other variables
-  than your model. Its first states and its steps are checked, so take only the
-  promises out.
+- **Fairness of another specification.** For `A == INSTANCE Simple`, the
+  property `A!Spec` cannot be imported if it has `WF` or `SF` and `Simple` has
+  other variables than your model. You can check everything but the fairness:
+  define `Follows == A!Init /\ [][A!Next]_(A!vars)` in your model, and write
+  `PROPERTY Follows`.
+- **Steps joined with `\cdot`.**
 - **Real numbers**, and proofs. Qedo skips proofs in your files.
 
 We try the import with every model in the

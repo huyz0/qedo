@@ -11,4 +11,5 @@ The concluded Qedo language design, synthesised from the ten style proposals in 
 - [`library.md`](library.md): built-in definitions for quorums, clocks and graphs.
 - [`refinement.md`](refinement.md): how to check a detailed model against a simpler one.
 - [`tla-export.md`](tla-export.md): writing a model for the tools of TLA+.
+- [`tla-import.md`](tla-import.md): turning a TLA+ model into one for Qedo.
 - [`patterns.md`](patterns.md): built-in models of locks, leases, retries and other common designs.
