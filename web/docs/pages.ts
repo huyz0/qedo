@@ -79,6 +79,7 @@ export const pages: Page[] = [
   { from: "design/refinement.md", to: "refinement", label: "Refinement" },
   { from: "design/patterns.md", to: "patterns", label: "Patterns" },
   { from: "design/tla-export.md", to: "tla-export", label: "Export to TLA+" },
+  { from: "design/tla-import.md", to: "tla-import", label: "Import from TLA+" },
   { from: "crates/qedo-trace/README.md", to: "rust", label: "Rust", title: "Qedo for Rust" },
   { from: "libs/go/README.md", to: "go", label: "Go" },
   { from: "libs/jvm/README.md", to: "jvm", label: "Java and Kotlin" },
@@ -334,6 +335,7 @@ export const menu: { label: string; items: (string | Group)[] }[] = [
     label: "More",
     items: [
       "comparison",
+      "generated/tla-import",
       "generated/tla-export",
       "generated/flow-format",
       "generated/changes",

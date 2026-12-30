@@ -451,6 +451,7 @@ dependencies = [
  "qedo-flow",
  "qedo-induct",
  "qedo-lower-rust",
+ "qedo-tla",
  "qedo-trace",
  "rayon-core",
  "serde_json",

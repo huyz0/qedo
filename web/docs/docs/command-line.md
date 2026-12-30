@@ -143,6 +143,7 @@ These commands help you connect a model to code:
 | Command                                                       | What it does                                              | For example                           |
 | ------------------------------------------------------------- | --------------------------------------------------------- | ------------------------------------- |
 | [`qedo export --tla`](generated/tla-export.md)                | Writes the model for TLC, the checker of TLA+.            | `qedo export --tla jar.qed --out tla` |
+| [`qedo import --tla`](generated/tla-import.md)                | Writes a TLA+ model as a model for Qedo.                  | `qedo import --tla Jar.tla`           |
 | [`qedo lsp`](generated/native-annotations.md#language-server) | Shows mistakes in your editor. The editor starts it.      | none: another program starts it       |
 | [`qedo dap`](debug.md)                                        | Steps through a run in your editor. The editor starts it. | none: another program starts it       |
 | [`qedo mcp`](ai.md#give-the-agent-tools)                      | Lets an AI agent use Qedo. The agent starts it.           | none: another program starts it       |

@@ -67,6 +67,9 @@ mod export;
 #[path = "qedo/flow.rs"]
 mod flow;
 #[cfg(not(target_family = "wasm"))]
+#[path = "qedo/import.rs"]
+mod import;
+#[cfg(not(target_family = "wasm"))]
 #[path = "qedo/induct.rs"]
 mod induct;
 #[cfg(not(target_family = "wasm"))]
@@ -152,6 +155,7 @@ fn native_command(cmd: &str, rest: &[String]) -> ExitCode {
         "prove" => prove::run(rest),
         "induct" => induct::run(rest),
         "export" => export::run(rest),
+        "import" => import::run(rest),
         "patterns" => built_in("pattern", "patterns", &qedo_core::patterns::ALL, rest),
         "library" => built_in("library", "library", &qedo_core::library::ALL, rest),
         "links" => links::run(rest),

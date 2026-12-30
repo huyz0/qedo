@@ -30,6 +30,7 @@ For most models this one command is enough. Here are the others that work with a
 | `qedo induct --steps 8 a.qed`   | looks for a short story that breaks a rule, also with [large numbers](generated/induction.md#runs-that-break-a-rule)                           |
 | `qedo patterns`, `qedo library` | lists the [ready-made models](generated/patterns.md) and [definitions](generated/library.md). With a name, it prints one: `qedo patterns lock` |
 | `qedo export --tla a.qed`       | writes the model [for another checker](#a-second-opinion-from-tlc)                                                                             |
+| `qedo import --tla A.tla`       | writes [a model in TLA+](#models-in-tla) as one for Qedo                                                                                       |
 
 The commands for real code, such as `qedo verify` and `qedo tests`, are on the page [Command line](command-line.md#check-real-code).
 
@@ -787,6 +788,10 @@ It works for rules with `always`, `never` and `conserved`. The answer `NOT PROVE
 ## A second opinion from TLC {#a-second-opinion-from-tlc}
 
 TLA+ is another language for models, and TLC is its checker. `qedo export --tla cookie-jar.qed --out tla` writes your model in that language, so that you can ask TLC too. A few kinds of rules can’t be translated. They are left out, with a line `LEFT OUT` for each. [Export to TLA+](generated/tla-export.md) says how to run it, and how to read its answer.
+
+## Models in TLA+ {#models-in-tla}
+
+Do you have a model in TLA+ already? `qedo import --tla Jar.tla --out jar.qed` writes it as a model for Qedo. The file `Jar.cfg` has to be next to it, as for TLC. [Import from TLA+](generated/tla-import.md) shows an example, and says what Qedo cannot import.
 
 ## Following a simpler model {#following-a-simpler-model}
 

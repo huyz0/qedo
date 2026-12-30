@@ -9,6 +9,7 @@ mod disk;
 mod export;
 mod fair_values;
 mod golden;
+mod import;
 mod json;
 mod mixed_types;
 mod partial_maps;

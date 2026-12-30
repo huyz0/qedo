@@ -85,6 +85,7 @@ Both checkers find 4 states and no error. In TLA+ a step is a formula that relat
 - `always possible` asks whether the system can still recover from every state. TLA+ has no direct way to say this.
 - The [link to real code](real-code.md) is part of the tool. It checks logs, writes tests and proves single methods. TLA+ has this in separate projects: [a published method](https://arxiv.org/abs/2404.16075) checks logs with TLC, and [Specular](https://github.com/specular-org/Specular) has AI agents write a TLA+ model of existing code and reproduce the bugs it finds.
 - [`qedo export --tla`](generated/tla-export.md) writes a model for the tools of TLA+, so you can check a result with TLC or carry on there.
+- [`qedo import --tla`](generated/tla-import.md) turns a TLA+ model into one for Qedo.
 
 **What TLA+ does better**
 
