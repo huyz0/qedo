@@ -81,9 +81,18 @@ pub enum Item {
 /// The plain branches of `action`. This adds definitions and names to `spec`, as
 /// [`branches::split`] does.
 pub fn plain(spec: &mut Spec, action: &Part) -> std::result::Result<Vec<Plain>, Problem> {
+    branches_of(spec, action, false)
+}
+
+fn branches_of(
+    spec: &mut Spec,
+    action: &Part,
+    is_question: bool,
+) -> std::result::Result<Vec<Plain>, Problem> {
     let found = branches::split(spec, action)?;
     let new = spec.defs.len();
     let mut steps = Steps::new(Writer::new(spec, Goal::Steps));
+    steps.is_question = is_question;
     let mut all = Vec::new();
     for branch in found {
         let items = branch.items.into_iter().map(Todo::new).collect();
@@ -94,6 +103,11 @@ pub fn plain(spec: &mut Spec, action: &Part) -> std::result::Result<Vec<Plain>, 
     }
     branches::set_levels(spec, new);
     Ok(all)
+}
+
+/// The same for `ENABLED action`, which does not need a value for each variable.
+pub fn possible(spec: &mut Spec, action: &Part) -> std::result::Result<Vec<Plain>, Problem> {
+    branches_of(spec, action, true)
 }
 
 /// The same for the first state, where `x = 1` gives `x` its value and not `x' = 1`. All of `init`
@@ -202,6 +216,8 @@ struct Steps<'a> {
     /// condition, and where something reads a value that only an `IF` knows.
     only_changes: bool,
     gave_up: bool,
+    /// Whether this is only about whether the step is possible.
+    is_question: bool,
     /// Whether this is about the first state.
     is_start: bool,
     /// Whether variables have their new values in what is read now.
@@ -238,6 +254,7 @@ impl<'a> Steps<'a> {
             known: Known::new(),
             only_changes: false,
             gave_up: false,
+            is_question: false,
             is_start: false,
             is_new: false,
             reads: Vec::new(),
@@ -372,7 +389,7 @@ impl<'a> Steps<'a> {
         }
         let mut variables = self.writer.spec.variables.iter();
         let missing = variables.find(|id| !self.known.contains_key(id));
-        if let (Some(id), false) = (missing, is_arm) {
+        if let (Some(id), false) = (missing, is_arm || self.is_question) {
             let name = &self.writer.spec.symbols[id.at()].name;
             let message = match self.is_start {
                 true => format!("the start does not say what `{name}` is"),
@@ -1532,7 +1549,7 @@ fn name_of(def: DefId, args: Vec<Term>, span: Span) -> Term {
     Term::new(TermKind::Use { path, def, args }, span)
 }
 
-fn op(name: &str, operands: Vec<Term>, span: Span) -> Term {
+pub fn op(name: &str, operands: Vec<Term>, span: Span) -> Term {
     let op = OPS.iter().find(|op| op.name == name);
     Term::new(TermKind::Op(op.expect("it is there"), operands), span)
 }

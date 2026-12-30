@@ -32,25 +32,18 @@ fn a_model_is_written() {
 
 #[test]
 fn settings_that_cannot_be_written_yet_are_mistakes() {
-    for (rule, what) in [
-        ("PROPERTY Again", "rules about time"),
-        ("CONSTRAINT Small", "limits"),
-        ("ACTION_CONSTRAINT Small", "limits"),
-        ("POSTCONDITION Fine", "a check after the run"),
-    ] {
-        let config = format!("INIT Init\nNEXT Next\n{rule}\n");
-        let failed = read(&[("Bank", BANK)], &config).unwrap_err();
-        let text = failed.problem.render();
-        assert!(
-            text.starts_with("Bank.cfg: ") && text.contains(what),
-            "{text}"
-        );
-        assert_eq!(
-            failed.problem.diagnostic.span.start as usize,
-            config.rfind(' ').unwrap() + 1
-        );
-        assert!(failed.missing.is_empty());
-    }
+    let config = "INIT Init\nNEXT Next\nPOSTCONDITION Fine\n";
+    let failed = read(&[("Bank", BANK)], config).unwrap_err();
+    let text = failed.problem.render();
+    assert!(
+        text.starts_with("Bank.cfg: ") && text.contains("a check after the run"),
+        "{text}"
+    );
+    assert_eq!(
+        failed.problem.diagnostic.span.start as usize,
+        config.rfind(' ').unwrap() + 1
+    );
+    assert!(failed.missing.is_empty());
 }
 
 #[test]

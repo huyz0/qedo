@@ -21,6 +21,32 @@ fn members(set: &SetOf) -> Option<&BTreeSet<Constant>> {
     set.exact.as_deref()
 }
 
+/// The functions with these keys and a member of its set for each, if there are not too many.
+fn every(places: &[(Constant, SetOf)]) -> Option<BTreeSet<Constant>> {
+    let mut size = 1_usize;
+    for (_, set) in places {
+        // An empty set counts as one, as the functions of the others are listed first.
+        size = size.checked_mul(members(set)?.len().max(1))?;
+    }
+    if size > MAX_MEMBERS {
+        return None;
+    }
+    let mut all = vec![BTreeMap::new()];
+    for (key, set) in places {
+        let mut next = Vec::new();
+        for function in all {
+            for member in members(set).into_iter().flatten() {
+                let mut function = function.clone();
+                function.insert(key.clone(), member.clone());
+                next.push(function);
+            }
+        }
+        all = next;
+    }
+    let all = all.into_iter();
+    Some(all.map(|own| Constant::Function(Rc::new(own))).collect())
+}
+
 /// The two numbers, if both are known.
 fn numbers(a: Plain<i64>, b: Plain<i64>) -> Option<(i64, i64)> {
     match (a, b) {
@@ -238,34 +264,31 @@ impl Kinds {
         };
         let parts: Vec<_> = sets.iter().map(|set| set.of).collect();
         let tuple = self.tuple(&parts);
-        // An empty set counts as one, as the tuples of the others are listed first.
-        let sizes = sets
-            .iter()
-            .map(|set| members(set).map(|members| members.len().max(1)));
-        let sizes: Option<Vec<_>> = sizes.collect();
-        let size = sizes.and_then(|sizes| {
-            let mut sizes = sizes.into_iter();
-            sizes.try_fold(1, |all: usize, size| all.checked_mul(size))
-        });
-        if size.is_some_and(|size| size <= MAX_MEMBERS) {
-            let mut all = vec![BTreeMap::new()];
-            for (set, place) in sets.iter().zip(1..) {
-                let mut next = Vec::new();
-                for tuple in all {
-                    for member in members(set).into_iter().flatten() {
-                        let mut tuple = tuple.clone();
-                        tuple.insert(Constant::Int(place), member.clone());
-                        next.push(tuple);
-                    }
-                }
-                all = next;
-            }
-            let all = all
-                .into_iter()
-                .map(|tuple| Constant::Function(Rc::new(tuple)));
-            return self.exact_like(all.collect(), tuple);
+        let places = (1..).map(Constant::Int);
+        match every(&places.zip(sets).collect::<Vec<_>>()) {
+            Some(all) => self.exact_like(all, tuple),
+            None => self.set(tuple),
         }
-        self.set(tuple)
+    }
+
+    /// `[a : S, b : T]`
+    pub fn records(&mut self, fields: &[(Rc<str>, TypeId)]) -> TypeId {
+        let sets: Vec<_> = fields.iter().map(|(_, set)| self.set_in(*set)).collect();
+        let names = fields.iter().map(|(name, _)| name);
+        let of = |set: &Option<SetOf>| set.as_ref().map_or(NOTHING, |set| set.of);
+        let own = names.clone().cloned().zip(sets.iter().map(of)).collect();
+        let record = self.record(&own);
+        let places = names.zip(sets).map(|(name, set)| {
+            let name = Name::String(name.clone());
+            Some((Constant::Name(name), set?))
+        });
+        match places
+            .collect::<Option<Vec<_>>>()
+            .and_then(|all| every(&all))
+        {
+            Some(all) => self.exact_like(all, record),
+            None => self.set(record),
+        }
     }
 
     /// `{a, b}`

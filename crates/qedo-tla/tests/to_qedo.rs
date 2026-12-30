@@ -13,10 +13,11 @@ mod parts;
 use golden::{folder, golden};
 use models::{flatten_text, split};
 use qedo_checker::Verdict;
+use qedo_tla::enabled::Enabled;
 use qedo_tla::flat::*;
 use qedo_tla::names::*;
 use qedo_tla::steps;
-use qedo_tla::time;
+use qedo_tla::time::{self, Time};
 use qedo_tla::to_qedo::write;
 use qedo_tla::types::Part;
 use std::collections::BTreeMap;
@@ -200,16 +201,23 @@ fn clashes() {
 fn only(spec: &mut Spec, init: &[Part]) -> Result<String, Problem> {
     spec.check_deadlock = false;
     let starts = steps::starts(spec, init)?;
-    write(spec, "M", &starts, &[])
+    write(
+        spec,
+        "M",
+        &starts,
+        &[],
+        &Time::default(),
+        &Enabled::default(),
+    )
 }
 
 /// The whole model.
 fn model(spec: &mut Spec) -> Result<String, Problem> {
     let time = time::read(spec)?;
     let starts = steps::starts(spec, &time.init)?;
-    let next = &time.next.expect("it has steps").action;
+    let next = &time.next.as_ref().expect("it has steps").action;
     let steps = steps::plain(spec, next)?;
-    write(spec, "M", &starts, &steps)
+    write(spec, "M", &starts, &steps, &time, &Enabled::default())
 }
 
 /// The blocks of `tests/to_qedo.txt`, each followed by what is written for it.
@@ -239,16 +247,20 @@ fn models() {
 /// Without a behavior, there are only assumptions to check.
 #[test]
 fn assumptions() {
+    let text = |spec: &Spec| {
+        let text = write(spec, "M", &[], &[], &Time::default(), &Enabled::default());
+        text.unwrap_or_else(|one| panic!("{}", one.render()))
+    };
     let spec = split("EXTENDS Integers\nASSUME 1 + 1 = 2\n\\* cfg\n").unwrap();
-    let text = write(&spec, "M", &[], &[]).unwrap_or_else(|one| panic!("{}", one.render()));
-    assert!(text.contains("\"assumption\": 1 + 1 == 2"), "{text}");
+    let found = text(&spec);
+    assert!(found.contains("\"assumption\": 1 + 1 == 2"), "{found}");
     let spec = split("N == 1\n\\* cfg\n").unwrap();
-    let text = write(&spec, "M", &[], &[]).unwrap_or_else(|one| panic!("{}", one.render()));
-    assert_eq!(text, "model \"M\"\n\ncheck:\n    deadlock off\n");
+    let found = text(&spec);
+    assert_eq!(found, "model \"M\"\n\ncheck:\n    deadlock off\n");
     let spec = split("Inv == 1 = 2\n\\* cfg\nINVARIANT Inv\n").unwrap();
-    let text = write(&spec, "M", &[], &[]).unwrap_or_else(|one| panic!("{}", one.render()));
-    assert!(text.contains("expect \"Inv\": always 1 == 2"), "{text}");
-    assert!(qedo_checker::check(&text).is_ok());
+    let found = text(&spec);
+    assert!(found.contains("expect \"Inv\": always 1 == 2"), "{found}");
+    assert!(qedo_checker::check(&found).is_ok());
 }
 
 /// The model with one variable that starts with `value`, or the message.

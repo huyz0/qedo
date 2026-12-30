@@ -2,40 +2,48 @@
 
 mod action;
 mod code;
+mod enabled;
 mod expr;
+mod fair;
 mod form;
 mod library;
 mod member;
 mod model;
 mod names;
+mod rule;
 mod share;
 mod start;
 mod uses;
 
+use crate::enabled::Enabled;
 use crate::flat::{Behavior, FlatBody, Spec};
 use crate::names::*;
 use crate::steps::Plain;
+use crate::time::Time;
 use crate::types::find::{Find, Location, Out};
 use crate::write_out::{place_of, problem_at};
 use expr::{Env, Writer};
+use fair::Kept;
 use model::Parts;
 use std::iter;
 
 /// Writes a model: one that starts as `starts` say, with an action for each of `steps`, and with its
-/// rules. Without a behaviour, there are only the assumptions of the modules. The rules about time, the
-/// promises and the limits of the `.cfg` file are not in it yet.
+/// rules. Without a behaviour, there are only the assumptions of the modules. `enabled` is from
+/// [`crate::enabled::find`] for the same parts.
 pub fn write(
     spec: &Spec,
     name: &str,
     starts: &[Plain],
     steps: &[Plain],
+    time: &Time,
+    enabled: &Enabled,
 ) -> std::result::Result<String, Problem> {
     let whole = |all: &[Plain]| all.iter().map(|one| one.whole.clone()).collect::<Vec<_>>();
     let (first, next) = (whole(starts), whole(steps));
     let mut find = Find::new(spec);
     find.run(&first, &next).map_err(|problem| *problem)?;
-    let mut writer = Writer::new(spec, find);
-    written(&mut writer, name, starts, steps).map_err(|problem| *problem)
+    let mut writer = Writer::new(spec, find, enabled);
+    written(&mut writer, name, starts, steps, time).map_err(|problem| *problem)
 }
 
 fn written<'a>(
@@ -43,6 +51,7 @@ fn written<'a>(
     name: &str,
     starts: &'a [Plain],
     steps: &'a [Plain],
+    time: &'a Time,
 ) -> Out<String> {
     let spec = writer.spec;
     let mut parts = Parts {
@@ -101,7 +110,27 @@ fn written<'a>(
             parts.view = Some((writer.write(body, &env(place.file))?.code, place));
         }
     }
+    parts.limits = writer.limits()?;
     parts.actions = writer.actions(steps)?;
+    writer.write_defs()?;
+    let mut open = Vec::new();
+    // A line may turn a `pick` into a parameter, which is not to change what later ones find.
+    let all_lines = writer.compared(&parts.actions);
+    let promised = &writer.enabled.promised;
+    for (promise, steps) in time.promises.iter().zip(promised) {
+        let fair = match steps {
+            Ok(steps) if promise.fair.free.is_empty() => {
+                writer.fair(promise, steps, &mut parts.actions, &all_lines)?
+            }
+            _ => Kept::Open,
+        };
+        match fair {
+            Kept::Line(fair) => parts.fair.push(fair),
+            Kept::Always => {}
+            Kept::Open => open.push(promise),
+        }
+    }
+    parts.rules = writer.rules(time, &open)?;
     writer.write_defs()?;
     // Mistakes that have no place of their own are said to be here.
     let place = starts.iter().map(|start| &start.whole);

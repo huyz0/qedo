@@ -85,4 +85,25 @@ exclude_re = [
     # How deep definitions are written out is only a guard against running out
     # of memory. Definitions that use themselves are refused before.
     "delete field level from struct Env expression in with_all",
+    # Speed only: looking at the same `ENABLED` again finds the same.
+    "replace Enabled::has -> bool with false",
+    # A guard against running out of memory: how many texts of definitions
+    # are written out to compare a promise, and more of them than needed.
+    "replace - with .* in Writer<'a>::expanded",
+    "replace && with \\|\\| in Writer<'a>::arguments",
+    # Guards against long work: how many lines are compared for a promise, and
+    # how long a set may be that gets a name only for it.
+    "replace (\\+=|>) with .* in Compare<'_, '_>::(lines|is_same)",
+    "replace > with (==|>=) in named",
+    "replace > with (==|>=) in Writer<'a>::each_value",
+    # A set with exactly as many members as the limit.
+    "replace > with >= in every",
+    # Whether a new name is free. The first one that is tried nearly always is.
+    "replace \\|\\| with && in Writer<'a>::expanded",
+    # A second version of a definition that says the same becomes one with it.
+    "replace match guard self.reads\\[.*\\] with true in Back<'w, 'a>",
+    # A guard against long work: the last line of it looks at the size again.
+    "replace (>|\\*) with .* in Writer<'a>::all_of",
+    # A limit that is one higher or lower.
+    "replace > with (==|>=) in Node::is_longer",
 ]

@@ -6,6 +6,7 @@ mod parts;
 use qedo_tla::flat::{FlatBody, Spec};
 use qedo_tla::names::{resolve, File, Problem, Term, TermKind};
 use qedo_tla::steps;
+use qedo_tla::time::Time;
 use qedo_tla::types::Part;
 use std::path::Path;
 use std::{env, fs, process};
@@ -55,7 +56,15 @@ fn main() {
             // The model has only this one.
             spec.variables = vec![*id];
             let part = Part { file, term };
-            let text = starts_and_steps(&mut spec, &name, &[part], None);
+            let time = Time {
+                init: vec![part],
+                next: None,
+                promises: Vec::new(),
+                assumed: Vec::new(),
+                properties: Vec::new(),
+                notes: Vec::new(),
+            };
+            let text = starts_and_steps(&mut spec, &name, &time);
             let text = text.unwrap_or_else(|problem| problem.render());
             fs::write(path.with_extension("qed"), text).unwrap();
         }
@@ -70,24 +79,20 @@ fn main() {
 /// The whole model.
 fn model(spec: &mut Spec, name: &str) -> Result<String, Problem> {
     let time = qedo_tla::time::read(spec)?;
-    starts_and_steps(spec, name, &time.init, time.next.map(|next| next.action))
+    starts_and_steps(spec, name, &time)
 }
 
-fn starts_and_steps(
-    spec: &mut Spec,
-    name: &str,
-    init: &[Part],
-    next: Option<Part>,
-) -> Result<String, Problem> {
-    let starts = match init {
+fn starts_and_steps(spec: &mut Spec, name: &str, time: &Time) -> Result<String, Problem> {
+    let starts = match &time.init[..] {
         [] => Vec::new(),
-        _ => steps::starts(spec, init)?,
+        init => steps::starts(spec, init)?,
     };
-    let steps = match next {
-        Some(action) => steps::plain(spec, &action)?,
+    let steps = match &time.next {
+        Some(next) => steps::plain(spec, &next.action)?,
         None => Vec::new(),
     };
-    qedo_tla::to_qedo::write(spec, name, &starts, &steps)
+    let enabled = qedo_tla::enabled::find(spec, &starts, &steps, time);
+    qedo_tla::to_qedo::write(spec, name, &starts, &steps, time, &enabled)
 }
 
 /// The parts of `/\` in the start.

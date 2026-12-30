@@ -64,6 +64,8 @@ pub struct Act {
 pub struct Fair {
     pub strong: bool,
     pub act: Act,
+    /// `ENABLED <<A>>_v`
+    pub enabled: Part,
     /// The definitions with a new value of their own, as in [`TermKind::Free`]. They have no
     /// parameters.
     pub free: Vec<DefId>,

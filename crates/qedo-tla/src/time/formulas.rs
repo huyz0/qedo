@@ -218,9 +218,21 @@ impl Writer<'_> {
         free: &[DefId],
         place: Place,
     ) -> Result<FormulaKind> {
+        let act = self.parts(action, sub)?;
+        let step = TermKind::Action {
+            changes: true,
+            action: act.action.term.clone(),
+            sub: act.sub.term.clone(),
+        };
+        let step = Term::new(step, place.span);
+        let enabled = crate::steps::op("ENABLED", vec![step], place.span);
         Ok(FormulaKind::Fair(Fair {
             strong,
-            act: self.parts(action, sub)?,
+            enabled: Part {
+                file: act.action.file,
+                term: enabled,
+            },
+            act,
             free: free.to_vec(),
             place,
         }))

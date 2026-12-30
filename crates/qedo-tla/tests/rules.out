@@ -1,0 +1,2242 @@
+\* TLC: Now yes, Later no, Small yes, Again yes, Stays no, Answer yes, If yes, Not yes, Each yes, Some yes, Nested no, Values yes
+EXTENDS Integers
+CONSTANT P
+VARIABLES x, at
+v == <<x, at>>
+Init == x = 0 /\ at = [p \in P |-> 0]
+Step == x' = (x + 1) % 3 /\ UNCHANGED at
+Go(p) == at[p] = 0 /\ x = 1 /\ at' = [at EXCEPT ![p] = 1] /\ UNCHANGED x
+Next == Step \/ \E p \in P : Go(p)
+Spec == Init /\ [][Next]_v /\ WF_v(Step)
+Now == x = 0
+Later == <>(\A p \in P : at[p] = 1)
+Small == [](x < 3)
+Again == []<>(x = 2)
+Stays == <>[](x = 2)
+Answer == x = 1 ~> x = 0
+If == IF x = 0 THEN <>(x = 1) ELSE <>[](x = 1)
+Not == ~<>[](x = 1) /\ ~[](x = 0)
+Each == \A p \in P : at[p] = 1 => [](at[p] = 1)
+Some == (\E p \in P : []<>(at[p] = 0)) \/ <>(\A p \in P : at[p] = 1)
+Nested == [](x = 0 => (<>(x = 1) /\ \A p \in P : <>[](at[p] = 1)))
+Values == \A p \in P, k \in 0..1 : [](at[p] = k => (x = 0 ~> x = 2))
+\* cfg
+CONSTANT P = {1, 2}
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+-----
+const P = 1..2
+
+var x: int = 0
+var at: map P to int = {p: 0 for p in P}
+
+def Now = x == 0
+
+action Step:
+    x = (x + 1) mod 3
+
+action Go(p: P) (unfair):
+    when at[p] == 0
+    when x == 1
+    at[p] = 1
+
+fair: Step
+
+expect "Now": Now
+
+expect "Later": eventually all p in P: at[p] == 1
+
+expect "Small": always x < 3
+
+expect "Again": always eventually x == 2
+
+expect "Stays": eventually always x == 2
+
+expect "Answer": (x == 1) leads to (x == 0)
+
+expect "If": ((x == 0) implies (eventually x == 1)) and ((x != 0) implies (eventually always x == 1))
+
+expect "Not": not (eventually always x == 1)
+
+expect "Not 2": not (always x == 0)
+
+expect "Each": for each p in P: (at[p] == 1) implies (always at[p] == 1)
+
+expect "Some": ((always eventually at[1] == 0) or (always eventually at[2] == 0)) or (eventually all p in P: at[p] == 1)
+
+expect "Nested": always ((x == 0) implies ((eventually x == 1) and ((eventually always at[1] == 1) and (eventually always at[2] == 1))))
+
+expect "Values": for each p in P: for each k in 0..1: always ((at[p] == k) implies ((x == 0) leads to (x == 2)))
+
+check:
+    int in -2147483648..2147483647
+    deadlock off
+=====
+\* TLC: Grows no, Slow yes, Whole yes, Part yes, Old no, Let yes, Given yes, Lambda yes, Call yes, Changed no, Often yes, AtLast no, Some no
+EXTENDS Integers
+CONSTANT P
+VARIABLES n, f
+v == <<n, f>>
+Init == n = 0 /\ f = [p \in P |-> 0]
+Up(p) == n < 3 /\ f[p] <= n /\ n' = n + 1 /\ f' = [f EXCEPT ![p] = n']
+Reset == n = 3 /\ n' = 0 /\ f' = [p \in P |-> 0]
+Next == Reset \/ \E p \in P : Up(p)
+Spec == Init /\ [][Next]_v /\ WF_v(Next)
+RECURSIVE Sum(_)
+Sum(k) == IF k = 0 THEN 0 ELSE f[k] + Sum(k - 1)
+Both(a) == a' >= a
+New(a) == a'
+Use(F(_), a) == F(a)
+Unused(a) == n
+Grows == [][n' > n]_v
+Slow == [][n' - n < 2]_n
+Whole == [][Sum(2)' # Sum(2)]_v
+Part == [][UNCHANGED n]_<<>>
+Old == [][Sum(2) < 3]_v
+Let == [][LET d == n' - n e(k) == d + k IN e(1) = 2 \/ n' = 0]_v
+Given == [][Use(New, n) = 0 \/ Both(n)]_v
+Lambda == [][Use(LAMBDA k : k' = 0 \/ k' = k + 1, n + 0)]_v
+Call == [][(LET g(z) == Unused(New(n)) IN g(1)) = n]_v
+Changed == [][[n' = n]_f]_<<n, f>>
+Often == []<><<n' = 0>>_n
+AtLast == <>[][n' > n]_v
+Some == [][\A p \in P : f[p]' = f[p]]_f
+\* cfg
+CONSTANT P = {1, 2}
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+-----
+const P = 1..2
+
+var n: int = 0
+var f: map P to int = {p: 0 for p in P}
+
+def v = (n, f)
+
+def Sum(k: int) = 0 if k == 0 else f[k] + Sum(k - 1)
+
+def Unused(a: int) = was n
+
+action Reset:
+    when n == 3
+    n = 0
+    f = {p: 0 for p in P}
+
+action Up(p: P):
+    when n < 3
+    when f[p] <= n
+    let new_n = n + 1
+    n = new_n
+    f[p] = new_n
+
+fair: Reset or Up
+
+expect "Grows": always was v == v or n > was n
+
+expect "Slow": always was n == n or n - was n < 2
+
+expect "Whole": always was v == v or Sum(2) != was Sum(2)
+
+expect "Part": always true or was n == n
+
+expect "Old": always was v == v or was (Sum(2) < 3)
+
+expect "Let": always was v == v or n - was n + 1 == 2 or n == 0
+
+expect "Given": always was v == v or n == 0 or n >= was n
+
+expect "Lambda": always was v == v or n + 0 == 0 or n + 0 == was (n + 0 + 1)
+
+expect "Call": always was v == v or Unused(n) == was n
+
+expect "Changed": always (was n == n and was f == f) or was f == f or n == was n
+
+expect "Often": always eventually was n != n and n == 0
+
+expect "AtLast": eventually always was v == v or n > was n
+
+expect "Some": always was f == f or (all p in P: f[p] == was f[p])
+
+check:
+    int in -2147483648..2147483647
+    deadlock off
+=====
+\* TLC: One yes, Two no, Three no
+EXTENDS Integers
+CONSTANT P
+VARIABLES held, wish
+vars == <<held, wish>>
+Init == held = [p \in P |-> {}] /\ wish = [p \in P |-> {}]
+Ask(p, S) == wish[p] = {} /\ held[p] = {} /\ S # {} /\ wish' = [wish EXCEPT ![p] = S] /\ UNCHANGED held
+Take(p, S) ==
+  /\ S # {}
+  /\ S \subseteq wish[p]
+  /\ \A q \in P : S \cap held[q] = {}
+  /\ held' = [held EXCEPT ![p] = @ \cup S]
+  /\ wish' = [wish EXCEPT ![p] = @ \ S]
+Back(p, S) == S # {} /\ S \subseteq held[p] /\ held' = [held EXCEPT ![p] = @ \ S] /\ UNCHANGED wish
+Next == \E p \in P, S \in SUBSET {"a", "b"} : Ask(p, S) \/ Take(p, S) \/ Back(p, S)
+Spec ==
+  /\ Init
+  /\ [][Next]_vars
+  /\ \A p \in P : WF_vars(wish[p] = {} /\ Back(p, held[p]))
+  /\ \A p \in P : SF_vars(\E S \in SUBSET {"a", "b"} : Take(p, S))
+One == \A p \in P : (wish[p] = {} /\ held[p] # {}) ~> held[p] = {}
+Two == \A p \in P : wish[p] # {} ~> wish[p] = {}
+Three == \A p \in P : []<>(held[p] # {})
+\* cfg
+CONSTANT P = {1, 2}
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+-----
+const P = 1..2
+const S_values = {{}, {a}, {a, b}, {b}}
+type Held_value = a | b
+
+var held: map P to set of Held_value = {p: {} for p in P}
+var wish: map P to set of Held_value = {p: {} for p in P}
+
+action Ask(p: P) (unfair):
+    pick S from powerset({a, b})
+    when wish[p] == {}
+    when held[p] == {}
+    when S != {}
+    wish[p] = S
+
+action Take(p: P):
+    pick S from powerset({a, b})
+    when S != {}
+    when S subset of wish[p]
+    when all q in P: S & held[q] == {}
+    held[p] = held[p] | S
+    wish[p] = wish[p] - S
+
+action Back(p: P, S: S_values):
+    when S != {}
+    when S subset of held[p]
+    held[p] = held[p] - S
+
+fair for each p in P: Back(p, held[p]) when wish[p] == {}
+
+strongly fair for each p in P: Take(p)
+
+expect "One": for each p in P: (wish[p] == {} and held[p] != {}) leads to (held[p] == {})
+
+expect "Two": for each p in P: (wish[p] != {}) leads to (wish[p] == {})
+
+expect "Three": for each p in P: always eventually held[p] != {}
+
+check:
+    int in -2147483648..2147483647
+    deadlock off
+=====
+\* TLC: A yes, B yes, C no, D yes, E no
+EXTENDS Integers
+CONSTANTS P, Leader
+VARIABLES at, n
+vars == <<at, n>>
+Init == at = [p \in P |-> 0] /\ n = 0
+Move(p, k) == at[p] < k /\ at' = [at EXCEPT ![p] = k] /\ UNCHANGED n
+Tick == n' = 1 - n /\ UNCHANGED at
+Next == Tick \/ \E p \in P, k \in 0..2 : Move(p, k)
+Spec ==
+  /\ Init
+  /\ [][Next]_vars
+  /\ \A p \in P \ {Leader} : WF_vars(\E k \in 1..2 : Move(p, k))
+  /\ \A p \in P : p = Leader => WF_vars(Move(p, 1))
+  /\ WF_vars(n = 0 /\ Tick)
+  /\ WF_vars(\E k \in 0..2 : (k = 2 \/ n = 0) /\ Move(3, k))
+A == \A p \in P \ {Leader} : <>(at[p] = 2)
+B == <>(at[Leader] > 0)
+C == <>(at[Leader] = 2)
+D == n = 0 ~> n = 1
+E == n = 1 ~> n = 0
+\* cfg
+CONSTANTS
+  P = {1, 2, 3}
+  Leader = 1
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+-----
+const P = 1..3
+const Leader = 1
+
+var at: map P to int = {p: 0 for p in P}
+var n: int = 0
+
+action Tick:
+    n = 1 - n
+
+action Move(p: P, k: 0..2):
+    when at[p] < k
+    at[p] = k
+
+fair for each p in P - {Leader}: some k in 1..2: Move(p, k)
+
+fair for each p in P: Move(p, 1) when p == Leader
+
+fair: Tick when n == 0
+
+fair: some k in 0..2: Move(3, k) when (k == 2 or n == 0)
+
+expect "A": for each p in P - {Leader}: eventually at[p] == 2
+
+expect "B": eventually at[Leader] > 0
+
+expect "C": eventually at[Leader] == 2
+
+expect "D": (n == 0) leads to (n == 1)
+
+expect "E": (n == 1) leads to (n == 0)
+
+check:
+    int in -2147483648..2147483647
+    deadlock off
+=====
+\* TLC: A yes, B yes, C yes, D yes, E yes, F no, G yes, H no
+EXTENDS Integers
+VARIABLES x, y
+vars == <<x, y>>
+Init == x = 0 /\ y = 0
+Up == x < 2 /\ x' = x + 1 /\ UNCHANGED y
+Flip == y' = 1 - y /\ UNCHANGED x
+Both == x' = 0 /\ x = 2 /\ y' = 1
+Next == Up \/ Flip \/ Both
+Spec == Init /\ [][Next]_vars /\ WF_x(x' = x + 1 /\ x < 2) /\ SF_vars(y = 1 /\ Both)
+A == <>(ENABLED Both)
+B == []((ENABLED Up) <=> x < 2)
+C == [](ENABLED Flip /\ (ENABLED (x' = 5) \/ x > 9))
+D == [](ENABLED (\E k \in {1, 2} : x' \in {k} /\ x' > x + 1) <=> x = 0)
+E == [](~ENABLED <<x' = x /\ y' = y>>_vars)
+F == WF_vars(Flip)
+G == WF_vars(Up) \/ SF_x(x = 3 /\ x' = 0)
+H == SF_vars(Both)
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+-----
+var x: int = 0
+var y: int = 0
+
+def vars = (x, y)
+
+def Vars(new_y: int) = (x, new_y)
+
+def vars_2(new_x: int) = (new_x, y)
+
+def vars_3(new_x: int, new_y: int) = (new_x, new_y)
+
+action Up (unfair):
+    when x < 2
+    x += 1
+
+action Flip (unfair):
+    y = 1 - y
+
+action Both:
+    when x == 2
+    x = 0
+    y = 1
+
+strongly fair: Both when y == 1
+
+expect "A": (always eventually (
+    not (x < 2 and x + 1 != x) or (was x != x and x == was (x + 1) and was (x < 2))
+)) implies (eventually x == 2)
+
+expect "B": always (x < 2) == (x < 2)
+
+expect "C": always true or x > 9
+
+expect "D": always (some k in {1, 2}: k > x + 1) == (x == 0)
+
+expect "E": always vars == vars
+
+expect "F": (always eventually (
+    not (x < 2 and x + 1 != x) or (was x != x and x == was (x + 1) and was (x < 2))
+)) implies (always eventually (
+    Vars(1 - y) == vars or (was vars != vars and y == was (1 - y) and was x == x)
+))
+
+expect "G": (always eventually (
+    not (x < 2 and x + 1 != x) or (was x != x and x == was (x + 1) and was (x < 2))
+)) implies ((always eventually (
+    not (x < 2 and vars_2(x + 1) != vars)
+    or (was vars != vars and was (x < 2) and x == was (x + 1) and was y == y)
+)) or ((eventually always not (x == 3 and 0 != x)) or (always eventually was x != x and was (x == 3) and x == 0)))
+
+expect "H": (always eventually (
+    not (x < 2 and x + 1 != x) or (was x != x and x == was (x + 1) and was (x < 2))
+)) implies ((eventually always not (x == 2 and vars_3(0, 1) != vars)) or (always eventually was vars != vars and x == 0 and was (x == 2) and y == 1))
+
+check:
+    int in -2147483648..2147483647
+    deadlock off
+=====
+\* TLC: A no, B yes, C yes
+EXTENDS Integers
+VARIABLES x, y
+vars == <<x, y>>
+Init == x = 0 /\ y = 0
+Up == x' = x + 1 /\ UNCHANGED y
+Down == x > 0 /\ x' = x - 1 /\ UNCHANGED y
+Side == y' = 1 - y /\ UNCHANGED x
+Next == Up \/ Down \/ Side
+Spec == Init /\ [][Next]_vars /\ WF_vars(Up) /\ WF_vars(Side)
+Limit == x < 3
+Steps == y' = y \/ x > 0
+A == <>(x = 3)
+B == [](x <= 3)
+C == <>(x = 1)
+\* cfg
+SPECIFICATION Spec
+CONSTRAINT Limit
+ACTION_CONSTRAINT Steps
+CHECK_DEADLOCK FALSE
+-----
+var x: int = 0
+var y: int = 0
+
+action Up:
+    x += 1
+
+action Down (unfair):
+    when x > 0
+    x -= 1
+
+action Side:
+    y = 1 - y
+
+fair: Up
+
+fair: Side
+
+expect "A": eventually x == 3
+
+expect "B": always x <= 3
+
+expect "C": eventually x == 1
+
+check:
+    int in -2147483648..2147483647
+    deadlock off
+    explore only where x < 3
+    explore only where y == was y or was (x > 0)
+=====
+\* TLC: Same yes, Live yes, Wrong no
+EXTENDS Integers
+VARIABLES hour, minute
+Init == hour = 0 /\ minute = 0
+Next == minute' = (minute + 1) % 3 /\ hour' = (IF minute = 2 THEN (hour + 1) % 4 ELSE hour)
+Spec == Init /\ [][Next]_<<hour, minute>> /\ WF_<<hour, minute>>(Next)
+Clock == INSTANCE Clock WITH h <- hour
+Other == INSTANCE Clock WITH h <- minute
+Same == Clock!Spec
+Live == \A k \in 0..3 : []<>(Clock!Is(k))
+Wrong == Other!Spec
+\* Clock
+EXTENDS Integers
+VARIABLE h
+Is(k) == h = k
+Spec == h \in 0..3 /\ [][h' = (h + 1) % 4]_h
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+-----
+var hour: int = 0
+var minute: int = 0
+
+def Is(k: int) = hour == k
+
+action Next:
+    hour = (hour + 1) mod 4 if minute == 2 else hour
+    minute = (minute + 1) mod 3
+
+fair: Next
+
+expect "Same": hour in 0..3
+
+expect "Same 2": always was hour == hour or hour == was ((hour + 1) mod 4)
+
+expect "Live": for each k in 0..3: always eventually Is(k)
+
+expect "Wrong": minute in 0..3
+
+expect "Wrong 2": always was minute == minute or minute == was ((minute + 1) mod 4)
+
+check:
+    int in -2147483648..2147483647
+    deadlock off
+=====
+\* TLC: P yes, Q no, R yes, T yes
+EXTENDS Integers
+CONSTANT S
+VARIABLES x, b, s
+v == <<x, b, s>>
+Set(c) == b' = c /\ x' = (x + 1) % 2 /\ UNCHANGED s
+Say(c) == s # c /\ s' = c /\ UNCHANGED <<b, x>>
+Pair(p, q) == p # q /\ s = p /\ s' = q /\ UNCHANGED <<b, x>>
+Next == (\E c \in BOOLEAN : Set(c)) \/ (\E c \in {"a", "b"} : Say(c)) \/ (\E p, q \in S : Pair(p, q))
+Init == x = 0 /\ b = FALSE /\ s = "a"
+Spec ==
+  /\ Init
+  /\ [][Next]_v
+  /\ WF_v(Set(TRUE))
+  /\ \A c \in {"a", "b"} : WF_v(Say(c))
+  /\ \A <<p, q>> \in {<<"b", "c">>} : SF_v(Pair(p, q))
+  /\ WF_v(x = 2 /\ UNCHANGED v)
+P == <>(b = TRUE) /\ []<>(s = "b")
+Q == \A <<c, k>> \in {<<TRUE, 1>>, <<FALSE, 0>>} : <>(b = c /\ x = k)
+R == \A p, q \in 0..1 : \E y \in S : x = p ~> (b = (q = 1) \/ s = y)
+T == []<>(s = "c")
+\* cfg
+CONSTANT S = {"a", "b", "c"}
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+-----
+const C_2_values = {a, b_2}
+type S = a | b_2 | c
+
+var x: int = 0
+var b: bool = false
+var s: S = a
+
+def v(new_s: S) = (x, b, new_s)
+
+def V = (x, b, s)
+
+action Set(c_2: bool):
+    b = c_2
+    x = (x + 1) mod 2
+
+action Say(c_2: C_2_values):
+    when s != c_2
+    s = c_2
+
+action Pair(p: S, q: S) (unfair):
+    when p != q
+    when s == p
+    s = q
+
+fair: Set(true)
+
+fair for each c_2 in {a, b_2}: Say(c_2)
+
+expect "P": ((eventually always not (s == b_2 and v(c) != V)) or (always eventually was V != V and was (s == b_2) and s == c and was b == b and was x == x)) implies (eventually b == true)
+
+expect "P 2": ((eventually always not (s == b_2 and v(c) != V)) or (always eventually was V != V and was (s == b_2) and s == c and was b == b and was x == x)) implies (always eventually s == b_2)
+
+expect "Q": for each ck in {(true, 1), (false, 0)}: ((eventually always not (s == b_2 and v(c) != V)) or (always eventually was V != V and was (s == b_2) and s == c and was b == b and was x == x)) implies (eventually b == ck[0] and x == ck[1])
+
+expect "R": for each p, q in 0..1: ((eventually always not (s == b_2 and v(c) != V)) or (always eventually was V != V and was (s == b_2) and s == c and was b == b and was x == x)) implies (((x == p) leads to (b == (q == 1) or s == a)) or ((x == p) leads to (b == (q == 1) or s == b_2)) or ((x == p) leads to (b == (q == 1) or s == c)))
+
+expect "T": ((eventually always not (s == b_2 and v(c) != V)) or (always eventually was V != V and was (s == b_2) and s == c and was b == b and was x == x)) implies (always eventually s == c)
+
+check:
+    int in -2147483648..2147483647
+    deadlock off
+=====
+\* TLC: P no, Q yes, R yes, S no
+EXTENDS Integers, Sequences
+VARIABLES l, n
+v == <<l, n>>
+Add == Len(l) < 2 /\ l' = Append(l, n) /\ n' = 1 - n
+Drop(i) == i <= Len(l) /\ l' = (LET keep(j) == IF j < i THEN l[j] ELSE l[j + 1] IN [j \in 1..Len(l) - 1 |-> keep(j)]) /\ UNCHANGED n
+Turn == IF n = 0 THEN n' = 1 /\ UNCHANGED l ELSE l # <<>> /\ l' = <<Head(l)>> /\ UNCHANGED n
+Next == Add \/ (\E i \in 1..Len(l) : Drop(i)) \/ Turn
+Init == l = <<>> /\ n = 0
+Spec == Init /\ [][Next]_v /\ WF_v(\E i \in 1..Len(l) : i > 1 /\ Drop(i)) /\ WF_v(Turn) /\ SF_v(Drop(1)) /\ WF_v(\E i \in DOMAIN l : Drop(i))
+P == []<>(l = <<>>)
+Q == l = <<1>> ~> l # <<1>>
+R == []<>(Len(l) < 2)
+S == <>[](n = 1)
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+-----
+var l: list of int = []
+var n: int = 0
+
+def keep(j: int, i: int) = l[j - 1] if j < i else l[j]
+
+def v(new_l: list of int) = (new_l, n)
+
+def V = (l, n)
+
+def Keep(j: int) = l[j - 1] if j < 1 else l[j]
+
+action Add (unfair):
+    when len(l) < 2
+    l = append(l, n)
+    n = 1 - n
+
+action Drop:
+    pick i from 1..len(l)
+    when i <= len(l)
+    l = [keep(j, i) for j in 1..len(l) - 1]
+
+action Turn:
+    if n == 0:
+        n = 1
+    else:
+        when l != []
+        l = [first(l)]
+
+fair: Turn
+
+fair: Drop
+
+expect "P": ((always eventually (
+    (
+        not (
+            some i in 1..len(l): (
+                i > 1 and i <= len(l) and v([keep(j, i) for j in 1..len(l) - 1]) != V
+            )
+        )
+    )
+    or (
+        was V != V
+        and (
+            some i in was (1..len(l)): (
+                i > 1
+                and was (i <= len(l))
+                and l == was [keep(j, i) for j in 1..len(l) - 1]
+                and was n == n
+            )
+        )
+    )
+)) and ((eventually always not (1 <= len(l) and v([Keep(j) for j in 1..len(l) - 1]) != V)) or (always eventually (
+    was V != V
+    and was (1 <= len(l))
+    and l == was [keep(j, 1) for j in 1..len(l) - 1]
+    and was n == n
+)))) implies (always eventually l == [])
+
+expect "Q": ((always eventually (
+    (
+        not (
+            some i in 1..len(l): (
+                i > 1 and i <= len(l) and v([keep(j, i) for j in 1..len(l) - 1]) != V
+            )
+        )
+    )
+    or (
+        was V != V
+        and (
+            some i in was (1..len(l)): (
+                i > 1
+                and was (i <= len(l))
+                and l == was [keep(j, i) for j in 1..len(l) - 1]
+                and was n == n
+            )
+        )
+    )
+)) and ((eventually always not (1 <= len(l) and v([Keep(j) for j in 1..len(l) - 1]) != V)) or (always eventually (
+    was V != V
+    and was (1 <= len(l))
+    and l == was [keep(j, 1) for j in 1..len(l) - 1]
+    and was n == n
+)))) implies ((l == [1]) leads to (l != [1]))
+
+expect "R": ((always eventually (
+    (
+        not (
+            some i in 1..len(l): (
+                i > 1 and i <= len(l) and v([keep(j, i) for j in 1..len(l) - 1]) != V
+            )
+        )
+    )
+    or (
+        was V != V
+        and (
+            some i in was (1..len(l)): (
+                i > 1
+                and was (i <= len(l))
+                and l == was [keep(j, i) for j in 1..len(l) - 1]
+                and was n == n
+            )
+        )
+    )
+)) and ((eventually always not (1 <= len(l) and v([Keep(j) for j in 1..len(l) - 1]) != V)) or (always eventually (
+    was V != V
+    and was (1 <= len(l))
+    and l == was [keep(j, 1) for j in 1..len(l) - 1]
+    and was n == n
+)))) implies (always eventually len(l) < 2)
+
+expect "S": ((always eventually (
+    (
+        not (
+            some i in 1..len(l): (
+                i > 1 and i <= len(l) and v([keep(j, i) for j in 1..len(l) - 1]) != V
+            )
+        )
+    )
+    or (
+        was V != V
+        and (
+            some i in was (1..len(l)): (
+                i > 1
+                and was (i <= len(l))
+                and l == was [keep(j, i) for j in 1..len(l) - 1]
+                and was n == n
+            )
+        )
+    )
+)) and ((eventually always not (1 <= len(l) and v([Keep(j) for j in 1..len(l) - 1]) != V)) or (always eventually (
+    was V != V
+    and was (1 <= len(l))
+    and l == was [keep(j, 1) for j in 1..len(l) - 1]
+    and was n == n
+)))) implies (eventually always n == 1)
+
+check:
+    int in -2147483648..2147483647
+    deadlock off
+=====
+\* TLC: P yes, Q no, R yes, T yes
+EXTENDS Integers
+VARIABLES x, y
+v == <<x, y>>
+Go(a, b) == x < 2 /\ x' = x + 1 /\ y' = 10 * a + b
+Back == x = 2 /\ x' = 0 /\ UNCHANGED y
+Next == (\E a, b \in {1, 3} : Go(a, b)) \/ Back
+Init == x = 0 /\ y = 0
+Spec ==
+  /\ Init
+  /\ [][Next]_v
+  /\ \A b \in {1, 3} : SF_v(\E a \in {1, 3} : Go(a, b))
+  /\ SF_v(\E a, b \in {1, 3} : Go(a, b) /\ a # b)
+  /\ WF_v(Back)
+P == []<>(y % 10 = 3)
+Q == []<>(y = 13)
+R == \A b \in {1, 3} : []<>(y % 10 = b)
+T == []<>(y \in {13, 31})
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+-----
+const B_values = {1, 3}
+
+var x: int = 0
+var y: int = 0
+
+action Go(b: B_values, a: B_values):
+    when x < 2
+    x += 1
+    y = 10 * a + b
+
+action Back:
+    when x == 2
+    x = 0
+
+strongly fair for each b in {1, 3}: Go(b, _)
+
+strongly fair: some a in {1, 3}: some b in {1, 3}: Go(b, a) when a != b
+
+fair: Back
+
+expect "P": always eventually y mod 10 == 3
+
+expect "Q": always eventually y == 13
+
+expect "R": for each b in {1, 3}: always eventually y mod 10 == b
+
+expect "T": always eventually y in {13, 31}
+
+check:
+    int in -2147483648..2147483647
+    deadlock off
+=====
+\* TLC: P yes, Q yes
+EXTENDS Integers
+VARIABLES x, y
+v == <<x, y>>
+Call == [f : {1, 2}, d : {"up", "down"}]
+Go(c) == x # c.f /\ x' = c.f /\ y' = c.d
+Next == \E c \in Call : Go(c)
+Init == x = 1 /\ y = "up"
+Spec == Init /\ [][Next]_v /\ \A c \in Call : SF_v(Go(c))
+P == []<>(x = 1)
+Q == []<>(x = 2 /\ y = "up")
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+-----
+const C_values = {D_f { d: down, f: 1 }, D_f { d: down, f: 2 }, D_f { d: up, f: 1 }, D_f { d: up, f: 2 }}
+type Y_value = up | down
+type D_f = { d: Y_value, f: int }
+
+var x: int = 1
+var y: Y_value = up
+
+def Call = {D_f { d: d, f: f } for f in {1, 2} for d in {up, down}}
+
+action Go(c: C_values):
+    when x != c.f
+    x = c.f
+    y = c.d
+
+strongly fair for each c in Call: Go(c)
+
+expect "P": always eventually x == 1
+
+expect "Q": always eventually x == 2 and y == up
+
+check:
+    int in -2147483648..2147483647
+    deadlock off
+=====
+\* TLC: P yes, Q no, R yes, T yes
+EXTENDS Integers
+VARIABLES x, y
+v == <<x, y>>
+Next == \/ \E i \in {j \in 0..2 : ENABLED (x' = j /\ x < j)} : x' = i /\ UNCHANGED y
+        \/ x = 2 /\ y' = (IF ENABLED (x' = 0 /\ y = 1) THEN 0 ELSE 1) /\ UNCHANGED x
+Init == x = 0 /\ y = 0
+Spec == Init /\ [][Next]_v /\ WF_v(\E i \in {j \in 0..2 : ENABLED (x' = j /\ x < j)} : x' = i /\ UNCHANGED y)
+P == <>(x = 2)
+Q == [](x = 2 => y = 0)
+R == \A n \in 0..2 : n > 0 => <>[](ENABLED (x = n /\ y' = 0) => n = 2)
+T == [][x < 2 => ENABLED (x' = 2 /\ x < 2)]_v
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+-----
+var x: int = 0
+var y: int = 0
+
+def v = (x, y)
+
+action Next:
+    pick i from {j for j in 0..2 if x < j}
+    x = i
+
+action Next_2 (unfair):
+    when x == 2
+    y = 0 if y == 1 else 1
+
+fair: Next
+
+expect "P": eventually x == 2
+
+expect "Q": always x == 2 implies y == 0
+
+expect "R": for each n in 0..2: (n > 0) implies (eventually always x == n implies n == 2)
+
+expect "T": always was v == v or was (x < 2 implies x < 2)
+
+check:
+    int in -2147483648..2147483647
+    deadlock off
+=====
+\* TLC: P yes, Q no, R yes
+EXTENDS Integers
+CONSTANT S
+VARIABLES x, y
+v == <<x, y>>
+Go(a, b) == x = 0 /\ x' = a /\ y' = b
+Back(a) == x > 0 /\ x' = 0 /\ y' = a
+Next == (\E a, b \in S : Go(a, b)) \/ (\E a \in S : Back(a))
+Init == x = 0 /\ y = 0
+Spec ==
+  /\ Init
+  /\ [][Next]_v
+  /\ WF_v((\E a \in S : Go(a, a)) \/ (Back(1) /\ y = x) \/ (y # x /\ \E a \in S : Back(a)))
+P == []<>(x = 0)
+Q == []<>(x = y /\ x > 0)
+R == []<>(x > 0)
+\* cfg
+CONSTANT S = {1, 2}
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+-----
+const S = 1..2
+
+var x: int = 0
+var y: int = 0
+
+action Go(a: S, b: S):
+    when x == 0
+    x = a
+    y = b
+
+action Back(a: S):
+    when x > 0
+    x = 0
+    y = a
+
+fair: (some a in S: Go(a, a)) or (Back(1) when y == x) or (some a in S: Back(a) when y != x)
+
+expect "P": always eventually x == 0
+
+expect "Q": always eventually x == y and x > 0
+
+expect "R": always eventually x > 0
+
+check:
+    int in -2147483648..2147483647
+    deadlock off
+=====
+\* TLC: P yes, Q no, R yes
+EXTENDS Integers
+VARIABLES k, x, f
+v == <<k, x, f>>
+Go(a) == x # a /\ x' = a /\ k' \in {"a", "b", "c"} /\ UNCHANGED f
+Next == \E a \in {"a", "b"} : Go(a)
+Init == k = "a" /\ x = "b" /\ f = [i \in 1..2 |-> "a"]
+Spec == Init /\ [][Next]_v /\ WF_v(Go(k)) /\ WF_v(Go(f[1]))
+P == []<>(x = "a")
+Q == []<>(x = "b")
+R == []<>(k # "c") \/ <>[](x = "a")
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+-----
+const A_2_values = {a, b}
+type K_value = a | b | c
+
+var k: K_value = a
+var x: K_value = b
+var f: map 1..2 to K_value = {i: a for i in 1..2}
+
+def v(new_x: K_value, new_k: K_value) = (new_k, new_x, f)
+
+def V = (k, x, f)
+
+action Go(a_2: A_2_values):
+    when x != a_2
+    pick new_k from {a, b, c}
+    x = a_2
+    k = new_k
+
+fair: Go(f[1])
+
+expect "P": (always eventually (
+    not (x != k and [(some new_k in {a, b, c}: v(new_x, new_k) != V) for new_x in [k]][0])
+    or (was V != V and was (x != k) and x == was k and k in {a, b, c} and was f == f)
+)) implies (always eventually x == a)
+
+expect "Q": (always eventually (
+    not (x != k and [(some new_k in {a, b, c}: v(new_x, new_k) != V) for new_x in [k]][0])
+    or (was V != V and was (x != k) and x == was k and k in {a, b, c} and was f == f)
+)) implies (always eventually x == b)
+
+expect "R": (always eventually (
+    not (x != k and [(some new_k in {a, b, c}: v(new_x, new_k) != V) for new_x in [k]][0])
+    or (was V != V and was (x != k) and x == was k and k in {a, b, c} and was f == f)
+)) implies ((always eventually k != c) or (eventually always x == a))
+
+check:
+    int in -2147483648..2147483647
+    deadlock off
+=====
+\* TLC: P yes, Q no
+EXTENDS Integers
+VARIABLES x, y, c
+v == <<x, y, c, 7>>
+Go(a, b) == x = 0 /\ x' = a /\ y' = b /\ UNCHANGED c
+Back == x > 0 /\ x' = 0 /\ UNCHANGED <<y, c>>
+Next == (\E a, b \in {1, 2} : Go(a, b)) \/ Back
+Init == x = 0 /\ y = 0 /\ c = 2
+Spec == Init /\ [][Next]_v /\ WF_<<v, c>>(Back) /\ WF_v(\E a \in 1..c : Go(a, a))
+P == []<>(x > 0)
+Q == []<>(x = y)
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+-----
+var x: int = 0
+var y: int = 0
+var c: int = 2
+
+def v(new_x: int, new_y: int) = (new_x, new_y, c, 7)
+
+def V = (x, y, c, 7)
+
+action Go (unfair):
+    pick a from {1, 2}
+    pick b from {1, 2}
+    when x == 0
+    x = a
+    y = b
+
+action Back:
+    when x > 0
+    x = 0
+
+fair: Back
+
+expect "P": (always eventually (
+    not (some a in 1..c: x == 0 and v(a, a) != V)
+    or (
+        was V != V
+        and (some a in was (1..c): was (x == 0) and x == a and y == a and was c == c)
+    )
+)) implies (always eventually x > 0)
+
+expect "Q": (always eventually (
+    not (some a in 1..c: x == 0 and v(a, a) != V)
+    or (
+        was V != V
+        and (some a in was (1..c): was (x == 0) and x == a and y == a and was c == c)
+    )
+)) implies (always eventually x == y)
+
+check:
+    int in -2147483648..2147483647
+    deadlock off
+=====
+\* TLC: P yes, Q no, R yes
+EXTENDS Integers
+CONSTANT S
+VARIABLES x, y, held
+v == <<x, y, held>>
+Give(p, T) == T # {} /\ held' = [held EXCEPT ![p] = @ \ T] /\ UNCHANGED <<x, y>>
+Outer(p) == Give(p, {q \in held[p] : q # p})
+Take(k) == held[k] = {} /\ held' = [held EXCEPT ![k] = S] /\ UNCHANGED <<x, y>>
+Drop(k) == held[k] = {k} /\ held' = [held EXCEPT ![k] = {}] /\ UNCHANGED <<x, y>>
+Grow(k) ==
+  /\ IF x < 3
+     THEN LET a == x + 1 b == a * a IN x' = a /\ y' = b % 7
+     ELSE y > k /\ x' = 0 /\ UNCHANGED y
+  /\ UNCHANGED held
+Say(w) == y = 2 /\ held[1] # held[2] /\ y' = 3 /\ x' = (IF w = "a" THEN 0 ELSE 1) /\ UNCHANGED held
+Other(z) == \E q \in S : q # z /\ Outer(q)
+Next == (\E q \in S : Other(q) \/ Take(q) \/ Drop(q) \/ Grow(q)) \/ (\E w \in {"a", "b"} : Say(w))
+Init == x = 0 /\ y = 0 /\ held = [p \in S |-> {}]
+Spec ==
+  /\ Init
+  /\ [][Next]_v
+  /\ \A r \in S : SF_v(\E z \in S : r # z /\ Outer(r))
+  /\ \A k \in S : SF_v(Take(k))
+  /\ SF_v(Drop(1))
+  /\ SF_v(Grow(1))
+  /\ SF_v(Say("a"))
+P == []<>(held[1] = {})
+Q == []<>(held[2] = {})
+R == []<>(x = 3)
+\* cfg
+CONSTANT S = {1, 2}
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+-----
+const S = 1..2
+type Names = a | b
+
+var x: int = 0
+var y: int = 0
+var held: map S to set of int = {p: {} for p in S}
+
+def T(q: int) = {q_3 for q_3 in held[q] if q_3 != q}
+
+def B = A * A
+
+def A = x + 1
+
+action Give(q: S, q_2: S):
+    when q_2 != q
+    when T(q_2) != {}
+    held[q_2] = held[q_2] - T(q_2)
+
+action Take(q: S):
+    when held[q] == {}
+    held[q] = S
+
+action Drop(q: S):
+    when held[q] == {q}
+    held[q] = {}
+
+action Grow(q: S):
+    if x < 3:
+        y = B mod 7
+        x = A
+    else:
+        when y > q
+        x = 0
+
+action Say(w: Names):
+    when y == 2
+    when held[1] != held[2]
+    y = 3
+    x = 0 if w == a else 1
+
+strongly fair for each r in S: Give(_, r)
+
+strongly fair for each k in S: Take(k)
+
+strongly fair: Drop(1)
+
+strongly fair: Grow(1)
+
+strongly fair: Say(a)
+
+expect "P": always eventually held[1] == {}
+
+expect "Q": always eventually held[2] == {}
+
+expect "R": always eventually x == 3
+
+check:
+    int in -2147483648..2147483647
+    deadlock off
+=====
+\* TLC: P yes, Q no, R no
+EXTENDS Integers, TLC
+VARIABLES x, y
+v == <<x, y>>
+Up == (IF x < 3 THEN x' = x + 1 ELSE x' = 0) /\ UNCHANGED y
+Part == (IF x < 3 THEN y > 0 /\ x' = x + 1 ELSE x' = 0) /\ UNCHANGED y
+Safe(m) == Assert(x < 5, m) /\ y < 2 /\ y' = y + 1 /\ UNCHANGED x
+Back == Assert(y < 6, "y") /\ y = 2 /\ y' = 0 /\ UNCHANGED x
+Never == y = 9 /\ Assert(FALSE, "no") /\ x' = 0 /\ y' = 0
+Next == Up \/ Safe("x is small") \/ Back \/ Never
+Init == x = 0 /\ y = 0
+Spec == Init /\ [][Next]_v /\ WF_v(Part) /\ WF_v(Safe("x is small")) /\ WF_v(Never)
+P == <>(y = 2)
+Q == []<>(y = 0)
+R == <>(x = 1)
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+-----
+var x: int = 0
+var y: int = 0
+
+def v(new_x: int) = (new_x, y)
+
+def V = (x, y)
+
+action Up (unfair):
+    if x < 3:
+        x += 1
+    else:
+        x = 0
+
+action Safe:
+    assert x < 5, "x is small"
+    when y < 2
+    y += 1
+
+action Back (unfair):
+    assert y < 6, "y"
+    when y == 2
+    y = 0
+
+action Never:
+    when y == 9
+    assert false, "no"
+    x = 0
+    y = 0
+
+fair: Safe
+
+fair: Never
+
+expect "P": (always eventually (
+    not ((x < 3 and y > 0 and v(x + 1) != V) or (not x < 3 and v(0) != V))
+    or (
+        was V != V
+        and (was (y > 0) and x == was (x + 1) if was (x < 3) else x == 0)
+        and was y == y
+    )
+)) implies (eventually y == 2)
+
+expect "Q": (always eventually (
+    not ((x < 3 and y > 0 and v(x + 1) != V) or (not x < 3 and v(0) != V))
+    or (
+        was V != V
+        and (was (y > 0) and x == was (x + 1) if was (x < 3) else x == 0)
+        and was y == y
+    )
+)) implies (always eventually y == 0)
+
+expect "R": (always eventually (
+    not ((x < 3 and y > 0 and v(x + 1) != V) or (not x < 3 and v(0) != V))
+    or (
+        was V != V
+        and (was (y > 0) and x == was (x + 1) if was (x < 3) else x == 0)
+        and was y == y
+    )
+)) implies (eventually x == 1)
+
+check:
+    int in -2147483648..2147483647
+    deadlock off
+=====
+\* TLC: P no, Q yes
+EXTENDS Integers, TLC
+VARIABLES x, y
+v == <<x, y>>
+Safe(m) == Assert(x < 5, m) /\ y < 2 /\ y' = y + 1 /\ UNCHANGED x
+Next == Safe("x is small") \/ (x < 2 /\ x' = x + 1 /\ UNCHANGED y)
+Init == x = 0 /\ y = 0
+Spec == Init /\ [][Next]_v /\ WF_v(Assert(x < 6, "x is small") /\ y < 1 /\ y' = y + 1 /\ UNCHANGED x) /\ WF_v(Safe("x"))
+P == <>(x = 2)
+Q == <>(y = 2)
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+-----
+var x: int = 0
+var y: int = 0
+
+# ends the run with a mistake
+def no_value = first([])
+
+def v(new_y: int) = (x, new_y)
+
+def V = (x, y)
+
+action Safe (unfair):
+    assert x < 5, "x is small"
+    when y < 2
+    y += 1
+
+action Next (unfair):
+    when x < 2
+    x += 1
+
+expect "P": ((always eventually (
+    not ((true if x < 6 else no_value) and y < 1 and v(y + 1) != V)
+    or (
+        was V != V
+        and was (true if x < 6 else no_value)
+        and was (y < 1)
+        and y == was (y + 1)
+        and was x == x
+    )
+)) and (always eventually (
+    not ((true if x < 5 else no_value) and y < 2 and v(y + 1) != V)
+    or (
+        was V != V
+        and was (true if x < 5 else no_value)
+        and was (y < 2)
+        and y == was (y + 1)
+        and was x == x
+    )
+))) implies (eventually x == 2)
+
+expect "Q": ((always eventually (
+    not ((true if x < 6 else no_value) and y < 1 and v(y + 1) != V)
+    or (
+        was V != V
+        and was (true if x < 6 else no_value)
+        and was (y < 1)
+        and y == was (y + 1)
+        and was x == x
+    )
+)) and (always eventually (
+    not ((true if x < 5 else no_value) and y < 2 and v(y + 1) != V)
+    or (
+        was V != V
+        and was (true if x < 5 else no_value)
+        and was (y < 2)
+        and y == was (y + 1)
+        and was x == x
+    )
+))) implies (eventually y == 2)
+
+check:
+    int in -2147483648..2147483647
+    deadlock off
+=====
+\* TLC: P no, Q yes, R yes, T no, U yes
+EXTENDS Integers
+CONSTANT N
+VARIABLES x, y
+v == <<x, y>>
+Inner == x * N
+Plain(a) == a + N
+Low(a) == Inner + Plain(a) < 12
+Twice(a) == 2 * a
+Next == x' = (x + 1) % 5 /\ y' = y
+Init == x = 0 /\ y = 1
+Spec == Init /\ [][Next]_v /\ WF_v(Next)
+P == [][Low(x')]_x
+Q == [][Twice(x' - x) < 3 /\ (x = 4 /\ y = 1 => x' = 0)]_x
+R == (\A i \in 1..0 : <>(x = 7)) => <>(x = 3)
+T == x = 1 \/ \E i \in 1..0 : <>(x = 1)
+U == \A i \in {2} : <>(x = i) \/ (\A j \in 0..1 : x = j)
+\* cfg
+CONSTANT N = 2
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+-----
+const N = 2
+
+var x: int = 0
+var y: int = 1
+
+def Low(a: int) = Inner + Plain(a) < 12
+
+def Inner = was x * N
+
+def Plain(a: int) = a + N
+
+def Twice(a: int) = 2 * a
+
+action Next:
+    x = (x + 1) mod 5
+
+fair: Next
+
+expect "P": always was x == x or Low(x)
+
+expect "Q": always (
+    was x == x or (Twice(x - was x) < 3 and (was (x == 4 and y == 1) implies x == 0))
+)
+
+expect "R": true implies (eventually x == 3)
+
+expect "T": x == 1
+
+expect "U": for each i in {2}: (eventually x == i) or (all j in 0..1: x == j)
+
+check:
+    int in -2147483648..2147483647
+    deadlock off
+=====
+\* TLC: R1 yes, R2 yes, R3 yes, R4 yes, R5 no, R6 yes, R7 no, R8 yes
+EXTENDS Integers
+VARIABLES x, y
+v == <<x, y>>
+Sq(a) == a * a
+Holds(F(_), a) == F(a) /\ a < 9
+Below(F(_), a) == F(a) < 17
+Outer(F(_)) == Holds(F, 7)
+Twice(F(_), G(_), a) == F(a) = 0 /\ G(a) < 2
+Next == x' = (x + 1) % 5 /\ y' = 1 - y
+Init == x = 0 /\ y = 1
+Spec == Init /\ [][Next]_v /\ WF_v(Next)
+R1 == [][Below(Sq, x' - x)]_x
+R2 == [][Below(LAMBDA a : IF ENABLED (y' = 1 /\ x = 0) THEN a ELSE 0, x' - x)]_x
+R3 == [][Holds(LAMBDA a : [a = 7]_y, 7) /\ Twice(LAMBDA a : x' - x' + 0 * a, LAMBDA a : y, x)]_v
+R4 == [][Outer(LAMBDA a : x' # a) /\ (LET Up(a) == x' + a IN Up(1) # 9 /\ Below(Up, x))]_x
+R5 == [][Outer(LAMBDA a : x # a - 4)]_x
+Stay == [x > 9]_y
+Can == ENABLED (x' = 1 /\ x < 9)
+R6 == [][Stay \/ Can]_x
+R7 == [][Stay]_x
+New == x'
+More == New + 1
+Most == More + 1
+Inside(F(_)) == LET Of(a) == F(a) + 1 IN Of(2) + Of(3)
+R8 == [][Most < 7 /\ Inside(LAMBDA a : a * x') < 23]_x
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+-----
+var x: int = 0
+var y: int = 1
+
+def Below(a: int) = Sq(a) < 17
+
+def Sq(a: int) = a * a
+
+def Below_2(a: int) = (a if was x == 0 else 0) < 17
+
+def v = (x, y)
+
+def Outer = Holds(7)
+
+def Holds(a: int) = x != a - 4 and a < 9
+
+def Can = x < 9
+
+action Next:
+    x = (x + 1) mod 5
+    y = 1 - y
+
+fair: Next
+
+expect "R1": always was x == x or Below(x - was x)
+
+expect "R2": always was x == x or Below_2(x - was x)
+
+expect "R3": always (
+    was v == v
+    or ((was y == y or 7 == 7) and 7 < 9 and x - x + was (0 * x) == 0 and was (y < 2))
+)
+
+expect "R4": always was x == x or (x != 7 and 7 < 9 and x + 1 != 9 and x + was x < 17)
+
+expect "R5": always was x == x or was Outer
+
+expect "R6": always was x == x or was y == y or was (x > 9) or was Can
+
+expect "R7": always was x == x or was y == y or was (x > 9)
+
+expect "R8": always was x == x or (x + 1 + 1 < 7 and 2 * x + 1 + (3 * x + 1) < 23)
+
+check:
+    int in -2147483648..2147483647
+    deadlock off
+=====
+\* TLC: P yes, Q no, R yes
+EXTENDS Integers
+VARIABLES x, y
+v == <<x, y>>
+Part == /\ x < 5
+        /\ IF x < 3 THEN y > 0 /\ x' = x + 1 ELSE x' = 0
+        /\ IF y = 0 THEN y' = 1 ELSE y' = 0
+Same == (IF x < 3 THEN y = 1 /\ x' = 1 ELSE y = 1 /\ x' = 0) /\ y' = y
+Next == Part \/ (x < 3 /\ y = 0 /\ y' = 1 /\ UNCHANGED x)
+Init == x = 0 /\ y = 0
+Spec == Init /\ [][Next]_v /\ WF_v(Next)
+P == [](ENABLED Part <=> x >= 3 \/ y > 0)
+Q == [](ENABLED Part)
+R == [](ENABLED Same <=> y = 1)
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+-----
+var x: int = 0
+var y: int = 0
+
+action Part:
+    when x < 5
+    if x < 3:
+        when y > 0
+        x += 1
+    else:
+        x = 0
+    if y == 0:
+        y = 1
+    else:
+        y = 0
+
+action Next:
+    when x < 3
+    when y == 0
+    y = 1
+
+fair: Part or Next
+
+expect "P": always (x < 5 and (y > 0 if x < 3 else true)) == (x >= 3 or y > 0)
+
+expect "Q": always x < 5 and (y > 0 if x < 3 else true)
+
+expect "R": always (y == 1) == (y == 1)
+
+check:
+    int in -2147483648..2147483647
+    deadlock off
+=====
+\* TLC: P no, Q yes
+EXTENDS Integers
+VARIABLES x, y
+v == <<x, y>>
+Go(n) == x = 0 /\ x' = n /\ UNCHANGED y
+Both == IF x > 9 THEN x' = x - 7 /\ y' = x' % 2 /\ y' < x' ELSE x' = 0 /\ y' = 0
+Other == y = 0 /\ (CASE x = 0 -> x' = 0 [] x < 400 -> x' = 0) /\ UNCHANGED y
+Next == (\E n \in 1..300 : Go(n)) \/ Both \/ Other
+Init == x = 0 /\ y = 0
+Spec == Init /\ [][Next]_v /\ WF_v(Go(250)) /\ WF_v(Both) /\ WF_v(Other)
+P == <>(x = 250)
+Q == []<>(x = 0)
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+-----
+var x: int = 0
+var y: int = 0
+
+action Go(n: 1..300):
+    when x == 0
+    x = n
+
+action Both:
+    if x > 9:
+        let new_x = x - 7
+        let new_y = new_x mod 2
+        when new_y < new_x
+        x = new_x
+        y = new_y
+    else:
+        x = 0
+        y = 0
+
+action Other:
+    when y == 0
+    if x == 0:
+        x = 0
+    elif x < 400:
+        x = 0
+    else:
+        fail "none of the conditions of this `CASE` is true"
+
+fair: Go(250)
+
+fair: Both
+
+fair: Other
+
+expect "P": eventually x == 250
+
+expect "Q": always eventually x == 0
+
+check:
+    int in -2147483648..2147483647
+    deadlock off
+=====
+\* TLC: R yes, S yes
+EXTENDS Integers
+CONSTANT P
+VARIABLES f
+Clr(p) == f[p] # 0 /\ f' = [f EXCEPT ![p] = 0]
+Copy(p, q) == f[p] = 0 /\ f' = [f EXCEPT ![p] = 1 - f[q]]
+Next == \E p \in P : Clr(p) \/ \E q \in P \ {p} : Copy(p, q)
+Init == f = [p \in P |-> 0]
+Spec == Init /\ [][Next]_f /\ (\A p \in P : WF_f(Clr(p))) /\ \A p \in P : \A q \in P \ {p} : SF_f(Copy(p, q))
+R == \A p \in P : []<>(f[p] = 1)
+S == \A p \in P : []<>(f[p] = 0)
+\* cfg
+CONSTANTS P = {p1, p2, p3}
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+-----
+type P = p1 | p2 | p3
+
+var f: map P to int = {p: 0 for p in P}
+
+action Clr(p: P):
+    when f[p] != 0
+    f[p] = 0
+
+action Copy(p: P, q: P):
+    when q in P - {p}
+    when f[p] == 0
+    f[p] = 1 - f[q]
+
+fair for each p in P: Clr(p)
+
+strongly fair for each p in P: for each q in P - {p}: Copy(p, q)
+
+expect "R": for each p in P: always eventually f[p] == 1
+
+expect "S": for each p in P: always eventually f[p] == 0
+
+check:
+    int in -2147483648..2147483647
+    deadlock off
+=====
+\* TLC: R yes, S yes, T no, U yes
+EXTENDS Integers
+CONSTANT P
+VARIABLES net, f
+v == <<net, f>>
+Msg == [to : P, kind : {"a", "b"}]
+Send(m) == m \notin net /\ f[m.to] = 0 /\ net' = net \cup {m} /\ UNCHANGED f
+Recv(m) == m \in net /\ m.kind = "a" /\ net' = net \ {m} /\ f' = [f EXCEPT ![m.to] = 1]
+Take(m) == m.kind = "b" /\ net' = net \ {m} /\ f' = [f EXCEPT ![m.to] = 0]
+Next == (\E m \in Msg : Send(m)) \/ (\E m \in net : Recv(m) \/ Take(m))
+Init == f = [p \in P |-> 0] /\ net = {}
+Spec == Init /\ [][Next]_v /\ \A m \in Msg : WF_v(Recv(m)) /\ WF_v(m \in net /\ Take(m)) /\ WF_v(Send(m))
+R == \A p \in P : [](\E m \in net : m.to = p /\ m.kind = "a") => FALSE
+S == \A p \in P : [kind |-> "a", to |-> p] \in net ~> f[p] = 1
+T == []<>(net = {})
+U == \A m \in Msg : []<>(m \notin net)
+\* cfg
+CONSTANTS P = {p1, p2}
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+-----
+const M_values = {Kind_to { kind: a, to: p1 }, Kind_to { kind: a, to: p2 }, Kind_to { kind: b, to: p1 }, Kind_to { kind: b, to: p2 }}
+type P = p1 | p2
+type Net_value = a | b
+type Kind_to = { kind: Net_value, to: P }
+
+var net: set of Kind_to = {}
+var f: map P to int = {p: 0 for p in P}
+
+def Msg = {Kind_to { kind: kind, to: to } for to in P for kind in {a, b}}
+
+action Send(m: M_values):
+    when m not in net
+    when f[m.to] == 0
+    net = net | {m}
+
+action Recv(m: M_values):
+    when m in net
+    when m in net
+    when m.kind == a
+    net = net - {m}
+    f[m.to] = 1
+
+action Take(m: M_values):
+    when m in net
+    when m.kind == b
+    net = net - {m}
+    f[m.to] = 0
+
+fair for each m in Msg: Recv(m)
+
+fair for each m in Msg: Take(m) when m in net
+
+fair for each m in Msg: Send(m)
+
+expect "R": for each p in P: (always some m in net: m.to == p and m.kind == a) implies false
+
+expect "S": for each p in P: (Kind_to { kind: a, to: p } in net) leads to (f[p] == 1)
+
+expect "T": always eventually net == {}
+
+expect "U": for each m in Msg: always eventually m not in net
+
+check:
+    int in -2147483648..2147483647
+    deadlock off
+=====
+\* TLC: P no, Q yes
+EXTENDS Integers
+VARIABLES x
+Next == x' = (x + 1) % 5
+Spec == x = 0 /\ [][Next]_x /\ WF_x(Next)
+Ac == x' # 0 /\ x' # x
+P == [](x < 3)
+Q == <>(x = 4)
+\* cfg
+SPECIFICATION Spec
+ACTION_CONSTRAINT Ac
+CHECK_DEADLOCK FALSE
+-----
+var x: int = 0
+
+action Next:
+    x = (x + 1) mod 5
+
+fair: Next
+
+expect "P": always x < 3
+
+expect "Q": eventually x == 4
+
+check:
+    int in -2147483648..2147483647
+    deadlock off
+    explore only where was x == x or (x != 0 and x != was x)
+=====
+\* TLC: P no, Q yes, R yes
+EXTENDS Integers, Sequences
+VARIABLES l, x
+v == <<l, x>>
+Put == Len(l) < 3 /\ l' = Append(l, x) /\ x' = 1 - x
+Get == l # <<>> /\ l' = Tail(l) /\ UNCHANGED x
+Next == Put \/ Get
+Spec == l = <<>> /\ x = 1 /\ [][Next]_v /\ WF_v(Next)
+Last == l' = <<>> \/ l'[Len(l')] = 1
+Few == Len(l') < 3
+More == x + x' > 0
+Free == TRUE
+P == [](Len(l) < 2)
+Q == [](Len(l) < 4)
+Small == Len(l) < 4
+R == []<>(l = <<>>)
+\* cfg
+SPECIFICATION Spec
+ACTION_CONSTRAINTS Last Few More Free
+CONSTRAINT Small
+CHECK_DEADLOCK FALSE
+-----
+var l: list of int = []
+var x: int = 1
+
+action Put:
+    when len(l) < 3
+    l = append(l, x)
+    x = 1 - x
+
+action Get:
+    when l != []
+    l = rest(l)
+
+fair: Put or Get
+
+expect "P": always len(l) < 2
+
+expect "Q": always len(l) < 4
+
+expect "R": always eventually l == []
+
+check:
+    int in -2147483648..2147483647
+    deadlock off
+    explore only where len(l) < 4
+    explore only where (was l == l and was x == x) or l == [] or l[len(l) - 1] == 1
+    explore only where (was l == l and was x == x) or len(l) < 3
+    explore only where was x + x > 0
+=====
+\* TLC: P no, Q yes, R no
+EXTENDS Integers
+VARIABLES net, x, y
+v == <<net, x, y>>
+Next == \/ \E m \in net : x' = 1 - x /\ UNCHANGED <<net, y>>
+        \/ y' = 1 - y /\ UNCHANGED <<net, x>>
+        \/ net' \in {{}, {"a"}} /\ UNCHANGED <<x, y>>
+Init == net = {"b"} /\ x = 0 /\ y = 0
+Spec == Init /\ [][Next]_v /\ SF_v(x' = 1 - x /\ UNCHANGED <<net, y>>)
+Weak == Init /\ [][Next]_v /\ WF_v(\E m \in net : y' = 1 - y /\ UNCHANGED <<net, x>>)
+P == []<>(y = 1)
+Q == []<>(x = 1)
+R == <>(net = {"a"})
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+-----
+type Net_value = a | b
+
+var net: set of Net_value = {b}
+var x: int = 0
+var y: int = 0
+
+def v(new_x: int) = (net, new_x, y)
+
+def V = (net, x, y)
+
+action Next (unfair):
+    pick m from net
+    x = 1 - x
+
+action Next_2 (unfair):
+    y = 1 - y
+
+action Next_3 (unfair):
+    pick new_net from {{}, {a}}
+    net = new_net
+
+expect "P": ((eventually always v(1 - x) == V) or (always eventually was V != V and x == was (1 - x) and was net == net and was y == y)) implies (always eventually y == 1)
+
+expect "Q": ((eventually always v(1 - x) == V) or (always eventually was V != V and x == was (1 - x) and was net == net and was y == y)) implies (always eventually x == 1)
+
+expect "R": ((eventually always v(1 - x) == V) or (always eventually was V != V and x == was (1 - x) and was net == net and was y == y)) implies (eventually net == {a})
+
+check:
+    int in -2147483648..2147483647
+    deadlock off
+=====
+\* TLC: P no, Q no, R no
+EXTENDS Integers
+VARIABLES net, x, y
+v == <<net, x, y>>
+Next == \/ \E m \in net : x' = 1 - x /\ UNCHANGED <<net, y>>
+        \/ y' = 1 - y /\ UNCHANGED <<net, x>>
+        \/ net' \in {{}, {"a"}} /\ UNCHANGED <<x, y>>
+Init == net = {"b"} /\ x = 0 /\ y = 0
+Spec == Init /\ [][Next]_v /\ SF_v(x' = 1 - x /\ UNCHANGED <<net, y>>)
+Weak == Init /\ [][Next]_v /\ WF_v(\E m \in net : y' = 1 - y /\ UNCHANGED <<net, x>>)
+P == []<>(y = 1)
+Q == []<>(x = 1)
+R == <>(net = {"a"})
+\* cfg
+SPECIFICATION Weak
+CHECK_DEADLOCK FALSE
+-----
+type Net_value = a | b
+
+var net: set of Net_value = {b}
+var x: int = 0
+var y: int = 0
+
+def v(new_y: int) = (net, x, new_y)
+
+def V = (net, x, y)
+
+action Next (unfair):
+    pick m from net
+    x = 1 - x
+
+action Next_2 (unfair):
+    y = 1 - y
+
+action Next_3 (unfair):
+    pick new_net from {{}, {a}}
+    net = new_net
+
+expect "P": (always eventually (
+    not (some m in net: v(1 - y) != V)
+    or (
+        was V != V
+        and (some m in was net: y == was (1 - y) and was net == net and was x == x)
+    )
+)) implies (always eventually y == 1)
+
+expect "Q": (always eventually (
+    not (some m in net: v(1 - y) != V)
+    or (
+        was V != V
+        and (some m in was net: y == was (1 - y) and was net == net and was x == x)
+    )
+)) implies (always eventually x == 1)
+
+expect "R": (always eventually (
+    not (some m in net: v(1 - y) != V)
+    or (
+        was V != V
+        and (some m in was net: y == was (1 - y) and was net == net and was x == x)
+    )
+)) implies (eventually net == {a})
+
+check:
+    int in -2147483648..2147483647
+    deadlock off
+=====
+\* TLC: P yes, Q yes
+EXTENDS Integers
+VARIABLES own
+Node == {"n1", "n2", "n3"}
+Nbr == [n \in Node |-> IF n = "n1" THEN {"n2"} ELSE IF n = "n2" THEN {"n1"} ELSE {"n3"}]
+Live == {"n1", "n2"}
+Goto(m) == own' = m
+Init == own = "n1"
+Next == \E n \in Live : \E m \in Nbr[n] : Goto(m)
+Spec == Init /\ [][Next]_own /\ \A n \in Node : \A m \in Nbr[n] : SF_own(Goto(m))
+Spec2 == Init /\ [][Next]_own /\ SF_own(\E n \in Node : \E m \in Nbr[n] : n = "n3" /\ Goto(m))
+P == []<>(own = "n2")
+Q == <>(own = "n3")
+\* cfg
+SPECIFICATION Spec2
+CHECK_DEADLOCK FALSE
+-----
+type Own_value = n3 | n2 | n1
+
+var own: Own_value = n1
+
+def Live = {n1, n2}
+
+def Nbr = {n: {n2} if n == n1 else {n1} if n == n2 else {n3} for n in Node}
+
+def Node = {n1, n2, n3}
+
+action Goto (unfair):
+    pick n from Live
+    pick m from Nbr[n]
+    own = m
+
+expect "P": ((eventually always not (some n in Node: some m in Nbr[n]: n == n3 and m != own)) or (always eventually (
+    was own != own and (some n in Node: some m in Nbr[n]: n == n3 and own == m)
+))) implies (always eventually own == n2)
+
+expect "Q": ((eventually always not (some n in Node: some m in Nbr[n]: n == n3 and m != own)) or (always eventually (
+    was own != own and (some n in Node: some m in Nbr[n]: n == n3 and own == m)
+))) implies (eventually own == n3)
+
+check:
+    int in -2147483648..2147483647
+    deadlock off
+=====
+\* TLC: P yes, R yes
+EXTENDS Integers
+VARIABLES x, k
+v == <<x, k>>
+T(p) == IF p \in k THEN {"a", "b", "c"} ELSE {"a"}
+A == \E p \in {1, 2} : \E q \in T(p) : x' = q /\ UNCHANGED k
+Init == x = "a" /\ k = {3}
+Next == A
+Spec == Init /\ [][Next]_v /\ \A p \in 1..3 : WF_v("b" \in T(p) /\ x' = "b" /\ UNCHANGED k)
+P == <>(x = "b")
+R == []<>(x = "a")
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+-----
+type X_value = b | a | c
+
+var x: X_value = a
+var k: set of int = {3}
+
+def T(p: int) = {a, b, c} if p in k else {a}
+
+def v(new_x: X_value) = (new_x, k)
+
+def V = (x, k)
+
+action A (unfair):
+    pick p from {1, 2}
+    pick q from T(p)
+    x = q
+
+expect "P": ((always eventually (
+    not (b in T(1) and v(b) != V)
+    or (was V != V and was (b in T(1)) and x == b and was k == k)
+)) and (always eventually (
+    not (b in T(2) and v(b) != V)
+    or (was V != V and was (b in T(2)) and x == b and was k == k)
+)) and (always eventually (
+    not (b in T(3) and v(b) != V)
+    or (was V != V and was (b in T(3)) and x == b and was k == k)
+))) implies (eventually x == b)
+
+expect "R": ((always eventually (
+    not (b in T(1) and v(b) != V)
+    or (was V != V and was (b in T(1)) and x == b and was k == k)
+)) and (always eventually (
+    not (b in T(2) and v(b) != V)
+    or (was V != V and was (b in T(2)) and x == b and was k == k)
+)) and (always eventually (
+    not (b in T(3) and v(b) != V)
+    or (was V != V and was (b in T(3)) and x == b and was k == k)
+))) implies (always eventually x == a)
+
+check:
+    int in -2147483648..2147483647
+    deadlock off
+=====
+\* TLC: P yes, Q yes
+EXTENDS Integers
+VARIABLES at
+N == 1..4
+Others(i) == N \ {i}
+Big(i) == {k \in N : k > i} \cup {1}
+Move(i, j) == at = i /\ at' = j
+Next == (\E i \in N : \E j \in Others(i) : Move(i, j)) \/ \E i \in N : \E j \in Big(i) : i = 9 /\ Move(i, j)
+Spec == at = 1 /\ [][Next]_at /\ \A i \in N : \A j \in Others(i) : SF_at(Move(i, j))
+P == []<>(at = 4)
+Q == <>(at = 2)
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+-----
+var at: int = 1
+
+def Others(i: int) = N - {i}
+
+def N = 1..4
+
+def Big(i: int) = {k for k in N if k > i} | {1}
+
+action Move(i: 1..4, j: 1..4):
+    when j in Others(i)
+    when at == i
+    at = j
+
+action Move_2 (unfair):
+    pick i from N
+    pick j from Big(i)
+    when i == 9
+    when at == i
+    at = j
+
+strongly fair for each i in N: for each j in Others(i): Move(i, j)
+
+expect "P": always eventually at == 4
+
+expect "Q": eventually at == 2
+
+check:
+    int in -2147483648..2147483647
+    deadlock off
+=====
+\* TLC: P yes, Q yes, R yes
+EXTENDS Integers
+VARIABLES at, s
+v == <<at, s>>
+Msg == [t : {"a", "b"}, n : {1, 2}]
+Send(m) == s' = m /\ at' = 1 - at
+Go(e) == s' = [t |-> "a", n |-> e[1]] /\ at' = e[2]
+Next == (\E m \in Msg : Send(m)) \/ \E e \in {1, 2} \X {0, 1} : Go(e)
+Spec == at = 1 /\ s = [t |-> "a", n |-> 1] /\ [][Next]_v /\ WF_v(Send([t |-> "b", n |-> 2])) /\ SF_v(Go(<<2, 0>>)) /\ SF_v(Go(<<3, 0>>))
+P == []<>(s.t = "b")
+Q == []<>(s.n = 2)
+R == <>(s.n = 3)
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+-----
+const M_values = {N_t { n: 1, t: a }, N_t { n: 1, t: b }, N_t { n: 2, t: a }, N_t { n: 2, t: b }}
+const E_values = {(1, 0), (1, 1), (2, 0), (2, 1)}
+type S_value = a | b
+type N_t = { n: int, t: S_value }
+
+var at: int = 1
+var s: N_t = N_t { n: 1, t: a }
+
+def v(new_s: N_t, new_at: int) = (new_at, new_s)
+
+def E = (3, 0)
+
+def V = (at, s)
+
+action Send(m: M_values):
+    s = m
+    at = 1 - at
+
+action Go(e: E_values):
+    s = N_t { n: e[0], t: a }
+    at = e[1]
+
+fair: Send(N_t { n: 2, t: b })
+
+strongly fair: Go((2, 0))
+
+expect "P": ((eventually always v(N_t { n: E[0], t: a }, E[1]) == V) or (always eventually was V != V and s == N_t { n: 3, t: a } and at == 0)) implies (always eventually s.t == b)
+
+expect "Q": ((eventually always v(N_t { n: E[0], t: a }, E[1]) == V) or (always eventually was V != V and s == N_t { n: 3, t: a } and at == 0)) implies (always eventually s.n == 2)
+
+expect "R": ((eventually always v(N_t { n: E[0], t: a }, E[1]) == V) or (always eventually was V != V and s == N_t { n: 3, t: a } and at == 0)) implies (eventually s.n == 3)
+
+check:
+    int in -2147483648..2147483647
+    deadlock off
+=====
+\* TLC: P no, Q yes, R yes
+EXTENDS Integers
+CONSTANTS N, Lead, Pr
+VARIABLES x, w
+v == <<x, w>>
+Max == N
+Init == x = 0 /\ w = Lead
+A(i) == x' = (x + i) % 5 /\ w' = w
+B(p) == w # p /\ w' = p /\ x' = x
+Next == (\E i \in 1..Max : A(i)) \/ \E p \in Pr : B(p)
+Fairness == LET F(i) == WF_v(A(i)) IN F(N) /\ F(Max - 1) /\ WF_v(B(Lead)) /\ WF_v(B(CHOOSE p \in Pr : p # Lead))
+Spec == Init /\ [][Next]_v /\ Fairness /\ (\A i \in {} : WF_v(A(i))) /\ WF_v(\E i \in {} : A(i))
+P == []<>(x = 0)
+Q == []<>(w = Lead)
+R == []<>(w # Lead)
+\* cfg
+CONSTANTS N = 3
+ p1 = p1
+ p2 = p2
+ Lead = p1
+ Pr = {p1, p2}
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+-----
+const N = 3
+const Lead = p1
+type Pr = p1 | p2
+
+var x: int = 0
+var w: Pr = Lead
+
+# ends the run with a mistake
+def no_value = first([])
+
+def Max = N
+
+def P = choose p in Pr: p != Lead
+
+def v(new_w: Pr) = (x, new_w)
+
+def V = (x, w)
+
+action A(i: 1..3):
+    x = (x + i) mod 5
+
+action B(p: Pr):
+    when w != p
+    w = p
+
+fair: A(N)
+
+fair: A(Max - 1)
+
+fair: B(Lead)
+
+expect "P": ((always eventually (
+    not (w != P and v(P) != V)
+    or (
+        was V != V
+        and was (w != (choose p in Pr: p != Lead))
+        and w == (choose p in Pr: p != Lead)
+        and x == was x
+    )
+)) and (always eventually (
+    not (some i in {}: true) or (was V != V and (some i in {}: no_value and w == was w))
+))) implies (always eventually x == 0)
+
+expect "Q": ((always eventually (
+    not (w != P and v(P) != V)
+    or (
+        was V != V
+        and was (w != (choose p in Pr: p != Lead))
+        and w == (choose p in Pr: p != Lead)
+        and x == was x
+    )
+)) and (always eventually (
+    not (some i in {}: true) or (was V != V and (some i in {}: no_value and w == was w))
+))) implies (always eventually w == Lead)
+
+expect "R": ((always eventually (
+    not (w != P and v(P) != V)
+    or (
+        was V != V
+        and was (w != (choose p in Pr: p != Lead))
+        and w == (choose p in Pr: p != Lead)
+        and x == was x
+    )
+)) and (always eventually (
+    not (some i in {}: true) or (was V != V and (some i in {}: no_value and w == was w))
+))) implies (always eventually w != Lead)
+
+check:
+    int in -2147483648..2147483647
+    deadlock off
+=====
+\* TLC: P no
+EXTENDS Integers
+VARIABLES f, t
+v == <<f, t>>
+Nodes == 1..4
+Move(i, j) == f[i] > 0 /\ f' = [f EXCEPT ![i] = @ - 1, ![j] = @ + 1] /\ t' = i
+Init == f = [i \in Nodes |-> IF i = 1 THEN 1 ELSE 0] /\ t = 1
+Next == \E i \in Nodes : \E j \in Nodes \ {i} : Move(i, j)
+Spec == Init /\ [][Next]_v /\ (\A i \in Nodes : \A j \in Nodes \ {i} : WF_v(Move(i, j)))
+P == []<>(t = 2)
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+-----
+var f: map 1..4 to int = {i: 1 if i == 1 else 0 for i in Nodes}
+var t: int = 1
+
+def Nodes = 1..4
+
+action Move(i: 1..4, j: 1..4):
+    when j in Nodes - {i}
+    when f[i] > 0
+    f[i] -= 1
+    f[j] += 1
+    t = i
+
+fair for each i in Nodes: for each j in Nodes - {i}: Move(i, j)
+
+expect "P": always eventually t == 2
+
+check:
+    int in -2147483648..2147483647
+    deadlock off
+=====
+\* TLC: P yes, Q yes, R no
+EXTENDS Integers
+VARIABLES x, k
+v == <<x, k>>
+D == 1..3
+A(i) == IF i = 1 THEN {2} ELSE D
+B(i) == {j \in D : j > i} \cup {1}
+C(i) == k \cap (D \ {i})
+Go(i, j) == x = i /\ x' = j /\ k' = k
+Take(i, j) == x = i /\ x' = j /\ k' = {i}
+Put(i, j) == x = i /\ x' = j /\ k' = D
+Wait(i, j) == x = j /\ k' = {j} /\ x' = x
+Next == \/ \E i \in D : \E j \in A(i) : Go(i, j)
+        \/ \E i \in D : \E j \in B(i) : Take(i, j)
+        \/ \E i \in D : \E j \in C(i) : Put(i, j)
+        \/ \E i \in D : \E j \in (IF i = 3 THEN {1} ELSE D) : Wait(i, j)
+Init == x = 1 /\ k = {}
+Spec == /\ Init /\ [][Next]_v
+        /\ SF_v(\E i \in D : \E j \in A(i) : j = 2 /\ Go(i, j))
+        /\ \A i \in D : SF_v(\E j \in B(i) : j # i /\ Take(i, j))
+        /\ \A i, j \in D : WF_v(j \in C(i) /\ Put(i, j))
+        /\ WF_v(\E i \in D : \E j \in (IF i = 3 THEN {1} ELSE D) : j > 1 /\ Wait(i, j))
+P == []<>(x = 2)
+Q == []<>(k # D)
+R == []<>(k = D)
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+-----
+var x: int = 1
+var k: set of int = {}
+
+def A(i: int) = {2} if i == 1 else D
+
+def D = 1..3
+
+def B(i: int) = {j for j in D if j > i} | {1}
+
+def C(i: int) = k & (D - {i})
+
+action Go(i: 1..3, j: 1..3):
+    when j in A(i)
+    when x == i
+    x = j
+
+action Take(i: 1..3, j: 1..3):
+    when j in B(i)
+    when x == i
+    x = j
+    k = {i}
+
+action Put(i: 1..3, j: 1..3):
+    when j in C(i)
+    when x == i
+    x = j
+    k = D
+
+action Wait(i: 1..3, j: 1..3):
+    when j in ({1} if i == 3 else D)
+    when x == j
+    k = {j}
+
+strongly fair: some i in D: some j in A(i): Go(i, j) when j == 2
+
+strongly fair for each i in D: some j in B(i): Take(i, j) when j != i
+
+fair for each i in D: for each j in D: Put(i, j) when j in C(i)
+
+fair: some i in D: some j in ({1} if i == 3 else D): Wait(i, j) when j > 1
+
+expect "P": always eventually x == 2
+
+expect "Q": always eventually k != D
+
+expect "R": always eventually k == D
+
+check:
+    int in -2147483648..2147483647
+    deadlock off
+=====
+\* TLC: P yes, Q yes, R no
+EXTENDS Integers
+CONSTANT S
+VARIABLES x, held
+v == <<x, held>>
+Look(p, T) == T # {} /\ x' = p /\ UNCHANGED held
+Outer(p) == Look(p, {q \in held[p] : q # p /\ \E r \in S : r # q})
+Other(z) == \E q \in S : q # z /\ Outer(q)
+Fill(k) == held' = [held EXCEPT ![k] = S] /\ x' = 0
+Next == \E q \in S : Other(q) \/ Fill(q)
+Init == x = 0 /\ held = [p \in S |-> {}]
+Spec == /\ Init /\ [][Next]_v
+        /\ \A r \in S : SF_v(\E z \in S : r # z /\ Outer(r))
+        /\ \A k \in S : WF_v(Fill(k))
+P == []<>(x = 1)
+Q == []<>(x = 2)
+R == <>[](x = 0)
+\* cfg
+CONSTANT S = {1, 2}
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+-----
+const S = 1..2
+
+var x: int = 0
+var held: map S to set of int = {p: {} for p in S}
+
+def T(q: int) = {q_2 for q_2 in held[q] if q_2 != q and (some r in S: r != q_2)}
+
+action Look(q: S, q_2: S):
+    when q_2 != q
+    when T(q_2) != {}
+    x = q_2
+
+action Fill(q: S):
+    held[q] = S
+    x = 0
+
+strongly fair for each r in S: Look(_, r)
+
+fair for each k in S: Fill(k)
+
+expect "P": always eventually x == 1
+
+expect "Q": always eventually x == 2
+
+expect "R": eventually always x == 0
+
+check:
+    int in -2147483648..2147483647
+    deadlock off
+=====
