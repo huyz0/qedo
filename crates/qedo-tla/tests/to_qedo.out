@@ -1098,12 +1098,14 @@ Next == x' = x
 INIT Init
 NEXT Next
 -----
-M.tla: error: this may be a record or an empty list
- --> 5:15
-  |
-5 | Init == x = ({[a |-> 1], <<>>})
-  |               ^^^^^^^^^
-  = help: Qedo has no value that is both
+model "M"
+
+const Names = {a_name}
+
+var x: set of partial map Names to int = {{a_name: 1}, {}}
+
+check:
+    int in -2147483648..2147483647
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S

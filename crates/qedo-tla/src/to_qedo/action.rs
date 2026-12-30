@@ -88,6 +88,38 @@ fn write_lines(lines: &[Line], names: &Text, space: usize, text: &mut String) {
     }
 }
 
+/// The key and its new value, if `value` is the map `place` with this key, which may be a new one.
+fn one_key(place: &Code, value: &Code) -> Option<(Code, Code)> {
+    let Node::Each(Group::Map, Some(name), new, loops) = &**value else {
+        return None;
+    };
+    let ([only], Node::Local(own)) = (&loops[..], &**name) else {
+        return None;
+    };
+    let Node::Row(Op::Union, sets) = &*only.set else {
+        return None;
+    };
+    let Node::If([new, test, old]) = &**new else {
+        return None;
+    };
+    let ([keys, others], Node::Row(Op::Equal, sides)) = (&sets[..], &**test) else {
+        return None;
+    };
+    let Node::Set(keys) = &**keys else {
+        return None;
+    };
+    let ([key], [left, right]) = (&keys[..], &sides[..]) else {
+        return None;
+    };
+    let is_it = left == name
+        && right == key
+        && *others == call("keys", vec![place.clone()])
+        && *old == index(place.clone(), name.clone())
+        && only.test.is_none()
+        && !new.uses(own);
+    is_it.then(|| (key.clone(), new.clone()))
+}
+
 /// The keys in `x[key].name`, which are all that is computed for it.
 fn keys_of<'b>(mut place: &'b mut Code, all: &mut Vec<&'b mut Code>) {
     loop {
@@ -456,7 +488,12 @@ impl<'a> Writer<'a> {
         Ok(())
     }
 
-    fn set_line(&self, place: Code, value: Code, of: TypeId) -> Line {
+    fn set_line(&self, mut place: Code, mut value: Code, mut of: TypeId) -> Line {
+        while let (Some((key, new)), Some(function)) =
+            (one_key(&place, &value), self.find.kinds.function_in(of))
+        {
+            (place, value, of) = (index(place, key), new, function.value);
+        }
         let [_, is_number, ..] = super::form::kinds_of(self.find.kinds.get(of));
         Line::Set {
             place,

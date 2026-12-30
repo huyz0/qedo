@@ -88,10 +88,11 @@ impl<'a> Writer<'a> {
             // The empty set, but the value may still be a mistake.
             let is_place = matches!(
                 &*set.code,
-                Node::Symbol(_) | Node::Local(_) | Node::Field(..)
+                Node::Symbol(_) | Node::Local(_) | Node::Field(..) | Node::Row(Op::To, _)
             );
             let set = match is_place {
                 // Its type says nothing about the members, so Qedo could refuse to compare them.
+                // The places of a list without items are no numbers for TLA+.
                 true => Rc::new(Node::Set(Vec::new())),
                 false => set.code,
             };
@@ -322,6 +323,13 @@ impl<'a> Writer<'a> {
                     let tests = sets.map(|set| self.member(value.clone(), set, at, env));
                     Ok(join(Op::Or, tests.collect::<Out<_>>()?))
                 }
+                TermKind::Each { value: own, bounds } => {
+                    let mut inner = env.clone();
+                    let bound = Bound::Value(value.clone());
+                    inner.names.push((LocalId(u32::MAX), bound));
+                    let (loops, _) = self.loops(bounds, &mut inner)?;
+                    Ok(find("some", loops, self.member(value, own, at, &inner)?))
+                }
                 _ => Err(self.endless(set, env)),
             },
             TermKind::Op(..) => {
@@ -404,9 +412,8 @@ impl<'a> Writer<'a> {
                 let mut names: Vec<_> = fields.iter().map(|(name, _)| name.clone()).collect();
                 names.sort();
                 let function = kind.function.as_ref();
-                let shapes = function.filter(|of| of.is_record);
                 let mut tests = Vec::new();
-                match shapes.and_then(|of| of.shapes.clone()) {
+                match function.and_then(|of| of.records().cloned()) {
                     Some(shapes) if !shapes.contains_key(&names[..]) => return Ok(truth(false)),
                     Some(shapes) if shapes.len() == 1 => {}
                     None if is_endless => {
@@ -523,9 +530,7 @@ impl<'a> Writer<'a> {
         })
     }
 
-    /// `write` for each kind of record that `value` can be, with a value of the type `found`.
-    /// `None` if there is only one, or if no question can tell them apart. `others` are the texts
-    /// that `write` uses.
+    /// `write` for each kind of record that `value` can be, as in [`Writer::each_part`].
     pub fn each_record(
         &mut self,
         value: Written,
@@ -533,9 +538,25 @@ impl<'a> Writer<'a> {
         others: &[&Code],
         at: &Term,
         env: &Env,
-        mut write: impl FnMut(&mut Self, Written) -> Out<Written>,
+        write: impl FnMut(&mut Self, Written) -> Out<Written>,
     ) -> Out<Option<Written>> {
         let parts = self.find.kinds.records_to_ask(value.of);
+        self.each_part(parts, value, found, others, at, env, write)
+    }
+
+    /// `write` for each of the `parts` of a value, with a value of the type `found`. `None` if there
+    /// is only one, or if no question can tell them apart. `others` are the texts that `write` uses.
+    #[allow(clippy::too_many_arguments)]
+    pub fn each_part(
+        &mut self,
+        parts: Vec<(TypeId, Question)>,
+        value: Written,
+        found: TypeId,
+        others: &[&Code],
+        at: &Term,
+        env: &Env,
+        mut write: impl FnMut(&mut Self, Written) -> Out<Written>,
+    ) -> Out<Option<Written>> {
         if parts.len() < 2 {
             return Ok(None);
         }

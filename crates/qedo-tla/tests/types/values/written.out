@@ -431,7 +431,7 @@ var x86: list of X86_value = rest(
                 (t_2[1], t_2[2])
                 for t_2 in [
                     [
-                        {k: f[k] if k in f else {2: b}[k] for k in keys(f) | keys({2: b})}
+                        {k: f[k] if k in f else b for k in keys(f) | {2}}
                         for f in [
                             [
                                 {i: l[i - 1] for i in 1..len(l)}
@@ -488,8 +488,9 @@ type Proc = a_2 | b_2 | c
 var x95: map Keys to int = {a_2: 2}
 
 Len(q) :> 2
-Terms.tla: error: Qedo has no type for functions with different keys yet
-  = help: a variable can only hold lists for now, or functions that all have the same keys, which have to be clear from the constants
+const N = 3
+var x96: partial map int to int = {len(q): 2}
+def q = [4, 5, 6] if N > 2 else []
 
 (1 :> 2 @@ 2 :> "b")
 const N = 3
@@ -498,7 +499,7 @@ var x97: (int, X97_value) = [
     (t_2[1], t_2[2])
     for t_2 in [
         [
-            {k: f[k] if k in f else {2: b}[k] for k in keys(f) | keys({2: b})}
+            {k: f[k] if k in f else b for k in keys(f) | {2}}
             for f in [
                 [
                     {i: l[i - 1] for i in 1..len(l)}
@@ -516,7 +517,7 @@ var x98: (X98_value, int) = [
     (t_2[1], t_2[2])
     for t_2 in [
         [
-            {k: {2: 2}[k] if k in {2: 2} else g[k] for k in keys({2: 2}) | keys(g)}
+            {k: 2 if k == 2 else g[k] for k in {2} | keys(g)}
             for g in [
                 [
                     {i: l[i - 1] for i in 1..len(l)}
@@ -559,14 +560,17 @@ var x101: A_b_2 = A_b_2 { a: 1, b: 2 }
 const N = 3
 const Proc = {a_2, b_2, c}
 type Names = a_2 | b_2 | c | z
-var x102: map Names to int or (set of int) = [
-    {k: f[k] if k in f else {z: {}}[k] for k in keys(f) | keys({z: {}})}
-    for f in [{p: 0 for p in Proc}]
-][0]
+var x102: map Names to int or (set of int) = (
+    [{k: f[k] if k in f else {} for k in keys(f) | {z}} for f in [{p: 0 for p in Proc}]][0]
+)
 
 (q @@ (9 :> 1))
-Terms.tla: error: Qedo has no type for functions with different keys yet
-  = help: a variable can only hold lists for now, or functions that all have the same keys, which have to be clear from the constants
+const N = 3
+var x103: partial map int to int = [
+    {k: f[k] if k in f else 1 for k in keys(f) | {9}}
+    for f in [[{i: l[i - 1] for i in 1..len(l)} for l in [q]][0]]
+][0]
+def q = [4, 5, 6] if N > 2 else []
 
 Permutations({1, 2})
 Terms.tla: error: Qedo cannot import `Permutations` yet
@@ -639,8 +643,9 @@ const N = 3
 var x120: list of int = [] if N > 2 else [1]
 
 IF N > 2 THEN <<>> ELSE [a |-> 1]
-Terms.tla: error: this may be a record or an empty list
-    = help: Qedo has no value that is both
+const N = 3
+const Names = {a}
+var x121: partial map Names to int = {} if N > 2 else {a: 1}
 
 IF N > 2 THEN [a |-> 1] ELSE [a |-> "x"]
 const N = 3
@@ -657,8 +662,10 @@ type B = { b: int }
 var x123: A or B = A { a: 1 } if N > 2 else B { b: 1 }
 
 IF N > 2 THEN [a |-> 1] ELSE a :> 1
-Terms.tla: error: Qedo has no type for functions with different keys yet
-  = help: a variable can only hold lists for now, or functions that all have the same keys, which have to be clear from the constants
+const N = 3
+const Proc = {a_2, b_2, c}
+type Names = a | a_2 | b_2 | c
+var x124: partial map Names to int = {a: 1} if N > 2 else {a_2: 1}
 
 IF N > 2 THEN [i \in 1..2 |-> 0] ELSE <<"x", "y">>
 const N = 3
@@ -679,8 +686,8 @@ type Proc = a_2 | b_2 | c
 var x128: bool or int or Proc = a_2 if N == 1 else 5 if N == 3 else true
 
 {<<1>>, 2 :> 1}
-Terms.tla: error: Qedo has no type for functions with different keys yet
-  = help: a variable can only hold lists for now, or functions that all have the same keys, which have to be clear from the constants
+const N = 3
+var x129: set of partial map int to int = {{1: 1}, {2: 1}}
 
 {<<1, 2>>} \cup {[i \in 1..2 |-> i]}
 const N = 3

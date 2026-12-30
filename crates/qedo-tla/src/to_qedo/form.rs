@@ -113,13 +113,7 @@ pub fn function(kinds: &Kinds, of: &FunctionOf) -> Result<Function> {
     if of.is_list && of.keys.is_none() {
         return Ok(Function::List(form(kinds, of.value)?));
     }
-    if let (true, Some(shapes)) = (of.is_record, &of.shapes) {
-        if shapes.contains_key(&[][..]) {
-            return Err((
-                "this may be a record or an empty list",
-                "Qedo has no value that is both",
-            ));
-        }
+    if let Some(shapes) = of.records() {
         let shapes = shapes
             .iter()
             .map(|(names, parts)| Ok(shape(names, all(parts)?)));
@@ -230,6 +224,17 @@ pub fn convert(names: &Locals, code: Code, from: &Form, to: &Form) -> Result<Cod
         (Function::List(from), Function::List(to)) => items(names, code, from, to),
         (_, Function::Map(..)) => to_map(names, code, from, to),
         (_, Function::List(to)) => to_list(names, code, from, to),
+        (Function::List(from), Function::Tuple(to)) => bind(names, code, "l", &[], |code| {
+            // Only as many items are such a tuple.
+            let parts = (0..to.len()).map(|at| {
+                let part = index(code.clone(), int(at as i64));
+                convert(names, part, from, &to[at])
+            });
+            let tuple = Rc::new(Node::Tuple(parts.collect::<Result<_>>()?));
+            let len = call("len", vec![code.clone()]);
+            let test = row(Op::Equal, len, int(to.len() as i64));
+            Ok(choice(test, tuple, no_value()))
+        }),
         (_, Function::Tuple(to)) => bind(names, code, "t", &[], |code| {
             let parts = to.iter().enumerate().map(|(at, to)| {
                 let (part, from) = part(code, from, at)?;
@@ -238,10 +243,15 @@ pub fn convert(names: &Locals, code: Code, from: &Form, to: &Form) -> Result<Cod
             Ok(Rc::new(Node::Tuple(parts.collect::<Result<_>>()?)))
         }),
         (_, Function::Records(to)) => {
-            let [to] = &to[..] else {
-                return Err(MIXED);
+            let own = |to: &Rc<Shape>| match &**from {
+                Function::Records(from) => from[..].len() == 1 && from[0].names == to.names,
+                _ => false,
             };
-            to_record(names, code, from, to)
+            let to = match &to[..] {
+                [to] => Some(to),
+                all => all.iter().find(|to| own(to)),
+            };
+            to_record(names, code, from, to.ok_or(MIXED)?)
         }
     }
 }

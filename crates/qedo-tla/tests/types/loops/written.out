@@ -741,8 +741,29 @@ def H6(S: set of int) = (
 def X(S: set of int) = choose x in S: true
 
 (Ap(LAMBDA k : LET h == <<R(k), [j \in {"a", "b"} |-> <<1, 2>>], [[j \in {"a", "b"} |-> <<1, 2>>] EXCEPT !["a"] = <<k>>]>> IN <<h, h>>, 3))
-M.tla: error: Qedo cannot change these values into the form that they need here
-  = help: values of several kinds come together in this place, such as lists and records
+const N = 3
+type Names = a | b
+type A_b = { a: (int, int), b: (int, int) }
+type A_b_2 = { a: list of int, b: (int, int) }
+var w72: ((int, map Names to (int, int), map Names to list of int), (int, map Names to (int, int), map Names to list of int)) = (
+    Ap(3)
+)
+# ends the run with a mistake
+def no_value = first([])
+def Ap(a_2: int) = [
+    (h, h)
+    for h in [
+        (
+            R(a_2),
+            {j: (1, 2) for j in {a, b}},
+            [
+                {k_2: [a_2] if k_2 == a else [f[k_2][0], f[k_2][1]] for k_2 in keys(f)}
+                for f in [{j: (1, 2) for j in {a, b}}]
+            ][0]
+        )
+    ]
+][0]
+def R(n: int) = 1 if n == 0 else R(n - 1) + 1
 
 (Ap(LAMBDA i : LET h == <<R(i), [Append(<<1>>, 2) EXCEPT ![i] = 7]>> IN <<h, h>>, 1))
 const N = 3
@@ -1471,7 +1492,7 @@ const Keys = {p, q}
 type Names = p | q | w
 type P_q = { p: int, q: int }
 var w152: map Keys to int = {
-    x: {k: {w: 1}[k] if k in {w: 1} else {x: 2}[k] for k in keys({w: 1}) | keys({x: 2})}[w]
+    x: {k: 1 if k == w else 2 for k in {w} | {x}}[w]
     for x in {p, q}
 }
 
@@ -1480,7 +1501,7 @@ const N = 3
 type Names = p | q
 type P_q = { p: int, q: int }
 var w153: map Names to int = {
-    x: {k: {p: 1}[k] if k in {p: 1} else {x: 2}[k] for k in keys({p: 1}) | keys({x: 2})}[p]
+    x: {k: 1 if k == p else 2 for k in {p} | {x}}[p]
     for x in {p, q}
 }
 
@@ -1782,8 +1803,9 @@ const Names = {a}
 var w199: bool = all v in {[]}: 1..len(v) == {a} and (all k in 1..len(v): v[k - 1])
 
 (<<>> \in [a : 1..3])
-Terms.tla: error: this may be a record or an empty list
-    = help: Qedo has no value that is both
+const N = 3
+const Names = {a}
+var w200: bool = all v in {[]}: {} in {{a: a_2} for a_2 in 1..3}
 
 (<<>> \in [a : Nat])
 const N = 3
@@ -1982,8 +2004,9 @@ type W_2 = { w: map 1..2 to int }
 var w230: W_2 = W_2 { w: {t: 1 for t in 1..2} }
 
 ([[w |-> <<1>>] EXCEPT !.w = <<1, 2>>] = [w |-> [t \in 1..2 |-> 1]])
-Terms.tla: error: Qedo cannot change these values into the form that they need here
-    = help: values of several kinds come together in this place, such as lists and records
+const N = 3
+type W_3 = { w: map 1..2 to int }
+var w231: bool = W_3 { w: {1: 1, 2: 2} } == W_3 { w: {t: 1 for t in 1..2} }
 
 ({[w |-> [t \in 1..1 |-> 1]], [w |-> [t \in 1..2 |-> 1]]})
 const N = 3

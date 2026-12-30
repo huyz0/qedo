@@ -55,12 +55,6 @@ impl Parts {
     }
 }
 
-const KEYS: Refused = (
-    "Qedo has no type for functions with different keys yet",
-    "a variable can only hold lists for now, or functions that all have the same keys, which have \
-     to be clear from the constants",
-);
-
 /// The names of types and of sets of keys.
 #[derive(Debug, Default)]
 pub struct Types {
@@ -521,11 +515,11 @@ impl<'a> Writer<'a> {
         let function = kind.function.as_ref().map(|of| match self.form_of(of) {
             Err(_) => false,
             Ok(Function::List(_)) => self.is_one_kind(of.value),
+            Ok(Function::Map(..)) => self.is_one_kind(of.key) && self.is_one_kind(of.value),
             Ok(Function::Tuple(_)) => {
                 let mut parts = of.tuple.iter().flat_map(|parts| parts.iter());
                 parts.all(|part| self.is_one_kind(*part))
             }
-            Ok(Function::Map(..)) => of.keys.is_some() && self.is_one_kind(of.value),
             Ok(Function::Records(shapes)) => {
                 let parts = of.shapes.iter().flat_map(|shapes| shapes.values());
                 let mut parts = parts.flat_map(|parts| parts.iter());
@@ -651,9 +645,15 @@ impl<'a> Writer<'a> {
                     texts.join(" or ")
                 }
                 super::form::Function::Map(..) => {
-                    let keys = of.keys.as_ref().ok_or(KEYS)?;
-                    let keys = self.set_text(keys, of.key, types);
-                    format!("map {keys} to {}", self.type_text(of.value, types)?)
+                    let keys = match &of.keys {
+                        Some(keys) => format!("map {}", self.set_text(keys, of.key, types)),
+                        // Its keys can be others in each state.
+                        None => match self.type_text(of.key, types)? {
+                            keys if keys.contains(" or ") => format!("partial map ({keys})"),
+                            keys => format!("partial map {keys}"),
+                        },
+                    };
+                    format!("{keys} to {}", self.type_text(of.value, types)?)
                 }
             });
         }
@@ -664,7 +664,7 @@ impl<'a> Writer<'a> {
             _ => {
                 // `set of A or B` is a set of both.
                 let is_open = |text: &String| {
-                    let words = ["set of ", "list of ", "map "];
+                    let words = ["set of ", "list of ", "map ", "partial map "];
                     words.iter().any(|word| text.starts_with(word))
                 };
                 let all = all.into_iter().map(|text| match is_open(&text) {
