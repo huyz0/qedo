@@ -772,9 +772,8 @@ fn in_step_limits(
     let kept = |state| crate::ignored::kept(m, state).and_then(Result::ok);
     let nothing = || changes.iter().all(same) && kept(before.into()) == kept(after);
     match all_true(&m.settings.step_limits, holds) {
-        Ok(true) => Ok(true),
-        _ if nothing() => Ok(true),
-        other => other,
+        Ok(false) | Err(_) if nothing() => Ok(true),
+        within => within,
     }
 }
 
