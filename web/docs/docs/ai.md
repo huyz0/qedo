@@ -65,6 +65,8 @@ The first line of a check says `HOLDS`, `FAILS` or `NOT DECIDED`, so that an unf
 
 `prove` can take long the first time, because it downloads Z3. Your agent may stop waiting before that is done. On a slow connection, run `qedo induct` once in a terminal first.
 
+Some agents wait only a minute for an answer, and a check of a large model can take that long. Codex is one: add `tool_timeout_sec = 300` under `[mcp_servers.qedo]` in `~/.codex/config.toml`. With another agent, look for a similar setting, or ask it for a shorter time limit.
+
 ## What to ask
 
 The agent uses the skill when you mention Qedo. You can also name the skill yourself: type `/qedo` in Claude Code or `$qedo` in Codex. For example:
