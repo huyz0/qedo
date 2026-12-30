@@ -54,6 +54,19 @@ pub struct Rule {
     item: Item,
 }
 
+impl Rule {
+    /// Whether `span` is in this rule, in a model that [`Asked::model`] gives.
+    pub fn has(&self, span: crate::Span) -> bool {
+        self.item.span.start <= span.start && span.end <= self.item.span.end
+    }
+
+    /// Whether it follows what happens with variables of its own, so that a
+    /// mistake in it can end a check.
+    pub fn is_monitor(&self) -> bool {
+        matches!(self.item.kind, ItemKind::Monitor(_))
+    }
+}
+
 /// What became of a [`Premise`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Change {
@@ -191,11 +204,15 @@ struct Def {
 /// What one of the two versions declares.
 struct Side {
     kinds: Kinds,
+    /// `.x` for all that a copy of an actor or a record can have.
+    parts: BTreeSet<String>,
     defs: BTreeMap<String, Def>,
     /// The constant that declares a value, as in `const Names = {ana, ben}`.
     listed: BTreeMap<String, String>,
     /// What decides what can happen or what is checked.
     driving: BTreeSet<String>,
+    /// The constants that `check:` gives several values.
+    swept: BTreeSet<String>,
 }
 
 impl Side {
@@ -205,6 +222,7 @@ impl Side {
         let none = BTreeMap::new();
         let mut defs = BTreeMap::new();
         let mut open = vec![];
+        let mut swept = BTreeSet::new();
         for (at, item) in model.items.iter_mut().enumerate() {
             let skipped = matches!(item.kind, ItemKind::View(_) | ItemKind::Model(_));
             if skipped || is_rule(item) {
@@ -223,20 +241,25 @@ impl Side {
                 continue;
             }
             if let ItemKind::Check(lines) = &item.kind {
-                open.extend(lines.iter().filter_map(|line| match line {
+                swept.extend(lines.iter().filter_map(|line| match line {
                     CheckItem::Sweep { name, .. } => Some(name.name.clone()),
                     CheckItem::Setting { .. } => None,
                 }));
             }
             open.extend(met);
         }
-        // The other ones are values of a type.
-        listed.retain(|_, source| defs.contains_key(source));
+        open.extend(swept.iter().cloned());
+        // The other names are values of a type, or constants.
+        listed.retain(|name, source| {
+            defs.contains_key(source) && kinds.get(name) == Some(&Kind::Value)
+        });
         let mut side = Side {
+            parts: modules::parts(&model.items),
             kinds,
             defs,
             listed,
             driving: BTreeSet::new(),
+            swept,
         };
         while let Some(name) = open.pop() {
             if side.driving.insert(name.clone()) {
@@ -298,11 +321,14 @@ fn users<T: Clone>(
 }
 
 impl Comparison {
-    fn of([old, new]: [Side; 2], sources: Sources) -> Comparison {
+    fn of([mut old, new]: [Side; 2], sources: Sources) -> Comparison {
+        // A value that is still there needs no constant to declare it.
+        old.listed
+            .retain(|name, _| new.kinds.get(name) != Some(&Kind::Value));
         // A constant that steps use says how large the model is.
         let is_given = |name: &&String| {
             old.kinds.get(*name) == Some(&Kind::Const)
-                && new.kinds.contains_key(*name)
+                && new.kinds.get(*name) == Some(&Kind::Const)
                 && (old.driving.contains(*name) || new.driving.contains(*name))
         };
         let given: BTreeSet<String> = old.defs.keys().filter(is_given).cloned().collect();
@@ -334,9 +360,7 @@ impl Comparison {
         let place = |name: &String| (name.clone(), format!("{prefix}{name}"));
         // Without another name, a value could take the place of a new name in
         // a pattern of the new model.
-        let alone = |(name, source): &(&String, &String)| {
-            differ.contains(*source) && new.kinds.get(*name) != Some(&Kind::Value)
-        };
+        let alone = |(_, source): &(&String, &String)| differ.contains(*source);
         let values = old.listed.iter().filter(alone).map(|(name, _)| name);
         Comparison {
             names: differ.iter().chain(values).map(place).collect(),
@@ -370,6 +394,7 @@ impl Comparison {
             map: all.collect(),
             known,
             old: &self.old,
+            new: &self.new,
         };
         let mut kept = BTreeMap::new();
         // Why a rule with this definition would not say the same.
@@ -380,7 +405,11 @@ impl Comparison {
             .collect();
         for (name, def) in &defs {
             let mut item = def.item.clone();
-            if let Some(why) = beside.place(&mut item).1.or_else(|| self.mixed(def)) {
+            // It had several values, of which the new model says nothing.
+            let swept = self.old.swept.contains(*name);
+            let swept = swept.then(|| format!("`{name}` is not a constant of the model any more"));
+            let why = swept.or(beside.place(&mut item).1);
+            if let Some(why) = why.or_else(|| self.mixed(def)) {
                 lost.insert(name.to_string(), why);
             }
             if self.differ.contains(*name) {
@@ -406,10 +435,9 @@ impl Comparison {
             let needs = self.needs(&met);
             let why = why.or_else(|| met.iter().find_map(|name| lost.get(name).cloned()));
             let same = texts.contains(&meaning(item));
-            // The same `refines` still compares the model with the same file.
             let refines = matches!(item.kind, ItemKind::Refines { .. });
             let as_it_was = needs.is_empty() && why.is_none() && met.is_disjoint(&self.shifted);
-            if same && (refines || as_it_was) {
+            if same && as_it_was {
                 return None;
             }
             Some(Rule {
@@ -486,6 +514,7 @@ impl Comparison {
 /// The older version beside the new model.
 struct Beside<'s> {
     old: &'s Side,
+    new: &'s Side,
     /// The new name of each declaration of the older version.
     map: BTreeMap<String, String>,
     /// Everything that is declared.
@@ -503,14 +532,16 @@ impl Beside<'_> {
         // a built-in function gives way to a declared one.
         let now = modules::meet(&mut item.kind, &self.known, &BTreeMap::new());
         let before = met.iter().map(place).collect();
-        let captured = now.difference(&before).next().cloned();
+        let captured = now.symmetric_difference(&before).next().cloned();
         let gone = met.iter().find(|name| {
             self.old.kinds.contains_key(*name) && !self.known.contains_key(&place(name))
+                || self.old.parts.contains(*name) && !self.new.parts.contains(*name)
         });
         let is_other = |name: &&String| {
             let [was, now] = [self.old.kinds.get(*name), self.known.get(&place(name))];
             was != now && !(was.is_some_and(is_read) && now.is_some_and(is_read))
         };
+        let gone = gone.map(|name| name.trim_start_matches('.'));
         let why = match (gone, met.iter().find(is_other).cloned().or(captured)) {
             (Some(name), _) => Some(format!("`{name}` is not in the model any more")),
             (_, Some(name)) => Some(format!("`{name}` means something else now")),
@@ -522,7 +553,7 @@ impl Beside<'_> {
 
 /// Whether a rule can use the name of this kind for what it is just then.
 fn is_read(kind: &Kind) -> bool {
-    matches!(kind, Kind::Const | Kind::Var | Kind::Def)
+    matches!(kind, Kind::Var | Kind::Def)
 }
 
 /// What an item assumes, each by itself.

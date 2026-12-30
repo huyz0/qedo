@@ -310,6 +310,9 @@ fn refines_is_never_asked() {
     let old = "refines \"simple.qed\" where money means x\n";
     assert_eq!(rules(&both(old, old)), [""; 0]);
     let why = "`refines` of an older version is not checked";
+    let with_def = "def total = x\nrefines \"simple.qed\" where money means total\n";
+    let changed = both(with_def, &with_def.replace("= x", "= y"));
+    assert_eq!(rules(&changed), [format!("simple.qed redefined: {why}")]);
     let other = old.replace("means x", "means y");
     let changed = both(old, &other);
     assert_eq!(rules(&changed), [format!("simple.qed reworded: {why}")]);
@@ -499,4 +502,90 @@ fn an_assumption_that_uses_a_changed_definition_is_named() {
         .collect();
     let now = Change::Redefined;
     assert_eq!(texts, [("fair: Up when ready", now), ("assume ready", now)]);
+}
+
+#[test]
+fn a_constant_in_a_set_is_no_value_that_the_set_declares() {
+    // Steps use `n`, and only rules use the set.
+    let old = "const n = 5\nconst Good = {n, 0, 1}\naction Jump:\n  when x == 0\n  x = n\n\
+               expect \"r\": always x in Good\n";
+    let asked = both(old, &old.replace("0, 1}", "0, 1, 7}"));
+    assert_eq!(rules(&asked), ["r redefined"]);
+    assert_eq!(added(&asked)[0], "const old.Good = (set n 0 1)");
+    // One of the set is no other constant than before.
+    let old = "const lo = 1\nconst hi = 3\nconst Ends = {lo, hi}\n\
+               expect \"lo\": always x >= lo\nexpect \"ends\": always x in Ends\n";
+    let asked = both(old, &old.replace("{lo, hi}", "{lo, 4}"));
+    assert_eq!(rules(&asked), ["ends redefined"]);
+    assert_eq!(added(&asked)[0], "const old.Ends = (set lo hi)");
+}
+
+#[test]
+fn a_limit_comes_along_if_its_name_is_something_else_now() {
+    let old = "const most = 3\nexpect \"few\": always x <= most\n";
+    for now in [
+        "var most: 0..9 = 9\naction Q:\n  when most == 9\n  most = 8\n",
+        "def most = 9\naction Q:\n  when x > most\n  x = 0\n",
+        "type T = most | b\nvar z: T = b\naction Q:\n  z = most\n",
+        "action most:\n  x += 1\n",
+    ] {
+        let asked = both(old, now);
+        assert_eq!(rules(&asked), ["few removed"], "{now}");
+        assert_eq!(added(&asked)[0], "const old.most = 3");
+    }
+    // In a pattern, a constant is compared, and a variable is not.
+    let old = "type Msg = Pay(n: 0..3)\nchannel net: Msg max 2\nconst k = 3\n\
+               actor A:\n  var z: 0..9 = 0\n  on Pay(m) from net:\n    z = m\n\
+               expect \"r\": never last step is A receives Pay(k)\n";
+    let asked = both(old, &old.replace("const k = 3", "var k: 0..3 = 3"));
+    assert_eq!(rules(&asked), ["r redefined"]);
+    let rule = "expect \"r\": (never (last-step (receives A (call Pay old.k))))";
+    assert_eq!(added(&asked)[1], rule);
+}
+
+#[test]
+fn a_size_that_had_several_values_does_not_come_along() {
+    let old = "const Size = 2\nvar z: 0..Size = Size\nexpect \"r\": always z <= Size\n\
+               check:\n  Size in 1..3\n";
+    let asked = both(old, &old.replace("Size", "Slots"));
+    let why = "`Size` is not a constant of the model any more";
+    assert_eq!(rules(&asked), [format!("r reworded: {why}")]);
+    let asked = both(old, &old.replace("check:\n  Size in 1..3\n", ""));
+    assert_eq!(rules(&asked), [""; 0]);
+}
+
+#[test]
+fn a_value_that_is_still_there_needs_no_old_constant() {
+    let old = "const Names = {ana, ben}\nvar holder: Names = ben\naction Swap:\n  holder = ben\n\
+               expect \"r\": always holder != ana\n";
+    let asked = both(
+        old,
+        &old.replace("Names", "People")
+            .replace("ben", "cy")
+            .replace("expect", "# "),
+    );
+    assert_eq!(rules(&asked), ["r removed"]);
+    assert_eq!(added(&asked), ["expect \"r\": (always (!= holder ana))"]);
+}
+
+#[test]
+fn a_variable_of_an_actor_or_a_field_that_is_gone_is_noticed() {
+    let old = "type O = { most: 0..9 }\nvar o: O = O { most: 1 }\n\
+               type Msg = Pay(n: 0..3)\nvar m: Msg = Pay(1)\n\
+               actor A count 2:\n  var z: 0..9 = 0\n\
+               expect \"r\": always all a in A: a.z < 3\n\
+               expect \"s\": always o.most < 3\n\
+               expect \"t\": always m.n < 3\n";
+    for (name, rule) in [("z", 0), ("most", 1), ("n", 2)] {
+        // A changed name everywhere is no other rule, and nothing to report.
+        let new = old
+            .replace(&format!("{name}: 0"), "other: 0")
+            .replace(&format!("{name}: 1"), "other: 1")
+            .replace(&format!(".{name} "), ".other ");
+        let asked = both(old, &new);
+        assert_eq!(asked.rules.len(), 1);
+        let why = format!("`{name}` is not in the model any more");
+        assert_eq!(asked.rules[0].name, ["r", "s", "t"][rule]);
+        assert_eq!(asked.rules[0].why_not, Some(why));
+    }
 }

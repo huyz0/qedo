@@ -255,6 +255,8 @@ fn a_mistake_is_one_of_its_own_version() {
         (false, 7),
         "also with nothing to ask"
     );
+    let bad_rule = old.clone() + "expect \"b\": always m\n";
+    assert_eq!(mistake(&old, &bad_rule), (false, 9), "in a rule of its own");
     assert_eq!(mistake(&bad, COUNTER), (true, 7));
     assert_eq!(mistake("\nexpect always\n", COUNTER), (true, 2));
 }
@@ -282,4 +284,34 @@ fn many_rules_that_do_not_fit_are_all_found() {
     for (i, rule) in asked.rules.iter().enumerate() {
         assert_eq!(rule.why_not.is_some(), i % 7 == 3, "{i}");
     }
+}
+
+#[test]
+fn a_monitor_that_stops_does_not_stop_the_others() {
+    let few = "expect \"few\": always n <= 3\n";
+    // It cannot start.
+    let old = COUNTER.to_owned() + "monitor \"m\":\n  var top: 0..3 = n\n  assert top <= 3\n" + few;
+    let (reports, _) = ask(&old, &COUNTER.replace("= 0", "= 5"));
+    assert_eq!(results(&reports[..1])[0], ("few".into(), "fails"));
+    assert!(reports[1].error.as_ref().unwrap().contains("top"));
+    assert_eq!(reports.len(), 2);
+    // A mistake in a step of it.
+    let old = COUNTER.to_owned()
+        + few
+        + "monitor \"w\":\n  on Up:\n    let v = n\n    assert v < 3\n\
+               monitor \"fine\":\n  assert n < 9\n";
+    let (reports, _) = ask(&old, COUNTER);
+    assert_eq!(reports.len(), 3);
+    assert_eq!(results(&reports[..1])[0], ("few".into(), "fails"));
+    assert_eq!(
+        results(&reports[1..2])[..1],
+        [("no runtime errors".into(), "fails")]
+    );
+    assert_eq!(
+        results(&reports[2..])[0],
+        ("fine: assertion".into(), "holds")
+    );
+    // Without such a mistake there is one report for all.
+    let (reports, _) = ask(&old.replace("v < 3", "v < 9"), COUNTER);
+    assert_eq!(reports.len(), 1);
 }

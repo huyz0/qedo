@@ -56,7 +56,7 @@ fn render_document(
         // Sets of all maps that this makes go with the copy.
         let r = &r.clone();
         w.item();
-        model(&mut w, src, &lines, r, &view, positions);
+        model(&mut w, src, &lines, r, &view, positions, asked.is_none());
     }
     w.close(']');
     if let Some(asked) = asked {
@@ -361,7 +361,15 @@ fn line(src: &str, lines: &LineIndex, offset: u32) -> usize {
     lines.line_col(src, offset).0
 }
 
-fn model(w: &mut W, src: &str, lines: &LineIndex, r: &Report, view: &[Hint], positions: bool) {
+fn model(
+    w: &mut W,
+    src: &str,
+    lines: &LineIndex,
+    r: &Report,
+    view: &[Hint],
+    positions: bool,
+    own_rules: bool,
+) {
     let m = &r.model;
     w.open('{');
     w.key("name");
@@ -447,7 +455,11 @@ fn model(w: &mut W, src: &str, lines: &LineIndex, r: &Report, view: &[Hint], pos
             position(w, src, lines, p.span);
         } else {
             w.key("line");
-            w.num(line(src, lines, p.span.start));
+            match own_rules {
+                true => w.num(line(src, lines, p.span.start)),
+                // It is in another file: `olderRules` says where.
+                false => w.raw("null"),
+            }
         }
         w.close('}');
     }

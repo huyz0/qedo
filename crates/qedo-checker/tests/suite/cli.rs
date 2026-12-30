@@ -969,6 +969,10 @@ fn the_rules_of_an_older_version() {
     assert_eq!(code, 1);
     let (models, rules) = out.split_once(",\"olderRules\":").unwrap();
     assert!(models.starts_with("{\"version\":1,\"models\":[{"), "{out}");
+    assert!(
+        models.contains("{\"name\":\"few\",\"line\":null}"),
+        "{models}"
+    );
     let old_json = old.replace('\\', "\\\\");
     assert_eq!(
         rules,

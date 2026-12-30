@@ -97,15 +97,19 @@ pub fn check_older(
     };
     let load = opts.load.as_deref().map(|load| load as _);
     let load_older = Some(&*older.load as _);
-    let parsed = qedo_core::refine::parse(&older.text, load_older);
-    let compiled = match parsed.has_errors() {
-        true => Err(parsed.diagnostics),
-        false => compile::compile(&older.text, &parsed.model),
+    let whole = |src: &str, load| {
+        let parsed = qedo_core::refine::parse(src, load);
+        match parsed.has_errors() {
+            true => Err(parsed.diagnostics),
+            false => compile::compile(src, &parsed.model),
+        }
     };
-    compiled.map_err(|list| Mistakes {
+    whole(&older.text, load_older).map_err(|list| Mistakes {
         in_older: true,
         list,
     })?;
+    // Also what is wrong with its own rules.
+    whole(src, load).map_err(own)?;
     let old = (older.text.as_str(), load_older);
     let mut asked = qedo_core::older::compare((src, load), &older.path, old).map_err(own)?;
     if opts.made {
@@ -116,34 +120,79 @@ pub fn check_older(
             }
         }
     }
-    compile::compile(src, &asked.model(|_| false)).map_err(own)?;
     let fits = |r: &Rule| r.why_not.is_none();
     let open = (0..asked.rules.len()).filter(|i| fits(&asked.rules[*i]));
-    for (i, why) in misfits(src, &asked, &open.collect::<Vec<_>>()) {
+    for (i, why) in misfits(src, &asked, open.collect()) {
         asked.rules[i].why_not = Some(why);
     }
-    let reports = match asked.rules.iter().any(fits) {
-        true => check_model(src, &asked.model(fits), opts).map_err(own)?,
+    let run = |pick: &dyn Fn(&Rule) -> bool, opts: &explore::Options| {
+        check_model(src, &asked.model(|r| fits(r) && pick(r)), opts).map_err(own)
+    };
+    let monitors: Vec<&Rule> = asked.rules.iter().filter(|r| r.is_monitor()).collect();
+    let mut reports = match asked.rules.iter().any(fits) {
+        true => run(&|_| true, opts)?,
         false => vec![],
     };
+    if monitors.iter().any(|m| fits(m)) && reports.iter().any(report::stopped) {
+        // A monitor can have stopped the check of all the others.
+        let opts = explore::Options {
+            disk: None,
+            ..opts.clone()
+        };
+        reports = match asked.rules.iter().any(|r| fits(r) && !r.is_monitor()) {
+            true => run(&|r| !r.is_monitor(), &opts)?,
+            false => vec![],
+        };
+        for monitor in monitors.into_iter().filter(|m| fits(m)) {
+            reports.extend(run(&|r| std::ptr::eq(r, monitor), &opts)?);
+        }
+    }
     Ok((reports, asked))
 }
 
 /// The rules of `these` that do not fit the model, each with what is wrong.
-fn misfits(src: &str, asked: &Asked, these: &[usize]) -> Vec<(usize, String)> {
-    let picked: Vec<_> = these.iter().map(|i| &asked.rules[*i]).collect();
-    let model = asked.model(|rule| picked.iter().any(|r| std::ptr::eq(*r, rule)));
-    let Err(errors) = compile::compile(src, &model) else {
+fn misfits(src: &str, asked: &Asked, mut these: Vec<usize>) -> Vec<(usize, String)> {
+    let mut found = vec![];
+    // Most mistakes are in a rule. Without it, others can show.
+    for _ in 0..8 {
+        let model = only(asked, &these);
+        let mistakes = compile::mistakes(src, &model);
+        if mistakes.is_empty() {
+            return found;
+        }
+        let before = found.len();
+        these.retain(|i| {
+            let own = mistakes.iter().find(|m| asked.rules[*i].has(m.span));
+            found.extend(own.map(|m| (*i, model.place(m.clone()).message)));
+            own.is_none()
+        });
+        if found.len() == before {
+            break;
+        }
+    }
+    found.extend(misfits_apart(src, asked, &these));
+    found
+}
+
+/// [`misfits`] for mistakes that can be in what a rule brings along.
+fn misfits_apart(src: &str, asked: &Asked, these: &[usize]) -> Vec<(usize, String)> {
+    let model = only(asked, these);
+    let mistakes = compile::mistakes(src, &model);
+    let Some(first) = mistakes.into_iter().next() else {
         return vec![];
     };
     if let [one] = these {
-        let first = errors.into_iter().next();
-        return vec![(*one, first.map_or(String::new(), |e| e.message))];
+        return vec![(*one, model.place(first).message)];
     }
     let (some, others) = these.split_at(these.len() / 2);
-    let mut found = misfits(src, asked, some);
-    found.extend(misfits(src, asked, others));
+    let mut found = misfits_apart(src, asked, some);
+    found.extend(misfits_apart(src, asked, others));
     found
+}
+
+fn only(asked: &Asked, these: &[usize]) -> qedo_core::ast::Model {
+    let picked: Vec<_> = these.iter().map(|i| &asked.rules[*i]).collect();
+    asked.model(|rule| picked.iter().any(|r| std::ptr::eq(*r, rule)))
 }
 
 /// Mistakes in one of the two versions, placed in its text.

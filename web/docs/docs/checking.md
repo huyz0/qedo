@@ -822,6 +822,8 @@ git show main:cookie-jar.qed > old.qed
 qedo check --rules-of old.qed cookie-jar.qed
 ```
 
+If the model [uses other files](language/modules.md), also those must be the old ones. Then get the whole folder as it was: `git worktree add ../before main`, and give Qedo `--rules-of ../before/cookie-jar.qed`.
+
 Say that this was the old version:
 
 ```qedo title="old.qed"
@@ -879,7 +881,7 @@ That doesn’t say who is right. Maybe there is a bigger jar now. But somebody s
 
 - Qedo checks a rule if it is gone, if it says something else, or if a `def` or `const` that it uses is different. That goes for each `expect`, `scenario` and `monitor`. A new name or a new comment for a rule changes nothing. The model’s own rules are not checked again.
 - What happens is up to the new model: its variables, types, actors, actions and channels, and what it promises and leaves out. That includes each `const` that they use, or that `check:` tries several values of, because it says how big the model is. All that is taken from the old version is the rule, with each `def`, and each `const` that only rules use.
-- A rule can be about something that is not there any more, or that means something else now. Then a line below it says `not checked` and why. That is not a failure. `refines` is never checked again.
+- A rule can be about something that is not there any more, or that means something else now. Then a line below it says `not checked` and why. That is not a failure. `refines` is never checked again, only listed if it is different.
 - If the versions differ in `assume`, `fair`, `done when` or `check:`, or in a `def` behind one of these, lines that start with `Also` say so. A rule can also hold because of those.
 
 The [exit code](#exit-codes) is the one for a model with the old rules, so it is also 1 if nobody can go on. If there was nothing to check, it is 0.
@@ -902,7 +904,7 @@ The [exit code](#exit-codes) is the one for a model with the old rules, so it is
 | `errors`, beside `models` | the mistakes in the text of the model. Then there are no models.                                                                                             |
 | `olderRules`, `premises`  | beside `models`, with [`--rules-of`](#rules-of): the old rules that are different, and other changes                                                         |
 
-Each of the `olderRules` has a `name`, its old `text`, its `place` in the older version, and `now`: `removed`, `reworded`, or `redefined` if something that it uses is different. `notChecked` is why Qedo couldn’t check it, or `null`. If there is nothing to check, `models` is empty. Each of the `premises` has a `text`, a `place` and `now`: `removed`, `added` or `redefined`.
+Each of the `olderRules` has a `name`, its old `text`, its `place` in the older version, and `now`: `removed`, `reworded`, or `redefined` if something that it uses is different. `notChecked` is why Qedo couldn’t check it, or `null`. If there is nothing to check, `models` is empty. If a `monitor` stops with an error, it gets entries of its own there, so that the other rules are still checked. Each of the `premises` has a `text`, a `place` and `now`: `removed`, `added` or `redefined`.
 
 To get a picture, open the model in [Studio](generated/studio-guide.md). To save one as a file, use the program `qedo-render` in the Qedo repository:
 

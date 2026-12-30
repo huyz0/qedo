@@ -28,7 +28,7 @@ Options of `qedo check`:
 | `--progress` | progress lines (on by default in a terminal) |
 | `--disk DIR` | keep states and steps in a folder instead of memory, for models that do not fit, with a checkpoint at the start, every 10 minutes (or as `--checkpoint-every T` says) and when the time limit stops the search (not on Windows); use a folder of its own for each run |
 | `--disk DIR --resume` | continue from that checkpoint; with several sizes, each continues from its own, and those not reached yet start from the beginning. A time limit includes reading the checkpoint, and a state that it cut is done again, so give it time for both |
-| `--rules-of OLD.qed` | check the rules that an older version has and the model does not have as they were, instead of the model's own; use it after a change to the rules (`git show main:a.qed > old.qed`) to see whether one became weaker |
+| `--rules-of OLD.qed` | check the rules that an older version has and the model does not have as they were, instead of the model's own; use it after a change to the rules (`git show main:a.qed > old.qed`, or `git worktree add ../before main` if the model uses other files) to see whether one became weaker |
 | `--model PATTERN`, `--exclude-model PATTERN` | choose models by name when a source has several |
 
 ## Reading results

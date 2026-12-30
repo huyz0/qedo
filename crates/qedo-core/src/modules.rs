@@ -771,8 +771,8 @@ impl Linker<'_> {
     }
 }
 
-/// What `item` uses of the `known` names of its model, each of which gets the
-/// name that `map` has for it.
+/// What `item` uses of the `known` names of its model, and `.x` for each `p.x`
+/// in it. Each name gets the one that `map` has for it.
 pub(crate) fn meet(
     item: &mut ItemKind,
     known: &Kinds,
@@ -787,6 +787,27 @@ pub(crate) fn meet(
     let mut names = Names::new(&aliases, Some(rename));
     names.item(item);
     names.met
+}
+
+/// The variables of the actors and the fields of the records and messages, each
+/// as `.x`.
+pub(crate) fn parts(items: &[Item]) -> BTreeSet<String> {
+    let of_type = |fields: &[Field]| fields.iter().map(|f| f.name.name.clone()).collect();
+    let names = items.iter().flat_map(|item| -> Vec<String> {
+        match &item.kind {
+            ItemKind::Actor(a) => own_names(&a.items).into_keys().collect(),
+            ItemKind::Type { def, .. } => match def {
+                TypeDef::Record(fields) => of_type(fields),
+                TypeDef::Union(variants) => {
+                    let fields = variants.iter().flat_map(|v| v.fields.clone());
+                    of_type(&fields.collect::<Vec<_>>())
+                }
+                TypeDef::Alias(_) => vec![],
+            },
+            _ => vec![],
+        }
+    });
+    names.map(|name| format!(".{name}")).collect()
 }
 
 /// Reads an older version of a model, called `path`, whose spans start after
@@ -1019,7 +1040,7 @@ struct Names<'n> {
     uses: Option<&'n mut Uses>,
     /// Names of modules in patterns, and whether they are matched.
     dotted: Vec<(Ident, bool)>,
-    /// The declarations around it that it uses.
+    /// The declarations around it that it uses, and `.x` for each `p.x`.
     met: BTreeSet<String>,
     errors: Vec<Diagnostic>,
 }
@@ -1582,7 +1603,8 @@ impl<'n> Names<'n> {
                 }
                 self.event(rhs);
             }
-            ExprKind::Field { base, .. } => {
+            ExprKind::Field { base, field } => {
+                self.met.insert(format!(".{}", field.name));
                 self.who(base);
                 self.join(e);
             }
@@ -1729,7 +1751,8 @@ impl<'n> Names<'n> {
     fn expr(&mut self, e: &mut Expr) {
         match &mut e.kind {
             ExprKind::Name(n) => self.name(n),
-            ExprKind::Field { base, .. } => {
+            ExprKind::Field { base, field } => {
+                self.met.insert(format!(".{}", field.name));
                 self.expr(base);
                 self.join(e);
             }

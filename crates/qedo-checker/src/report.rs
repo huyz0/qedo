@@ -12,6 +12,9 @@ use crate::{ignored, relies, symmetry, unreached};
 use qedo_core::older::{Asked, Change, Now};
 use std::fmt::Write as _;
 
+/// The rule that every model has about mistakes in its steps.
+const NO_ERRORS: &str = "no runtime errors";
+
 /// Everything found about one model (one combination of swept constants).
 #[derive(Clone, Debug)]
 pub struct Report {
@@ -348,11 +351,7 @@ fn run_inner(
     let vacuous = crate::vacuity::notes(&m, &ex, &results, ex.workers);
     if let Some((s, u, e)) = &ex.runtime_error {
         let g = &ex.graph;
-        let mut t = real_run(
-            Trace::from_path(g, &g.path_to(*s)),
-            "no runtime errors",
-            None,
-        );
+        let mut t = real_run(Trace::from_path(g, &g.path_to(*s)), NO_ERRORS, None);
         let (mut unit, mut message) = (*u as usize, e.message.clone());
         if m.symmetry.is_some() {
             // The same error, as some copy hits it in the real last state.
@@ -374,14 +373,14 @@ fn run_inner(
         ));
         results.push(PropResult {
             relies: None,
-            name: "no runtime errors".into(),
+            name: NO_ERRORS.into(),
             binding: String::new(),
             verdict: Verdict::Fails(t),
         });
     } else {
         results.push(PropResult {
             relies: None,
-            name: "no runtime errors".into(),
+            name: NO_ERRORS.into(),
             binding: String::new(),
             verdict: Verdict::Holds,
         });
@@ -694,7 +693,7 @@ pub fn render(r: &Report) -> String {
         } else {
             format!("\"{}\" (for {})", res.name, res.binding)
         };
-        let label = if res.name == "no runtime errors" || res.name == "no deadlock" {
+        let label = if res.name == NO_ERRORS || res.name == "no deadlock" {
             res.name.clone()
         } else {
             label
@@ -842,6 +841,12 @@ pub fn render(r: &Report) -> String {
         let _ = writeln!(out, "Note: {n}");
     }
     out
+}
+
+/// Whether an error ended the check, so that a rule may not have been checked
+/// everywhere.
+pub(crate) fn stopped(r: &Report) -> bool {
+    r.error.is_some() || r.results.iter().any(|p| p.name == NO_ERRORS && p.breaks())
 }
 
 /// What became of the rules of the older version at `path`.
