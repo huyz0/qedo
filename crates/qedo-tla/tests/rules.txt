@@ -765,3 +765,124 @@ Kept == [][\A p \in BagToSet(b) : BagIn(p, b')]_v
 CONSTANT P = {1, 2}
 SPECIFICATION Spec
 CHECK_DEADLOCK FALSE
+=====
+\* TLC: Up yes, Far no, Set yes, Less yes, If yes, New yes, Some yes, Can no, Late yes, Again yes, Steps yes, Inner no, Let no
+EXTENDS Integers
+VARIABLES a, b
+v == <<a, b>>
+Init == a = 0 /\ b = 0
+Next == (a < 3 /\ a' = a + 1 /\ UNCHANGED b) \/ (a = 3 /\ b' = 1 - b /\ UNCHANGED a)
+Spec == Init /\ [][Next]_v /\ WF_v(Next)
+\* `ENABLED` asks for a new `n`, not for a new `a`: no `a % 2` is 2, but a new `n` can be.
+Half == INSTANCE Simple WITH n <- a \div 2, m <- b
+Odd == INSTANCE Simple WITH n <- a % 2, m <- b
+Up == Half!FairUp
+Far == Half!FairFar
+Set == Half!FairSet
+Less == Odd!FairUp
+If == Half!FairIf
+New == \A k \in 1..2 : k = 2 \/ Half!To(k)
+Some == \E k \in 1..2 : Odd!To(k)
+Can == []Half!Can
+Late == <>[]~Half!Can
+Again == []<>Half!Many
+Steps == [][Half!Can \/ a > 1]_v
+Inner == Half!Next!Fair
+Let == LET I == INSTANCE Simple WITH n <- a - b, m <- 0 IN I!To(3) /\ []I!Many
+\* Simple
+EXTENDS Integers
+VARIABLES n, m
+vars == <<n, m>>
+Plus(k) == n + k
+Up == n < 1 /\ n' = Plus(1) /\ UNCHANGED m
+Far == n' = 5 /\ m' = Plus(1)'
+Set == n' \in {n, 7} /\ n' > m /\ m' = n' /\ vars' # vars
+If == (IF n = 0 THEN n' = 1 ELSE UNCHANGED n) /\ UNCHANGED m
+FairUp == WF_vars(Up)
+FairFar == WF_vars(Far)
+FairSet == SF_vars(Set)
+FairIf == WF_vars(If)
+To(k) == WF_n(n = k - 1 /\ n' = k)
+Can == ENABLED (Up /\ ENABLED <<Up>>_n)
+Many == ENABLED (\E k \in 1..2 : n' = k /\ m' = n' + n /\ m' > 2)
+Next == INSTANCE Next WITH z <- 2 * n + 1
+\* Next
+EXTENDS Integers
+VARIABLE z
+Fair == WF_z(z' = z + 2) \/ SF_z(z' = z - 1)
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+=====
+\* TLC: Later yes, Turn no, Both yes
+EXTENDS Integers
+VARIABLES a, b
+v == <<a, b>>
+Init == a = 0 /\ b = 0
+Next == (a' = (a + 1) % 4 /\ UNCHANGED b) \/ (b' = 1 - b /\ UNCHANGED a)
+I == INSTANCE Simple WITH n <- a \div 2, m <- a
+Spec == Init /\ [][Next]_v /\ I!Live
+Later == []<>(a = 2)
+Turn == []<>(b = 1)
+Both == []<>(a = 1) /\ <>(a = 3)
+\* Simple
+EXTENDS Integers
+VARIABLES n, m
+Live == WF_n(n' = 1 - n) /\ WF_m(m' = (m + 1) % 4)
+\* cfg
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE
+=====
+\* TLC: Same no, Twice yes, Named no, Old yes, Step yes, Not no, Both no, Let yes, More no, Size yes, Zero yes, Given yes, Lambda yes, Box yes, Keep yes, Own yes
+EXTENDS Integers, Ops
+CONSTANT K
+VARIABLES a, b
+v == <<a, b>>
+Init == a = 0 /\ b = 0
+Next == (a' = (a + 1) % 4 /\ UNCHANGED b) \/ (b' = 1 - b /\ UNCHANGED a)
+Spec == Init /\ [][Next]_v /\ WF_v(Next)
+\* `Can(b)` asks for a new `b`.
+Can(w) == ENABLED (a' = 1 /\ b' = 1 - b /\ UNCHANGED w)
+Use(F(_), k) == F(k)
+RECURSIVE Sum(_)
+Sum(k) == IF k = 0 THEN 0 ELSE k + Sum(k - 1)
+Is(k, w) == ENABLED (a' = k /\ (w + k)' = 2 * k)
+If(A) == ENABLED (A /\ b' = 1 - b)
+Lets(w) == LET n == w + 1  Go(k) == ENABLED (b' = k /\ n' = k + 1) IN Go(1) /\ Go(w)
+Changes(w) == ENABLED <<a' = 2 /\ b' = b>>_w
+Two(w, k) == IF k = 1 THEN Changes(w) ELSE Can(k) \/ Changes(<<w, k>>)
+I == INSTANCE Simple WITH n <- a \div 2, m <- 0
+J == INSTANCE Simple WITH n <- a, m <- b
+Same == []Can(b)
+Twice == []Can(Sum(K))
+Named == LET c == b IN []<>Can(<<c, 1>>)
+Old == \A k \in 0..1 : [](Can(k) /\ Is(k, a))
+Step == [](If(a' = 3) /\ If(Next) /\ If(TRUE))
+Not == []If(a' = a /\ b' = b + 1)
+Both == [](Two(a, b) \/ Two(b, 1))
+Let == []Lets(b)
+More == []<>~Changes(a)
+Size == []Other(b)
+Zero == []I!Zero
+Given == [](I!Out(a = 5) \/ a # 5)
+Lambda == [](ENABLED (a' = 1 /\ Use(LAMBDA k : k + 1, a)' = 2))
+Box == []If([a = 9]_a)
+Keep == []I!Keep(a)
+Own == []J!Own
+\* Ops
+EXTENDS Integers
+Other(w) == ENABLED (w' = 7)
+\* Simple
+EXTENDS Integers
+VARIABLES n, m
+Double == 2 * m
+\* `m` is 0, but its new value can be another one.
+Zero == ENABLED (m' = 1 /\ Double' = 2)
+Keep(w) == ENABLED (n' = 1 /\ w' = w)
+To(w, k) == ENABLED (n' = 1 /\ m' = 1 /\ w' = k)
+Own == LET own == To(m, 1) IN own
+Out(P) == ENABLED (P /\ n' = 1)
+\* cfg
+CONSTANT K = 2
+SPECIFICATION Spec
+CHECK_DEADLOCK FALSE

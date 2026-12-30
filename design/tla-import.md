@@ -157,6 +157,7 @@ The two checkers agree in most models. They differ in these cases:
 | `(n = 0 \/ 7 \div n = 1)` as a condition of a step | tries both sides, and stops | stops looking at the first side that is true |
 | `{1, "a"}` | stops, because it cannot compare them | has values of several types |
 | `CHOOSE x \in S : P(x)`, if several values fit | takes the first in its own order | takes the first in its order, which can be another one |
+| `E(n)` with `E(v) == ENABLED (n' = 3 /\ v' = 4)`, in an instance where `n` stands for something else | stops with an error, or says that such a step is possible | says that it is not, since `n'` cannot be 3 and 4 |
 | `Assert(P, "text")` inside a value | shows the text | stops too, but says `` `first` of an empty list `` |
 | `Print`, `PrintT`, `TLCSet`, and operators that write files | print or write | do nothing. They count as `TRUE` |
 | `SYMMETRY` | uses it | finds out by itself which names are alike |
@@ -177,16 +178,20 @@ value fits.
   as a condition. For `\E n \in Nat`, put a smaller set in its place in the
   `.cfg` file: `Nat <- SmallNat`.
 - **Hidden variables**, `\EE` and `\AA`. TLC cannot check them either.
-- **Fairness of another specification.** For `A == INSTANCE Simple`, the
-  property `A!Spec` cannot be imported if it has `WF` or `SF` and `Simple` has
-  other variables than your model. You can check everything but the fairness:
-  define `Follows == A!Init /\ [][A!Next]_(A!vars)` in your model, and write
-  `PROPERTY Follows`.
+- **Fairness of an instance with parameters.** With
+  `A == INSTANCE Simple WITH …`, the property `A!Spec` works, also if it has `WF`
+  and `SF`. With `A(k) == INSTANCE Simple WITH n <- f[k]`, it works only without
+  them. Make an instance without parameters for each value of `k`, such as
+  `A1 == INSTANCE Simple WITH n <- f[1]`.
+- **`ENABLED` of a variable that an instance has too.** With
+  `A == INSTANCE Simple WITH n <- x` and `Can(v) == ENABLED (Next /\ v' = v)` in
+  `Simple`, `A!Can(x)` can mean two things. Write the definition that you need
+  without a parameter in `Simple`.
 - **Steps joined with `\cdot`.**
 - **Real numbers**, and proofs. Qedo skips proofs in your files.
 
 We try the import with every model in the
 [TLA+ examples](https://github.com/tlaplus/Examples) that TLC checks completely.
-Of these 188, Qedo imports 171.
+Of these 188, Qedo imports 177.
 
 To go the other way, see [Export to TLA+](tla-export.md).

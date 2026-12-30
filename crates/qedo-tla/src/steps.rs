@@ -81,18 +81,20 @@ pub enum Item {
 /// The plain branches of `action`. This adds definitions and names to `spec`, as
 /// [`branches::split`] does.
 pub fn plain(spec: &mut Spec, action: &Part) -> std::result::Result<Vec<Plain>, Problem> {
-    branches_of(spec, action, false)
+    branches_of(spec, action, false, HashMap::new())
 }
 
 fn branches_of(
     spec: &mut Spec,
     action: &Part,
     is_question: bool,
+    free: HashMap<DefId, SymbolId>,
 ) -> std::result::Result<Vec<Plain>, Problem> {
     let found = branches::split(spec, action)?;
     let new = spec.defs.len();
     let mut steps = Steps::new(Writer::new(spec, Goal::Steps));
     steps.is_question = is_question;
+    steps.free = free;
     let mut all = Vec::new();
     for branch in found {
         let items = branch.items.into_iter().map(Todo::new).collect();
@@ -106,8 +108,28 @@ fn branches_of(
 }
 
 /// The same for `ENABLED action`, which does not need a value for each variable.
-pub fn possible(spec: &mut Spec, action: &Part) -> std::result::Result<Vec<Plain>, Problem> {
-    branches_of(spec, action, true)
+///
+/// Each definition in `free` stands for a variable of an instance, as in [`TermKind::Free`]. The step
+/// gives it a new value too, whatever its body says: with `n <- a \div 2`, `ENABLED (n' = 5)` asks
+/// for a new `n` and not for a new `a`. In the branches, that is a change of a symbol of its own.
+pub fn possible(
+    spec: &mut Spec,
+    action: &Part,
+    free: &[DefId],
+) -> std::result::Result<Vec<Plain>, Problem> {
+    let mut symbols = HashMap::new();
+    for def in free {
+        let flat = &spec.defs[def.at()];
+        let symbol = Symbol {
+            name: flat.name.clone(),
+            args: 0,
+            variable: true,
+            place: flat.place.unwrap_or(action.place()),
+        };
+        symbols.insert(*def, SymbolId(spec.symbols.len() as u32));
+        spec.symbols.push(symbol);
+    }
+    branches_of(spec, action, true, symbols)
 }
 
 /// The same for the first state, where `x = 1` gives `x` its value and not `x' = 1`. All of `init`
@@ -211,6 +233,8 @@ enum Kind {
 struct Steps<'a> {
     writer: Writer<'a>,
     variables: HashSet<SymbolId>,
+    /// The definitions that have a new value of their own, each with a symbol for it.
+    free: HashMap<DefId, SymbolId>,
     known: Known,
     /// Whether this only looks for changes, to put them behind an `IF`. It gives up at the first
     /// condition, and where something reads a value that only an `IF` knows.
@@ -251,6 +275,7 @@ impl<'a> Steps<'a> {
         Steps {
             writer,
             variables,
+            free: HashMap::new(),
             known: Known::new(),
             only_changes: false,
             gave_up: false,
@@ -948,6 +973,7 @@ impl<'a> Steps<'a> {
     fn variable(&self, term: &Term) -> Option<SymbolId> {
         match &*self.behind_names(term).kind {
             TermKind::Symbol(id, _) => self.variables.contains(id).then_some(*id),
+            TermKind::Use { def, .. } => self.free.get(def).copied(),
             _ => None,
         }
     }
@@ -962,6 +988,9 @@ impl<'a> Steps<'a> {
 
     fn behind_names<'b>(&'b self, mut term: &'b Term) -> &'b Term {
         while let TermKind::Use { def, .. } = &*term.kind {
+            if self.free.contains_key(def) {
+                break;
+            }
             let flat = &self.writer.spec.defs[def.at()];
             match &flat.body {
                 FlatBody::Term(body) if flat.params.is_empty() && !flat.recursive => term = body,
@@ -1195,24 +1224,10 @@ impl<'a> Steps<'a> {
         }
         let kind = match &*term.kind {
             TermKind::Symbol(id, _) if self.is_new && self.variables.contains(id) => {
-                match self.known.get(id) {
-                    Some(Value::Same) => return Ok(term.clone()),
-                    Some(Value::Hidden) => {
-                        self.gave_up = true;
-                        return Ok(term.clone());
-                    }
-                    Some(Value::Name(name)) => TermKind::Local(*name, Vec::new()),
-                    None => {
-                        let name = &self.writer.spec.symbols[id.at()].name;
-                        let dash = if self.is_start { "" } else { "'" };
-                        let message = format!("`{name}{dash}` has no value here yet");
-                        return Err(Stop::Fail(Fail {
-                            place: self.writer.place(term.span),
-                            message,
-                            is_maybe: self.is_maybe,
-                        }));
-                    }
-                }
+                return self.new_value(term, *id);
+            }
+            TermKind::Use { def, .. } if self.is_new && self.free.contains_key(def) => {
+                return self.new_value(term, self.free[def]);
             }
             // The others that are no row are in `special`.
             TermKind::Op(..) => return self.enabled(term),
@@ -1254,6 +1269,29 @@ impl<'a> Steps<'a> {
             | TermKind::Each { .. }
             | TermKind::Function { .. } => self.maybe(true, |steps| term.kind.map(steps))?,
             kind => kind.map(self)?,
+        };
+        Ok(Term::new(kind, term.span))
+    }
+
+    /// The new value of `term`, which is the variable `id`.
+    fn new_value(&mut self, term: &Term, id: SymbolId) -> Read<Term> {
+        let kind = match self.known.get(&id) {
+            Some(Value::Same) => return Ok(term.clone()),
+            Some(Value::Hidden) => {
+                self.gave_up = true;
+                return Ok(term.clone());
+            }
+            Some(Value::Name(name)) => TermKind::Local(*name, Vec::new()),
+            None => {
+                let name = &self.writer.spec.symbols[id.at()].name;
+                let dash = if self.is_start { "" } else { "'" };
+                let message = format!("`{name}{dash}` has no value here yet");
+                return Err(Stop::Fail(Fail {
+                    place: self.writer.place(term.span),
+                    message,
+                    is_maybe: self.is_maybe,
+                }));
+            }
         };
         Ok(Term::new(kind, term.span))
     }
@@ -1399,6 +1437,9 @@ impl<'a> Steps<'a> {
         let mut used_by: HashMap<DefId, Vec<DefId>> = HashMap::new();
         let mut reading = Vec::new();
         let mut waiting = Vec::new();
+        for free in self.free.keys() {
+            self.reads[free.at()] = Some(true);
+        }
         if self.reads[def.at()].is_none() {
             self.reads[def.at()] = Some(false);
             waiting.push(def);
@@ -1531,7 +1572,7 @@ fn own_name(term: &Term) -> Option<LocalId> {
     }
 }
 
-fn let_in(defs: Vec<DefId>, body: Term) -> Term {
+pub fn let_in(defs: Vec<DefId>, body: Term) -> Term {
     if defs.is_empty() {
         return body;
     }
@@ -1544,7 +1585,7 @@ fn let_in(defs: Vec<DefId>, body: Term) -> Term {
     Term::new(kind, span)
 }
 
-fn name_of(def: DefId, args: Vec<Term>, span: Span) -> Term {
+pub fn name_of(def: DefId, args: Vec<Term>, span: Span) -> Term {
     let path = Vec::new();
     Term::new(TermKind::Use { path, def, args }, span)
 }

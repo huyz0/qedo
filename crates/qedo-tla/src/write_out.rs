@@ -473,8 +473,8 @@ impl<'w, 'a> Copier<'w, 'a> {
             TermKind::Free { defs, body } => {
                 if self.writer.has_params(defs) {
                     let message = "Qedo cannot check this in an instance with parameters";
-                    let help = "a variable of the instance stands for something that depends on \
-                                its parameters. Make an instance without parameters for each value";
+                    let help = "what a variable of the instance stands for may depend on the \
+                                parameters. Make an instance without parameters for each value";
                     return self.problem(term.span, message, help);
                 }
                 let copy = |def| *self.defs.get(def).unwrap_or(def);

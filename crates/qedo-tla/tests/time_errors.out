@@ -313,7 +313,7 @@ A.tla: error: Qedo cannot check this in an instance with parameters
   |
 5 | Goes == TRUE => WF_z(Go)
   |                 ^^^^^^^^
-  = help: a variable of the instance stands for something that depends on its parameters. Make an instance without parameters for each value
+  = help: what a variable of the instance stands for may depend on the parameters. Make an instance without parameters for each value
 =====
 F(P) == <>P /\ P
 Prop == F(x' = 1)
