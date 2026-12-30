@@ -1012,6 +1012,16 @@ fn the_rules_of_an_older_version() {
         out.contains(&message) && out.contains("\"line\":2"),
         "{out}"
     );
+    let bad_new = file("bad-new.qed", "var n: 0..5 = 0\n\nexpect never\n");
+    let (code, out, err) = qedo(&["check", "--rules-of", &old, &bad_new]);
+    assert_eq!((code, out.as_str()), (2, ""));
+    assert!(err.contains("3 | expect never\n"), "{err}");
+    let (code, out, _) = qedo(&["check", "--json", "--rules-of", &old, &bad_new]);
+    assert_eq!(code, 2);
+    assert!(
+        out.contains("\"line\":3") && !out.contains("old.qed"),
+        "{out}"
+    );
     let gone = file(
         "gone.qed",
         &format!("{model}var k: bool = true\nexpect \"k\": always k\n"),

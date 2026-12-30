@@ -153,28 +153,20 @@ pub fn check_older(
 /// The rules of `these` that do not fit the model, each with what is wrong.
 fn misfits(src: &str, asked: &Asked, mut these: Vec<usize>) -> Vec<(usize, String)> {
     let mut found = vec![];
-    // Most mistakes are in a rule. Without it, others can show.
-    for _ in 0..8 {
-        let model = only(asked, &these);
-        let mistakes = compile::mistakes(src, &model);
-        if mistakes.is_empty() {
-            return found;
-        }
-        let before = found.len();
-        these.retain(|i| {
-            let own = mistakes.iter().find(|m| asked.rules[*i].has(m.span));
-            found.extend(own.map(|m| (*i, model.place(m.clone()).message)));
-            own.is_none()
-        });
-        if found.len() == before {
-            break;
-        }
-    }
+    // Most mistakes are in a rule itself, which one look at all of them finds.
+    let model = only(asked, &these);
+    let mistakes = compile::mistakes(src, &model);
+    these.retain(|i| {
+        let own = mistakes.iter().find(|m| asked.rules[*i].has(m.span));
+        found.extend(own.map(|m| (*i, model.place(m.clone()).message)));
+        own.is_none()
+    });
     found.extend(misfits_apart(src, asked, &these));
     found
 }
 
-/// [`misfits`] for mistakes that can be in what a rule brings along.
+/// [`misfits`] for mistakes that can be in what a rule brings along, or that
+/// only show without those of others.
 fn misfits_apart(src: &str, asked: &Asked, these: &[usize]) -> Vec<(usize, String)> {
     let model = only(asked, these);
     let mistakes = compile::mistakes(src, &model);

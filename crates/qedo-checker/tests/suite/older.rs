@@ -1,6 +1,6 @@
 //! Rules of an older version, asked of the model as it is now.
 
-use qedo_checker::explore::{Options, Verdict};
+use qedo_checker::explore::{DiskOptions, Options, Verdict};
 use qedo_checker::{check_older, check_with, Older, Report};
 use qedo_core::ast::{Item, ItemKind};
 use qedo_core::older::{Asked, Now};
@@ -284,6 +284,69 @@ fn many_rules_that_do_not_fit_are_all_found() {
     for (i, rule) in asked.rules.iter().enumerate() {
         assert_eq!(rule.why_not.is_some(), i % 7 == 3, "{i}");
     }
+}
+
+#[test]
+fn checks_of_single_monitors_do_not_continue_the_one_on_disk() {
+    let stops = "monitor \"m\":\n  on Up:\n    let v = n\n    assert v < 3\n";
+    let fine = "monitor \"fine\":\n  assert n < 9\n";
+    let dir = std::env::temp_dir().join(format!("qedo-suite-older-{}-disk", std::process::id()));
+    let older = Older {
+        path: "old.qed".into(),
+        text: COUNTER.to_owned() + stops + fine,
+        load: loader(Path::new("")),
+    };
+    for resume in [false, true] {
+        let opts = Options {
+            disk: Some(DiskOptions {
+                dir: dir.clone(),
+                resume,
+                every: std::time::Duration::from_secs(3600),
+                model: 0,
+            }),
+            ..Options::default()
+        };
+        let (reports, _) = check_older(COUNTER, &opts, &older).unwrap();
+        // One for each monitor, and none for other rules, as there are none.
+        assert_eq!(reports.len(), 2, "{resume}");
+        assert!(reports.iter().all(|r| r.error.is_none()), "{resume}");
+        let failed = results(&reports[..1]);
+        assert_eq!(failed[0], ("no runtime errors".into(), "fails"));
+        let held = results(&reports[1..]);
+        assert_eq!(held[0], ("fine: assertion".into(), "holds"));
+        assert_eq!(reports[1].states, 6, "{resume}");
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_mistake_in_what_a_rule_brings_along_is_one_of_that_rule() {
+    let rules = [
+        "big or true",
+        "n == n",
+        "not big",
+        "big",
+        "n in {1}",
+        "n == n or n == n",
+    ];
+    let mut old = COUNTER.to_owned() + "def big = n in {1, 2}\n";
+    for (i, rule) in rules.iter().enumerate() {
+        old += &format!("expect \"r{i}\": always {rule}\n");
+    }
+    let new = "type T = a | b\nvar n: T = a\ndef big = n == b\naction Up:\n  n = b\n";
+    let (reports, asked) = ask(&old, new);
+    let whys: Vec<_> = asked.rules.iter().map(|r| r.why_not.as_deref()).collect();
+    for (i, line) in [(0, 8), (2, 8), (3, 8), (4, 13)] {
+        let why = whys[i].unwrap_or_else(|| panic!("{i} fits"));
+        let place = format!("old.qed, line {line}: ");
+        assert!(
+            why.starts_with(&place) && why.len() > place.len(),
+            "{i}: {why}"
+        );
+    }
+    assert_eq!((whys[1], whys[5]), (None, None));
+    let held = [("r1".into(), "holds"), ("r5".into(), "holds")];
+    assert_eq!(results(&reports)[..2], held);
 }
 
 #[test]
