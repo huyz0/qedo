@@ -1,10 +1,12 @@
 //! Puts a model together: its constants, types, variables, definitions and rules.
 
-use super::action::{take_names, Action};
+use super::action::{take_names, Action, Param};
 use super::code::*;
 use super::expr::{Env, Writer, Written};
+use super::fair::Fair;
 use super::form::{form, is_same, Form, Refused};
 use super::names::{clean, Taken, Text};
+use super::rule::Rule;
 use crate::flat::{Behavior, Given};
 use crate::names::{Place, SymbolId, Term};
 use crate::types::find::Out;
@@ -27,7 +29,12 @@ pub struct Parts {
     pub always: Vec<(String, Code, Place)>,
     /// Those that only the constants decide.
     pub once: Vec<(String, Code, Place)>,
+    /// The properties of the `.cfg` file.
+    pub rules: Vec<Rule>,
+    /// What holds in all states that are looked at.
+    pub limits: Vec<(Code, Place)>,
     pub actions: Vec<Action>,
+    pub fair: Vec<Fair>,
     /// The only thing that tells states apart, if there is one.
     pub view: Option<(Code, Place)>,
 }
@@ -50,6 +57,9 @@ impl Parts {
         all.extend(self.actions.iter_mut().flat_map(Action::codes));
         let rules = self.once.iter_mut().chain(&mut self.always);
         all.extend(rules.map(|(_, code, _)| code));
+        all.extend(self.fair.iter_mut().flat_map(Fair::codes));
+        all.extend(self.rules.iter_mut().flat_map(Rule::codes));
+        all.extend(self.limits.iter_mut().map(|(code, _)| code));
         all.extend(self.view.iter_mut().map(|(code, _)| code));
         all
     }
@@ -128,6 +138,9 @@ impl<'a> Writer<'a> {
             variables.push(kind);
         }
         let params = self.texts_of_params(&order, &mut types);
+        let sets: Vec<_> = (parts.actions.iter())
+            .map(|action| self.texts_of_sets(action, &mut types))
+            .collect();
         let fields = self.texts_of_fields(&records, &mut types, at, env)?;
         let names = Text {
             global: &self.global,
@@ -163,11 +176,19 @@ impl<'a> Writer<'a> {
             self.is_not_too_deep(&code, def.place)?;
             body.push_str(&format!("\n{start}{code}\n"));
         }
-        for action in &parts.actions {
-            let text = action.text(&names);
+        for (action, sets) in parts.actions.iter().zip(&sets) {
+            let text = action.text(&names, sets);
             self.is_short(
                 &qedo_core::parser::parse(&text).diagnostics,
                 Some(action.place),
+            )?;
+            body.push_str(&format!("\n{text}\n"));
+        }
+        for fair in &parts.fair {
+            let text = fair.text(&names, &parts.actions);
+            self.is_short(
+                &qedo_core::parser::parse(&text).diagnostics,
+                Some(fair.place),
             )?;
             body.push_str(&format!("\n{text}\n"));
         }
@@ -180,11 +201,25 @@ impl<'a> Writer<'a> {
                 body.push_str(&format!("\n{start}{code}\n"));
             }
         }
+        for rule in &parts.rules {
+            let text = rule.text(&names);
+            self.is_short(
+                &qedo_core::parser::parse(&text).diagnostics,
+                Some(rule.place),
+            )?;
+            body.push_str(&format!("\n{text}\n"));
+        }
         // The numbers of TLC.
         let mut check = "check:\n    int in -2147483648..2147483647\n".to_string();
         let has_steps = !matches!(self.spec.behavior, Behavior::None);
         if !has_steps || !self.spec.check_deadlock {
             check.push_str("    deadlock off\n");
+        }
+        for (code, place) in &parts.limits {
+            let start = "explore only where ";
+            let code = names.block(&self.rule(code, &order), 0, 4, start.len());
+            self.is_not_too_deep(&code, Some(*place))?;
+            check.push_str(&format!("    {start}{code}\n"));
         }
         if let Some((code, place)) = &parts.view {
             let start = "ignore all but ";
@@ -244,6 +279,26 @@ impl<'a> Writer<'a> {
             });
         }
         all
+    }
+
+    /// The types of the parameters whose values have no name yet.
+    fn texts_of_sets(&self, action: &Action, types: &mut Types) -> HashMap<Rc<str>, String> {
+        let params = action.params.iter();
+        let sets = params.filter_map(|(name, set)| match set {
+            Param::Exact(_, own) => {
+                let is_bool = |value: &Constant| matches!(value, Constant::Bool(_));
+                let text = match own.all.len() == 2 && own.all.iter().all(is_bool) {
+                    true => "bool".to_string(),
+                    false => {
+                        let word = format!("{}_values", capital(name));
+                        self.set_text(&own.all, own.of, &word, types)
+                    }
+                };
+                Some((name.clone(), text))
+            }
+            Param::Code(_) => None,
+        });
+        sets.collect()
     }
 
     /// The fields of each kind of record, and what their types use.
@@ -646,7 +701,7 @@ impl<'a> Writer<'a> {
                 }
                 super::form::Function::Map(..) => {
                     let keys = match &of.keys {
-                        Some(keys) => format!("map {}", self.set_text(keys, of.key, types)),
+                        Some(keys) => format!("map {}", self.set_text(keys, of.key, "Keys", types)),
                         // Its keys can be others in each state.
                         None => match self.type_text(of.key, types)? {
                             keys if keys.contains(" or ") => format!("partial map ({keys})"),
@@ -680,8 +735,8 @@ impl<'a> Writer<'a> {
         super::form::function(&self.find.kinds, of)
     }
 
-    /// The type of the keys that are these.
-    fn set_text(&self, keys: &Constants, of: TypeId, types: &mut Types) -> String {
+    /// The type of the keys that are these. `word` is a name for it, if it has none.
+    fn set_text(&self, keys: &Constants, of: TypeId, word: &str, types: &mut Types) -> String {
         if let Some(name) = types.sets.get(keys) {
             return types.uses(name);
         }
@@ -696,7 +751,7 @@ impl<'a> Writer<'a> {
                 return types.uses(&types.groups[&group]);
             }
         }
-        let name = types.taken.take("Keys");
+        let name = types.taken.take(word);
         types.sets.insert(keys.clone(), name.clone());
         types.new_sets.push((name.clone(), keys.clone(), of));
         types.uses(&name)
@@ -770,7 +825,7 @@ fn literal(writer: &Writer, members: &Constants, of: TypeId) -> Result<Code, Ref
     Ok(Rc::new(Node::Set(items?)))
 }
 
-fn value(constant: &Constant, to: &Form) -> Result<Code, Refused> {
+pub fn value(constant: &Constant, to: &Form) -> Result<Code, Refused> {
     use super::form::Function;
     Ok(match constant {
         Constant::Bool(value) => truth(*value),

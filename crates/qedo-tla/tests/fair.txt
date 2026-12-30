@@ -1,0 +1,87 @@
+x' = p
+x' = k
+-
+x' = Cardinality({i \in S : i # p})
+x' = Cardinality({j \in S : j # k})
+x' = Cardinality({j \in S : j # j})
+x' = Cardinality({j \in S : j # 1})
+x' = Cardinality({j \in {1, 2, 3} : j # k})
+x' = Cardinality({<<j, i>> \in S \X S : j # k})
+-
+q' = {f[i] : i \in S}
+q' = {f[j] : j \in S}
+q' = {f[j] + 1 : j \in S}
+q' = {f[j] : j \in {1}}
+q' = {f[k] : j \in S}
+-
+q' = {f[i] + p : i \in S}
+q' = {f[j] + k : j \in S}
+q' = {f[k] + j : j \in S}
+\E n \in S : q' = {f[j] + n : j \in S} /\ n # k
+-
+f' = [i \in S |-> IF i = p THEN 0 ELSE f[i]]
+f' = [j \in S |-> IF j = k THEN 0 ELSE f[j]]
+f' = [j \in S |-> IF j = j THEN 0 ELSE f[j]]
+-
+(\E i \in S : f[i] = p) /\ x' = 1
+(\E j \in S : f[j] = k) /\ x' = 1
+(\A j \in S : f[j] = k) /\ x' = 1
+(\E j \in S : f[k] = k) /\ x' = 1
+(\E j \in {1} : f[j] = k) /\ x' = 1
+(\E i, j \in S : f[j] = k) /\ x' = 1
+(\E i, j \in S : f[i] = k) /\ x' = 1
+-
+(\E i \in S : \E j \in 0..i : f[i] = p + j) /\ x' = 1
+(\E j \in S : \E i \in 0..j : f[j] = k + i) /\ x' = 1
+(\E j \in S : \E i \in 0..j : f[j] = k + j) /\ x' = 1
+(\E j \in S : \E i \in 0..k : f[j] = k + i) /\ x' = 1
+-
+LET T(i) == f[i] + p IN x' = T(1) + T(2)
+LET T(j) == f[j] + k IN x' = T(1) + T(2)
+LET T(j) == f[j] - k IN x' = T(1) + T(2)
+LET T(j) == f[1] + k IN x' = T(1) + T(2)
+LET T(j) == f[j] + k IN x' = T(2) + T(1)
+x' = (f[1] + k) + (f[2] + k)
+-
+LET T(i, j) == f[i] - f[j] IN x' = T(1, 2) + T(2, 1) + p
+LET T(j, i) == f[j] - f[i] IN x' = T(1, 2) + T(2, 1) + k
+LET T(j, i) == f[i] - f[j] IN x' = T(1, 2) + T(2, 1) + k
+-
+LET T == {f[i] : i \in S} IN x' = Cardinality(T) + p /\ q' = T
+LET U == {f[j] : j \in S} IN x' = Cardinality(U) + k /\ q' = U
+LET U == {f[j] + 1 : j \in S} IN x' = Cardinality(U) + k /\ q' = U
+LET U == {f[j] : j \in S} IN x' = Cardinality(U) + 1 /\ q' = U
+LET U == {f[j] : j \in S} IN x' = Cardinality(U) + k + 1 /\ q' = U
+-
+x = p /\ x' = p + 1
+x = k /\ x' = k + 1
+x = 1 /\ x' = k + 1
+x = k /\ x' = 2
+x' = k + 1
+x = k /\ q = {} /\ x' = k + 1
+-
+x' = p /\ q' = {r}
+x' = k /\ q' = {r}
+x' = r /\ q' = {k}
+x' = k /\ q' = {k}
+x' = r /\ q' = {r}
+x' = r /\ q' = {r} /\ r # k
+x' = r /\ q' = {f[k]}
+x' = 1 /\ q' = {2}
+x' = 1 /\ q' = {3}
+x' = k /\ q' = {x}
+\E n \in S : x' = n /\ q' = {k} /\ n # k
+-
+q' = {i \in S : f[i] = p}
+q' = {j \in S : f[j] = k}
+q' = {j \in S : f[j] # k}
+q' = S
+q' = {j : j \in S}
+-
+q' = {i + p : i \in S}
+q' = {j + k : j \in S}
+q' = {j + k : j \in {i \in S : f[i] = 1}}
+-
+LET RECURSIVE T(_) T(i) == IF i = 0 THEN p ELSE T(i - 1) IN x' = T(2)
+LET RECURSIVE T(_) T(j) == IF j = 0 THEN k ELSE T(j - 1) IN x' = T(2)
+LET RECURSIVE T(_) T(j) == IF j = 1 THEN k ELSE T(j - 1) IN x' = T(2)

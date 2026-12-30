@@ -341,7 +341,7 @@ x170 = G!Leaves(gr)
 x171 = G!EmptyGraph
     [edge: set {}, node: set {}]
 x172 = G!Graphs({1})
-    set of ([edge: set of (<<1, 1>>), node: set {1}])
+    set {("edge" :> {}, "node" :> {1}), ("edge" :> {(1 :> 1, 2 :> 1)}, "node" :> {1})}
 x173 = U!ConnectedComponents(ug)
     set of (set of (int))
 x174 = U!IsLoopFreeUndirectedGraph(ug)
