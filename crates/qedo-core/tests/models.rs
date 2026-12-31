@@ -346,3 +346,20 @@ pause when (== (. A state) 2)
 ";
     assert_eq!(qedo_core::outline(&parse_ok(src)), expected);
 }
+
+#[test]
+fn only_bare_enter_and_exit_after_on_are_hooks() {
+    let src = "actor A:
+    state Ready:
+        action enter:
+            assert true
+        on exit from q:
+            assert true
+        on Ping from q:
+            assert true
+";
+    let outline = qedo_core::outline(&parse_ok(src));
+    assert!(outline.contains("action enter:"));
+    assert!(outline.contains("on exit from q:"));
+    assert!(outline.contains("on Ping from q:"));
+}
