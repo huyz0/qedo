@@ -11,6 +11,7 @@ pub(super) enum Binding {
 #[derive(Clone, Default)]
 pub(super) struct FiniteMap {
     kind: Option<Kind>,
+    present: Terms,
     entries: BTreeMap<String, Scalar>,
 }
 
@@ -39,12 +40,23 @@ impl FiniteMap {
             }
             *kind = Some(k);
         }
+        if !self.present.is_empty() {
+            let mut domain = Domain::Set(vec![]);
+            for (key, flag) in self.present {
+                let part = Domain::Gate(flag, Box::new(Domain::Set(vec![key])));
+                domain = Domain::Combine("or", Box::new(domain), Box::new(part));
+            }
+            return Ok(domain);
+        }
         Ok(Domain::Set(self.entries.into_keys().collect()))
     }
 
     pub(super) fn lookup(mut self, key: Scalar, default: Option<Scalar>) -> Result<Scalar, String> {
         let key = self.key(key)?;
         let Some((kind, mut result)) = default else {
+            if self.present.contains_key(&key) {
+                return Err("partial state reads need a membership guard".into());
+            }
             return self
                 .entries
                 .remove(&key)
@@ -54,7 +66,11 @@ impl FiniteMap {
             if other != kind {
                 return Err("map value and fallback need one type".into());
             }
-            result = format!("(ite (= {key} {index}) {value} {result})");
+            let mut test = format!("(= {key} {index})");
+            if let Some(flag) = self.present.get(&index) {
+                test = and(flag, &test);
+            }
+            result = format!("(ite {test} {value} {result})");
         }
         Ok((kind, result))
     }
@@ -109,6 +125,13 @@ impl Scope<'_> {
                                 return Ok(None);
                             };
                             for key in keys {
+                                if self.spec.partial.contains(&n.name) {
+                                    let flag = self
+                                        .state
+                                        .get(&format!("{}.p{key}", n.name))
+                                        .ok_or("missing presence flag")?;
+                                    map.present.insert(key.clone(), flag.clone());
+                                }
                                 let slot = format!("{}.k{key}", n.name);
                                 let term = self
                                     .state
@@ -128,6 +151,7 @@ impl Scope<'_> {
                 };
                 map = self.require_map(&base.value)?;
                 let key = map.key(literal(&key.value)?)?;
+                map.present.remove(&key);
                 map.entries.remove(&key);
             }
             _ => return Ok(None),
@@ -186,7 +210,7 @@ impl Spec {
         let TypeKind::Map {
             key,
             value,
-            partial: false,
+            partial,
         } = &v.ty.kind
         else {
             self.vars.push(Slot::var(v)?);
@@ -205,7 +229,24 @@ impl Spec {
         let Some(Init::Value(init)) = &v.init else {
             return Err("state maps need an initial value".into());
         };
+        if *partial {
+            if !matches!(init.kind, E::EmptyBraces) {
+                return Err("partial state maps must start empty".into());
+            }
+            if !matches!(&value.kind,TypeKind::Named(n) if n.name=="int") {
+                return Err("partial state maps need int values".into());
+            }
+            self.partial.insert(v.name.name.clone());
+        }
         for k in &keys {
+            if *partial {
+                self.vars.push(Slot {
+                    name: format!("{}.p{k}", v.name.name),
+                    kind: Kind::Bool,
+                    bounds: None,
+                    init: Some(init.clone()),
+                });
+            }
             self.vars.push(Slot::read(
                 &format!("{}.k{k}", v.name.name),
                 value,
@@ -214,5 +255,35 @@ impl Spec {
         }
         self.maps.insert(v.name.name.clone(), keys);
         Ok(())
+    }
+}
+
+impl Scope<'_> {
+    pub(super) fn entry(&mut self, root: &str, index: &Expr) -> Result<String, String> {
+        let keys = self
+            .spec
+            .maps
+            .get(root)
+            .ok_or("the action assigns to part of a variable")?;
+        let (_, key) = self.term(index)?;
+        if !keys.contains(&key) {
+            return Err("map write needs a known in-range key".into());
+        }
+        Ok(key)
+    }
+    pub(super) fn removal(&mut self, root: &str, value: &Expr) -> Result<String, String> {
+        let err = "partial state maps support only removal with without";
+        let E::Call { callee, args } = &value.kind else {
+            return Err(err.into());
+        };
+        let [base, key] = args.as_slice() else {
+            return Err(err.into());
+        };
+        if !matches!(&callee.kind,E::Name(n) if n.name=="without")
+            || !matches!(&base.value.kind,E::Name(n) if n.name==root)
+        {
+            return Err(err.into());
+        }
+        self.entry(root, &key.value)
     }
 }
