@@ -801,3 +801,11 @@ expect "a restart forgets": possible (Server.handled == 0 and (some c in Client:
 ## Next {#next}
 
 You have seen nearly everything that can be in a model. What is missing are the settings of a check and the colours of a drawing. [Checking models](checking.md) is about what Qedo does with it.
+
+## Rendezvous, deferral and urgency {#rendezvous}
+
+Use `channel wire: Msg max 0 (sync)` to exchange a single message in one atomic step. A sender waits for a matching handler or process receive. The receiver sees the sender’s changes. There is no buffer. Use one exchange per step and no other channel options.
+
+Inside an actor, `defer Noise` allows the first message after a run of Noise messages at the head of a FIFO queue to be taken. The Noise messages remain in order.
+
+An enabled `action Reply (urgent):` or `urgent on Ping from wire:` blocks time from passing. `process (urgent):` marks its first step and `then reply (urgent)` marks the following step. Ordinary actions remain available.

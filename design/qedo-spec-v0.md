@@ -7,7 +7,6 @@
 
 > **What is built.** This document describes the v1.0 target. These parts do not exist yet:
 >
-> - **Language:** `sync` channels, `defer`, `urgent`, `state` blocks and `pause when`. A model that uses one of them gets an error.
 > - **Checker settings:** `memory approximate`, the strategies `pct` and `coverage`, and `engine symbolic` or `engine induct` in a `check` block. They give a note, and the check runs without them. [`qedo induct`](induction.md) is a command of its own: it proves many rules for every size at once, and with `--steps N` it is the bounded symbolic engine, for rules about single states.
 > - **Checker:** symmetry for rings and for liveness (§8.3), the proof attempt for `conserved` before the search (`qedo induct` proves such rules), and estimates such as "violated in 0.3% of runs".
 > - **Explanations in results:** a drawing of the wait-for cycle of a deadlock (a line below the run names it).
@@ -722,6 +721,18 @@ A runner takes an adapter with three operations: `reset(initial state)`, `run(st
 | Configuration search | a model with `any` initial values, `assume` and `possible`, and no actions, finds configurations (best with `engine symbolic`) | Alloy `run` |
 
 ---
+
+### 9.1 Explicit checker conventions for review
+
+These details were unspecified in the draft. See [the gate](../examples/messaging/rendezvous.qed) for a complete example.
+
+- A `sync` channel retains the required `max` syntax. Its visible queue is always empty. One sender and one matching handler or process receive form a step. The receiver sees the sender’s changes. Both count for fairness. A step supports one rendezvous, without broadcast or other options. In such models the checker rejects `enabled` inside steps.
+- `defer` is local to an actor. A FIFO head stays eligible. The first message after a contiguous deferred prefix is also eligible. Skipping preserves the queue order.
+- Mark an action with `(urgent)`, a handler with `urgent on`, the first process position with `process (urgent)`, or a later position with `then label (urgent)`. Only ticks wait.
+
+Use `state Closed:` and `state Open:` blocks inside an actor instead of a process. Put actions or message handlers inside. End a step with `state = Open` to change state. Names must be unique within the actor. Nested states inherit the steps of their parents. The first child is the default on every entry. Exits run inside out and entries outside in, in the same step. A self transition leaves and re-enters the target. The actor variable `state` numbers leaves from 1 in source order. If the initial path has an `on enter:` hook, an `EnterInitial` action runs it from position 0.
+
+A top-level `pause when P` stops each simulated run at its first matching state, including the initial state. Studio's debugger also stops there on Continue. Multiple predicates are alternatives. Exhaustive checking still explores successors.
 
 ## 10. Visualization
 
