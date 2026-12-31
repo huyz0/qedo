@@ -1221,10 +1221,13 @@ impl<'a> Compiler<'a> {
                                     }
                                 }
                             }
-                            (["strategy"], Some("random")) => {}
-                            (["strategy"], _) => self.m.note(*span,
-                                "Only the `random` simulation strategy is available yet; it was used.".into(),
-                            ),
+                            (["strategy"], Some("coverage")) => self.m.settings.coverage = true,
+                            (["strategy"], strategy) => {
+                                self.m.settings.coverage = false;
+                                if strategy != Some("random") {
+                                    self.m.note(*span, "Unknown simulation strategy. Using `random`. Choose `random` or `coverage`.".into());
+                                }
+                            }
                             (["ignore"] | ["ignore", "all", "but"], _) => {
                                 // Resolved once variables are laid out.
                                 if value.is_none() {

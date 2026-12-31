@@ -704,6 +704,8 @@ pub struct Settings {
     pub runs: usize,
     /// Seed of the random choices when simulating.
     pub seed: u64,
+    /// Prefer states not yet visited in this simulated run.
+    pub coverage: bool,
     /// Symmetry reduction (`symmetry auto`, the default) or not (`off`).
     pub symmetry: bool,
     /// Skip orders of steps that cannot matter (`skip orders on`).
@@ -757,6 +759,7 @@ impl Default for Settings {
             engine: Engine::Explore,
             runs: 1000,
             seed: 1,
+            coverage: false,
             symmetry: true,
             skip_orders: false,
             all_but: None,
