@@ -14,6 +14,7 @@ use crate::value::{Sym, Value};
 use qedo_core::ast::AssignOp;
 use qedo_core::Span;
 use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 /// One result of trying a unit in a state.
@@ -37,6 +38,7 @@ pub type Change = (u32, Value);
 /// needs no allocation.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Events {
+    writes: Option<Box<Writes>>,
     own: Option<Event>,
     /// Every event, when there is more than the step's own.
     all: Vec<Event>,
@@ -160,7 +162,12 @@ macro_rules! st {
     };
 }
 
+// Only allocated for replay. The search does not store source locations on edges.
+#[derive(Default, Clone, Debug)]
+struct Writes(BTreeMap<usize, u32>);
+
 struct Work<'s> {
+    writes: Option<Box<Writes>>,
     /// The state before the step.
     base: &'s [Value],
     /// The slots written so far, each once.
@@ -178,6 +185,7 @@ struct Work<'s> {
 impl<'s> Work<'s> {
     fn new(base: &'s [Value], frame: Vec<Value>) -> Work<'s> {
         Work {
+            writes: None,
             base,
             changes: Vec::new(),
             frame,
@@ -185,6 +193,11 @@ impl<'s> Work<'s> {
             picks: 0,
             late: None,
         }
+    }
+
+    fn replay(mut self, record: bool) -> Self {
+        self.writes = record.then(Box::default);
+        self
     }
 
     /// Sets slot `slot` to `v`.
@@ -207,6 +220,7 @@ impl<'s> Work<'s> {
     /// A copy to explore one choice of a `pick` with.
     fn fork(&self) -> Work<'s> {
         Work {
+            writes: self.writes.clone(),
             base: self.base,
             changes: pool::copy_changes(&self.changes),
             frame: pool::copy(&self.frame),
@@ -368,6 +382,7 @@ pub(crate) fn halts(m: &Model, state: &[Value], u: usize) -> Halts {
 /// What a step may do that differs between those who ask for it.
 #[derive(Clone, Copy)]
 struct Bounds<'a> {
+    replay: bool,
     offer: Option<Offer<'a>>,
     reach: Reach,
     /// How many definitions and questions the one is in that asks for the step.
@@ -391,6 +406,7 @@ impl<'a> Bounds<'a> {
 
     fn with_limits(reach: Reach, patience: Option<&'a Patience<'a>>) -> Self {
         Bounds {
+            replay: false,
             offer: None,
             reach,
             depth: 0,
@@ -712,6 +728,56 @@ pub(crate) fn steps(
     keep(m, state, &mut out[first..]);
 }
 
+/// Replay just the recorded unit. Choices with identical events and state
+/// can still disagree about the writer. Keep only unambiguous locations.
+pub(crate) fn writes(
+    m: &Model,
+    before: &[Value],
+    after: &crate::explore::TraceStep,
+) -> Option<BTreeMap<usize, u32>> {
+    let unit = after.unit? as usize;
+    let mut steps = Vec::new();
+    bounded_steps(
+        m,
+        before,
+        unit,
+        Bounds {
+            replay: true,
+            ..Bounds::new(m)
+        },
+        &mut steps,
+    );
+    let mut matching = steps.into_iter().filter_map(|step| {
+        let Step::Next {
+            changes, events, ..
+        } = step
+        else {
+            return None;
+        };
+        let state = St {
+            base: before,
+            over: &changes,
+        };
+        if events.as_slice() != after.events {
+            return None;
+        }
+        if after
+            .state
+            .iter()
+            .enumerate()
+            .any(|(slot, v)| state[slot] != *v)
+        {
+            return None;
+        }
+        Some(events.writes.unwrap_or_default().0)
+    });
+    let mut common = matching.next()?;
+    for other in matching {
+        common.retain(|slot, offset| other.get(slot) == Some(offset));
+    }
+    Some(common)
+}
+
 fn bounded_steps(m: &Model, state: &[Value], u: usize, bounds: Bounds, out: &mut Vec<Step>) {
     let first = out.len();
     unit_steps(m, state, u, bounds, out);
@@ -823,7 +889,10 @@ fn unit_steps(m: &Model, state: &[Value], u: usize, bounds: Bounds, out: &mut Ve
                 };
                 set_local(&mut frame, *l, v.clone());
             }
-            r.exec(bounds.args.len(), Work::new(state, frame));
+            r.exec(
+                bounds.args.len(),
+                Work::new(state, frame).replay(bounds.replay),
+            );
             *out = r.out;
         }
         UnitKind::Process => process_step(m, state, unit, bounds, out),
@@ -1097,7 +1166,7 @@ fn process_step(m: &Model, state: &[Value], unit: &Unit, bounds: Bounds, out: &m
         patience: bounds.patience,
         halts: bounds.halts,
     };
-    r.exec(pc, Work::new(state, frame));
+    r.exec(pc, Work::new(state, frame).replay(bounds.replay));
     *out = r.out;
 }
 
@@ -1299,7 +1368,11 @@ impl Run<'_> {
             }
             None
         };
-        let events = Events { own, all };
+        let events = Events {
+            own,
+            all,
+            writes: w.writes.take(),
+        };
         self.out.push(Step::Next {
             changes: std::mem::take(&mut w.changes),
             events,
@@ -2030,6 +2103,9 @@ impl Run<'_> {
             ty.check(&v, self.reach)
                 .map_err(|e| misfit(&v, e, path.len()))?;
         }
+        if let Some(writes) = &mut w.writes {
+            writes.0.insert(slot, span.start);
+        }
         *self.place(w, slot, path, keys, new, span)? = v;
         if let Some(n) = whole {
             let (full, all) = (path, keys);
@@ -2103,6 +2179,7 @@ impl Run<'_> {
             // The receiver inherits the caller's evaluation limits but starts
             // its own program with fresh locals and argument choices.
             let mut bounds = Bounds::with_limits(self.reach, self.patience);
+            bounds.replay = w.writes.is_some();
             bounds.depth = self.depth;
             bounds.offer = Some(Offer {
                 slot,
@@ -2126,6 +2203,9 @@ impl Run<'_> {
                 let mut branch = w.fork();
                 for (slot, v) in changes {
                     branch.set(slot as usize, v);
+                }
+                if let (Some(sender), Some(receiver)) = (&mut branch.writes, &events.writes) {
+                    sender.0.extend(&receiver.0);
                 }
                 branch.events.extend(events.into_vec());
                 let sender_progress = self.progress;
@@ -2197,6 +2277,9 @@ impl Run<'_> {
                 if ch.delivery == Delivery::Reorder {
                     q.sort();
                 }
+                if let Some(writes) = &mut w.writes {
+                    writes.0.insert(s, span.start);
+                }
             }
         }
         w.events.push(Event::Send {
@@ -2247,7 +2330,14 @@ impl Run<'_> {
                 msg,
                 receiver: offer.map(|o| o.receiver),
             });
+            let mut writes = w.writes.clone();
+            if offer.is_none() {
+                if let Some(notes) = &mut writes {
+                    notes.0.insert(slot, span.start);
+                }
+            }
             out.push(Work {
+                writes,
                 base: w.base,
                 changes,
                 frame,

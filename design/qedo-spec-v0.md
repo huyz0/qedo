@@ -11,7 +11,7 @@
 > - **Checker:** symmetry for liveness (§8.3), the proof attempt for `conserved` before the search (`qedo induct` proves such rules), and estimates such as "violated in 0.3% of runs".
 > - **Explanations in results:** a drawing of the wait-for cycle of a deadlock (a line below the run names it).
 > - **Commands:** `fmt`, `repl`, `graph` and export to ITF. What was planned as `sim` is `qedo check --simulate`, and `qedo check` runs the scenarios that `test` was for.
-> - **Editors and Studio:** blocks beyond top-level action bodies, estimates beyond simple global domains, stale reads beyond direct snapshots, exact write provenance (Studio links to the last visible change), parallel exploration within one model in the browser (Studio distributes independent sweep sizes across workers), and hover, rename and formatting in the language server. Studio has its own rename.
+> - **Editors and Studio:** blocks beyond top-level action bodies, estimates beyond simple global domains, stale reads beyond direct snapshots, write provenance for indistinguishable choices (Studio links unambiguous writes to their source lines), parallel exploration within one model in the browser (Studio distributes independent sweep sizes across workers), and hover, rename and formatting in the language server. Studio has its own rename.
 >
 > The [skill](../skills/qedo/SKILL.md) describes the language as it works today.
 

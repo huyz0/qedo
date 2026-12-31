@@ -4,6 +4,8 @@ Notable changes to Qedo, newest first. Versions follow [Semantic Versioning](htt
 
 ## Unreleased (0.0.1)
 
+Studio replay links assignments and queue updates to the step and line that wrote them, even when the value stayed the same.
+
 Studio checks independent sweep sizes on up to four browser workers and shows the worker count beside the check duration.
 
 The explicit checker now supports synchronous message exchange, FIFO deferral, urgent steps, nested actor states and simulation breakpoints. See [the gate example](examples/messaging/rendezvous.qed).

@@ -35,10 +35,11 @@ export async function testActions(page: Page) {
     .click();
   for (let i = 0; i < 3; i++) await page.click("#next");
   await page.getByText("Stale copy of total").waitFor();
-  await page
-    .locator("#canvas .history")
-    .filter({ hasText: "Initial" })
-    .first()
-    .click();
-  assert.match(await page.innerText("#controls"), /Trace 0/);
+  // Saving zero over the initial zero still has a source location.
+  await page.locator("#canvas .history[data-change='2'][data-line]").click();
+  assert.match(await page.innerText("#controls"), /Trace 2/);
+  assert.match(
+    await page.innerText("#editor .cm-linkedLine"),
+    /snapshot = total/,
+  );
 }
