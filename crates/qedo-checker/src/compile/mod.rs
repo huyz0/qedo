@@ -1221,12 +1221,16 @@ impl<'a> Compiler<'a> {
                                     }
                                 }
                             }
-                            (["strategy"], Some("coverage")) => self.m.settings.coverage = true,
                             (["strategy"], strategy) => {
-                                self.m.settings.coverage = false;
-                                if strategy != Some("random") {
-                                    self.m.note(*span, "Unknown simulation strategy. Using `random`. Choose `random` or `coverage`.".into());
-                                }
+                                self.m.settings.strategy = match strategy {
+                                    Some("coverage") => Strategy::Coverage,
+                                    Some("pct") => Strategy::Pct,
+                                    Some("random") => Strategy::Random,
+                                    _ => {
+                                        self.m.note(*span, "Unknown simulation strategy. Using `random`. Choose `random`, `coverage` or `pct`.".into());
+                                        Strategy::Random
+                                    }
+                                };
                             }
                             (["ignore"] | ["ignore", "all", "but"], _) => {
                                 // Resolved once variables are laid out.

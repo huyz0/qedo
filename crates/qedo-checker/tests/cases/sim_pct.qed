@@ -1,0 +1,19 @@
+model "PCT switches between enabled actions"
+
+var x: 0..2 = 0
+
+action Left:
+    x = 1
+
+action Right:
+    x = 2
+
+expect "left runs": possible x == 1
+expect "right runs": possible x == 2
+
+check:
+    engine simulate
+    strategy pct
+    runs 4
+    max depth 6
+    seed 42
