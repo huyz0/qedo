@@ -552,10 +552,6 @@ fn loop_values(domain: &Expr) -> Result<Vec<(Kind, String)>, String> {
     fn integer(e: &Expr) -> Result<i128, String> {
         match &e.kind {
             E::Int(n) => Ok(i128::from(*n)),
-            E::Unary {
-                op: U::Neg,
-                operand,
-            } => Ok(-integer(operand)?),
             _ => Err("proofs need literal integers in this loop".into()),
         }
     }
