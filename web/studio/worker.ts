@@ -1,3 +1,4 @@
+import type { SweepRequest } from "./check-pool.ts";
 import { readState, readCheck } from "./checker-data.ts";
 import { atIndex, required } from "./guards.ts";
 import type * as T from "./types.ts";
@@ -20,6 +21,7 @@ export interface ProjectionQuery {
   cuts: number[] | null;
 }
 type WorkerInput =
+  | SweepRequest
   | WebAssembly.Module
   | string
   | ProjectionQuery
@@ -112,10 +114,19 @@ function debug({ debug, command, arguments: args, model }: DebugRequest) {
   }
   postMessage(answer);
 }
-function check(source: string, files: Files = {}) {
+function check(source: string, files: Files = {}, sweep?: SweepRequest) {
   session = explorer(files);
   activeIndex = undefined;
-  const response = readCheck(session.check(source));
+  const errors = session.prepare(source);
+  if (errors !== undefined) {
+    postMessage(readCheck(errors));
+    return;
+  }
+  const width = Math.min(sweep?.limit ?? 1, session.parallelism());
+  if (sweep?.slot === 0 && width > 1) postMessage({ width });
+  const response = readCheck(
+    required(session.run_part(sweep?.slot ?? 0, width), "sweep partition"),
+  );
   response.models.forEach((model, i) => {
     const initial = session.initial(i);
     if (initial == null) return;
@@ -139,6 +150,8 @@ onmessage = ({ data }: MessageEvent<WorkerInput>) => {
   } else if ("tla" in data) {
     const { root, config, names, texts } = data.tla;
     postMessage({ tla: import_tla(root, config, names, texts) });
+  } else if ("slot" in data) {
+    check(data.source, data.files, data);
   } else if ("files" in data) {
     check(data.source, data.files);
   } else if ("query" in data) {
