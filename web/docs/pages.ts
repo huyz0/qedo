@@ -48,7 +48,7 @@ export const language = {
     Modules: "language/modules.md#modules",
     "Reserved words": "language/modules.md#reserved-words",
     "Actor states and simulation breakpoints": "language/modules.md#actor-states-and-simulation-breakpoints",
-    "Not supported yet": "language/modules.md#not-supported-yet",
+    "Exploration and simulation": "language/modules.md#not-supported-yet",
   } as Record<string, string>,
   parts: [
     { to: "language/tour", label: "A model with everything", sections: ["Example"] },
