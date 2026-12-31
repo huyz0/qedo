@@ -512,21 +512,37 @@ impl Scope<'_> {
     }
 
     fn binary(&mut self, op: B, lhs: &Expr, rhs: &Expr) -> Result<(Kind, String), String> {
-        if let (
-            B::In | B::NotIn,
-            E::Binary {
-                op: B::Range,
-                lhs: lo,
-                rhs: hi,
-            },
-        ) = (op, &rhs.kind)
-        {
-            let term = format!(
-                "(<= {} {} {})",
-                self.int(lo)?,
-                self.int(lhs)?,
-                self.int(hi)?
-            );
+        if matches!(op, B::In | B::NotIn) {
+            let term = match &rhs.kind {
+                E::Binary {
+                    op: B::Range,
+                    lhs: lo,
+                    rhs: hi,
+                } => format!(
+                    "(<= {} {} {})",
+                    self.int(lo)?,
+                    self.int(lhs)?,
+                    self.int(hi)?
+                ),
+                E::EmptyBraces => {
+                    self.term(lhs)?;
+                    "false".into()
+                }
+                E::Set(items) => {
+                    let (kind, value) = self.term(lhs)?;
+                    // Bind the candidate once even for a large expression.
+                    let mut tests = String::new();
+                    for item in items {
+                        let (other, element) = self.term(item)?;
+                        if kind != other {
+                            return Err("compares two types".into());
+                        }
+                        tests.push_str(&format!(" (= candidate {element})"));
+                    }
+                    format!("(let ((candidate {value})) (or false{tests}))")
+                }
+                _ => return Err(format!("proofs do not support the operator {op:?}")),
+            };
             let term = if op == B::In {
                 term
             } else {

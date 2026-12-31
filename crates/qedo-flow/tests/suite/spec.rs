@@ -74,6 +74,21 @@ fn expressions_have_the_meaning_the_checker_gives_them() {
             "1 if n not in 3..5 else 0",
             "c = lt a 3\n d = gt a 5\n r = or c d",
         ),
+        ("1 if n in {} else 0", "r = let 0"),
+        ("1 if n not in {} else 0", "r = let 1"),
+        (
+            "1 if n in {LOW, 5, LOW} else 0",
+            "c = eq a 2\n d = eq a 5\n r = or c d",
+        ),
+        ("1 if n not in {n + 1, 5} else 0", "r = ne a 5"),
+        (
+            "1 if lit in {false} else 0",
+            "l = get bool self lit\n r = not l",
+        ),
+        (
+            "1 if (n in {3, 5}) in {true} else 0",
+            "c = eq a 3\n d = eq a 5\n r = or c d",
+        ),
         ("1 if n > 3 and n < 5 else 0", "r = eq a 4"),
         (
             "1 if n < 3 or n > 5 else 0",
@@ -289,6 +304,9 @@ fn unsupported_models_say_what_is_missing() {
             "out = n if lit else lit",
             "both sides of a condition need one type",
         ),
+        ("", "when n in {1, lit}", "compares two types"),
+        ("", "when later in {}", "proofs do not support later"),
+        ("", "when n in n", "proofs do not support the operator In"),
         ("", "when n == lit", "compares two types"),
         ("", "when n", "expected a truth value"),
         ("", "out = lit + 1", "expected a whole number"),
@@ -449,4 +467,18 @@ fn never_restricts_initial_states_and_both_sides_of_a_step() {
     )
     .unwrap();
     assert_eq!(skipped.skipped, ["set"]);
+}
+
+#[test]
+fn membership_is_checked_in_guards_and_invariants() {
+    assert_eq!(
+        guarded(
+            "when n in {3, 5}",
+            "a3 = ne a 3\n a5 = ne a 5\n c = and a3 a5"
+        ),
+        "proved"
+    );
+    let rule = r#"expect "allowed": always out in {0, 2}"#;
+    assert_eq!(sets(rule, "out = 1", "r = let 1"), "wrong invariant at 0");
+    assert_eq!(sets(rule, "out = 2", "r = let 2"), "proved");
 }

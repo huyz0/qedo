@@ -240,6 +240,11 @@ invariants of the model. It checks that
 - an accepted call changes the variables as the action does
 - a call the model allows does not fail
 
+Guards, assignments and rules can use `in` and `not in` with ranges or
+set literals. For example, `when n in {0, limit}` allows either endpoint.
+The tested value and all elements must be whole numbers or all must be
+truth values. Membership in `{}` is always false.
+
 For single-state conditions, `always P` and `never P` require `P` and `not P`
 respectively in the initial state and on both sides of a step.
 For `conserved balance + spent`, the prover compares the total before and
