@@ -651,6 +651,7 @@ A step event is a JSON object stored under the key `qedo` anywhere inside a JSON
 |---|---|
 | `step` | The step taken: an action's name (`transfer`), a process step's label (`start`, `write`, or `line 12` for an unlabelled step), or a message handler (`on Reply`, or just `Reply`). |
 | `actor`, `id` | The actor copy that took it: `"actor": "Client", "id": 2` is `Client[2]`. `id` is the copy's number for `count N` actors and its key for `actor A in S`; it is left out for a single actor and both are left out for a top-level action. `"actor": "Client[2]"` also works. |
+| `receiver` | Optional on a synchronous send. One object names the receiving `step`, `actor`, copy `id` when applicable, and `message` in the generated JSON representation. Both participants take one atomic step. |
 | `state` | Optional. Variables observed right after the step, by the names traces use: `alice`, `Transfer[1].a`, `net`. Inside an actor's event, a bare name that is not a global means the copy's own variable (in an event of `Transfer[1]`, `a` is `Transfer[1].a`). Any subset may be given; the rest are inferred. |
 | `init` | `true` for an event that gives the initial state (with `state`) instead of a step. |
 | `end` | `true` for the last event of a run. It gives the final state (with `state`) instead of a step. |

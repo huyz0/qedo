@@ -9,6 +9,14 @@ Both use the model's first sweep combination.
 
 ## Step events
 
+Log a synchronous exchange once, with the state after both participants finish. For example, a sender at `start` can meet the second reader at `take`.
+
+```json
+{"qedo":{"actor":"Sender","step":"start","receiver":{"actor":"Reader","id":2,"step":"take","message":true}}}
+```
+
+Generated tests name the sender and include the receiving step and message. Use the generated message representation, including array order. The runner passes the receiver to the adapter and copies it into recorded events. Check the actual partner and message in your adapter if those choices matter. Without a receiver object, either participant can identify the step. Logging the two sides separately asks the checker for two steps.
+
 A step event is a JSON object under the key `qedo` anywhere in a JSON log line. Other text, also before the JSON as in `12:00 [main] INFO {…}`, and JSON without `qedo` are skipped, so normal application logs work. An event in a record that is not valid JSON (`NaN` from Python, a line that was cut off) is skipped, with a note that names the line if the key `"qedo":` is there with the start of the object.
 
 ```json
