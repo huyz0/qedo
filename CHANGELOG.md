@@ -151,6 +151,7 @@ If you used the repository before this release, these names, results and rules c
 - Studio opens models from public GitHub repositories, and links can point to one. For models with annotations it shows which method in the repository implements each action.
 - `npm start` in `web/studio` runs Studio on your own computer. It needs only Node.js, and works offline after the first start. It also opens private GitHub repositories, with the sign-in of `gh`, and Bitbucket Cloud repositories, with the sign-in of `twg`.
 - Generated tests and bindings work for actions with parameters, such as `action take(n: 1..2)`. Each step of a test carries its arguments, `--cover` and `--negative` use every set of them, and the adapter of `qedo bind` passes them to the method. The arguments used to be left out.
+- Compiler-output proofs support `was` in actions and in `always` and `never` rules, including through definitions.
 - Compiler-output proofs now accept unweighted `pick` over scalar sets and ranges. Each accepted call must match a single legal combination of choices.
 - Compiler-output proofs support union, intersection and subset tests on literal sets and ranges. `len` counts a range or up to 64 literal entries, counting equal values once.
 - `qedo prove --flow` and `--lower` support `all` and `some` over ranges and literal sets, including filters and nested quantifiers.

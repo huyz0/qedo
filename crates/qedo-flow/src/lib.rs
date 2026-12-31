@@ -175,7 +175,7 @@ pub fn plan(
     };
 
     let mut initial = spec.constants()?;
-    initial.push(format!("(not {})", all(&spec.domain(&spec.initial()?)?)));
+    initial.push(format!("(not {})", all(&spec.initial_conditions()?)));
     add(
         "initial-domain".into(),
         Meaning::Violation,

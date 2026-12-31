@@ -37,6 +37,7 @@ pub struct Spec {
     defs: BTreeMap<String, DefDecl>,
     assumes: Vec<Expr>,
     invariants: Vec<Expr>,
+    changes: Vec<Expr>,
     conserved: Vec<Expr>,
     body: Vec<Stmt>,
 }
@@ -135,6 +136,7 @@ impl Domain {
 struct Scope<'a> {
     spec: &'a Spec,
     state: &'a Terms,
+    previous: Option<&'a Terms>,
     locals: Vec<(String, (Kind, String))>,
     depth: usize,
 }
@@ -162,6 +164,7 @@ impl Spec {
             defs: BTreeMap::new(),
             assumes: vec![],
             invariants: vec![],
+            changes: vec![],
             conserved: vec![],
             body: vec![],
         };
@@ -235,22 +238,32 @@ impl Spec {
             let mut scope = spec.scope(&state, false);
             match &formula.kind {
                 E::Unary {
-                    op: U::Always,
+                    op: op @ (U::Always | U::Never),
                     operand,
-                } if scope.truth(operand).is_ok() => {
-                    spec.invariants.push((**operand).clone());
-                }
-                E::Unary {
-                    op: U::Never,
-                    operand,
-                } if scope.truth(operand).is_ok() => {
-                    spec.invariants.push(Expr {
-                        kind: E::Unary {
-                            op: U::Not,
-                            operand: operand.clone(),
-                        },
-                        span: formula.span,
-                    });
+                } => {
+                    let condition = if *op == U::Never {
+                        Expr {
+                            kind: E::Unary {
+                                op: U::Not,
+                                operand: operand.clone(),
+                            },
+                            span: formula.span,
+                        }
+                    } else {
+                        (**operand).clone()
+                    };
+                    // Only state predicates may restrict arbitrary pre-states.
+                    // Try again with a predecessor to detect was, even in a def.
+                    if scope.truth(&condition).is_ok() {
+                        spec.invariants.push(condition);
+                    } else {
+                        scope.previous = Some(&state);
+                        if scope.truth(&condition).is_ok() {
+                            spec.changes.push(condition);
+                        } else {
+                            spec.skipped.push(name.value.clone());
+                        }
+                    }
                 }
                 E::Unary {
                     op: U::Conserved,
@@ -288,6 +301,7 @@ impl Spec {
             state,
             locals,
             depth: 0,
+            previous: None,
         }
     }
 
@@ -316,6 +330,27 @@ impl Spec {
         let mut terms = self.constants()?;
         terms.extend(self.valid(state)?);
         Ok(terms)
+    }
+
+    pub(crate) fn initial_conditions(&self) -> Result<Vec<String>, String> {
+        let initial = self.initial()?;
+        let mut conditions = self.domain(&initial)?;
+        self.check_changes(&initial, &initial, &mut conditions)?;
+        Ok(conditions)
+    }
+
+    fn check_changes(
+        &self,
+        previous: &Terms,
+        state: &Terms,
+        valid: &mut Vec<String>,
+    ) -> Result<(), String> {
+        let mut scope = self.scope(state, false);
+        scope.previous = Some(previous);
+        for change in &self.changes {
+            valid.push(scope.truth(change)?);
+        }
+        Ok(())
     }
 
     fn valid(&self, state: &Terms) -> Result<Vec<String>, String> {
@@ -349,7 +384,8 @@ impl Spec {
             picks: vec![],
         };
         let mut locals = self.scope(state, true).locals;
-        self.block(&self.body, "true", &mut post, &mut locals, &mut step)?;
+        self.block(&self.body, "true", state, &mut post, &mut locals, &mut step)?;
+        self.check_changes(state, &post, &mut step.valid)?;
         step.valid.extend(self.valid(&post)?);
         // Conservation relates the endpoints of the atomic action. It imposes
         // no assumption about the value in an arbitrary starting state.
@@ -368,6 +404,7 @@ impl Spec {
         &self,
         body: &[Stmt],
         when: &str,
+        previous: &Terms,
         state: &mut Terms,
         locals: &mut Vec<(String, (Kind, String))>,
         step: &mut Step,
@@ -379,6 +416,7 @@ impl Spec {
                 state,
                 locals: locals.clone(),
                 depth: 0,
+                previous: Some(previous),
             };
             match &stmt.kind {
                 StmtKind::When(e) => step.guard = and(&step.guard, &implied(scope.truth(e)?)),
@@ -449,7 +487,7 @@ impl Spec {
                         };
                         let mut end = state.clone();
                         let mut inner = locals.clone();
-                        self.block(body, &when, &mut end, &mut inner, step)?;
+                        self.block(body, &when, previous, &mut end, &mut inner, step)?;
                         ends.push(end);
                         if let Some(test) = tests.get(i) {
                             rest = and(&rest, &format!("(not {test})"));
@@ -570,6 +608,7 @@ impl Scope<'_> {
             state: self.state,
             locals,
             depth: self.depth + 1,
+            previous: self.previous,
         };
         inner.term(&def.body)
     }
@@ -664,6 +703,18 @@ impl Scope<'_> {
                     Kind::Bool,
                     format!("({binder} ({bindings}) ({join} {guard} {predicate}))"),
                 ))
+            }
+            E::Unary {
+                op: U::Was,
+                operand,
+            } => {
+                let state = self.previous.ok_or("was needs a step")?;
+                let mut old = Scope {
+                    state,
+                    locals: self.locals.clone(),
+                    ..*self
+                };
+                old.term(operand)
             }
             E::Int(n) => Ok((Kind::Int, number(i128::from(*n)))),
             E::Bool(b) => Ok((Kind::Bool, b.to_string())),
