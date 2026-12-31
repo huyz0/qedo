@@ -29,6 +29,7 @@ pub struct Slot {
 }
 
 pub struct Spec {
+    maps: BTreeMap<String, Vec<String>>,
     pub vars: Vec<Slot>,
     pub params: Vec<Slot>,
     /// Constants that stand for any whole number.
@@ -166,6 +167,7 @@ impl Spec {
         }
         let mut spec = Spec {
             vars: vec![],
+            maps: BTreeMap::new(),
             params: vec![],
             swept: vec![],
             skipped: vec![],
@@ -195,7 +197,7 @@ impl Spec {
                 ItemKind::Const { name, value } => {
                     spec.consts.insert(name.name.clone(), value.clone());
                 }
-                ItemKind::Var(v) => spec.vars.push(Slot::var(v)?),
+                ItemKind::Var(v) => spec.add_variable(v)?,
                 ItemKind::Def(d) => {
                     spec.defs.insert(d.name.name.clone(), d.clone());
                 }
@@ -328,7 +330,15 @@ impl Spec {
                 .init
                 .as_ref()
                 .ok_or_else(|| format!("{} needs one initial value", v.name))?;
-            let (_, term) = self.scope(&terms, false).term(init)?;
+            let mut scope = self.scope(&terms, false);
+            let term = if let Some((_, key)) = v.name.split_once(".k") {
+                scope
+                    .require_map(init)?
+                    .lookup((Kind::Int, key.into()), None)?
+                    .1
+            } else {
+                scope.term(init)?.1
+            };
             terms.insert(v.name.clone(), term);
         }
         Ok(terms)
