@@ -754,6 +754,19 @@ impl Linker<'_> {
             );
             self.error(at, message);
         }
+        // Lowered state transitions have already been validated in their
+        // source actor. Check the other half before adding it to that actor.
+        let other = match (actor.stateful, role.stateful) {
+            (true, false) => Some(&role.items),
+            (false, true) => Some(&actor.items),
+            _ => None,
+        };
+        if let Some(items) = other {
+            if let Some((span, message)) = crate::parser::incompatible_with_states(items) {
+                self.error(span, message);
+            }
+        }
+        actor.stateful |= role.stateful;
         actor.items.append(&mut role.items);
     }
 

@@ -152,3 +152,36 @@ fn sources() {
     // What the model does not write has no text.
     assert_eq!(sources.read(Span::default()), None);
 }
+
+#[test]
+fn state_blocks_and_processes_stay_exclusive_across_role_adoption() {
+    use qedo_core::ast::ItemKind;
+    let states = "    state Ready:\n        action Stay:\n            when true\n";
+    let action = "    action Wait:\n        when true\n";
+    let process = "    process:\n        when true\n";
+    for (own, role) in [
+        (states, action),
+        (action, states),
+        (process, states),
+        (states, process),
+    ] {
+        let src = format!("use \"role.qed\" as Role\nactor A is Role.User:\n{own}");
+        let load = |_: &str| Ok(format!("actor User:\n{role}"));
+        let result = refine::parse(&src, Some(&load));
+        if own == process || role == process {
+            assert!(
+                result
+                    .diagnostics
+                    .iter()
+                    .any(|e| e.message.contains("either state blocks or a process")),
+                "{:?}",
+                result.diagnostics
+            );
+        } else {
+            assert!(!result.has_errors(), "{:?}", result.diagnostics);
+            assert!(result.model.items.iter().any(
+                |i| matches!(&i.kind, ItemKind::Actor(a) if a.name.name == "A" && a.stateful)
+            ));
+        }
+    }
+}

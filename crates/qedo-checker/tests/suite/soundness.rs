@@ -1387,3 +1387,39 @@ expect \"writable\": possible A.state == 2
 ";
     verdicts(ordinary, &["writable", "no runtime errors"], &[]);
 }
+
+#[test]
+fn adopting_a_role_preserves_state_protection() {
+    let opts = Options {
+        load: Some(std::sync::Arc::new(|_| {
+            Ok("actor User:
+    state First:
+        action Go:
+            state = Second
+    state Second:
+        action Stay:
+            when true
+"
+            .to_owned())
+        })),
+        ..Options::default()
+    };
+    let src = "use \"role.qed\" as Role\nactor A is Role.User";
+    for (write, expected) in [
+        ("me.state = 2", "state = Target"),
+        ("state = 2", "inside a state block"),
+    ] {
+        let bad = format!("{src}:\n    action Jump:\n        {write}\n");
+        let errors = check_with(&bad, &opts).expect_err("illegal write");
+        assert!(
+            errors.iter().any(|d| d.message.contains(expected)),
+            "{errors:?}"
+        );
+    }
+    let good = format!("{src}\nexpect \"moved\": possible A.state == 2\n");
+    let r = check_with(&good, &opts).unwrap();
+    assert!(matches!(
+        r[0].result("moved").unwrap().verdict,
+        Verdict::Witnessed(_)
+    ));
+}

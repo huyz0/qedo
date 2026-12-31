@@ -95,6 +95,24 @@ fn position_write(body: &[Stmt]) -> Option<Span> {
     })
 }
 
+/// Items declared outside state blocks, including those supplied by a role.
+pub(crate) fn incompatible_with_states(items: &[ActorItem]) -> Option<(Span, &'static str)> {
+    for item in items {
+        let body = match item {
+            ActorItem::Process { span, .. } => {
+                return Some((*span, "use either state blocks or a process in one actor"))
+            }
+            ActorItem::Action(a) => &a.body,
+            ActorItem::Handler(h) => &h.body,
+            _ => continue,
+        };
+        if let Some(at) = position_write(body) {
+            return Some((at, "put the transition inside a state block"));
+        }
+    }
+    None
+}
+
 impl Parser<'_> {
     fn read_state(
         &mut self,
@@ -180,18 +198,8 @@ impl Parser<'_> {
             return Ok((items, false));
         }
         let span = states[0].name.span;
-        if items.iter().any(|i| matches!(i, ActorItem::Process { .. })) {
-            return Err(self.error(span, "use either state blocks or a process in one actor"));
-        }
-        for item in &items {
-            let body = match item {
-                ActorItem::Action(a) => &a.body,
-                ActorItem::Handler(h) => &h.body,
-                _ => continue,
-            };
-            if let Some(at) = position_write(body) {
-                return Err(self.error(at, "put the transition inside a state block"));
-            }
+        if let Some((at, message)) = incompatible_with_states(&items) {
+            return Err(self.error(at, message));
         }
         let leaves: Vec<_> = states
             .iter()

@@ -13,6 +13,7 @@ mod annotations;
 mod expr;
 mod items;
 mod states;
+pub(crate) use states::incompatible_with_states;
 mod stmt;
 mod types;
 
