@@ -636,3 +636,16 @@ fn options_that_do_not_fit_together_show_the_usage() {
     dir.write("acc.qed", "model \"Acc\"\nvar n: 0..1 = 0\n");
     run(&mut dir.prove(&["--flow", "right.json"]), 2);
 }
+
+#[test]
+fn a_matching_method_can_still_break_a_model_rule() {
+    let dir = Dir::new("rules");
+    for rule in ["conserved n", "never n == 0"] {
+        dir.write(
+            "acc.qed",
+            &MODEL.replace("check:", &format!("expect \"balance\": {rule}\ncheck:")),
+        );
+        let text = run(&mut dir.prove(&["--flow", "right.json"]), 1);
+        assert!(text.contains("COUNTEREXAMPLE invariant "), "{text}");
+    }
+}

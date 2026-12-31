@@ -397,3 +397,56 @@ fn first_values_that_depend_on_others() {
     let wrong = first("n + 6");
     assert!(wrong.contains("initial-domain"), "{wrong}");
 }
+
+#[test]
+fn conservation_compares_the_two_ends_of_an_enabled_step() {
+    let total = r#"def total = n + out
+expect "balance": conserved total"#;
+    let transfer = model(total, "when n > 0 and out < 100\n    n -= 1\n    out += 1");
+    let code = "go(self:ref) bool
+        -
+        a = get i32 self n
+        b = get i32 self out
+        empty = eq a 0
+        full = eq b 100
+        blocked = or empty full
+        branch blocked 1 2
+        -
+        return false
+        -
+        x = sub i32 a 1
+        y = add i32 b 1
+        put i32 self n x
+        put i32 self out y
+        return true";
+    assert_eq!(prove(&transfer, &NAMES, code), "proved");
+    assert_eq!(sets(total, "out = 0", "r = let 0"), "wrong invariant at 0");
+    let flag = r#"expect "flag": conserved (out == 0)"#;
+    assert_eq!(sets(flag, "out = 0", "r = let 0"), "wrong invariant at 0");
+    assert_eq!(
+        sets(flag, "out = -out", "b = get i32 self out\n r = sub i32 0 b"),
+        "proved"
+    );
+    let skipped = Spec::read(&model(r#"expect "set": conserved {out}"#, "out = 1"), "go").unwrap();
+    assert_eq!(skipped.skipped, ["set"]);
+}
+
+#[test]
+fn never_restricts_initial_states_and_both_sides_of_a_step() {
+    let rule = r#"expect "limit": never out > 5"#;
+    assert_eq!(sets(rule, "out = 6", "r = let 6"), "wrong invariant at 0");
+    assert_eq!(
+        sets(rule, "out = min(out, 5)", "r = get i32 self out"),
+        "proved"
+    );
+    assert_eq!(
+        sets(r#"expect "bad": never out == 0"#, "out = 1", "r = let 1"),
+        "wrong initial-domain at 0"
+    );
+    let skipped = Spec::read(
+        &model(r#"expect "set": never {out} subset of {0}"#, "out = 1"),
+        "go",
+    )
+    .unwrap();
+    assert_eq!(skipped.skipped, ["set"]);
+}
