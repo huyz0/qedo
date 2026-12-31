@@ -2,7 +2,7 @@
 
 use qedo_core::diagnostic::Severity;
 use qedo_core::span::LineIndex;
-use qedo_tla::import::import;
+use qedo_tla::import::import_with_data;
 use qedo_tla::names::{File, Problem};
 use serde_json::{json, Value};
 
@@ -23,7 +23,18 @@ pub fn import_tla(root: &str, config: &str, names: Vec<String>, texts: Vec<Strin
         text: text(config).unwrap_or_default().into(),
         as_written: None,
     };
-    match import(root, settings, &|module| text(&format!("{module}.tla"))) {
+    let data = |path: &str| {
+        let file = path.rsplit('/').next()?;
+        (file == format!("{root}.ndjson"))
+            .then(|| text(file))
+            .flatten()
+    };
+    match import_with_data(
+        root,
+        settings,
+        &|module| text(&format!("{module}.tla")),
+        &data,
+    ) {
         Ok(model) => json!({
             "qedo": model.text,
             "notes": model.notes.iter().map(note).collect::<Vec<_>>(),

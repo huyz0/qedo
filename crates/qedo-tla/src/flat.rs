@@ -5,6 +5,7 @@
 //! about constants and definitions is applied. As in TLC, a replacement such as `K <- D` goes
 //! first, and then `D` takes the place of `K` inside every copy.
 
+mod compose;
 mod copy;
 pub(crate) mod cycles;
 mod given;
@@ -177,9 +178,9 @@ pub fn flatten(
         ..spec
     };
     cycles::mark(&mut spec.defs);
-    levels::find(&mut spec)
-        .and_then(|()| levels::check(&spec, &replacements, file))
-        .map_err(|problem| *problem)?;
+    levels::find(&mut spec).map_err(|problem| *problem)?;
+    compose::expand(&mut spec)?;
+    levels::check(&spec, &replacements, file).map_err(|problem| *problem)?;
     Ok(spec)
 }
 

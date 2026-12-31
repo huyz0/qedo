@@ -31,7 +31,7 @@ const types = [
 const readable = [
   {
     description: "Qedo and TLA+",
-    accept: { "text/plain": [".qed", ".tla", ".cfg"] },
+    accept: { "text/plain": [".qed", ".tla", ".cfg", ".ndjson"] },
   },
 ];
 /** The endings of the files that Studio opens. */
@@ -69,7 +69,7 @@ async function readTla(file: File): Promise<TlaFile> {
       : { file: name, error: "this is not a UTF-8 text file" };
   }
 }
-const isTla = (name: string) => /\.(tla|cfg)$/i.test(name);
+const isTla = (name: string) => /\.(tla|cfg|ndjson)$/i.test(name);
 /** A file that was moved, or that the reader may not open. */
 const unreachable = (file: string): TlaFile => ({
   file,

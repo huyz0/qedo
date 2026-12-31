@@ -17,6 +17,28 @@ impl Scope {
         let mut scope = Scope {
             around: HashMap::new(),
         };
+        // A sampled value inside a LET also depends on the parameters of
+        // the surrounding calls, even when the set itself is constant.
+        let mut parents = HashMap::new();
+        let mut samples = HashSet::new();
+        for (id, def) in spec.defs.iter().enumerate() {
+            if let FlatBody::Term(body) = &def.body {
+                each(body, &mut |t| match &*t.kind {
+                    TermKind::Let { defs, .. } => {
+                        for inner in defs.iter() {
+                            parents.insert(inner.at(), id);
+                        }
+                    }
+                    TermKind::Use { def, .. }
+                        if spec.defs[def.at()].name == "RandomElement"
+                            && matches!(spec.defs[def.at()].body, FlatBody::Standard(_)) =>
+                    {
+                        samples.insert(id);
+                    }
+                    _ => {}
+                });
+            }
+        }
         for ring in rings {
             loop {
                 let before = scope.count(ring);
@@ -26,6 +48,19 @@ impl Scope {
                         FlatBody::Term(body) => scope.free(body),
                         _ => HashSet::new(),
                     };
+                    if samples.contains(&def) {
+                        let mut at = def;
+                        while let Some(&outer) = parents.get(&at) {
+                            names.extend(
+                                spec.defs[outer]
+                                    .params
+                                    .iter()
+                                    .copied()
+                                    .filter(|id| spec.locals[id.at()].args == 0),
+                            );
+                            at = outer;
+                        }
+                    }
                     for name in &flat.params {
                         names.remove(name);
                     }

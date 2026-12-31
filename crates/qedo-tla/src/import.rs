@@ -1,5 +1,7 @@
 //! From the files of a TLA+ model to the text of a Qedo model.
 
+mod driver;
+mod trace;
 use crate::flat::{self, Rule};
 use crate::lexer::{lex, Tok};
 use crate::names::{library, resolve, standard, File, Problem};
@@ -39,6 +41,26 @@ pub fn import(
     config: File,
     find: &dyn Fn(&str) -> Option<String>,
 ) -> Result<Imported, Box<Failed>> {
+    import_with_data(root, config, find, &|_| None)
+}
+
+/// Like [`import`], with a caller-provided reader for local NDJSON trace data.
+pub fn import_with_data(
+    root: &str,
+    config: File,
+    find: &dyn Fn(&str) -> Option<String>,
+    load: &dyn Fn(&str) -> Option<String>,
+) -> Result<Imported, Box<Failed>> {
+    // TLC also looks for companion modules after the root module's closing line.
+    let source = find(root);
+    let companions = source.as_deref().map(companions).unwrap_or_default();
+    let find = &|name: &str| {
+        if name == root {
+            source.clone()
+        } else {
+            find(name).or_else(|| companions.get(name).map(|s| s.to_string()))
+        }
+    };
     // What was read may differ from the file.
     let in_file = |problem: Problem| {
         let name = problem.file.strip_suffix(".tla");
@@ -56,7 +78,7 @@ pub fn import(
             ..problem
         }
     };
-    let mut found = read(root, config, find).map_err(|mut failed| {
+    let mut found = read(load, root, config, find).map_err(|mut failed| {
         failed.problem = in_file(failed.problem);
         failed
     })?;
@@ -65,6 +87,7 @@ pub fn import(
 }
 
 fn read(
+    load: &dyn Fn(&str) -> Option<String>,
     root: &str,
     config: File,
     find: &dyn Fn(&str) -> Option<String>,
@@ -75,11 +98,33 @@ fn read(
             missing: missing(root, find),
         })
     })?;
-    let settings = cfg::parse(&config.text).map_err(|diagnostic| Problem {
+    let mut settings = cfg::parse(&config.text).map_err(|diagnostic| Problem {
         file: config.name.clone(),
         text: config.text.clone(),
         diagnostic,
     })?;
+    let replay = if settings.postconditions.is_empty() {
+        None
+    } else {
+        find(root).and_then(|text| trace::prepare(&text, &mut settings, load))
+    };
+    let driver = if replay.is_none() {
+        find(root).and_then(|text| driver::prepare(&text, &mut settings))
+    } else {
+        None
+    };
+    let replacement = replay.as_ref().map(|r| &r.source).or(driver.as_ref());
+    let (module, modules) = if let Some(source) = replacement {
+        resolve(root, &|name| {
+            if name == root {
+                Some(source.clone())
+            } else {
+                find(name)
+            }
+        })?
+    } else {
+        (module, modules)
+    };
     let mut spec = flat::flatten(module, modules, &settings, &config)?;
     let time = time::read(&mut spec)?;
     // What the text does not have yet.
@@ -104,8 +149,26 @@ fn read(
         None => Vec::new(),
     };
     let enabled = enabled::find(&mut spec, &starts, &all_steps, &time);
-    let text = to_qedo::write(&spec, root, &starts, &all_steps, &time, &enabled)?;
+    let mut text = to_qedo::write(&spec, root, &starts, &all_steps, &time, &enabled)?;
+    if let Some(replay) = &replay {
+        let at = text.rfind("\ncheck:").map_or(text.len(), |i| i + 1);
+        text.insert_str(at, &replay.goal);
+    }
     let mut notes = spec.notes;
+    if driver.is_some() {
+        text.insert_str(
+            0,
+            &format!(
+                "# {}\n# Branch numbers follow CASE order, with 0 for OTHER.\n",
+                driver::WARNING
+            ),
+        );
+        notes.push(Problem {
+            file: format!("{root}.tla"),
+            text: find(root).unwrap().into(),
+            diagnostic: Diagnostic::warning(qedo_core::span::Span::at(0), driver::WARNING),
+        });
+    }
     notes.extend(time.notes);
     Ok(Imported { text, notes })
 }
@@ -156,4 +219,50 @@ fn modules_in(text: &str) -> (Vec<String>, Vec<String>) {
         }
     }
     (used, own)
+}
+
+fn companions(mut text: &str) -> std::collections::HashMap<&str, &str> {
+    let mut found = std::collections::HashMap::new();
+    let mut depth = 0;
+    let Some(tokens) = lex(text) else {
+        return found;
+    };
+    for token in tokens {
+        match token.tok {
+            Tok::Begin => depth += 1,
+            Tok::Word("====") => {
+                depth -= 1;
+                if depth == 0 {
+                    text = &text[token.span.range().end..];
+                    break;
+                }
+            }
+            _ => {}
+        }
+    }
+    // Companion modules start on a new line. Ignore nested modules.
+    let mut start = None;
+    for line in text.split_inclusive('\n') {
+        let header = line.trim_start();
+        if header.starts_with("----") {
+            let mut words = header.trim_start_matches('-').split_whitespace();
+            if words.next() == Some("MODULE") {
+                if depth == 0 {
+                    start = words.next().map(|name| (name, text));
+                }
+                depth += 1;
+            }
+        } else if header.starts_with("====") && depth > 0 {
+            depth -= 1;
+            if depth == 0 {
+                if let Some((name, source)) = start.take() {
+                    found
+                        .entry(name)
+                        .or_insert(&source[..source.len() - text.len() + line.len()]);
+                }
+            }
+        }
+        text = &text[line.len()..];
+    }
+    found
 }
