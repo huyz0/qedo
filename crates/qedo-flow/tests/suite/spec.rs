@@ -304,6 +304,12 @@ fn unsupported_models_say_what_is_missing() {
             "out = n if lit else lit",
             "both sides of a condition need one type",
         ),
+        ("", "when (all i in {1, lit}: true)", "compares two types"),
+        (
+            "",
+            "when (some i in n: true)",
+            "proofs need a range or set literal for a quantifier",
+        ),
         ("", "when n in {1, lit}", "compares two types"),
         ("", "when later in {}", "proofs do not support later"),
         ("", "when n in n", "proofs do not support the operator In"),
@@ -481,4 +487,40 @@ fn membership_is_checked_in_guards_and_invariants() {
     let rule = r#"expect "allowed": always out in {0, 2}"#;
     assert_eq!(sets(rule, "out = 1", "r = let 1"), "wrong invariant at 0");
     assert_eq!(sets(rule, "out = 2", "r = let 2"), "proved");
+}
+
+#[test]
+fn bounded_quantifiers_respect_domains_and_scope() {
+    for (test, code) in [
+        ("some i, j in {0, n}: i < j", "r = gt a 0"),
+        ("all i, j in 0..n where i != j: i + j > 1", "r = eq a 0"),
+        ("all i in 1..n: i <= 4", "r = le a 4"),
+        ("some i in 2..n: i == 4", "r = ge a 4"),
+        ("some i in n..2: i < 2", "r = lt a 2"),
+        (
+            "all i in {2, n, 2} where i != 2: i > 4",
+            "c = eq a 2\n d = gt a 4\n r = or c d",
+        ),
+        (
+            "some b in {true, false} where b: b == lit",
+            "r = get bool self lit",
+        ),
+        ("all i in {}: false", "r = let 1"),
+        ("some i in {}: true", "r = let 0"),
+        ("all i in 0..n: some j in {0, n}: j == i", "r = le a 1"),
+        ("some i in {n}: twice(i) == 6", "r = eq a 3"),
+    ] {
+        assert_eq!(
+            sets("", &format!("out = 1 if ({test}) else 0"), code),
+            "proved",
+            "{test}"
+        );
+    }
+}
+
+#[test]
+fn quantified_rules_can_fail() {
+    let rule = r#"expect "small": always (all i in 0..out: i <= 3)"#;
+    assert_eq!(sets(rule, "out = 4", "r = let 4"), "wrong invariant at 0");
+    assert_eq!(sets(rule, "out = 3", "r = let 3"), "proved");
 }
