@@ -25,6 +25,8 @@ pub struct Event {
     pub kind: Kind,
     pub actor: Option<String>,
     pub id: Option<Json>,
+    /// Partner and message of an atomic rendezvous, when logged.
+    pub receiver: Option<Json>,
     pub state: Vec<(String, Json)>,
     pub run: Option<String>,
     pub seq: Option<i64>,
@@ -303,7 +305,13 @@ pub fn event(j: &Json, file: usize, line: usize) -> Result<Event, EventError> {
         Some(Json::Obj(fields)) => fields.clone(),
         Some(_) => return Err(error(file, line, "`state` must be an object")),
     };
+    let receiver = match j.get("receiver") {
+        None => None,
+        Some(r @ Json::Obj(_)) if matches!(kind, Kind::Step(_)) => Some(r.clone()),
+        _ => return Err(error(file, line, "`receiver` must be an object on a step")),
+    };
     Ok(Event {
+        receiver,
         file,
         line,
         kind,

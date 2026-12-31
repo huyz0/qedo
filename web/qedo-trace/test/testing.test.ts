@@ -211,3 +211,17 @@ describe("the receipt for qedo", () => {
     expect(readFileSync(path, "utf8")).toBe("");
   });
 });
+
+it("keeps a rendezvous in a single recorded step", async () => {
+  const receiver = { actor: "B", step: "start", id: 2, message: true };
+  const input = parseTests(JSON.stringify({
+    qedo_tests: 1, tests: [{ steps: [
+      { init: true, state: { n: 0, s: [] } },
+      { step: "Up", receiver, state: { n: 1, s: [1] } },
+    ] }],
+  }));
+  const log = sinks.memory();
+  await runTests(input, () => new Counter(), { record: () => new Tracer(log) });
+  expect(log.events).toHaveLength(2);
+  expect(log.events[1].receiver).toEqual(receiver);
+});

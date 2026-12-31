@@ -589,6 +589,7 @@ fn generated_tests_of_every_example_conform() {
             BANK,
             "examples/transfer.qed",
             "examples/request_reply.qed",
+            "examples/messaging/rendezvous.qed",
             "examples/crossing.qed",
             "kinds.qed",
             "process.qed",
@@ -1271,4 +1272,88 @@ fn files_are_named_in_results() {
     assert!(out.contains("at b.log line 1: Teller[1] transfer"), "{out}");
     let out = verify::render(&m, &[], &rs);
     assert!(out.contains("at ? line 1"), "{out}");
+}
+
+#[test]
+fn one_rendezvous_is_one_event_with_two_participants() {
+    let src = "channel c: bool max 0 (sync)
+actor A:
+    process:
+        send true on c
+actor B count 2:
+    process:
+        receive b from c
+";
+    let m = qedo_checker::compile::compile(src, &qedo_core::parse(src).model)
+        .unwrap()
+        .remove(0);
+    let fits =
+        |log: &str| results(&m, log, &Options::default())[0].outcome == Conformance::Conforms;
+    let pair = r#"{"qedo":{"actor":"A","step":"start","receiver":{"message":true,"id":2,"actor":"B","step":"start"}}}"#;
+    assert!(fits(pair));
+    assert!(fits(r#"{"qedo":{"actor":"A","step":"start"}}"#));
+    assert!(fits(r#"{"qedo":{"actor":"B","id":1,"step":"start"}}"#));
+    assert!(!fits(&pair.replace("true", "false")));
+    assert!(!fits(&pair.replace('2', "3")));
+    assert!(!fits(&pair.replace("B", "A")));
+    assert!(!fits(&format!("{pair}\n{pair}")));
+    for cover in [Cover::Steps, Cover::Transitions] {
+        let generated = testgen::generate(&m, cover, 10).unwrap();
+        let Json::Arr(tests) = generated.doc.get("tests").unwrap() else {
+            panic!()
+        };
+        assert_eq!(tests.len(), 2, "{tests:?}");
+        for test in tests {
+            let Json::Arr(steps) = test.get("steps").unwrap() else {
+                panic!()
+            };
+            assert_eq!(steps.len(), 2);
+            assert!(steps[1].get("receiver").is_some());
+            assert!(fits(&format!("{{\"qedo\":{}}}", steps[1].text())));
+        }
+    }
+}
+
+#[test]
+fn rendezvous_labels_belong_to_their_own_participant() {
+    let src = "channel c: bool max 0 (sync)
+actor A:
+    process:
+        send true on c
+        then ready
+        when true
+actor B:
+    process:
+        when true
+        then ready
+        receive b from c
+";
+    let m = qedo_checker::compile::compile(src, &qedo_core::parse(src).model)
+        .unwrap()
+        .remove(0);
+    let first = r#"{"qedo":{"actor":"B","step":"start"}}"#;
+    let fits = |step: &str| {
+        results(
+            &m,
+            &format!("{first}\n{{\"qedo\":{step}}}"),
+            &Options::default(),
+        )[0]
+        .outcome
+            == Conformance::Conforms
+    };
+    assert!(fits(r#"{"actor":"B","step":"ready"}"#));
+    assert!(!fits(r#"{"actor":"B","step":"start"}"#));
+    assert!(!fits(r#"{"actor":"A","step":"ready"}"#));
+    let pair =
+        r#"{"actor":"A","step":"start","receiver":{"actor":"B","step":"ready","message":true}}"#;
+    assert!(fits(pair));
+    assert!(!fits(&pair.replace("ready", "start")));
+    assert!(!fits(&pair.replace("start", "ready")));
+    assert!(!fits(&pair.replace("\"A\"", "\"B\"")));
+    for bad in [
+        r#"{"qedo":{"init":true,"receiver":{}}}"#,
+        r#"{"qedo":{"step":"go","receiver":"B"}}"#,
+    ] {
+        assert!(events::scan(0, bad).is_err());
+    }
 }

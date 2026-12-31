@@ -530,3 +530,35 @@ fn mutate_map_during_transfer() {
 // @qedo.ensures stock == old(stock) - 1
 // @qedo.done stock == 0
 // @qedo.possible "sold out": stock == 0
+
+#[test]
+fn recorded_rendezvous_keeps_both_participants() {
+    struct Pair;
+    impl Adapter for Pair {
+        fn reset(&mut self, _: &Step) {}
+        fn run(&mut self, step: &Step) -> Result<(), String> {
+            assert_eq!(step.receiver.as_ref().unwrap()["actor"], "B");
+            Ok(())
+        }
+        fn observe(&self) -> Map<String, Value> {
+            Map::new()
+        }
+    }
+    let file = TestFile::parse(r#"{"qedo_tests":1,"tests":[{"steps":[{"init":true,"state":{}},{"step":"start","actor":"A","receiver":{"step":"start","actor":"B","message":true},"state":{}}]}]}"#).unwrap();
+    let log = Arc::new(Memory::default());
+    let copy = log.clone();
+    let record = move |_: &str| Tracer::new(copy.clone());
+    testing::run_recorded(&file, || Pair, Some(&record)).assert_passed();
+    let events = events::scan(0, &log.lines()).unwrap();
+    assert_eq!(events.len(), 2);
+    assert_eq!(
+        events[1]
+            .receiver
+            .as_ref()
+            .unwrap()
+            .get("actor")
+            .unwrap()
+            .as_str(),
+        Some("B")
+    );
+}

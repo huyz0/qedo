@@ -143,6 +143,16 @@ pub(crate) fn short_name(m: &Model, u: &Unit) -> String {
     }
 }
 
+/// The joint edge belongs to its sender. Only an unpaired log in a
+/// synchronous model can name a receiver instead of that sender.
+fn candidates<'a>(m: &Model, event: &Event, named: &'a [u32]) -> std::borrow::Cow<'a, [u32]> {
+    if event.receiver.is_none() && m.channels.iter().any(|c| c.sync) {
+        (0..m.units.len() as u32).collect()
+    } else {
+        named.into()
+    }
+}
+
 impl<'a> Checker<'a> {
     fn new(m: &'a Model, opts: &'a Options) -> Self {
         Checker {
@@ -334,22 +344,49 @@ impl<'a> Checker<'a> {
         // Every way the named step can happen from a matching state.
         let mut next = Vec::new();
         let mut error = None;
+        let senders = candidates(self.m, e, &t.units);
         for &n in &layer {
             let state = self.nodes[n].state.clone();
-            for &u in &t.units {
+            for &u in senders.iter() {
                 for o in successors(self.m, &state, u as usize) {
                     match o {
                         Outcome::Next {
                             state: s, events, ..
                         } => {
-                            let named = t.label.is_none_or(|l| {
-                                events.iter().any(|ev| matches!(ev, crate::ir::Event::Step { name, .. } if *name == l))
-                            });
-                            if named {
+                            let label = |ev: &crate::ir::Event| match ev {
+                                crate::ir::Event::Step { name, .. } => Some(*name),
+                                _ => None,
+                            };
+                            let sender = t.units.contains(&u)
+                                && t.label
+                                    .is_none_or(|l| events.iter().find_map(label) == Some(l));
+                            let fits = match &e.receiver {
+                                Some(expected) => {
+                                    sender
+                                        && super::joint::receiver(self.m, &events).is_some_and(
+                                            |actual| super::joint::same(&actual, expected),
+                                        )
+                                }
+                                None if sender => true,
+                                None => {
+                                    events
+                                        .iter()
+                                        .filter_map(crate::ir::Event::receiver)
+                                        .any(|r| t.units.contains(&r))
+                                        && t.label.is_none_or(|l| {
+                                            events.iter().rev().find_map(label) == Some(l)
+                                        })
+                                }
+                            };
+                            if fits {
                                 next.push(self.push(s.into(), Some(n), Some(u), events));
                             }
                         }
-                        Outcome::Error(err) => error = error.or(Some(err.message)),
+                        Outcome::Error(err) => {
+                            if t.units.contains(&u) {
+                                error = error.or(Some(err.message));
+                            }
+                        }
                         Outcome::Beyond(_) => {}
                     }
                 }
@@ -805,6 +842,24 @@ mod tests {
 
     /// There are many more ways to a state than states, also past the limits of
     /// a search.
+    #[test]
+    fn only_unpaired_synchronous_events_need_other_senders() {
+        let src = "channel c: bool max 1 (sync)\nactor A:\n    process:\n        send true on c\nactor B:\n    process:\n        receive b from c\n";
+        let log = r#"{"qedo":{"step":"start","actor":"A","receiver":{"step":"start","actor":"B","message":true}}}"#;
+        let mut event = events::scan(0, log).unwrap().remove(0);
+        let compile = |s: &str| {
+            crate::compile::compile(s, &qedo_core::parse(s).model)
+                .unwrap()
+                .remove(0)
+        };
+        let m = compile(src);
+        assert_eq!(&*candidates(&m, &event, &[0]), &[0]);
+        event.receiver = None;
+        assert_eq!(&*candidates(&m, &event, &[1]), &[0, 1]);
+        let buffered = compile(&src.replace("(sync)", ""));
+        assert_eq!(&*candidates(&buffered, &event, &[1]), &[1]);
+    }
+
     #[test]
     fn looks_at_each_state_once() {
         let src = "var x: int = 0\nvar y: int = 0\nvar z: int = 0\naction X:\n    x += 1\n\

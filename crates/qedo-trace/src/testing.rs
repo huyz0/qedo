@@ -64,6 +64,8 @@ pub struct Step {
     pub step: Option<String>,
     pub actor: Option<String>,
     pub id: Option<Value>,
+    /// The receiving step and message of a rendezvous.
+    pub receiver: Option<Value>,
     /// The arguments of an action with parameters, by name.
     pub args: Map<String, Value>,
     /// The whole state after the step, by variable name.
@@ -109,6 +111,7 @@ impl Step {
             step: text("step"),
             actor: text("actor"),
             id: o.get("id").cloned(),
+            receiver: o.get("receiver").cloned(),
             args: object("args"),
             state: object("state"),
             refuse: o.get("refuse").and_then(Value::as_bool).unwrap_or(false),
@@ -271,6 +274,9 @@ fn run_one<A: Adapter>(
                     Some(id) => e.actor(actor, id),
                     None => e.single(actor),
                 };
+            }
+            if let Some(receiver) = &step.receiver {
+                e = e.receiver(receiver);
             }
             for (k, v) in seen {
                 e = e.state(k, v);

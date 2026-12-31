@@ -68,7 +68,8 @@ public record TestFile(
             sm.get("id"),
             sm.get("args") instanceof Map<?, ?> args ? (Map<String, Object>) args : Map.of(),
             sm.get("state") instanceof Map<?, ?> st ? (Map<String, Object>) st : new LinkedHashMap<>(),
-            Boolean.TRUE.equals(sm.get("open")), Boolean.TRUE.equals(sm.get("refuse"))));
+            Boolean.TRUE.equals(sm.get("open")), Boolean.TRUE.equals(sm.get("refuse")),
+            sm.get("receiver") instanceof Map<?, ?> peer ? (Map<String, Object>) peer : null));
       }
       if (steps.isEmpty() || !steps.get(0).init()) {
         throw new IllegalArgumentException("a test must start with its initial state");

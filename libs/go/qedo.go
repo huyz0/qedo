@@ -136,20 +136,27 @@ func (t *Tracer) Init() *Event { return &Event{t: t, ev: event{Init: true}} }
 func (t *Tracer) End() *Event { return &Event{t: t, ev: event{End: true}} }
 
 type event struct {
-	Init  bool            `json:"init,omitempty"`
-	End   bool            `json:"end,omitempty"`
-	Step  string          `json:"step,omitempty"`
-	Actor string          `json:"actor,omitempty"`
-	ID    json.RawMessage `json:"id,omitempty"`
-	State map[string]any  `json:"state,omitempty"`
-	Run   string          `json:"run,omitempty"`
-	Seq   uint64          `json:"seq"`
+	Receiver json.RawMessage `json:"receiver,omitempty"`
+	Init     bool            `json:"init,omitempty"`
+	End      bool            `json:"end,omitempty"`
+	Step     string          `json:"step,omitempty"`
+	Actor    string          `json:"actor,omitempty"`
+	ID       json.RawMessage `json:"id,omitempty"`
+	State    map[string]any  `json:"state,omitempty"`
+	Run      string          `json:"run,omitempty"`
+	Seq      uint64          `json:"seq"`
 }
 
 // An Event is a step event being built; [Event.Emit] writes it.
 type Event struct {
 	t  *Tracer
 	ev event
+}
+
+// Receiver names the partner of a synchronous send and its message.
+func (e *Event) Receiver(peer map[string]any) *Event {
+	e.ev.Receiver = marshal(peer)
+	return e
 }
 
 // Actor names the copy taking the step: Actor("Teller", 1) is Teller[1]. The

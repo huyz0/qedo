@@ -16,6 +16,8 @@ With `memory approximate`, the checker uses bitstate hashing to skip some expans
 
 Use `strategy pct` with `engine simulate` to test different interleavings by changing the priorities of enabled actions. The Rust checker API now uses `Settings.strategy` in place of `Settings.coverage`.
 
+Generated tests now identify both sides of a synchronous exchange. Trace checking accepts a single participant or a sender with an explicit receiver and message. The Rust test step and checker event structs have a new optional `receiver` field.
+
 Studio shows an action table with transition counts, edits action statements as blocks and estimates possible global assignments. Replay links values to their last change and flags stale direct copies.
 
 Use `strategy coverage` with `engine simulate` to favor states the current run has yet to visit.

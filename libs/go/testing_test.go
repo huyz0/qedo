@@ -309,3 +309,12 @@ func TestParseRefusesNumbersThatAreNotExact(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+func TestRendezvous(t *testing.T) {
+	f := file(t, `{"qedo_tests":1,"tests":[{"steps":[{"init":true,"state":{}},{"step":"go","receiver":{"step":"start","actor":"B","message":true},"state":{}}]}]}`)
+	log := &Memory{}
+	Run(f, func() Adapter { return fake{} }, Options{Record: func(string) *Tracer { return NewTracer(log) }})
+	if !strings.Contains(log.Lines(), `"receiver":{"actor":"B","message":true,"step":"start"}`) {
+		t.Fatal(log.Lines())
+	}
+}

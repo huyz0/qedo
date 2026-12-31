@@ -87,6 +87,12 @@ public final class Tracer {
       return this;
     }
 
+    /** The receiving step and message of a rendezvous. */
+    public Event receiver(Map<String, Object> peer) {
+      fields.put("receiver", new Json.RawJson(Json.write(peer)));
+      return this;
+    }
+
     /** A single actor (declared without {@code count} or {@code in}). */
     public Event actor(String name) {
       fields.put("actor", name);

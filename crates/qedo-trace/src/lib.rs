@@ -204,6 +204,12 @@ pub struct Event<'a> {
 }
 
 impl Event<'_> {
+    /// The partner of a synchronous send, including its step and message.
+    pub fn receiver(mut self, receiver: impl Serialize) -> Self {
+        self.fields.insert("receiver".into(), to_value(receiver));
+        self
+    }
+
     /// The actor copy taking the step: `actor("Teller", 1)` is `Teller[1]`.
     /// The id is the copy's number, or its key for `actor A in S`.
     pub fn actor(mut self, name: &str, id: impl Serialize) -> Self {

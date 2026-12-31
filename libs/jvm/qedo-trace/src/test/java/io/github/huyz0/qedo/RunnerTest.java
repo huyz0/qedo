@@ -161,6 +161,18 @@ class RunnerTest {
   }
 
   @Test
+  void recordsRendezvous() {
+    TestFile f = TestFile.parse("""
+        {"qedo_tests":1,"tests":[{"steps":[{"init":true,"state":{}},
+          {"step":"go","receiver":{"step":"start","actor":"B","message":true},"state":{}}]}]}
+        """);
+    Sinks.Memory log = Sinks.memory();
+    Runner.run(f, () -> new Fake(null, Map.of()), name -> new Tracer(log));
+    assertEquals(2, log.events().size());
+    assertTrue(log.events().get(1).contains("\"receiver\":{\"step\":\"start\",\"actor\":\"B\",\"message\":true}"));
+  }
+
+  @Test
   void recordsObservedStates() {
     TestFile f = TestFile.parse(COUNTER);
     Sinks.Memory log = Sinks.memory();

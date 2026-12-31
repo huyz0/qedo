@@ -7,6 +7,8 @@ export interface Step {
   step?: string;
   actor?: string;
   id?: Json;
+  /** The receiving step and message of a rendezvous. */
+  receiver?: { [name: string]: Json };
   /** The arguments of an action with parameters, by name. */
   args?: { [name: string]: Json };
   /** The whole state after the step, by variable name. */
@@ -94,6 +96,7 @@ export function parseTests(text: string): TestFile {
         step: typeof s.step === "string" ? s.step : undefined,
         actor: typeof s.actor === "string" ? s.actor : undefined,
         id: s.id,
+        ...(isObject(s.receiver) ? { receiver: s.receiver } : {}),
         ...(isObject(s.args) ? { args: s.args } : {}),
         state: isObject(s.state) ? s.state : {},
         open: s.open === true,
@@ -204,6 +207,7 @@ export interface RunOptions {
 function emit(tracer: Tracer | undefined, step: Step, seen: { [name: string]: unknown }): void {
   if (tracer === undefined || step.refuse) return;
   const e = step.init === true ? tracer.init() : tracer.step(step.step ?? "");
+  if (step.receiver !== undefined) e.receiver(step.receiver);
   if (step.actor !== undefined) e.actor(step.actor, step.id ?? undefined);
   for (const [k, v] of Object.entries(seen)) e.set(k, v);
   e.emit();

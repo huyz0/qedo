@@ -87,6 +87,9 @@ public final class Runner {
       return;
     }
     Tracer.Event e = step.init() ? tracer.init() : tracer.step(step.step());
+    if (step.receiver() != null) {
+      e.receiver(step.receiver());
+    }
     if (step.actor() != null) {
       if (step.id() == null) {
         e.actor(step.actor());
