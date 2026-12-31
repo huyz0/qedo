@@ -630,3 +630,41 @@ fn a_pick_cannot_choose_again_for_another_field() {
     let code = "go(self:ref) other\n -\n put i32 self n 0\n put i32 self out 1\n return";
     assert!(prove(&text, &NAMES, code).starts_with("wrong update"));
 }
+
+#[test]
+fn step_properties_compare_endpoints_without_restricting_the_domain() {
+    let rule = r#"expect "increases": always out >= was out"#;
+    assert_eq!(sets(rule, "out = 0", "r = let 0"), "wrong invariant at 0");
+    assert_eq!(sets(rule, "out = 100", "r = let 100"), "proved");
+    // Starting at one must still be considered. Assuming the rule with
+    // previous = current would incorrectly restrict all starts to zero.
+    let change = r#"expect "move": always (out == 0 or out != was out)"#;
+    assert_eq!(sets(change, "out = 1", "r = let 1"), "wrong invariant at 0");
+    let impossible = r#"expect "strict": always out > was out"#;
+    assert_eq!(
+        sets(impossible, "out = 0", "r = let 0"),
+        "wrong initial-domain at 0"
+    );
+    let via_def = r#"def lost = was (out + n) > out + n
+expect "loss": never lost"#;
+    assert_eq!(
+        sets(via_def, "out = 0", "r = let 0"),
+        "wrong invariant at 0"
+    );
+    let choices = "pick x from {0, 100}\n    out = x";
+    assert_eq!(sets(rule, choices, "r = let 100"), "wrong invariant at 0");
+    let skipped = Spec::read(
+        &model(r#"expect "bad": conserved was out"#, "out = 0"),
+        "go",
+    )
+    .unwrap();
+    assert_eq!(skipped.skipped, ["bad"]);
+}
+
+#[test]
+fn was_reads_the_state_before_any_assignments() {
+    let action="out = 1\n    if lit:\n        out = 2\n        out = was out\n    else:\n        out = was out";
+    assert_eq!(sets("", action, "r = get i32 self out"), "proved");
+    let restore = "let saved = out\n    out = n\n    out = was (saved + n) - n";
+    assert_eq!(sets("", restore, "r = get i32 self out"), "proved");
+}

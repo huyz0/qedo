@@ -268,6 +268,12 @@ the actual fields and omits the expected fields for actions with choices.
 
 For single-state conditions, `always P` and `never P` require `P` and `not P`
 respectively in the initial state and on both sides of a step.
+Inside an action or an `always` or `never` condition, `was e` evaluates
+`e` in the state before any assignments in that action. At the initial
+state, `was e` equals `e`. The prover checks rules such as
+`always balance >= was balance` on the initial state and each enabled
+transition. It never assumes a transition rule about the starting state.
+
 For `conserved balance + spent`, the prover compares the total before and
 after each enabled action. The total can change between assignments inside
 the action. Only the two endpoints matter. Conserved expressions can be
