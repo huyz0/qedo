@@ -1603,3 +1603,40 @@ fn a_numeric_field_or_another_actor_is_not_a_ring_successor() {
         assert!(symmetry_of(&model(src)).is_none(), "{src}");
     }
 }
+
+#[test]
+fn temporal_symmetry_preserves_fixed_fairness() {
+    let src = include_str!("../cases/live_symmetry.qed");
+    let mut m = model(src);
+    assert_eq!(states(&m).len(), 16);
+    m.symmetry = Some(Arc::new(symmetry_of(&m).unwrap()));
+    assert_eq!(states(&m).len(), 5);
+    m.settings.engine = qedo_checker::ir::Engine::Simulate;
+    assert!(symmetry_of(&m).is_none());
+    for extra in [
+        "fair: Finish",
+        "expect \"step\": eventually (last step is Finish)",
+        "var log: bool = false\ncheck:\n    ignore log",
+    ] {
+        assert!(
+            symmetry_of(&model(&format!("{src}\n{extra}\n"))).is_none(),
+            "{extra}"
+        );
+    }
+}
+
+#[test]
+fn a_reduced_self_loop_can_take_two_concrete_steps() {
+    let src = include_str!("../cases/live_symmetry_loop.qed");
+    let mut m = model(src);
+    m.symmetry = Some(Arc::new(symmetry_of(&m).unwrap()));
+    assert_eq!(states(&m).len(), 1);
+    let report = &qedo_checker::check(src).unwrap()[0];
+    let Verdict::Fails(t) = &report.results[0].verdict else {
+        panic!("expected a loop")
+    };
+    assert_eq!(t.loop_start, Some(0));
+    assert_eq!(t.steps.len(), 3);
+    assert_ne!(t.steps[0].state, t.steps[1].state);
+    assert_eq!(t.steps[0].state, t.steps[2].state);
+}

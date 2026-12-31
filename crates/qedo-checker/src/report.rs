@@ -200,6 +200,7 @@ fn run_inner(
         m.notes.push(format!("{}.", no_start(&m)));
     }
     let mut init = init;
+    let original_notes = m.notes.len();
     if m.settings.symmetry {
         let found = crate::symmetry::detect(&m, &init);
         m.notes.extend(found.note);
@@ -274,6 +275,27 @@ fn run_inner(
     });
     let mut automata = FxHashMap::default();
     for ((pi, ii), (v, automaton)) in pending.into_iter().zip(decided) {
+        // A reduced loop may close only up to a permutation. Recompute
+        // the report on concrete states so its loop and fairness agree.
+        if m.symmetry.is_some()
+            && matches!(v, Verdict::Fails(_))
+            && matches!(m.properties[pi].instances[ii].check, Check::Ltl(_))
+        {
+            drop(ex);
+            m.symmetry = None;
+            m.notes.truncate(original_notes);
+            m.notes.push(
+                "symmetry: rechecked without reduction to show a concrete temporal counterexample."
+                    .into(),
+            );
+            let mut full = opts.clone();
+            full.symmetry = Some(false);
+            if let Some(d) = &mut full.disk {
+                d.dir.push("concrete");
+                d.resume = false;
+            }
+            return run_inner(m, &full, left, retained);
+        }
         automata.extend(automaton.map(|b| ((pi, ii), b)));
         found[pi][ii] = Some((v, String::new()));
     }

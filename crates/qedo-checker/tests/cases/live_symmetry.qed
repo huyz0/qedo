@@ -1,0 +1,12 @@
+model "Fair completion"
+
+actor Worker count 4:
+    var finished: bool = false
+
+action Finish:
+    pick w from Worker
+    when not w.finished
+    w.finished = true
+
+done when (all w in Worker: w.finished)
+expect "finish": eventually (all w in Worker: w.finished)
