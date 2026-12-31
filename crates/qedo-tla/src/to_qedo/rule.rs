@@ -176,24 +176,19 @@ impl<'a> Writer<'a> {
         for formula in &mut assumed {
             formula.codes(&mut predicates);
         }
-        if predicates.iter().any(|code| code.is_longer(250)) || predicates.len() > 12 {
-            for code in predicates {
-                if !code.is_longer(25) {
-                    continue;
-                }
-                let id = self.defs.len();
-                let call = Rc::new(Node::Def(Callee::Def(id), Vec::new()));
-                self.defs.push(Def {
-                    name: "fair_condition".into(),
-                    params: vec![],
-                    body: Some(std::mem::replace(code, call)),
-                    found: self.find.kinds.bool(Plain::Any),
-                    same: None,
-                    is_value: false,
-                    is_inside: false,
-                    place: time.properties.first().map(|p| p.place),
-                });
-            }
+        for code in to_extract(predicates) {
+            let id = self.defs.len();
+            let call = Rc::new(Node::Def(Callee::Def(id), Vec::new()));
+            self.defs.push(Def {
+                name: "fair_condition".into(),
+                params: vec![],
+                body: Some(std::mem::replace(code, call)),
+                found: self.find.kinds.bool(Plain::Any),
+                same: None,
+                is_value: false,
+                is_inside: false,
+                place: time.properties.first().map(|p| p.place),
+            });
         }
         let mut all = Vec::new();
         for property in &time.properties {
@@ -677,4 +672,28 @@ impl<'w, 'a> Back<'w, 'a> {
             _ => Rc::new(code.with(&mut |inner| self.before(inner))),
         }
     }
+}
+
+fn to_extract(predicates: Vec<&mut Code>) -> Vec<&mut Code> {
+    if predicates.iter().any(|code| code.is_longer(250)) || predicates.len() > 12 {
+        predicates
+            .into_iter()
+            .filter(|code| code.is_longer(25))
+            .collect()
+    } else {
+        Vec::new()
+    }
+}
+
+#[test]
+fn split_only_large_fairness_conditions() {
+    let count = |n, size| {
+        let mut codes = vec![call("len", vec![int(1); size]); n];
+        codes.push(truth(true));
+        to_extract(codes.iter_mut().collect()).len()
+    };
+    assert_eq!(count(11, 249), 0);
+    assert_eq!(count(12, 25), 12);
+    assert_eq!(count(12, 24), 0);
+    assert_eq!(count(1, 250), 1);
 }
