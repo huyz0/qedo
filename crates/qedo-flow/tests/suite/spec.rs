@@ -865,3 +865,23 @@ fn state_map_domains_are_bounded() {
         assert!(read(domain).err().unwrap().contains(msg), "{domain}");
     }
 }
+
+#[test]
+fn map_entries_keep_their_own_type() {
+    let text = model(
+        "var flags: map 0..1 to bool = {0: true, 1: false}",
+        "lit = flags[0]",
+    );
+    assert_eq!(
+        prove(
+            &text,
+            &[NAMES[0], NAMES[1], NAMES[2], ("flags", "bits")],
+            "go(self:ref) other
+ -
+ r = get bool self bits.k0
+ put bool self lit r
+ return"
+        ),
+        "proved"
+    );
+}
