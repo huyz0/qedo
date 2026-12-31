@@ -247,7 +247,7 @@ export async function testTla(browser: Browser) {
   await page.waitForSelector(".node", { state: "attached" });
   assert.equal(
     await page.getAttribute("#localInput", "accept"),
-    ".qed,.tla,.cfg",
+    ".qed,.tla,.cfg,.ndjson",
   );
   // The importer itself finds a mistake, at its place in a text with line ends
   // of Windows and signs that take two units.
