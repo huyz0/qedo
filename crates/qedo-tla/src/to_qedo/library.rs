@@ -527,36 +527,7 @@ impl<'a> Writer<'a> {
                         continue;
                     };
                     let kind = self.find.kinds.get(v.of);
-                    let code = v.code.clone();
-                    let salt = if kind.set.is_some()
-                        && kind.function.is_none()
-                        && kind.names.is_empty()
-                        && kind.int == Plain::No
-                        && kind.bool == Plain::No
-                    {
-                        call("len", vec![code])
-                    } else if kind.int != Plain::No
-                        && kind.set.is_none()
-                        && kind.function.is_none()
-                        && kind.names.is_empty()
-                        && kind.bool == Plain::No
-                    {
-                        code
-                    } else if !kind.names.is_empty()
-                        && kind.names.len() <= 32
-                        && kind.int == Plain::No
-                        && kind.bool == Plain::No
-                        && kind.function.is_none()
-                        && kind.set.is_none()
-                    {
-                        kind.names.iter().enumerate().fold(int(0), |rest, (i, n)| {
-                            choice(
-                                row(Op::Equal, code.clone(), Rc::new(Node::Name(n.clone()))),
-                                int(i as i64),
-                                rest,
-                            )
-                        })
-                    } else {
+                    let Some(salt) = sample_salt(kind, v.code.clone()) else {
                         continue;
                     };
                     let sum = row(Op::Plus, seed, row(Op::Mod, salt, int(32749)));
@@ -608,5 +579,63 @@ impl<'a> Writer<'a> {
         }
         let args = self.values(args, env)?;
         self.operator(name, args, term, env)
+    }
+}
+
+/// Only use a salt when every possible value supports the same operation.
+fn sample_salt(kind: &crate::types::Type, code: Code) -> Option<Code> {
+    use Plain::No;
+    match (
+        kind.set.as_ref(),
+        kind.function.as_ref(),
+        kind.int,
+        kind.bool,
+        kind.names.len(),
+    ) {
+        (Some(_), None, No, No, 0) => Some(call("len", vec![code])),
+        (None, None, Plain::One(_) | Plain::Any, No, 0) => Some(code),
+        (None, None, No, No, 1..=32) => {
+            Some(kind.names.iter().enumerate().fold(int(0), |rest, (i, n)| {
+                choice(
+                    row(Op::Equal, code.clone(), Rc::new(Node::Name(n.clone()))),
+                    int(i as i64),
+                    rest,
+                )
+            }))
+        }
+        _ => None,
+    }
+}
+
+#[test]
+fn samples_only_use_unambiguous_values() {
+    use crate::types::{Kinds, NOTHING};
+    let mut kinds = Kinds::default();
+    let integer = kinds.int(Plain::Any);
+    let set = kinds.set(integer);
+    let boolean = kinds.bool(Plain::Any);
+    let function = kinds.tuple(&[integer]);
+    let mut names = NOTHING;
+    for i in 0..33 {
+        let name = kinds.name(Name::String(i.to_string().into()));
+        names = kinds.join(names, name);
+        assert_eq!(sample_salt(kinds.get(names), int(1)).is_some(), i < 32);
+    }
+    let name = kinds.name(Name::String("test".into()));
+    assert_eq!(sample_salt(kinds.get(integer), int(1)), Some(int(1)));
+    assert_eq!(
+        sample_salt(kinds.get(set), int(1)),
+        Some(call("len", vec![int(1)]))
+    );
+    for a in [integer, set, name] {
+        for b in [integer, set, name, boolean, function] {
+            if a != b {
+                let mixed = kinds.join(a, b);
+                assert_eq!(sample_salt(kinds.get(mixed), int(1)), None);
+            }
+        }
+    }
+    for ty in [NOTHING, boolean, function] {
+        assert_eq!(sample_salt(kinds.get(ty), int(1)), None);
     }
 }

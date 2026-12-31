@@ -216,3 +216,29 @@ fn the_example_of_the_page() {
     let (_, result, _) = folder.run("check jar.qed");
     assert!(result.starts_with(block("text")), "{result}");
 }
+
+#[test]
+fn replay_reads_only_its_own_data_file() {
+    let folder = Folder::new("replay");
+    let module = include_str!("../../../qedo-tla/tests/import/Bank.tla");
+    folder.write("Bank.tla", module);
+    folder.write(
+        "Bank.cfg",
+        "SPECIFICATION Spec ACTION_CONSTRAINT Guard POSTCONDITION Accepted",
+    );
+    let data = r#"{"N":1}
+{"vc":{"0":1},"node":0,"number":1}"#;
+    folder.write("Bank.ndjson", data);
+    let (code, model, messages) = folder.run("import --tla Bank.tla");
+    assert_eq!(code, 0, "{messages}");
+    assert!(model.contains(r#"expect "Accepted": possible"#));
+    folder.write("Bank.tla", module.replace("Bank.ndjson", "Other.ndjson"));
+    folder.fails("Bank.tla");
+    #[cfg(unix)]
+    {
+        folder.write("Bank.tla", module);
+        fs::rename(folder.0.join("Bank.ndjson"), folder.0.join("Other.ndjson")).unwrap();
+        std::os::unix::fs::symlink("Other.ndjson", folder.0.join("Bank.ndjson")).unwrap();
+        folder.fails("Bank.tla");
+    }
+}

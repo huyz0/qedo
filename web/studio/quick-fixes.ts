@@ -48,7 +48,7 @@ export function fixesFor(
         (
           {
             engine: ["explore", "exhaustive `explore` engine was used"],
-            strategy: ["random", "Only the `random` simulation strategy"],
+            strategy: ["random", "Unknown simulation strategy"],
             memory: ["exact", "Approximate memory is not implemented"],
           } as const
         )[key],

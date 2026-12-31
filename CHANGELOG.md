@@ -8,6 +8,8 @@ The explicit checker now supports synchronous message exchange, FIFO deferral, u
 
 The first release: the parser, the checker, the `qedo` command, the language server, Qedo Studio, the drawing tools, and the libraries that check Java, Kotlin, Go, Rust and TypeScript code against a model.
 
+Use `strategy coverage` with `engine simulate` to favor states the current run has yet to visit.
+
 If you used the repository before this release, these names, results and rules changed.
 
 ### The name
@@ -139,6 +141,7 @@ If you used the repository before this release, these names, results and rules c
 - Studio opens models from public GitHub repositories, and links can point to one. For models with annotations it shows which method in the repository implements each action.
 - `npm start` in `web/studio` runs Studio on your own computer. It needs only Node.js, and works offline after the first start. It also opens private GitHub repositories, with the sign-in of `gh`, and Bitbucket Cloud repositories, with the sign-in of `twg`.
 - Generated tests and bindings work for actions with parameters, such as `action take(n: 1..2)`. Each step of a test carries its arguments, `--cover` and `--negative` use every set of them, and the adapter of `qedo bind` passes them to the method. The arguments used to be left out.
+- `qedo prove --flow` and `--lower` check single-state `never` conditions and `conserved` expressions over whole numbers and truth values. They used to list these rules as skipped.
 - `qedo prove`, `qedo instrument` and `qedo service` accept a model whose name is not one word, as `qedo bind` does.
 - Annotations also reach the actions that a model has from a module. Those with the name of their method need nothing, and `@action("take", "Fetch")` before the `use`, or before an actor with `is`, names another method. `qedo bind` used to stop at such a model.
 - Adapters for TypeScript import the file with the type by themselves, also with a mapping file or with comments in the code, so `--package` and `@qedo.package` are needed only for another module, or if the comments are not in the file with the type. Names such as `my-jar.ts` and `jar.service.ts` work.

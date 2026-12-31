@@ -2639,6 +2639,10 @@ fn walk(
     }
     s.resize(cx.layout.slots(), WITHIN);
     let mut out = Vec::new();
+    // Keep guidance local so parallel runs are reproducible. Hash collisions
+    // can only affect sampling, never graph identity or verdict checks.
+    let mut visited = FxHashSet::default();
+    let mut fresh = Vec::new();
     for d in 0..=depth {
         let mut bytes = Vec::new();
         let mut ends = Vec::new();
@@ -2656,7 +2660,25 @@ fn walk(
             &mut Vec::new(),
         );
         let next = (!x.succs.is_empty() && x.error.is_none()).then(|| {
-            let index = x.succs.start + rng.weighted(&bufs.shares[x.succs.clone()]);
+            if m.settings.coverage {
+                visited.insert(hash);
+                fresh.clear();
+                fresh.extend(
+                    x.succs
+                        .clone()
+                        .filter(|&i| !visited.contains(&bufs.unresolved[i].hash)),
+                );
+            }
+            let index = if fresh.is_empty() {
+                x.succs.start + rng.weighted(&bufs.shares[x.succs.clone()])
+            } else {
+                // Compact the weights in order, keeping even rounding fallback
+                // inside the eligible set. The merge no longer needs shares.
+                for (j, &i) in fresh.iter().enumerate() {
+                    bufs.shares[j] = bufs.shares[i];
+                }
+                fresh[rng.weighted(&bufs.shares[..fresh.len()])]
+            };
             crate::store::decode(bufs.encoding(index), cx.layout)
         });
         out.push(RunStep {
@@ -3891,6 +3913,32 @@ mod simulation_tests {
         assert_eq!(got.len(), want.len(), "{src}: {got:?}");
         for (v, n) in want {
             assert!(got[v].abs_diff(*n) < 130, "{src}: {got:?}");
+        }
+    }
+
+    #[test]
+    fn coverage_weights_only_unvisited_successors() {
+        about(
+            "var x: 0..2 = 0\naction Go:\n    pick v from {0, 1, 2} weighted {0: 100, 1: 9, 2: 1}\n    x = v\ncheck:\n    strategy coverage\n",
+            &[(1, 3600), (2, 400)],
+        );
+    }
+
+    #[test]
+    fn coverage_revisits_states_when_needed_and_resets_between_runs() {
+        let m = model(include_str!("../tests/cases/sim_coverage.qed"));
+        let init = initial_states(&m).unwrap();
+        let starts: Vec<State> = init.iter().map(|s| State::from(s.as_slice())).collect();
+        let b = Builder::new(&m, init);
+        let mut cx = b.ctx(false);
+        cx.shares = true;
+        for r in 0..16 {
+            let run = walk(&m, &starts, &cx, 1, r, 4);
+            let values: Vec<_> = run
+                .iter()
+                .map(|step| crate::store::decode(&step.bytes, cx.layout)[0].clone())
+                .collect();
+            assert_eq!(values, [0, 1, 2, 3, 0].map(Value::Int));
         }
     }
 
