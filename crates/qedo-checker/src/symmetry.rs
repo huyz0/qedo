@@ -9,13 +9,14 @@
 //! - the actor has two or more copies, written `A[i]` (not `actor A in S`,
 //!   not a pool, not a single actor);
 //! - nothing names one copy (`A[1]`, a literal copy, `for each p in A` in a
-//!   property), reads a copy's `id`, or binds one in an event pattern;
+//!   property), reads a copy's `id` outside the direct ring successor
+//!   `A[me.id mod N + 1]`, or binds one in an event pattern;
 //! - nothing depends on the order of copies: comparisons (`<`), `min`,
 //!   `max`, `first`, `last`, `values`, list comprehensions and `for` loops
 //!   are fine only where the values involved cannot hold copies, or where a
 //!   comprehension goes through a list that is written there (`[a, b]`);
 //! - every copy has the same steps, and the initial states are closed under
-//!   swapping copies;
+//!   swapping copies or, for a ring, rotating them;
 //! - the model has no properties about runs (liveness or event patterns),
 //!   whose fairness and event bindings are tied to particular copies.
 //!
@@ -77,6 +78,8 @@ impl Of {
 /// One set of interchangeable copies or names.
 #[derive(Clone, Debug)]
 pub struct Group {
+    /// Only cyclic shifts preserve the successor relation.
+    ring: bool,
     pub of: Of,
     /// How many members it has.
     pub size: u32,
@@ -127,7 +130,11 @@ pub fn detect(m: &Model, init: &[Vec<Value>]) -> Found {
     let mut scan = Scan::new(m);
     scan.model();
     cands.retain(|a| !scan.all && !scan.broken.contains(a));
-    let copies = cands.into_iter().map(|a| group(m, a));
+    let copies = cands.into_iter().map(|a| {
+        let mut g = group(m, a);
+        g.ring = scan.rings.contains(&a);
+        g
+    });
     let names = scan.names.classes(held.names).into_iter();
     let groups: Vec<Group> = copies
         .chain(names.map(|all| group_of_names(m, all)))
@@ -152,7 +159,7 @@ pub fn detect(m: &Model, init: &[Vec<Value>]) -> Found {
             g.refs.push(m.slots.len() as u32);
         }
     }
-    // The initial states must be closed under swapping copies.
+    // Rotation generates a cyclic group. Adding a swap generates all permutations.
     let set: HashSet<&[Value]> = init.iter().map(|s| s.as_slice()).collect();
     let mut gi = 0;
     while gi < sym.groups.len() {
@@ -162,9 +169,8 @@ pub fn detect(m: &Model, init: &[Vec<Value>]) -> Found {
             .collect();
         let rot: Vec<u32> = (0..n).map(|c| (c + 1) % n).collect();
         let closed = init.iter().all(|s| {
-            [&swap, &rot]
-                .iter()
-                .all(|p| set.contains(sym.permute(gi, s, p).as_slice()))
+            let stays = |p: &[u32]| set.contains(sym.permute(gi, s, p).as_slice());
+            stays(&rot) && (sym.groups[gi].ring || stays(&swap))
         });
         if closed {
             gi += 1;
@@ -190,6 +196,12 @@ pub fn detect(m: &Model, init: &[Vec<Value>]) -> Found {
             note: Some(format!(
                 "symmetry: {names} are interchangeable, but symmetry reduction was not used because the model has properties about runs (liveness or event patterns). `symmetry off` checks the same and drops this note."
             )),
+        };
+    }
+    if sym.groups.iter().any(|g| g.ring) {
+        return Found {
+            note: Some(format!("symmetry: {names} are interchangeable. The checker uses rotational symmetry for rings (`symmetry off` checks every state).")),
+            symmetry: Some(sym),
         };
     }
     let of_names = |g: &Group| matches!(g.of, Of::Names(_));
@@ -239,6 +251,9 @@ fn describe(m: &Model, groups: &[Group]) -> String {
     let mut parts = vec![];
     for g in groups {
         match &g.of {
+            Of::Copies(a) if g.ring => {
+                parts.push(format!("the rotations of `{}`", m.actors[*a as usize].name))
+            }
             Of::Copies(a) => actors.push(format!("`{}`", m.actors[*a as usize].name)),
             Of::Names(all) => {
                 let shown = if all.len() > SHOWN { SHOWN - 1 } else { SHOWN };
@@ -269,6 +284,7 @@ fn group_of_names(m: &Model, names: Vec<Sym>) -> Group {
         })
         .collect();
     Group {
+        ring: false,
         size: names.len() as u32,
         of: Of::Names(names),
         segs: vec![],
@@ -313,6 +329,7 @@ fn group(m: &Model, a: u32) -> Group {
         })
         .collect();
     Group {
+        ring: false,
         of: Of::Copies(a),
         size: x.copies,
         segs,
@@ -412,6 +429,8 @@ fn members(t: Ty) -> Option<Ty> {
 struct Scan<'a> {
     m: &'a Model,
     broken: HashSet<u32>,
+    rings: HashSet<u32>,
+    program: Option<u32>,
     names: NameUse,
     /// Something tells copies of every actor apart (e.g. `.id`).
     all: bool,
@@ -522,6 +541,8 @@ impl<'a> Scan<'a> {
         Scan {
             m,
             broken: HashSet::new(),
+            rings: HashSet::new(),
+            program: None,
             names: NameUse::default(),
             all: false,
             types: HashMap::new(),
@@ -580,6 +601,7 @@ impl<'a> Scan<'a> {
         }
         for (i, p) in (0..).zip(&m.programs) {
             self.types.clear();
+            self.program = Some(i);
             if self.owners.is_some() {
                 self.me = actor_of(m, i);
             }
@@ -615,6 +637,7 @@ impl<'a> Scan<'a> {
         // Each expression from here on counts its locals from 0.
         self.types.clear();
         self.me = None;
+        self.program = None;
         for slot in &m.slots {
             self.ty(&slot.ty);
             if let SlotInit::Var(Init::Value(e) | Init::AnyOf(e), _) = &slot.init {
@@ -934,6 +957,25 @@ impl<'a> Scan<'a> {
         }
     }
 
+    // Recognize the direct next-neighbor lookup on the current actor.
+    // A numeric id used on its own still distinguishes the copies.
+    fn successor(&self, actor: u32, index: &E) -> bool {
+        let K::Binary(BinaryOp::Add, rem, one) = &index.k else {
+            return false;
+        };
+        let K::Binary(BinaryOp::Mod, id, size) = &rem.k else {
+            return false;
+        };
+        let K::Field(base, field) = &id.k else {
+            return false;
+        };
+        self.program.and_then(|i| actor_of(self.m, i)) == Some(actor)
+            && matches!(base.k, K::Me)
+            && self.m.syms.name(*field) == "id"
+            && matches!(size.k, K::Lit(Value::Int(n)) if n == i64::from(self.m.actors[actor as usize].copies))
+            && matches!(one.k, K::Lit(Value::Int(1)))
+    }
+
     fn expr(&mut self, e: &E) {
         if self.owners.is_some() {
             self.seen.insert(e);
@@ -946,6 +988,10 @@ impl<'a> Scan<'a> {
         }
         match &e.k {
             K::Lit(v) => self.lit(v),
+            K::ActorIndex(a, index) if self.owners.is_none() && self.successor(*a, index) => {
+                self.rings.insert(*a);
+                return;
+            }
             K::ActorIndex(a, _) => {
                 self.broken.insert(*a);
             }
@@ -1257,7 +1303,7 @@ fn rename_all(xs: &[Value], of: &Of, p: &[u32]) -> Option<Vec<Value>> {
 impl Symmetry {
     /// Which copies and names are alike.
     pub(crate) fn members(&self) -> String {
-        let groups = self.groups.iter().map(|g| (&g.of, g.size));
+        let groups = self.groups.iter().map(|g| (&g.of, g.size, g.ring));
         format!("{:?}", groups.collect::<Vec<_>>())
     }
 
@@ -1337,6 +1383,21 @@ impl Symmetry {
     /// copies there. `None` if that is `s` itself.
     fn canon_group(&self, gi: usize, s: &[Value]) -> Option<(Vec<u32>, Vec<Value>)> {
         let n = self.groups[gi].size;
+        if self.groups[gi].ring {
+            // Compare only rotations, never reflections or arbitrary swaps.
+            // Keep the winning permutation for replay in the original names.
+            let mut p: Vec<_> = (0..n).collect();
+            let mut best: Option<(Vec<u32>, Vec<Value>)> = None;
+            for _ in 1..n {
+                p.rotate_left(1);
+                let t = self.permute(gi, s, &p);
+                let current = best.as_ref().map_or(s, |(_, state)| state.as_slice());
+                if self.seen(&t).lt(self.seen(current)) {
+                    best = Some((p.clone(), t));
+                }
+            }
+            return best;
+        }
         let (mut order, unused) = self.used(gi, s);
         let sigs = order.iter().map(|&c| (c, self.signature(gi, s, c)));
         let sigs: HashMap<u32, Vec<Value>> = sigs.collect();
@@ -2226,6 +2287,7 @@ actor Client count 3:
     fn members_tell_groups_apart() {
         let of = |groups: Vec<(Of, u32)>| {
             let groups = groups.into_iter().map(|(of, size)| Group {
+                ring: false,
                 of,
                 size,
                 segs: vec![],

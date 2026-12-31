@@ -8,7 +8,7 @@
 > **What is built.** This document describes the v1.0 target. These parts do not exist yet:
 >
 > - **Checker settings:** `engine symbolic` or `engine induct` in a `check` block. They give a note, and the check runs without them. [`qedo induct`](induction.md) is a command of its own: it proves many rules for every size at once, and with `--steps N` it is the bounded symbolic engine, for rules about single states.
-> - **Checker:** symmetry for rings and for liveness (§8.3), the proof attempt for `conserved` before the search (`qedo induct` proves such rules), and estimates such as "violated in 0.3% of runs".
+> - **Checker:** symmetry for liveness (§8.3), the proof attempt for `conserved` before the search (`qedo induct` proves such rules), and estimates such as "violated in 0.3% of runs".
 > - **Explanations in results:** a drawing of the wait-for cycle of a deadlock (a line below the run names it).
 > - **Commands:** `fmt`, `repl`, `graph` and export to ITF. What was planned as `sim` is `qedo check --simulate`, and `qedo check` runs the scenarios that `test` was for.
 > - **Editors and Studio:** blocks beyond top-level action bodies, estimates beyond simple global domains, stale reads beyond direct snapshots, exact write provenance (Studio links to the last visible change), checking on several cores in the browser, and hover, rename and formatting in the language server. Studio has its own rename.
@@ -618,7 +618,7 @@ Copies of an actor are interchangeable when nothing in the model distinguishes t
 
 The names of an enum or of a constant set (`const V = {v1, v2}`, TLC's symmetry sets) are interchangeable when swapping any two of them changes no type, constant or initial state. A name that the model writes by itself (`x == v1`), whose order counts, or that is the key of an actor (`actor A in V`) is not. This is detected too, name by name, so `{{a1, a2}, {a1, a3}, {a2, a3}}` keeps the three alike and `{a1, a2}` tells `a3` apart.
 
-*Implementation status (checker v0.1):* full symmetry over actor copies and names is implemented, detected conservatively (copies are also told apart by any ordering on values that may hold copies, `for` loops and list comprehensions over them, and event patterns that bind a copy). Rotational symmetry and symmetry for liveness are not implemented yet: a model with liveness or event-pattern properties is checked without reduction, and a note says so.
+*Implementation status (checker v0.1):* full symmetry over actor copies and names is implemented, detected conservatively (copies are also told apart by any ordering on values that may hold copies, `for` loops and list comprehensions over them, and event patterns that bind a copy). The checker recognizes rotations for a direct `A[me.id mod N + 1]` lookup in an action or process of `A`, where `N` evaluates to the copy count at compile time and the initial states are closed under rotation. Other uses of numeric IDs still disable reduction. Symmetry for liveness is not implemented yet: a model with liveness or event-pattern properties is checked without reduction, and a note says so.
 
 ### 8.4 Results
 

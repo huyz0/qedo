@@ -502,6 +502,8 @@ If there are several such groups, or one with more than 6 copies, the note says 
 
 Qedo finds out by itself when it can do this. It can’t, for example, if a rule is about [what must happen in the end](properties.md#temporal-liveness-over-fair-runs) or about [events](events.md).
 
+If each of `N` copies of `Light` reads its next neighbor with `Light[me.id mod N + 1]`, Qedo can rotate the whole ring. Four lights that can each be on or off have 16 arrangements. Rotation leaves six to check. Two adjacent lights and two opposite lights still count as different arrangements. Naming a particular light, such as `Light[1]`, stops this reduction.
+
 #### Names that are alike {#symmetry-names}
 
 The same works for [names](language/types.md). Here nothing says what is special about one topping:

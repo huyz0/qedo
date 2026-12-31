@@ -1,0 +1,16 @@
+model "Four lights on a ring"
+
+const N = 4
+actor Light count N:
+    var lit: bool = false
+
+    action TurnOn:
+        when not lit
+        lit = true
+
+    action TurnOff:
+        when lit and Light[me.id mod N + 1].lit
+        lit = false
+
+expect "all on": possible (all l in Light: l.lit)
+expect "one stays dark": always (some l in Light: not l.lit)
