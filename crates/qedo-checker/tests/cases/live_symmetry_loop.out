@@ -1,0 +1,9 @@
+Checking "Alternating colors"
+  ✗ "progress" fails after 2 steps (a run that repeats forever):
+    0. initial state: light = red, reached = false
+    1. Flip: light = blue
+    2. Flip (back to step 0; repeats forever)
+  ✓ no runtime errors
+  ✓ no deadlock
+2 reachable states, 2 steps, longest shortest path 0.
+Note: symmetry: rechecked without reduction to show a concrete temporal counterexample.

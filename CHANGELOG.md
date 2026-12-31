@@ -6,6 +6,8 @@ Notable changes to Qedo, newest first. Versions follow [Semantic Versioning](htt
 Compiler-output proofs can read persistent finite maps stored in nested scalar fields.
 
 
+The checker now uses symmetry for state-based liveness rules when renaming leaves every fair action fixed. It reruns failures without symmetry to show a concrete repeating run.
+
 Studio checks independent sweep sizes on up to four browser workers and shows the worker count beside the check duration.
 
 The explicit checker now supports synchronous message exchange, FIFO deferral, urgent steps, nested actor states and simulation breakpoints. See [the gate example](examples/messaging/rendezvous.qed).

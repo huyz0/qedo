@@ -1,0 +1,12 @@
+model "Alternating colors"
+
+type Color = red | blue
+var light: Color = any
+var reached: bool = false
+
+action Flip:
+    pick c from Color
+    when c != light
+    light = c
+
+expect "progress": eventually reached
