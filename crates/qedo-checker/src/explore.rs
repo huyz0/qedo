@@ -1925,6 +1925,13 @@ impl<'m> Builder<'m> {
                     let (_, hash, events, progress) = &b.pending[p];
                     e.ev = self.g.intern_hashed(*hash, events.as_slice(), *progress);
                 }
+                for receiver in self.g.events[e.ev as usize]
+                    .0
+                    .iter()
+                    .filter_map(Event::receiver)
+                {
+                    self.fired[receiver as usize] += 1;
+                }
                 if e.to == u32::MAX {
                     let index = b.cursor;
                     let sc = &b.unresolved[index];
@@ -2357,7 +2364,8 @@ pub fn explore_with(
         let serial = numbered.is_empty();
         // When all targets have numbers and adding this batch cannot hit
         // the state bound, resolve edges in parallel in their original slots.
-        if !serial {
+        // Joint edges count for two units, which requires their interned events.
+        if !serial && !m.channels.iter().any(|c| c.sync) {
             if let Some(jobs) = Bufs::plan_edges(runs, m.units.len()) {
                 pool.for_each_with(
                     runs,

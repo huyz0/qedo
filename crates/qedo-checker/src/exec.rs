@@ -240,6 +240,7 @@ enum Start<'a> {
 }
 
 struct Run<'a> {
+    receiver: Option<u32>,
     m: &'a Model,
     start: &'a [Value],
     me: Option<(u32, u32)>,
@@ -352,6 +353,7 @@ pub(crate) fn halts(m: &Model, state: &[Value], u: usize) -> Halts {
 /// What a step may do that differs between those who ask for it.
 #[derive(Clone, Copy)]
 struct Bounds<'a> {
+    receiver: Option<u32>,
     reach: Reach,
     /// How many definitions and questions the one is in that asks for the step.
     depth: u32,
@@ -370,6 +372,7 @@ struct Bounds<'a> {
 impl Bounds<'_> {
     fn new(m: &Model) -> Self {
         Bounds {
+            receiver: None,
             reach: m.settings.reach,
             depth: 0,
             program: None,
@@ -758,6 +761,7 @@ fn unit_steps(m: &Model, state: &[Value], u: usize, bounds: Bounds, out: &mut Ve
                 &offered,
                 r,
                 Bounds {
+                    receiver: Some(r as u32),
                     reach: bounds.reach,
                     depth: bounds.depth,
                     patience: bounds.patience,
@@ -813,7 +817,8 @@ fn sync_slot(m: &Model, slot: u32) -> bool {
 // Urgency constrains the clock only. Test the complete step, including
 // queue capacity, guards, process position and the actor's availability.
 fn urgent_enabled(m: &Model, state: &[Value], bounds: Bounds) -> bool {
-    m.units.iter().enumerate().any(|(u, unit)| {
+    let urgent = |u: usize| {
+        let unit = &m.units[u];
         let Some(prog) = m.program(unit) else {
             return false;
         };
@@ -826,9 +831,11 @@ fn urgent_enabled(m: &Model, state: &[Value], bounds: Bounds) -> bool {
         } else {
             0
         };
-        if !m.urgent.contains(&(prog, pc)) {
-            return false;
-        }
+        m.urgent.contains(&(prog, pc))
+    };
+    let joint = m.channels.iter().any(|c| c.sync);
+    m.units.iter().enumerate().any(|(u,unit)| {
+        if m.program(unit).is_none() || (!joint && !urgent(u)){return false;}
         let mut steps = Vec::new();
         unit_steps(
             m,
@@ -841,7 +848,7 @@ fn urgent_enabled(m: &Model, state: &[Value], bounds: Bounds) -> bool {
             },
             &mut steps,
         );
-        steps.iter().any(|s| matches!(s, Step::Next { .. }))
+        steps.iter().any(|s| matches!(s, Step::Next { events,.. } if urgent(u) || events.as_slice().iter().filter_map(Event::receiver).any(|r|urgent(r as usize))))
     })
 }
 
@@ -881,6 +888,7 @@ fn raw_steps(m: &Model, state: &[Value], u: usize, bounds: Bounds, out: &mut Vec
                 progress: *progress,
                 process: false,
                 monitor: false,
+                receiver: bounds.receiver,
                 events: &[],
                 reach: bounds.reach,
                 depth: bounds.depth,
@@ -1163,6 +1171,7 @@ fn process_step(m: &Model, state: &[Value], unit: &Unit, bounds: Bounds, out: &m
         progress: p.progress.contains(&pc),
         process: true,
         monitor: false,
+        receiver: bounds.receiver,
         events: &[],
         reach: bounds.reach,
         depth: bounds.depth,
@@ -1286,6 +1295,7 @@ fn run_handler(
         progress: false,
         process: false,
         monitor: true,
+        receiver: None,
         events: evs,
         reach: m.settings.reach,
         given: &[],
@@ -1629,6 +1639,11 @@ impl Run<'_> {
                         Ok(false) => return self.error(EvalError::new(span, msg.clone())),
                         Err(e) => return self.error(e),
                     }
+                }
+                I::Send { chan, .. }
+                    if self.halts.is_some() && self.m.channels[chan.chan as usize].sync =>
+                {
+                    return self.halt(pc, &w)
                 }
                 I::Send {
                     chan,
@@ -2144,13 +2159,9 @@ impl Run<'_> {
             slot..slot + 1
         };
         if ch.sync
+            && self.receiver.is_some()
             && !w.changes.iter().any(|(s, _)| sync_slot(self.m, *s))
-            && self.m.channels.iter().filter(|c| c.sync).any(|c| {
-                (c.base..c.base + c.instances)
-                    .any(|s| matches!(&w.base[s as usize], Value::List(q) if !q.is_empty()))
-            })
         {
-            // This branch of the prospective receiver is itself sending.
             return Ok(false);
         }
         if ch.sync && w.changes.iter().any(|(s, _)| sync_slot(self.m, *s)) {
@@ -2215,7 +2226,11 @@ impl Run<'_> {
             let mut changes = pool::copy_changes(&w.changes);
             put(&mut changes, slot, Value::list(l));
             let mut events = w.events.clone();
-            events.push(Event::Receive { who: self.me, msg });
+            events.push(Event::Receive {
+                who: self.me,
+                msg,
+                receiver: if ch.sync { self.receiver } else { None },
+            });
             out.push(Work {
                 base: w.base,
                 changes,

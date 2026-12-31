@@ -971,7 +971,7 @@ fn event(w: &mut W, m: &Model, ev: &Event) {
             w.key("msg");
             value(w, m, msg);
         }
-        Event::Receive { who: x, msg } => {
+        Event::Receive { who: x, msg, .. } => {
             w.key("kind");
             w.str("receive");
             who(w, m, x);

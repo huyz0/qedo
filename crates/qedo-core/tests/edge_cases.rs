@@ -482,3 +482,49 @@ fn values_of_ignore() {
     let error = "expected an expression, found the keyword 'all'";
     assert_eq!(errors("check:\n    forget all\n"), [error]);
 }
+
+#[test]
+fn state_declarations_and_breakpoints() {
+    let valid = "actor A:
+    state Parent:
+        on enter:
+            assert true
+        state First:
+            urgent on Ping from q:
+                state = Next
+        state Next:
+            action Reset:
+                state = Parent
+pause when A.state == 2
+";
+    assert_eq!(errors(valid), Vec::<String>::new());
+    for (change, replace, want) in [
+        ("state Next:", "state First:", "unique"),
+        ("state = Next", "state = Lost", "unknown target"),
+        ("state = Next", "state = 2", "target state name"),
+        (
+            "state = Next",
+            "state = Next\n                assert true",
+            "end the step",
+        ),
+        (
+            "state Parent:",
+            "process:\n        assert true\n    state Parent:",
+            "either state",
+        ),
+        (
+            "state First:",
+            "on enter:\n            assert true\n        state First:",
+            "duplicate state hook",
+        ),
+        (
+            "state First:",
+            "var n: bool = true\n        state First:",
+            "contains actions",
+        ),
+    ] {
+        let es = errors(&valid.replace(change, replace));
+        assert!(es.iter().any(|m| m.contains(want)), "{es:?}");
+    }
+    assert!(!errors("pause when\n").is_empty());
+}

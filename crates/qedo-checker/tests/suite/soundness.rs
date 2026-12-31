@@ -1201,3 +1201,76 @@ expect \"later\": possible n == 3
             .contains("about one state")
     );
 }
+
+#[test]
+fn rendezvous_counts_for_both_participants() {
+    let src = "type M = Ping | Pong
+channel wire: M max 0 (sync)
+var got: bool = false
+actor A:
+    action Offer (unfair):
+        when not got
+        send Ping on wire
+actor B:
+    on Ping from wire:
+        got = true
+done when got
+expect \"both enabled\": always (got or (enabled A.Offer and enabled (B receives Ping)))
+expect \"both events\": always (not got or ((last step is A sends Ping) and (last step is B receives Ping)))
+expect \"fair receiver\": eventually got
+";
+    verdicts(
+        src,
+        &[
+            "both enabled",
+            "both events",
+            "fair receiver",
+            "no deadlock",
+        ],
+        &[],
+    );
+    verdicts(
+        &src.replace("actor B:", "actor B (may pause):"),
+        &[],
+        &["fair receiver"],
+    );
+}
+
+#[test]
+fn clock_waits_for_urgent_rendezvous() {
+    let src = "type M = Ping | Pong
+channel wire: M max 0 (sync)
+actor A:
+    timer t: 0..1
+    process:
+        start t for 1
+        then offer
+        send Ping on wire
+actor B:
+    var got: bool = false
+    urgent on Ping from wire:
+        got = true
+done when B.got
+expect \"clock\": always (not A.t expired or B.got)
+expect \"eventually ticks\": possible A.t expired
+";
+    verdicts(src, &["clock", "eventually ticks"], &[]);
+    verdicts(
+        &src.replace("urgent on", "on"),
+        &["eventually ticks"],
+        &["clock"],
+    );
+}
+
+#[test]
+fn gate_example_covers_the_synchronous_handler() {
+    let src = include_str!("../../../../examples/messaging/rendezvous.qed");
+    let report = &reports(src, None)[0];
+    assert!(report.all_hold());
+    assert_eq!(report.states, 6);
+    assert!(report
+        .fired
+        .iter()
+        .any(|(name, n)| name == "Gate.on Knock" && *n == 1));
+    assert!(qedo_checker::tla::export(&report.model, "Gate").is_err());
+}

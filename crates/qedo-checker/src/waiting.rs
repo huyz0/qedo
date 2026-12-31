@@ -335,6 +335,9 @@ impl Of<'_> {
                 };
                 let fifo = self.m.channels[chan.chan as usize].delivery == Delivery::Fifo;
                 let is = match q.first() {
+                    None if self.m.channels[chan.chan as usize].sync => {
+                        format!("no matching sender on {name}")
+                    }
                     None => format!("{name} is empty"),
                     Some(next) if fifo => {
                         let next = self.m.show(next);
@@ -357,6 +360,10 @@ impl Of<'_> {
                 chan, broadcast, ..
             } => {
                 let ch = &self.m.channels[chan.chan as usize];
+                if ch.sync {
+                    why.queue = Some(format!("no matching receiver on {}", ch.name));
+                    return why;
+                }
                 let slots = match broadcast {
                     true => ch.base as usize..(ch.base + ch.instances) as usize,
                     false => match self.queue(&env, chan, &mut frame) {

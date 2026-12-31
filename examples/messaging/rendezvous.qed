@@ -1,0 +1,35 @@
+model "A gate with a service queue"
+
+type Msg = Knock | Spare | Open
+channel bell: Msg max 0 (sync)
+channel work: Msg max 2
+var answered: bool = false
+
+actor Visitor:
+    process:
+        send Knock on bell
+        answered = true
+
+actor Gate:
+    defer Spare
+    timer close: 0..2
+    state Shut:
+        on Knock from bell:
+            send Spare on work
+            send Open on work
+            state = Opening
+    state Opening:
+        on enter:
+            start close for 2
+        urgent on Open from work:
+            state = Ready
+    state Ready:
+        on Spare from work:
+            when close expired
+
+pause when Gate.state == 2
+done when answered and work == []
+expect "one handshake": always (answered == (Gate.state != 1))
+expect "no waiting caller": always len(bell) == 0
+expect "service before time": always (Gate.state != 2 or Gate.close == 2)
+expect "queue drains": possible (answered and work == [])

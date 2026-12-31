@@ -135,7 +135,7 @@ impl<W: Write> Out<W> {
         let (tag, who) = match e {
             Event::Step { who, .. } => (0, who),
             Event::Send { who, .. } => (1, who),
-            Event::Receive { who, .. } => (2, who),
+            Event::Receive { who, receiver, .. } => (if receiver.is_some() { 3 } else { 2 }, who),
         };
         self.u8(tag)?;
         match who {
@@ -150,6 +150,14 @@ impl<W: Write> Out<W> {
             Event::Step { name, at, .. } => {
                 self.u32(*name)?;
                 self.u32(*at)
+            }
+            Event::Receive {
+                receiver: Some(r),
+                msg,
+                ..
+            } => {
+                self.u32(*r)?;
+                self.value(msg)
             }
             Event::Send { msg, .. } | Event::Receive { msg, .. } => self.value(msg),
         }
@@ -307,7 +315,8 @@ impl<R: Read> In<R> {
                 who,
                 msg: self.value()?,
             },
-            2 => Event::Receive {
+            2 | 3 => Event::Receive {
+                receiver: if tag == 3 { Some(self.u32()?) } else { None },
                 who,
                 msg: self.value()?,
             },
@@ -336,6 +345,12 @@ mod tests {
                 msg: msg.clone(),
             },
             Event::Receive {
+                receiver: Some(42),
+                who: None,
+                msg: Value::Bool(true),
+            },
+            Event::Receive {
+                receiver: None,
                 who: Some((0, 9)),
                 msg: Value::Int(5),
             },

@@ -355,7 +355,8 @@ impl Outline {
             .channel
             .as_ref()
             .map_or(String::new(), |c| format!(" from {}", sexpr(c)));
-        self.line(format!("on {}{from}:", sexpr(&h.event)));
+        let prefix = if h.urgent { "urgent " } else { "" };
+        self.line(format!("{prefix}on {}{from}:", sexpr(&h.event)));
         self.block(&h.body);
     }
 

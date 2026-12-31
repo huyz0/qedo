@@ -523,9 +523,20 @@ pub enum Event {
         msg: Value,
     },
     Receive {
+        /// The second fairness unit of a rendezvous.
+        receiver: Option<u32>,
         who: Option<(u32, u32)>,
         msg: Value,
     },
+}
+
+impl Event {
+    pub(crate) fn receiver(&self) -> Option<u32> {
+        match self {
+            Event::Receive { receiver, .. } => *receiver,
+            _ => None,
+        }
+    }
 }
 
 /// Who an event pattern is about.
