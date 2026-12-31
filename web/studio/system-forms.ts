@@ -203,7 +203,7 @@ export function systemForms({
   function channel(n?: Channel, point?: Point) {
     const { m } = source();
     const type = n?.type || m.channels[0]?.type || "Msg";
-    const flags = ["lossy", "reorder", "duplicate", "drop when full"];
+    const flags = ["lossy", "reorder", "duplicate", "drop when full", "sync"];
     const owners = [
       ...new Set([
         "Shared",
@@ -257,6 +257,10 @@ export function systemForms({
           ...flags.filter((f, i) => $(`flag${i}`).checked),
           ...(n?.options || []).filter((f) => !flags.includes(f)),
         ];
+        if (options.includes("sync") && options.length > 1) {
+          error("Choose sync alone for a rendezvous.");
+          return;
+        }
         const head =
           "channel " +
           name +

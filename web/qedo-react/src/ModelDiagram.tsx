@@ -62,7 +62,7 @@ function stepsOf(model: Model, owner: string | null): string[] {
 
 function channelText(c: Channel): string {
   const opts = [`max ${c.capacity}`];
-  if (c.delivery === "reorder") opts.push("reorder");
+  if (c.delivery !== "fifo") opts.push(c.delivery);
   if (c.lossy) opts.push("lossy");
   if (c.duplicate) opts.push("duplicate");
   if (c.per_actor !== null) opts.push(`per ${c.per_actor}`);

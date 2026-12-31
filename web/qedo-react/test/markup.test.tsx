@@ -17,6 +17,11 @@ import { fixture } from "./fixtures";
 const html = (el: React.ReactElement) => renderToStaticMarkup(el).replace(/></g, ">\n<");
 
 describe("markup", () => {
+  it("labels a synchronous channel", () => {
+    const m = structuredClone(fixture("request_reply").models[0]);
+    m.channels[0].delivery = "sync";
+    expect(html(<ModelDiagram model={m} />)).toContain("sync");
+  });
   it("results list", async () => {
     const m = fixture("request_reply").models[0];
     await expect(html(<ResultsList model={m} selected={0} onSelect={() => {}} />)).toMatchFileSnapshot("snapshots/results-list.html");

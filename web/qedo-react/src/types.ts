@@ -73,7 +73,7 @@ export interface Channel {
   /** One queue per instance: `net`, or `inbox[Node[1]]` … for `per`. */
   instances: string[];
   per_actor: string | null;
-  delivery: "fifo" | "reorder";
+  delivery: "fifo" | "reorder" | "sync";
   lossy: boolean;
   duplicate: boolean;
   /** Actor names; "" is a top-level action. */
