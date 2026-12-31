@@ -1,0 +1,17 @@
+Checking "Four lights on a ring"
+  ✓ "all on" holds; it is reached in 4 steps:
+    0. initial state: Light[1].lit = false, Light[2].lit = false, Light[3].lit = false, Light[4].lit = false
+    1. Light[1].TurnOn: Light[1].lit = true
+    2. Light[2].TurnOn: Light[2].lit = true
+    3. Light[3].TurnOn: Light[3].lit = true
+    4. Light[4].TurnOn: Light[4].lit = true
+  ✗ "one stays dark" fails after 4 steps:
+    0. initial state: Light[1].lit = false, Light[2].lit = false, Light[3].lit = false, Light[4].lit = false
+    1. Light[1].TurnOn: Light[1].lit = true
+    2. Light[2].TurnOn: Light[2].lit = true
+    3. Light[3].TurnOn: Light[3].lit = true
+    4. Light[4].TurnOn: Light[4].lit = true
+  ✓ no runtime errors
+  ✓ no deadlock
+6 reachable states, 19 steps, longest shortest path 4.
+Note: symmetry: the rotations of `Light` are interchangeable. The checker uses rotational symmetry for rings (`symmetry off` checks every state).

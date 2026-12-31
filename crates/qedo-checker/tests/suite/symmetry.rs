@@ -9,6 +9,7 @@ use qedo_checker::{render, Verdict};
 use std::collections::HashSet;
 use std::sync::Arc;
 
+const RING: &str = include_str!("../cases/ring_rotation.qed");
 const CASE: &str = include_str!("../cases/symmetry.qed");
 const NAMES: &str = include_str!("../cases/names_alike.qed");
 const LOCALS: &str = include_str!("../cases/locals_hidden.qed");
@@ -240,7 +241,7 @@ fn fired_counts_add_up() {
 
 #[test]
 fn verdicts_are_the_same_with_and_without_symmetry() {
-    for src in [CASE, READERS, LOCK, LOCALS, NAMES, PLACES] {
+    for src in [CASE, READERS, LOCK, LOCALS, NAMES, PLACES, RING] {
         let with = &qedo_checker::check(src).unwrap()[0];
         let off = Options {
             symmetry: Some(false),
@@ -306,7 +307,7 @@ fn traces_replay(src: &str, min_steps: usize) {
 
 #[test]
 fn reports_do_not_depend_on_the_number_of_workers() {
-    for src in [CASE, LOCK] {
+    for src in [CASE, LOCK, RING] {
         let one = render(&qedo_checker::check(src).unwrap()[0]);
         let four = Options {
             workers: 4,
@@ -1529,4 +1530,76 @@ fn the_note_says_what_is_alike() {
     let of = |n: u32| note(&format!("actor K count {n}:\n    var n: 0..1 = 0\n"));
     assert_eq!(of(6), format!("the copies of `K` {one} copy {end}"));
     assert_eq!(of(7), format!("the copies of `K` {one} copy {some}"));
+}
+
+#[test]
+fn ring_rotations_keep_adjacent_and_opposite_pairs_distinct() {
+    let mut m = model(RING);
+    let full = states(&m);
+    assert_eq!(full.len(), 16);
+    let sym = symmetry_of(&m).unwrap();
+    // Adjacent pairs form an orbit under rotations, but not under all swaps.
+    let adjacent: Vec<_> = (0..4)
+        .map(|i| {
+            let mut s = vec![Value::Bool(false); 4];
+            s[i] = Value::Bool(true);
+            s[(i + 1) % 4] = Value::Bool(true);
+            s
+        })
+        .collect();
+    assert!(detect(&m, &adjacent).symmetry.is_some());
+    assert!(detect(&m, &adjacent[..1]).symmetry.is_none());
+    for s in &full {
+        let expected = (0..4)
+            .map(|i| {
+                let mut rotated = s.clone();
+                rotated.rotate_left(i);
+                rotated
+            })
+            .min()
+            .unwrap();
+        assert_eq!(sym.canon(&m, s.clone()), expected);
+    }
+    m.symmetry = Some(Arc::new(sym));
+    assert_eq!(states(&m).len(), 6);
+    traces_replay(RING, 8);
+
+    // Six binary lights have 14 necklaces but only 13 if reflections
+    // are also identified. Reversing a directed ring is not a rotation.
+    let six = RING.replace("const N = 4", "const N = 6");
+    assert_eq!(qedo_checker::check(&six).unwrap()[0].states, 14);
+}
+
+#[test]
+fn a_ring_requires_the_exact_neighbor_and_no_other_distinguishing_use() {
+    for index in [
+        "me.id mod 3 + 1",
+        "me.id mod N + 2",
+        "me.id + 1",
+        "1 mod N + 1",
+        "Light[1].id mod N + 1",
+        "me.id mod N",
+    ] {
+        let src = RING.replace("me.id mod N + 1", index);
+        assert!(symmetry_of(&model(&src)).is_none(), "{index}");
+    }
+    for rule in ["always Light[1].lit", "eventually (all l in Light: l.lit)"] {
+        let src = format!("{RING}expect \"extra\": {rule}\n");
+        assert!(symmetry_of(&model(&src)).is_none(), "{rule}");
+    }
+}
+
+#[test]
+fn a_numeric_field_or_another_actor_is_not_a_ring_successor() {
+    let other_field = RING
+        .replace("var lit:", "var pos: 1..4 = 1\n    var lit:")
+        .replace("me.id", "me.pos");
+    let other_copy = RING.replace(
+        "when lit and Light[me.id",
+        "pick neighbor from Light\n        when lit and Light[neighbor.id",
+    );
+    let other_actor = "actor Light count 4:\n    var lit: bool = false\nactor Switch count 4:\n    var onoff: bool = false\n    action Flip:\n        when Light[me.id mod 4 + 1].lit\n        onoff = true\n";
+    for src in [other_field.as_str(), other_copy.as_str(), other_actor] {
+        assert!(symmetry_of(&model(src)).is_none(), "{src}");
+    }
 }
