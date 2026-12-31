@@ -268,8 +268,11 @@ Use `keys(m)`, `len(m)` and `k in m` to inspect a map. A direct lookup
 needs a known present key. For a variable key use
 `m[k] if k in m else 0` or `m[k] if k in keys(m) else 0` with an
 action-local map. The prover rejects an unguarded lookup that could
-miss. Binding a map-valued state variable to an object field and writing
-a map entry in place remain unsupported.
+miss. A total state map with a literal integer range of 1 to 32 keys
+and scalar values can bind to a nested record. For example, binding
+`m: map 1..2 to int` to `data` checks `data.k1` and `data.k2` independently.
+The prover checks that every entry stays unchanged. Partial state maps,
+native dictionary layouts and entry assignments remain unsupported.
 
 A model action can loop over a literal integer range or a set of literal
 integers or truth values. Each value runs once, in ascending order. For

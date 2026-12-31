@@ -82,9 +82,17 @@ pub fn plan(
     let spec = Spec::read(model, action)?;
     let mut bound = BTreeMap::new();
     for var in &spec.vars {
+        let (root, suffix) = var.name.split_once('.').unwrap_or((&var.name, ""));
         let path = fields
-            .get(&var.name)
+            .get(root)
             .ok_or_else(|| format!("unmapped state {}", var.name))?;
+        let nested;
+        let path = if suffix.is_empty() {
+            path
+        } else {
+            nested = format!("{path}.{suffix}");
+            &nested
+        };
         if let Some(known) = &program.fields {
             // The list can name a struct, or the fields inside it.
             let listed = |f: &String| f == path || path.starts_with(&format!("{f}."));

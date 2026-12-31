@@ -3,6 +3,8 @@
 Notable changes to Qedo, newest first. Versions follow [Semantic Versioning](https://semver.org); before 1.0, a minor version may change the language or the command line.
 
 ## Unreleased (0.0.1)
+Compiler-output proofs can read persistent finite maps stored in nested scalar fields.
+
 
 Studio checks independent sweep sizes on up to four browser workers and shows the worker count beside the check duration.
 
