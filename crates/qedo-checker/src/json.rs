@@ -763,6 +763,9 @@ fn check(w: &mut W, src: &str, lines: &LineIndex, m: &Model, roles: &[Role], r: 
     }
     w.key("incomplete");
     let mut why = Vec::new();
+    if r.limits.approximate {
+        why.push("approximate");
+    }
     if r.limits.depth {
         why.push("depth");
     }

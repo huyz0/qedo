@@ -649,3 +649,21 @@ fn a_matching_method_can_still_break_a_model_rule() {
         assert!(text.contains("COUNTEREXAMPLE invariant "), "{text}");
     }
 }
+
+#[test]
+fn a_method_may_choose_one_of_several_legal_amounts() {
+    let dir = Dir::new("choice");
+    dir.write(
+        "acc.qed",
+        &MODEL.replace("n -= 10", "pick amount from {5, 10}\n    n -= amount"),
+    );
+    run(&mut dir.prove(&["--flow", "right.json"]), 0);
+    dir.write(
+        "wrong.json",
+        &flow(r#"{"int": 9}"#, r#"{"op": "return", "value": true}"#),
+    );
+    let text = run(&mut dir.prove(&["--flow", "wrong.json"]), 1);
+    assert!(text.contains("COUNTEREXAMPLE update-2"), "{text}");
+    assert!(text.contains("actual_n"), "{text}");
+    assert!(!text.contains("expected_n"), "{text}");
+}

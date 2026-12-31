@@ -1,0 +1,16 @@
+Checking "Bitstate stops before a distant goal"
+  ✓ "early goal" holds; it is reached in 2 steps:
+    0. initial state: x = 0
+    1. Advance: x = 1
+    2. Advance: x = 2
+  ? "distant goal" could not be checked: not found in the part that was explored
+  ✗ "counter stays small" fails after 3 steps:
+    0. initial state: x = 0
+    1. Advance: x = 1
+    2. Advance: x = 2
+    3. Advance: x = 3
+  ✓ no runtime errors
+  ✓ no deadlock
+2,401 reachable states, 2,400 steps, longest shortest path 2400.
+Incomplete: approximate memory may skip states. A pass is not a proof.
+Note: Approximate memory can skip states during exploration. Use `memory exact` for a proof. Simulation ignores this setting.

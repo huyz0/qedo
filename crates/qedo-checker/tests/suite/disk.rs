@@ -77,6 +77,7 @@ expect \"z moves\": eventually z == 5
 #[test]
 fn a_resumed_run_reports_the_same() {
     resumes(GRID);
+    resumes(&format!("{GRID}check:\n    memory approximate\n"));
     // Without rules that follow steps, the steps are not stored.
     let (rules, _) = GRID.split_once("expect \"come back\"").unwrap();
     resumes(&format!(

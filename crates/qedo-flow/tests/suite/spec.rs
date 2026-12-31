@@ -304,9 +304,15 @@ fn unsupported_models_say_what_is_missing() {
             "out = n if lit else lit",
             "both sides of a condition need one type",
         ),
+        ("", "when (all i in {1, lit}: true)", "compares two types"),
+        (
+            "",
+            "when (some i in n: true)",
+            "proofs need literal sets or ranges",
+        ),
         ("", "when n in {1, lit}", "compares two types"),
         ("", "when later in {}", "proofs do not support later"),
-        ("", "when n in n", "proofs do not support the operator In"),
+        ("", "when n in n", "proofs need literal sets or ranges"),
         ("", "when n == lit", "compares two types"),
         ("", "when n", "expected a truth value"),
         ("", "out = lit + 1", "expected a whole number"),
@@ -326,14 +332,10 @@ fn unsupported_models_say_what_is_missing() {
         ("", "out[1] = 1", "the action assigns to part of a variable"),
         (
             "",
-            "pick x from 0..1\n    out = x",
+            "pick x from 0..1 weighted {0: 2}\n    out = x",
             "the action uses a statement proofs do not support",
         ),
-        (
-            "",
-            "when {n} subset of {4}",
-            "proofs do not support the operator Subset",
-        ),
+        ("", "when {n} subset of {lit}", "compares two types"),
     ] {
         assert_eq!(
             prove(&model(items, body), &NAMES, code),
@@ -379,7 +381,7 @@ fn properties_that_cannot_be_used_are_listed() {
     let items = "expect \"kept\": always n >= 0
 expect \"reach\": possible out == 1
 expect \"eventual\": n == 4 leads to out == 1
-expect \"foreign\": always {n} subset of {4}";
+expect \"foreign\": always {n} subset of {lit}";
     let spec = Spec::read(&model(items, "out = 1"), "go").unwrap();
     assert_eq!(spec.skipped, ["eventual", "foreign"]);
 }
@@ -462,7 +464,7 @@ fn never_restricts_initial_states_and_both_sides_of_a_step() {
         "wrong initial-domain at 0"
     );
     let skipped = Spec::read(
-        &model(r#"expect "set": never {out} subset of {0}"#, "out = 1"),
+        &model(r#"expect "set": never {out} subset of {lit}"#, "out = 1"),
         "go",
     )
     .unwrap();
@@ -481,4 +483,150 @@ fn membership_is_checked_in_guards_and_invariants() {
     let rule = r#"expect "allowed": always out in {0, 2}"#;
     assert_eq!(sets(rule, "out = 1", "r = let 1"), "wrong invariant at 0");
     assert_eq!(sets(rule, "out = 2", "r = let 2"), "proved");
+}
+
+#[test]
+fn bounded_quantifiers_respect_domains_and_scope() {
+    for (test, code) in [
+        ("some i, j in {0, n}: i < j", "r = gt a 0"),
+        ("all i, j in 0..n where i != j: i + j > 1", "r = eq a 0"),
+        ("all i in 1..n: i <= 4", "r = le a 4"),
+        ("some i in 2..n: i == 4", "r = ge a 4"),
+        ("some i in n..2: i < 2", "r = lt a 2"),
+        (
+            "all i in {2, n, 2} where i != 2: i > 4",
+            "c = eq a 2\n d = gt a 4\n r = or c d",
+        ),
+        (
+            "some b in {true, false} where b: b == lit",
+            "r = get bool self lit",
+        ),
+        ("all i in {}: false", "r = let 1"),
+        ("some i in {}: true", "r = let 0"),
+        ("all i in 0..n: some j in {0, n}: j == i", "r = le a 1"),
+        ("some i in {n}: twice(i) == 6", "r = eq a 3"),
+    ] {
+        assert_eq!(
+            sets("", &format!("out = 1 if ({test}) else 0"), code),
+            "proved",
+            "{test}"
+        );
+    }
+}
+
+#[test]
+fn quantified_rules_can_fail() {
+    let rule = r#"expect "small": always (all i in 0..out: i <= 3)"#;
+    assert_eq!(sets(rule, "out = 4", "r = let 4"), "wrong invariant at 0");
+    assert_eq!(sets(rule, "out = 3", "r = let 3"), "proved");
+}
+
+#[test]
+fn set_operations_compare_values_in_each_state() {
+    for (expr, code) in [
+        ("len({})", "r = let 0"),
+        ("len({n, n, n})", "r = let 1"),
+        ("len({n, 2} | {2, n})", "d = ne a 2\n r = add i32 d 1"),
+        ("len({n, 2} & {n, 3})", "r = let 1"),
+        ("len({len({1, 2}), n} & {2})", "r = let 1"),
+        ("len(1..n)", "r = let a"),
+        ("len(3..1)", "r = let 0"),
+        (
+            "1 if {n, 2} subset of 2..5 else 0",
+            "c = ge a 2\n d = le a 5\n r = and c d",
+        ),
+        (
+            "1 if {lit} subset of {true} else 0",
+            "r = get bool self lit",
+        ),
+        ("1 if {} subset of {} else 0", "r = let 1"),
+        ("1 if n in ({1, 3} | {4}) & {3, 5} else 0", "r = eq a 3"),
+        ("1 if (some i in {n} & (1..3): i > 2) else 0", "r = eq a 3"),
+    ] {
+        assert_eq!(sets("", &format!("out = {expr}"), code), "proved", "{expr}");
+    }
+}
+
+#[test]
+fn limits_on_counting_are_explicit() {
+    let count = |n| {
+        sets(
+            "",
+            &format!("out = len({{{}}})", vec!["n"; n].join(",")),
+            "r = let 1",
+        )
+    };
+    assert_eq!(count(64), "proved");
+    assert_eq!(count(65), "error: len supports at most 64 literal elements");
+    assert_eq!(
+        sets("", "out = len((1..3) | {2})", "r = let 3"),
+        "error: len needs literal sets when combining sets"
+    );
+}
+
+#[test]
+fn subset_binds_the_element_type_even_when_the_left_set_is_empty() {
+    for (set, sort) in [("{lit}", "Bool"), ("{n}", "Int")] {
+        let spec = Spec::read(&model("", &format!("when {{}} subset of {set}")), "go").unwrap();
+        let step = spec.step(&spec.state("pre_")).unwrap();
+        assert!(!step.guard.contains("(or false)"));
+        assert!(
+            step.guard.contains(&format!("(forall ((member {sort}))")),
+            "{}",
+            step.guard
+        );
+    }
+}
+
+#[test]
+fn a_pick_allows_any_one_consistent_result() {
+    let action = "pick x from 1..3\n    when x != 2\n    out = x";
+    for code in ["r = let 1", "r = let 3"] {
+        assert_eq!(sets("", action, code), "proved");
+    }
+    assert!(sets("", action, "r = let 2").starts_with("wrong update"));
+    assert!(sets("", action, "r = let 4").starts_with("wrong update"));
+    assert_eq!(
+        sets(r#"expect "small": always out < 3"#, action, "r = let 1"),
+        "wrong invariant at 0"
+    );
+    assert_eq!(
+        sets("", "pick x from {}\n    out = x", "r = let 0"),
+        "never enabled"
+    );
+    assert_eq!(
+        sets(
+            "",
+            "pick b from {true, false}\n    out = 1 if b else 0",
+            "r = let 0"
+        ),
+        "proved"
+    );
+    assert_eq!(
+        sets(
+            "",
+            "pick x from {1,2}\n    pick y from {x + 1}\n    out = x + y",
+            "r = let 5"
+        ),
+        "proved"
+    );
+    assert_eq!(
+        sets(
+            "",
+            "if n > SIZE:\n        pick x from {}\n        out = x\n    else:\n        out = 2",
+            "r = let 2"
+        ),
+        "proved"
+    );
+    assert_eq!(
+        guarded("pick x from 3..n\n    when x > 4", "c = lt a 5"),
+        "proved"
+    );
+}
+
+#[test]
+fn a_pick_cannot_choose_again_for_another_field() {
+    let text = model("", "pick x from {0,1}\n    n = x\n    out = x");
+    let code = "go(self:ref) other\n -\n put i32 self n 0\n put i32 self out 1\n return";
+    assert!(prove(&text, &NAMES, code).starts_with("wrong update"));
 }

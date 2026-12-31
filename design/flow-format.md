@@ -245,6 +245,27 @@ set literals. For example, `when n in {0, limit}` allows either endpoint.
 The tested value and all elements must be whole numbers or all must be
 truth values. Membership in `{}` is always false.
 
+Combine literal sets and ranges with union (`|`) and intersection (`&`).
+Use parentheses around a range, as in `{n} & (1..3)`. Compare sets with
+`subset of`. The prover can count a single range or a combination of
+literal sets with up to 64 entries in total. For example,
+`len({x} | {y})` is 1 when the two values agree and 2 otherwise.
+Counting a combination that includes a range is unsupported.
+
+Use `all` or `some` over an inclusive integer range or a set literal.
+For example, `some i, j in {0, n} where i < j: j - i > 1` considers each
+ordered pair. Bounds can depend on the current state. On an empty domain,
+`all` is true and `some` is false. The solver handles the quantifier directly
+and may return an inconclusive result.
+
+An unweighted `pick` can draw from a range, a literal set or a combination
+of them. A call is enabled if some sequence of choices satisfies all the
+guards. Every enabled choice must preserve the model rules. A method may
+implement any one of the allowed results, but the same choices must explain
+every field. For example, after `pick x from {0, 1}` and assignments of `x`
+to both fields, a result of 0 and 1 is a counterexample. The report shows
+the actual fields and omits the expected fields for actions with choices.
+
 For single-state conditions, `always P` and `never P` require `P` and `not P`
 respectively in the initial state and on both sides of a step.
 For `conserved balance + spent`, the prover compares the total before and

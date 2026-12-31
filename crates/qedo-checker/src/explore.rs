@@ -365,6 +365,7 @@ impl PropResult {
 /// Why a check did not cover the whole state space.
 #[derive(Clone, Debug, Default)]
 pub struct Limits {
+    pub approximate: bool,
     pub depth: bool,
     pub constraint: bool,
     /// Values that were not followed any further, by [`Beyond`].
@@ -384,7 +385,8 @@ impl Limits {
     }
 
     pub fn any(&self) -> bool {
-        self.depth
+        self.approximate
+            || self.depth
             || self.constraint
             || self.beyond.contains(&true)
             || self.max_states
@@ -1048,6 +1050,7 @@ pub fn par_map<T: Send>(
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Expand {
     Yes,
+    Bitstate,
     Depth,
     Constraint,
     Stopped,
@@ -1351,6 +1354,8 @@ struct Ctx<'a> {
     /// Resolve stored successors immediately during parallel BFS. Simulation
     /// needs their bytes even when the state already exists.
     lookup: bool,
+    /// First state number and bitstate hits for this batch.
+    hits: Option<(usize, &'a [bool])>,
     /// Note the share of each step, for a simulation.
     shares: bool,
     /// Out of time: only evaluate, do not expand.
@@ -1460,6 +1465,12 @@ fn expand_state(
     }
     if s.get(m.slots.len()).is_some_and(|past| *past == PAST) || !explored(m, s) {
         x.expand = Expand::Constraint;
+        return x;
+    }
+    // Evaluate state rules above even on a hit. Leave the state unexpanded,
+    // so a collision cannot create a deadlock, cycle or invented edge.
+    if cx.hits.is_some_and(|(base, hits)| hits[i as usize - base]) {
+        x.expand = Expand::Bitstate;
         return x;
     }
     debug_assert!(outs.is_empty());
@@ -1856,6 +1867,7 @@ impl<'m> Builder<'m> {
             layout: self.g.states.layout(),
             graph: &self.g,
             lookup: false,
+            hits: None,
             shares: false,
             stopped: AtomicBool::new(stopped),
             stop: None,
@@ -1900,7 +1912,7 @@ impl<'m> Builder<'m> {
         match x.expand {
             Expand::Depth => self.limits.depth = true,
             Expand::Constraint => self.limits.constraint = true,
-            Expand::Stopped | Expand::Yes => {}
+            Expand::Stopped | Expand::Bitstate | Expand::Yes => {}
         }
         if x.expand != Expand::Yes {
             return false;
@@ -2295,6 +2307,28 @@ impl<'m> Builder<'m> {
     }
 }
 
+/// A 64 KiB Bloom filter for expansion only. The graph retains exact
+/// identities and trace parents for every state actually reached.
+struct Bitstate(Vec<u64>);
+
+impl Bitstate {
+    fn new() -> Self {
+        Self(vec![0; 8192])
+    }
+
+    fn seen(&mut self, hash: u64) -> bool {
+        let mut hit = true;
+        for part in [hash, hash >> 32] {
+            let bit = part as usize % (self.0.len() * 64);
+            let word = &mut self.0[bit / 64];
+            let mask = 1u64 << (bit % 64);
+            hit &= *word & mask != 0;
+            *word |= mask;
+        }
+        hit
+    }
+}
+
 /// [`explore`] with options: threads, progress reports and a stop signal.
 /// States are numbered, and properties decided, exactly as with one thread:
 /// a watch that looks only at states is settled at the first state (by
@@ -2324,6 +2358,15 @@ pub fn explore_with(
     };
     #[cfg(not(unix))]
     let (mut b, mut i) = (Builder::new(m, init), 0usize);
+    b.limits.approximate = m.settings.approximate;
+    let mut filter = m.settings.approximate.then(Bitstate::new);
+    let mut hits = Vec::new();
+    // A resumed checkpoint has processed exactly this prefix in BFS order.
+    if let Some(bits) = &mut filter {
+        for id in 0..i {
+            bits.seen(crate::store::hash(b.g.states.view(id as u32)));
+        }
+    }
     let keep_steps = b.keep_steps || opts.all_steps;
     if opts.all_steps && b.plan.is_some() {
         b.plan = Some(Err("every step is kept to show the whole graph"));
@@ -2336,6 +2379,14 @@ pub fn explore_with(
         // Bound the high-water mark of the reusable expansion buffers.
         let batch_end = b.g.states.len().min(i + 2048 * workers);
         let mut cx = b.ctx(stopped);
+        // Assign hits in state order before dispatching parallel workers.
+        if let Some(bits) = &mut filter {
+            hits.clear();
+            hits.extend(
+                (i..batch_end).map(|id| bits.seen(crate::store::hash(b.g.states.view(id as u32)))),
+            );
+            cx.hits = Some((i, &hits));
+        }
         // Choosing steps asks whether they lead to states known already.
         cx.lookup = workers > 1 || cx.plan.is_some();
         cx.stop = opts.stop.as_ref();
@@ -3493,6 +3544,36 @@ mod engine_tests {
         2949826092126892291,
         5139283748462763858,
     ];
+
+    #[test]
+    fn bitstate_requires_both_bits_and_wraps_at_the_table_size() {
+        let mut bits = Bitstate::new();
+        assert_eq!(bits.0.len(), 8192);
+        assert!(!bits.seen((63 << 32) | 64));
+        assert!(!bits.seen((65 << 32) | 64));
+        assert!(!bits.seen((65 << 32) | 1));
+        assert!(bits.seen((1 << 32) | 63));
+        assert!(bits.seen((64 << 32) | (1 << 19) | 65));
+        assert!(!bits.seen(0));
+        assert!(bits.seen(0));
+    }
+
+    #[test]
+    fn bitstate_hits_are_frontiers_not_deadlocks_or_cycles() {
+        let m = model(include_str!("../tests/cases/bitstate.qed"));
+        let opts = Options {
+            all_steps: true,
+            ..Options::default()
+        };
+        let (ex, _) = explore_with(&m, initial_states(&m).unwrap(), &opts).unwrap();
+        assert!(ex.limits.approximate && ex.limits.any());
+        assert!(!ex.limits.depth && !ex.limits.max_states);
+        assert!(ex.deadlock.is_none());
+        let n = ex.graph.states.len();
+        assert!((4..100001).contains(&n));
+        assert_eq!(ex.graph.expanded.last(), Some(&false));
+        assert_eq!(ex.graph.steps, n - 1);
+    }
 
     #[test]
     fn limits_say_whether_anything_was_cut() {

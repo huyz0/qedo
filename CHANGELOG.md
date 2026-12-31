@@ -4,17 +4,21 @@ Notable changes to Qedo, newest first. Versions follow [Semantic Versioning](htt
 
 ## Unreleased (0.0.1)
 
-Induction and bounded search now respect urgent actions, handlers and process steps when deciding whether time can pass.
+Studio checks independent sweep sizes on up to four browser workers and shows the worker count beside the check duration.
 
 The explicit checker now supports synchronous message exchange, FIFO deferral, urgent steps, nested actor states and simulation breakpoints. See [the gate example](examples/messaging/rendezvous.qed).
 
 The first release: the parser, the checker, the `qedo` command, the language server, Qedo Studio, the drawing tools, and the libraries that check Java, Kotlin, Go, Rust and TypeScript code against a model.
+
+With `memory approximate`, the checker uses bitstate hashing to skip some expansions. It labels the result incomplete even if no states were skipped. The default remains `memory exact`.
 
 Use `strategy pct` with `engine simulate` to test different interleavings by changing the priorities of enabled actions. The Rust checker API now uses `Settings.strategy` in place of `Settings.coverage`.
 
 Studio shows an action table with transition counts, edits action statements as blocks and estimates possible global assignments. Replay links values to their last change and flags stale direct copies.
 
 Use `strategy coverage` with `engine simulate` to favor states the current run has yet to visit.
+
+Induction and bounded search now respect urgent actions, handlers and process steps when deciding whether time can pass.
 
 If you used the repository before this release, these names, results and rules changed.
 
@@ -147,6 +151,9 @@ If you used the repository before this release, these names, results and rules c
 - Studio opens models from public GitHub repositories, and links can point to one. For models with annotations it shows which method in the repository implements each action.
 - `npm start` in `web/studio` runs Studio on your own computer. It needs only Node.js, and works offline after the first start. It also opens private GitHub repositories, with the sign-in of `gh`, and Bitbucket Cloud repositories, with the sign-in of `twg`.
 - Generated tests and bindings work for actions with parameters, such as `action take(n: 1..2)`. Each step of a test carries its arguments, `--cover` and `--negative` use every set of them, and the adapter of `qedo bind` passes them to the method. The arguments used to be left out.
+- Compiler-output proofs now accept unweighted `pick` over scalar sets and ranges. Each accepted call must match a single legal combination of choices.
+- Compiler-output proofs support union, intersection and subset tests on literal sets and ranges. `len` counts a range or up to 64 literal entries, counting equal values once.
+- `qedo prove --flow` and `--lower` support `all` and `some` over ranges and literal sets, including filters and nested quantifiers.
 - `qedo prove --flow` and `--lower` support `in` and `not in` with set literals of whole numbers or truth values.
 - `qedo prove --flow` and `--lower` check single-state `never` conditions and `conserved` expressions over whole numbers and truth values. They used to list these rules as skipped.
 - `qedo prove`, `qedo instrument` and `qedo service` accept a model whose name is not one word, as `qedo bind` does.

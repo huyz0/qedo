@@ -1,3 +1,4 @@
+import { testSweep } from "./sweep-test.ts";
 import { testActions } from "./action-browser-test.ts";
 import { testDebugger } from "./debugger-test.ts";
 import { testRepositories } from "./github-test.ts";
@@ -247,6 +248,7 @@ try {
   await page.screenshot({ path: "dist/mobile.png" });
   await page.setViewportSize({ width: 1440, height: 900 });
   await testActions(page);
+  await testSweep(page);
   assert.deepEqual(pageErrors, [], "Uncaught Studio exceptions");
   console.log("Studio smoke tests passed");
 } finally {

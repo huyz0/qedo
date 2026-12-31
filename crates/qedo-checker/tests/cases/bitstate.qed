@@ -1,0 +1,13 @@
+model "Bitstate stops before a distant goal"
+var x: 0..100000 = 0
+
+action Advance:
+    when x < 100000
+    x += 1
+
+expect "early goal": possible x == 2
+expect "distant goal": possible x == 100000
+expect "counter stays small": always x < 3
+
+check:
+    memory approximate

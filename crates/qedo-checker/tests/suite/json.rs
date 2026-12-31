@@ -237,6 +237,19 @@ actor A:
 }
 
 #[test]
+fn approximate_checks_are_incomplete_even_without_collisions() {
+    let src = "var x: 0..1 = 0\naction Stay:\n    x = 0\ncheck:\n    memory approximate\n";
+    let text = doc(src);
+    assert!(text.contains(r#""incomplete":["approximate"]"#), "{text}");
+    let exact = doc(&src.replace("approximate", "exact"));
+    assert!(exact.contains(r#""incomplete":[]"#), "{exact}");
+    let other = doc(&src.replace("approximate", "other"));
+    assert!(other.contains("Unknown memory setting") && other.contains(r#""incomplete":[]"#));
+    let sim = doc(&format!("{src}    engine simulate\n    runs 1\n"));
+    assert!(sim.contains(r#""incomplete":["simulation"]"#), "{sim}");
+}
+
+#[test]
 fn what_was_not_followed() {
     let src = "var l: list of 0..1 = [0 for i in 1..1000]\nvar n: int = 8\n\
                action Longer:\n    l = append(l, 1)\naction More:\n    n = n + 1\n";
