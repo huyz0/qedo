@@ -1,3 +1,4 @@
+import { CheckPool } from "./check-pool.ts";
 import { lastChange, snapshots } from "./history.ts";
 import { actionRows, globalSpace } from "./actions.ts";
 import {
@@ -1107,7 +1108,7 @@ document.addEventListener(
 const workerUrl = URL.createObjectURL(
   new Blob([WORKER_SOURCE], { type: "text/javascript" }),
 );
-let worker: Worker | null,
+let worker: CheckPool | null,
   timeout: number,
   models: T.Model[] = [],
   model: T.Model | null,
@@ -1179,7 +1180,10 @@ function invalidate() {
 function finish(label: string, kind: string) {
   clearTimeout(timeout);
   if (!models.some((m) => m.check.explorer)) worker?.terminate();
-  $("duration").textContent = Math.round(performance.now() - started) + " ms";
+  $("duration").textContent =
+    Math.round(performance.now() - started) +
+    " ms" +
+    (worker && worker.width > 1 ? " · " + worker.width + " workers" : "");
   $("badge").className = $("status").className = kind;
   $("badge").textContent = label;
   $("status").innerHTML =
@@ -1276,82 +1280,86 @@ function validate({ layout }: { layout?: Resume } = {}) {
     $("results").textContent =
       space.toLocaleString() +
       " possible global assignments before reachability checks";
-  worker = createWorker();
-  worker.onerror = () => {
-    errors([{ message: "Checker stopped unexpectedly. Try a smaller model." }]);
-  };
-  const active = worker;
-  worker.onmessage = ({
-    data,
-  }: MessageEvent<T.CheckResult | import("./worker.ts").Projection>) => {
-    if (worker !== active) return;
-    if ("query" in data) return large?.receive(data);
-    if (data.errors?.length) {
-      errors(data.errors);
-      return;
-    }
-    models = data.models;
-    if (!models.length) {
-      errors([{ message: "No models found." }]);
-      return;
-    }
-    $("model").hidden = models.length < 2;
-    $("model").replaceChildren(
-      ...models.map(
-        (m, i) =>
-          new Option(
-            m.sweep.map((x) => x.name + "=" + value(x.value)).join(", ") ||
-              m.name,
-            String(i),
-          ),
-      ),
-    );
-    $("model").onchange = () => {
-      showModel(atIndex(models, Number($("model").value)));
-    };
-    const checks = models.map((m) => m.check);
-    if (
-      checks.some(
-        (c) => c.error || c.results.some((r) => r.verdict === "fails"),
+  const active = new CheckPool(
+    createWorker,
+    (data) => {
+      if (worker !== active) return;
+      if ("query" in data) return large?.receive(data);
+      if (data.errors?.length) {
+        errors(data.errors);
+        return;
+      }
+      models = data.models;
+      if (!models.length) {
+        errors([{ message: "No models found." }]);
+        return;
+      }
+      $("model").hidden = models.length < 2;
+      $("model").replaceChildren(
+        ...models.map(
+          (m, i) =>
+            new Option(
+              m.sweep.map((x) => x.name + "=" + value(x.value)).join(", ") ||
+                m.name,
+              String(i),
+            ),
+        ),
+      );
+      $("model").onchange = () => {
+        showModel(atIndex(models, Number($("model").value)));
+      };
+      const checks = models.map((m) => m.check);
+      if (
+        checks.some(
+          (c) => c.error || c.results.some((r) => r.verdict === "fails"),
+        )
       )
-    )
-      finish("Failed", "bad");
-    else if (
-      checks.some(
-        (c) =>
-          !c.all_hold ||
-          c.incomplete.length ||
-          c.results.some((r) => r.verdict === "unknown"),
+        finish("Failed", "bad");
+      else if (
+        checks.some(
+          (c) =>
+            !c.all_hold ||
+            c.incomplete.length ||
+            c.results.some((r) => r.verdict === "unknown"),
+        )
       )
-    )
-      finish("Incomplete", "warn");
-    else if (models.some((m) => m.warnings?.length)) finish("Warnings", "warn");
-    else finish("All passed", "ok");
-    showModel(
-      models[layout?.index ?? -1] ??
-        models.find((m) => !m.check.all_hold) ??
-        atIndex(models, 0),
-      layout,
-    );
-  };
-  const run = (message: string | { source: string; files: Files }) => {
+        finish("Incomplete", "warn");
+      else if (models.some((m) => m.warnings?.length))
+        finish("Warnings", "warn");
+      else finish("All passed", "ok");
+      showModel(
+        models[layout?.index ?? -1] ??
+          models.find((m) => !m.check.all_hold) ??
+          atIndex(models, 0),
+        layout,
+      );
+    },
+    () => {
+      if (worker === active)
+        errors([
+          { message: "Checker stopped unexpectedly. Try a smaller model." },
+        ]);
+    },
+  );
+  worker = active;
+  const run = (files: Files) => {
     timeout = window.setTimeout(() => {
       errors([
         { message: "Check exceeded 15 seconds. Reduce the model bounds." },
       ]);
     }, 15000);
-    active.postMessage(message);
+    active.run({ source, files });
   };
   const { source, origin } = current;
   if (origin) void sourceBindings.check(origin, source);
   if (!origin || !missing(source, [], []).length) {
-    run(source);
+    run({});
     return;
   }
   void modelFiles(origin, source).then((files) => {
     if (worker !== active) return;
     checkedFiles = files;
-    run({ source, files });
+    run(files);
   });
 }
 /** Reads the files that `use` and `refines` name from the repository. */
@@ -1386,7 +1394,7 @@ function setGrouping(key: string) {
     m.check.explorer && (!m.check.graph || key)
       ? explorer(
           m,
-          worker,
+          worker.owner(m),
           (changed) => {
             if (changed) {
               if (!layoutFor(m, key).positions.size) zoom = null;

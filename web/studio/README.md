@@ -24,6 +24,12 @@ For globals declared with Boolean or literal integer ranges, Studio multiplies t
 
 In replay, choose **Initial** or a step beside a variable or channel to see when its value last changed. Assigning the same value again leaves no visible change. A **Stale copy** warning marks a local copied directly from a global immediately before a named `then` when the two values differ at that suspension. Try step 3 of **Lost update**.
 
+### Multicore checking
+
+When `check:` varies a constant over several values, Studio automatically divides independent sizes among up to four Web Workers, limited by the browser’s reported hardware concurrency. The check duration shows the worker count when more than one participated. Sizes stay in declaration order, and the graph and replay follow the selected size.
+
+A single size runs on one worker. Sweeps with temporal logic rules also use one worker to preserve the shared budget for explaining fairness assumptions. If the browser refuses an extra worker, Studio discards partial results and retries on one worker within the same deadline. Editing the source cancels the whole check.
+
 A check stops after 15 seconds. For a larger model use [`qedo check`](../../skills/qedo/references/checking.md) on the command line.
 
 ## Debug a run

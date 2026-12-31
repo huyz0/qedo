@@ -3,7 +3,7 @@ use qedo_checker::{
     debug::{Debugger, Host},
     eval::{eval, Env},
     explore::{Graph, LoadFn, STUTTER},
-    ir::{Model, SlotInit},
+    ir::{Check, Model, SlotInit},
     json, report,
     value::Value,
     Report, Verdict,
@@ -155,6 +155,7 @@ struct Order {
 #[derive(Default)]
 #[cfg_attr(target_arch = "wasm32", wasm_bindgen)]
 pub struct Explorer {
+    pending: Vec<Model>,
     reports: Vec<Report>,
     graphs: Vec<Option<Graph>>,
     order: Option<Order>,
@@ -224,6 +225,15 @@ impl Explorer {
     /// Checks a model with the files given for it. Returns the results as
     /// JSON. Ends the debugger, because its results are gone.
     pub fn check(&mut self, src: &str) -> String {
+        if let Some(errors) = self.prepare(src) {
+            return errors;
+        }
+        self.run_part(0, 1).expect("serial check is always valid")
+    }
+
+    /// Compile once before choosing the number of workers. On failure return
+    /// the same diagnostic document as a serial check.
+    pub fn prepare(&mut self, src: &str) -> Option<String> {
         let files = self.files.take();
         *self = Self::default();
         let program = Program::new(src, files);
@@ -231,16 +241,47 @@ impl Explorer {
         let parsed = qedo_core::refine::parse(src, load.map(|load| &**load as _));
         self.checked = Some(program);
         if parsed.has_errors() {
-            return json::editor_errors(src, &parsed.diagnostics);
+            return Some(json::editor_errors(src, &parsed.diagnostics));
         }
-        let models = match qedo_checker::compile::compile(src, &parsed.model) {
+        self.pending = match qedo_checker::compile::compile(src, &parsed.model) {
             Ok(m) => m,
-            Err(e) => return json::editor_errors(src, &e),
+            Err(e) => return Some(json::editor_errors(src, &e)),
         };
+        None
+    }
+
+    /// Whole-run rules share the sweep's effort budget for determining which
+    /// fairness assumptions they rely on. Preserve that order and budget.
+    pub fn parallelism(&self) -> usize {
+        if self
+            .pending
+            .iter()
+            .flat_map(|m| &m.properties)
+            .flat_map(|p| &p.instances)
+            .any(|i| matches!(i.check, Check::Ltl(_)))
+        {
+            1
+        } else {
+            self.pending.len().max(1)
+        }
+    }
+
+    /// Worker k owns models k, k + width, ... and keeps their graphs in
+    /// local order. Drop the other compiled models before exploring.
+    pub fn run_part(&mut self, slot: usize, width: usize) -> Option<String> {
+        if slot >= width || width > self.parallelism() {
+            return None;
+        }
+        let src = &self.checked.as_ref()?.source;
+        let models: Vec<_> = std::mem::take(&mut self.pending)
+            .into_iter()
+            .skip(slot)
+            .step_by(width)
+            .collect();
         let mut left = report::EFFORT;
         let check = |m| report::run_interactive(m, &mut left);
         (self.reports, self.graphs) = models.into_iter().map(check).unzip();
-        json::editor_document(src, &self.reports)
+        Some(json::editor_document(src, &self.reports))
     }
 
     /// Begins to debug a model. The results of the last check are used if it
@@ -528,6 +569,35 @@ impl Explorer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn workers_match_the_serial_sweep_and_keep_local_graphs() {
+        let src = "const N = 1\nvar x: 0..N = 0\naction Up:\n    when x < N\n    x += 1\nexpect \"small\": always x < 2\ncheck:\n    N in 1..5";
+        let mut session = Explorer::new();
+        let serial: serde_json::Value = serde_json::from_str(&session.check(src)).unwrap();
+        for slot in 0..2 {
+            assert_eq!(session.prepare(src), None);
+            assert_eq!(session.parallelism(), 5);
+            assert_eq!(session.run_part(2, 2), None);
+            let part: serde_json::Value =
+                serde_json::from_str(&session.run_part(slot, 2).unwrap()).unwrap();
+            let expected: Vec<_> = serial["models"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .skip(slot)
+                .step_by(2)
+                .collect();
+            assert_eq!(part["models"], serde_json::json!(expected));
+            assert!(session.state(1, 3 + slot as u32).is_some());
+            assert!(session.state(1, 4 + slot as u32).is_none());
+        }
+        let temporal = src.replace("always x < 2", "eventually x == N");
+        assert_eq!(session.prepare(&temporal), None);
+        assert_eq!(session.parallelism(), 1);
+        assert_eq!(session.run_part(0, 2), None);
+        assert_eq!(session.run_part(0, 1).unwrap(), session.check(&temporal));
+    }
 
     /// Asks the debugger something. Returns its messages.
     fn ask(session: &mut Explorer, command: &str, arguments: serde_json::Value) -> String {
