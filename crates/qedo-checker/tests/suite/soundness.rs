@@ -1310,3 +1310,40 @@ expect \"wrong\": never B[1].got
     let stuck = src.replace("n: 2)", "n: 1)");
     verdicts(&stuck, &["wrong"], &["right", "no deadlock"]);
 }
+
+#[test]
+fn synchronous_send_blocks_before_its_continuation() {
+    let src = "type M = Ping | Pong
+channel wire: M max 0 (sync)
+var n: 0..3 = 0
+action Send:
+    when n == 0
+    n = 1
+    send Ping on wire
+    assert n == 2, \"the receiver has run\"
+    n = 3
+actor Receiver:
+    on Ping from wire:
+        when n == 1
+        n = 2
+done when n == 3
+expect \"atomic\": always (n == 0 or n == 3)
+expect \"finish\": possible n == 3
+";
+    verdicts(
+        src,
+        &["no runtime errors", "atomic", "finish", "no deadlock"],
+        &[],
+    );
+    let blocked = src.replace("on Ping", "on Pong");
+    verdicts(
+        &blocked,
+        &["no runtime errors", "atomic"],
+        &["no deadlock", "finish"],
+    );
+    verdicts(
+        &src.replace("n = 2\n", "fail \"receiver failed\"\n"),
+        &[],
+        &["no runtime errors"],
+    );
+}

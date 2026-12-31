@@ -726,7 +726,7 @@ A runner takes an adapter with three operations: `reset(initial state)`, `run(st
 
 These details were unspecified in the draft. See [the gate](../examples/messaging/rendezvous.qed) for a complete example.
 
-- A `sync` channel retains the required `max` syntax. Its visible queue is always empty. One sender and one matching handler or process receive form a step. The receiver sees the sender’s changes. Both count for fairness. A step supports one rendezvous, without broadcast or other options. In such models the checker rejects `enabled` inside steps.
+- A `sync` channel retains the required `max` syntax. Its visible queue is always empty. One sender and one matching handler or process receive form a step. The receiver sees changes before the send. After it finishes, the sender continues in the same atomic step. Both count for fairness. A step supports one rendezvous, without broadcast or other options. In such models the checker rejects `enabled` inside steps.
 - `defer` is local to an actor. A FIFO head stays eligible. The first message after a contiguous deferred prefix is also eligible. Skipping preserves the queue order.
 - Mark an action with `(urgent)`, a handler with `urgent on`, the first process position with `process (urgent)`, or a later position with `then label (urgent)`. Only ticks wait.
 

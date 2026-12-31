@@ -20,7 +20,7 @@ channel net2: Msg max 2 (lossy, reorder)     # options, comma-separated
 | `duplicate` | a step that copies any message |
 | `drop when full` | `send` on a full channel drops the message instead of waiting |
 
-Use `channel wire: Msg max 0 (sync)` for rendezvous. The maximum is syntactically required and no value is buffered. Each `send` waits for a matching handler or process receive. Both run in one step, sender first. Use one rendezvous per step, without `broadcast` or other channel options. In these models keep `enabled` in rules.
+Use `channel wire: Msg max 0 (sync)` for rendezvous. The maximum is syntactically required and no value is buffered. Each `send` waits for a matching handler or process receive. The receiver sees changes up to the send. The sender resumes after the receiver finishes, all in one step. Use one rendezvous per step, without `broadcast` or other channel options. In these models keep `enabled` in rules.
 
 ## Sending and receiving
 

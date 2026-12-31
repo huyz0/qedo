@@ -804,7 +804,7 @@ You have seen nearly everything that can be in a model. What is missing are the 
 
 ## Rendezvous, deferral and urgency {#rendezvous}
 
-Use `channel wire: Msg max 0 (sync)` to exchange a single message in one atomic step. A sender waits for a matching handler or process receive. The receiver sees the sender’s changes. There is no buffer. Use one exchange per step and no other channel options.
+Use `channel wire: Msg max 0 (sync)` to exchange a single message in one atomic step. A sender waits for a matching handler or process receive. The receiver sees changes before the send. After it finishes, the sender continues in the same atomic step. There is no buffer. Use one exchange per step and no other channel options.
 
 Inside an actor, `defer Noise` allows the first message after a run of Noise messages at the head of a FIFO queue to be taken. The Noise messages remain in order.
 
