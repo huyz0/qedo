@@ -257,14 +257,26 @@ pub fn prepare(
     ];
     for group in tokens.windows(4) {
         let range = group[0].span.start as usize..group[3].span.end as usize;
-        if &source[range.clone()] == r#"TLCGet("level")"# {
+        if group
+            .iter()
+            .map(|t| &source[t.span.range()])
+            .eq(["TLCGet", "(", r#""level""#, ")"])
+        {
             edits.push((range, "qedoTraceLevel".to_string()));
         }
     }
     let first = module.units.first()?.span.start as usize;
     edits.push((first..first, format!("VARIABLE qedoTraceLevel\n{blocks}")));
     let last = module.units.last()?.span.end as usize;
-    let new_spec=format!("\nqedoTraceSpec == ({} /\\ qedoTraceLevel = 1) /\\ [][({}) /\\ qedoTraceLevel' = qedoTraceLevel + 1 /\\ {}]_<<{}, qedoTraceLevel>>\n",text(init),text(action),constraint.text,text(sub));
+    let mut new_spec = format!("\nqedoTraceSpec == ({} /\\ qedoTraceLevel = 1) /\\ [][({}) /\\ qedoTraceLevel' = qedoTraceLevel + 1 /\\ {}]_<<{}, qedoTraceLevel>>\n",text(init),text(action),constraint.text,text(sub));
+    // Repeated states at different positions have different remaining events.
+    if let Some(view) = &mut config.view {
+        new_spec.push_str(&format!(
+            "qedoTraceView == <<{}, qedoTraceLevel>>\n",
+            view.text
+        ));
+        view.text = "qedoTraceView".into();
+    }
     edits.push((last..last, new_spec));
     let mut result = source.to_owned();
     edits.sort_by_key(|(range, _)| range.start);
