@@ -8,7 +8,7 @@ use qedo_core::ast::{
     Param, QuantKind as Q, Stmt, StmtKind, TypeExpr, TypeKind, UnaryOp as U, VarDecl,
 };
 use qedo_core::diagnostic::Severity;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -50,6 +50,7 @@ pub struct Step {
     /// The ranges and invariants the action must keep.
     pub valid: Vec<String>,
     pub(crate) picks: Vec<String>,
+    iterations_left: usize,
 }
 
 impl Step {
@@ -382,6 +383,7 @@ impl Spec {
             post: Terms::new(),
             valid: vec![],
             picks: vec![],
+            iterations_left: 32,
         };
         let mut locals = self.scope(state, true).locals;
         self.block(&self.body, "true", state, &mut post, &mut locals, &mut step)?;
@@ -420,6 +422,30 @@ impl Spec {
             };
             match &stmt.kind {
                 StmtKind::When(e) => step.guard = and(&step.guard, &implied(scope.truth(e)?)),
+                StmtKind::For {
+                    names,
+                    domain,
+                    body,
+                } => {
+                    let [name] = names.as_slice() else {
+                        return Err("proofs need one loop variable".into());
+                    };
+                    let values = loop_values(domain)?;
+                    // Charge nested loops and both symbolic branches to one
+                    // budget. Never prove a prefix of a longer action.
+                    step.iterations_left = step
+                        .iterations_left
+                        .checked_sub(values.len())
+                        .ok_or("proofs support 32 model loop iterations per action")?;
+                    for value in values {
+                        let mut inner = locals.clone();
+                        inner.push((name.name.clone(), value));
+                        self.block(body, when, previous, state, &mut inner, step)?;
+                        for term in state.values() {
+                            check_expansion(term)?;
+                        }
+                    }
+                }
                 StmtKind::Pick {
                     name,
                     domain,
@@ -510,6 +536,67 @@ impl Spec {
         }
         Ok(())
     }
+}
+
+// Repeated substitutions such as x = x + x can grow exponentially.
+fn check_expansion(term: &str) -> Result<(), String> {
+    if term.len() > 65536 {
+        return Err("the expanded loop expression is too large".into());
+    }
+    Ok(())
+}
+
+/// The checker visits set members once in value order. A domain depending
+/// on the state would need a symbolic ordering, so refuse it here.
+fn loop_values(domain: &Expr) -> Result<Vec<(Kind, String)>, String> {
+    fn integer(e: &Expr) -> Result<i128, String> {
+        match &e.kind {
+            E::Int(n) => Ok(i128::from(*n)),
+            E::Unary {
+                op: U::Neg,
+                operand,
+            } => Ok(-integer(operand)?),
+            _ => Err("proofs need literal integers in this loop".into()),
+        }
+    }
+    let numbers = match &domain.kind {
+        E::EmptyBraces => return Ok(vec![]),
+        E::Binary {
+            op: B::Range,
+            lhs,
+            rhs,
+        } => {
+            // One extra element lets the caller reject an oversized range.
+            (integer(lhs)?..=integer(rhs)?)
+                .take(33)
+                .collect::<BTreeSet<_>>()
+        }
+        E::Set(items) if matches!(items[0].kind, E::Bool(_)) => {
+            let mut values = BTreeSet::new();
+            for item in items {
+                let E::Bool(value) = item.kind else {
+                    return Err("proofs need literal truth values in this loop".into());
+                };
+                values.insert(value);
+            }
+            return Ok(values
+                .into_iter()
+                .map(|value| (Kind::Bool, value.to_string()))
+                .collect());
+        }
+        E::Set(items) => items.iter().map(integer).collect::<Result<_, _>>()?,
+        _ => return Err("proofs need a literal set or range for a loop".into()),
+    };
+    Ok(numbers
+        .into_iter()
+        .map(|value| (Kind::Int, number(value)))
+        .collect())
+}
+
+#[test]
+fn loop_expansion_boundary() {
+    assert!(check_expansion(&"x".repeat(65536)).is_ok());
+    assert!(check_expansion(&"x".repeat(65537)).is_err());
 }
 
 impl Slot {

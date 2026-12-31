@@ -668,3 +668,68 @@ fn was_reads_the_state_before_any_assignments() {
     let restore = "let saved = out\n    out = n\n    out = was (saved + n) - n";
     assert_eq!(sets("", restore, "r = get i32 self out"), "proved");
 }
+
+#[test]
+fn model_loops_follow_checker_order_and_keep_local_scope() {
+    for (domain, body, value) in [
+        ("{2,1,2}", "out = out * 10 + i", 12),
+        ("-1..1", "out = out * 10 + i", -99),
+        ("{true,false,true}", "out = out * 10 + (1 if i else 2)", 21),
+        ("{}", "out = 2", 0),
+        ("2..1", "out = 2", 0),
+        ("1..32", "out += 1", 32),
+        ("1..3", "let k = out + i\n        out = k", 6),
+        ("1..2", "for j in 1..2:\n            out += i * j", 9),
+    ] {
+        let body = format!("out = 0\n    for i in {domain}:\n        {body}");
+        assert_eq!(
+            sets("", &body, &format!("r = let {value}")),
+            "proved",
+            "{domain}"
+        );
+    }
+    assert_eq!(
+        guarded("for i in 1..3:\n        when n >= i", "c = lt a 3"),
+        "proved"
+    );
+    assert_eq!(
+        sets(
+            "",
+            "for i in 1..2:\n        out = i\n    out = was out",
+            "r = get i32 self out"
+        ),
+        "proved"
+    );
+    assert_eq!(
+        sets(
+            "",
+            "out = 0\n    for i in 1..2:\n        out += 51\n    out = 0",
+            "r = let 0"
+        ),
+        "wrong invariant at 0"
+    );
+}
+
+#[test]
+fn model_loops_never_silently_truncate() {
+    for (domain, why) in [
+        ("1..33", "32 model loop iterations"),
+        ("1..1000000000", "32 model loop iterations"),
+        ("1..n", "literal integers"),
+        ("{true,lit}", "literal truth values"),
+        ("{1,n}", "literal integers"),
+        ("n", "literal set or range"),
+    ] {
+        let result = sets(
+            "",
+            &format!("for i in {domain}:\n        out = 0"),
+            "r = let 0",
+        );
+        assert!(result.contains(why), "{result}");
+    }
+    let nested = "for i in 1..6:\n        for j in 1..5:\n            out = 0";
+    assert!(sets("", nested, "r = let 0").contains("32 model loop iterations"));
+    assert!(
+        sets("", "for i in 1..14:\n        out = out + out", "r = let 0").contains("too large")
+    );
+}
