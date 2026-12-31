@@ -1274,3 +1274,39 @@ fn gate_example_covers_the_synchronous_handler() {
         .any(|(name, n)| name == "Gate.on Knock" && *n == 1));
     assert!(qedo_checker::tla::export(&report.model, "Gate").is_err());
 }
+
+#[test]
+fn urgent_action_needs_a_complete_step() {
+    let src = "channel q: bool max 1
+actor A:
+    timer t: 0..1
+    process:
+        start t for 1
+    action Post (urgent):
+        when t != none
+        send true on q
+expect \"before tick\": always (not A.t expired or len(q) == 1)
+expect \"full queue permits tick\": possible A.t expired
+";
+    verdicts(src, &["before tick", "full queue permits tick"], &[]);
+    verdicts(&src.replace(" (urgent)", ""), &[], &["before tick"]);
+}
+
+#[test]
+fn per_copy_rendezvous_obeys_guards_and_reports_blocked_sends() {
+    let src = "type M = Data(n: 1..2) | Ping
+channel q per B: M max 1 (sync)
+action Post:
+    send Data(n: 2) on q[B[2]]
+actor B count 2:
+    var got: bool = false
+    on Data(n: k) from q[me]:
+        when k == me.id
+        got = true
+expect \"right\": possible B[2].got
+expect \"wrong\": never B[1].got
+";
+    verdicts(src, &["right", "wrong", "no deadlock"], &[]);
+    let stuck = src.replace("n: 2)", "n: 1)");
+    verdicts(&stuck, &["wrong"], &["right", "no deadlock"]);
+}

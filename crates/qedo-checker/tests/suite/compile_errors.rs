@@ -1135,3 +1135,17 @@ fn an_action_after_enabled_belongs_to_the_actor_named_there() {
     t.accepts(&rule("1"));
     t.rejects(&rule("1, 1"), "`P.Take` takes 1 value(s), not 2");
 }
+
+#[test]
+fn rendezvous_and_defer_diagnostics() {
+    let mut t = Expect::default();
+    t.rejects(
+        "channel wire per Node: Msg max 1 (sync)\naction Ring:\n    broadcast Ping on wire",
+        "a rendezvous needs one receiver, use `send`",
+    );
+    t.rejects(
+        "actor D:\n    defer Data(n: 0)",
+        "`defer` lists message names, like `defer Ping, Pong`",
+    );
+    t.rejects("channel wire: Msg max 0 (sync)\naction Ring:\n    send Ping on wire\naction Ask:\n    when enabled Ring", "in a model with rendezvous, use `enabled` only in properties");
+}

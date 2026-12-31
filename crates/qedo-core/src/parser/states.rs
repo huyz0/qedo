@@ -102,7 +102,7 @@ impl Parser<'_> {
         });
         self.block("state", |p| {
             if p.at_word("state") {
-                return p.read_state(states, path.clone(), next);
+                return p.nested(|p| p.read_state(states, path.clone(), next));
             }
             if p.at(T::On)
                 && (p.nth_is_word(1, "enter") || p.nth_is_word(1, "exit"))

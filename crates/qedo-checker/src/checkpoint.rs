@@ -490,7 +490,7 @@ mod tests {
             io::ErrorKind::InvalidData
         );
         let d = written(&|o| {
-            o.u8(3).unwrap();
+            o.u8(4).unwrap();
             o.bool(false).unwrap();
         });
         assert_eq!(
