@@ -384,17 +384,21 @@ struct Bounds<'a> {
     halts: Option<&'a RefCell<Halts>>,
 }
 
-impl Bounds<'_> {
+impl<'a> Bounds<'a> {
     fn new(m: &Model) -> Self {
+        Self::with_limits(m.settings.reach, None)
+    }
+
+    fn with_limits(reach: Reach, patience: Option<&'a Patience<'a>>) -> Self {
         Bounds {
             offer: None,
-            reach: m.settings.reach,
+            reach,
             depth: 0,
             program: None,
             args: &[],
             given: &[],
             only: None,
-            patience: None,
+            patience,
             halts: None,
         }
     }
@@ -611,11 +615,9 @@ pub(crate) fn can_step(
     let state = env.state.to_vec();
     let mut out = Vec::new();
     let bounds = Bounds {
-        reach: Reach::ALL,
         depth: env.depth.get() + 1,
         given,
-        patience: env.patience,
-        ..Bounds::new(m)
+        ..Bounds::with_limits(Reach::ALL, env.patience)
     };
     let env = &Env {
         m,
@@ -752,11 +754,7 @@ fn urgent_enabled(m: &Model, state: &[Value], bounds: Bounds) -> bool {
             m,
             state,
             u,
-            Bounds {
-                reach: Reach::ALL,
-                patience: bounds.patience,
-                ..Bounds::new(m)
-            },
+            Bounds::with_limits(Reach::ALL, bounds.patience),
             &mut steps,
         );
         steps.iter().any(|step| {
@@ -1009,7 +1007,8 @@ fn deliverable<'a>(
 ) -> impl Iterator<Item = usize> + 'a {
     let later = owner.and_then(|(a, _)| {
         let names = &m.actors[a as usize].deferred;
-        if delivery != Delivery::Fifo || names.is_empty() {
+        // Reordering already offers every distinct message.
+        if let Delivery::Reorder = delivery {
             return None;
         }
         q.iter()

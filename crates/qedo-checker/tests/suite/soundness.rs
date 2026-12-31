@@ -1061,20 +1061,23 @@ var sent: bool = false
 var got: 0..2 = 0
 actor A:
     process:
+        sent = false
+        then offer
         send Data(n: 2) on wire
         sent = true
 actor B:
     process:
         receive Data(n: v) from wire
         got = v
+expect \"ready\": possible enabled B.start
 expect \"atomic\": always (sent == (got == 2) and len(wire) == 0)
 expect \"finish\": possible got == 2
 ";
-    verdicts(src, &["atomic", "finish", "no deadlock"], &[]);
+    verdicts(src, &["ready", "atomic", "finish", "no deadlock"], &[]);
     verdicts(
         &src.replace("send Data(n: 2)", "send Noise"),
         &["atomic"],
-        &["no deadlock", "finish"],
+        &["ready", "no deadlock", "finish"],
     );
 }
 
