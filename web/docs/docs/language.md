@@ -183,7 +183,9 @@ Words such as `action` and `when` already mean something. [The list](language/mo
 
 [Group handlers by state and pause at a condition](language/modules.md#actor-states-and-simulation-breakpoints).
 
-## Exploration and simulation {#not-supported-yet}
+<span id="not-supported-yet"></span>
+
+## Exploration and simulation {#exploration-and-simulation}
 
 [Choose how Qedo explores states or simulates runs](language/modules.md#not-supported-yet).
 
