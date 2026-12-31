@@ -794,3 +794,15 @@ expect \"e\": always (last step is Next implies enabled Next(was told | {ana}))
         (0, format!("LEFT OUT a: {why}\nLEFT OUT b: {why}\n"))
     );
 }
+
+#[test]
+fn export_rejects_each_unsupported_scheduling_rule() {
+    for src in [
+        "channel q: bool max 1 (sync)\naction Post:\n    send true on q\n",
+        "type M = Ping | Pong\nchannel q: M max 2\nactor A:\n    defer Ping\n    on Pong from q:\n        send Ping on q\n",
+        "var x: bool = false\naction Set (urgent):\n    x = true\n",
+    ] {
+        let result = text(src, "Scheduling");
+        assert!(result.contains("TLA+ export does not yet support"), "{src}\n{result}");
+    }
+}
