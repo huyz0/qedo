@@ -151,7 +151,7 @@ pub enum Question {
     Field(Rc<str>, BTreeSet<Name>),
     /// Whether it is a record with only the fields of this kind, which all others have too. These
     /// fields are looked at first, since others may have more names there.
-    Fields(Vec<(Rc<str>, BTreeSet<Name>)>),
+    Fields(Vec<(Vec<Rc<str>>, BTreeSet<Name>)>),
 }
 
 impl Kinds {
@@ -482,22 +482,50 @@ impl Kinds {
                 return Some(Question::Field(name.clone(), own.as_ref().clone()));
             }
         }
-        let mut first = Vec::new();
+        let mut first = BTreeMap::new();
         for (name, of) in &all[at] {
-            let mut has_more = false;
             for fields in others() {
-                let other = fields.get(name)?;
-                if self.is_inside(*other, *of) {
-                    continue;
-                }
-                self.only_names(*other)?;
-                has_more = true;
-            }
-            if has_more {
-                first.push((name.clone(), self.only_names(*of)?.as_ref().clone()));
+                self.guards(*fields.get(name)?, *of, vec![name.clone()], &mut first)?;
             }
         }
-        Some(Question::Fields(first))
+        Some(Question::Fields(first.into_iter().collect()))
+    }
+
+    // Reconstructing a record to test its shape must be safe even when the
+    // other shape allows extra names in a nested record.
+    fn guards(
+        &self,
+        other: TypeId,
+        of: TypeId,
+        path: Vec<Rc<str>>,
+        tests: &mut BTreeMap<Vec<Rc<str>>, BTreeSet<Name>>,
+    ) -> Option<()> {
+        if self.is_inside(other, of) {
+            return Some(());
+        }
+        if self.only_names(other).is_some() {
+            tests.insert(path, self.only_names(of)?.as_ref().clone());
+            return Some(());
+        }
+        let fields = |id| {
+            let ty = self.get(id);
+            if !self.is_plain(id) {
+                return None;
+            }
+            let shapes = ty.function.as_ref()?.records()?;
+            (shapes.len() == 1).then(|| shapes.first_key_value().unwrap())
+        };
+        let (keys, a) = fields(other)?;
+        let (names, b) = fields(of)?;
+        if keys != names {
+            return None;
+        }
+        for ((x, y), name) in a.iter().zip(b.iter()).zip(keys.iter()) {
+            let mut child = path.clone();
+            child.push(name.clone());
+            self.guards(*x, *y, child, tests)?;
+        }
+        Some(())
     }
 
     /// The names, if there are some and nothing else.

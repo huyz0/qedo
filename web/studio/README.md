@@ -109,6 +109,7 @@ Choose **Open** and select the `.tla` files of a model together with its
 `.cfg` file, or drop them on the page. Studio writes the model for Qedo and
 opens it as a draft. The TLA+ files stay as they are.
 
+- For vector-clock trace replay, include the matching local `.ndjson` file.
 - If there are several modules or `.cfg` files, choose which ones to use.
 - If something is missing or cannot be imported, Studio shows the place in your
   file and says why.

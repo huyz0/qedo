@@ -167,12 +167,42 @@ The two checkers agree in most models. They differ in these cases:
 If a rule needs one certain value of `CHOOSE`, write a condition that only this
 value fits.
 
+## Special cases
+
+- If several modules share a file, Qedo looks for companion modules after
+  the root module. A separate file with the requested name takes precedence.
+- A definition of the form `A \cdot B` can compose two actions. The first
+  must give every variable one value from the old state, by assignment or
+  `UNCHANGED`. The second reads those values. Only the final state is visible.
+- `RandomElement(S)` uses a reproducible sample of a finite set. The call site
+  and its surrounding values affect the sample. Checking the generated model
+  covers that sample only. Use explicit choices to check every possibility.
+- For `IF "K" \in DOMAIN IOEnv THEN … ELSE …`, Qedo uses the fallback.
+  `TLCGet("config").mode` and `.worker` describe a single BFS worker.
+  These are import defaults. They do not control the Qedo checker.
+
+### Trace replay and external programs
+
+For a vector-clock replay like `EWD998ChanTrace`, keep the matching
+`.ndjson` file beside the root module. In Studio, select it along with
+the other local files. Qedo embeds the log in the model, orders the events
+by the sum of their clock entries, and uses file order for ties. This gives
+one causal order. A counter advances only when the action constraint matches
+the next event. The diameter postcondition becomes a `possible` goal for
+reaching the end of the log. A failed goal concerns the chosen order.
+
+`SmokeEWD998_SC` is a driver for other TLC runs. For this kind of driver,
+Qedo enumerates the inputs and the exit codes tested by the logging
+`CASE`, with one representative for `OTHER`. The generated model and
+import warning explain the abstraction. It runs no external program and
+writes no CSV. A successful check says nothing about the nested TLC runs.
+
 ## What Qedo cannot import
 
 - **Text.** Qedo has names, not text. `x = "red"` is fine. Text that is put
   together is not, such as `"a" \o "b"`, `ToString` and `ToJson`. Inside
   `Print`, `PrintT` and `Assert` it is fine.
-- **What is about a run of TLC**, such as `TLCGet`, `RandomElement` and
+- **What is about a run of TLC**, including other uses of `TLCGet` and
   `POSTCONDITION`.
 - **Sets without end** where all their values are needed. `x \in Nat` is fine
   as a condition. For `\E n \in Nat`, put a smaller set in its place in the
@@ -187,11 +217,19 @@ value fits.
   `A == INSTANCE Simple WITH n <- x` and `Can(v) == ENABLED (Next /\ v' = v)` in
   `Simple`, `A!Can(x)` can mean two things. Write the definition that you need
   without a parameter in `Simple`.
-- **Steps joined with `\cdot`.**
+- **General action composition**, including nondeterministic intermediate states.
 - **Real numbers**, and proofs. Qedo skips proofs in your files.
 
-We try the import with every model in the
-[TLA+ examples](https://github.com/tlaplus/Examples) that TLC checks completely.
-Of these 188, Qedo imports 177.
+## Checking the example corpus
+
+The CLI imports all 188 configurations marked `exhaustive search` in the
+[TLA+ examples at edebd2a](https://github.com/tlaplus/Examples/tree/edebd2a47f09eb49e8c5a2fe6ea02259bed252f2).
+This counts successful translations, including the special cases above.
+It does not compare verdicts. To repeat the check with a local checkout, run
+
+```sh
+cargo build -p qedo-checker --bin qedo
+python3 tools/check-tla-imports.py /path/to/Examples --qedo target/debug/qedo
+```
 
 To go the other way, see [Export to TLA+](tla-export.md).

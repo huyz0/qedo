@@ -170,6 +170,31 @@ impl<'a> Writer<'a> {
                 }
             }
         }
+        // Expanded fairness conditions have no free parameters. Give large
+        // state predicates their own definitions so each property stays small.
+        let mut predicates = Vec::new();
+        for formula in &mut assumed {
+            formula.codes(&mut predicates);
+        }
+        if predicates.iter().any(|code| code.is_longer(250)) || predicates.len() > 12 {
+            for code in predicates {
+                if !code.is_longer(25) {
+                    continue;
+                }
+                let id = self.defs.len();
+                let call = Rc::new(Node::Def(Callee::Def(id), Vec::new()));
+                self.defs.push(Def {
+                    name: "fair_condition".into(),
+                    params: vec![],
+                    body: Some(std::mem::replace(code, call)),
+                    found: self.find.kinds.bool(Plain::Any),
+                    same: None,
+                    is_value: false,
+                    is_inside: false,
+                    place: time.properties.first().map(|p| p.place),
+                });
+            }
+        }
         let mut all = Vec::new();
         for property in &time.properties {
             let mut env = around(property.place);

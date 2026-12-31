@@ -501,6 +501,7 @@ version = "0.0.1"
 dependencies = [
  "qedo-checker",
  "qedo-core",
+ "serde_json",
 ]
 
 [[package]]

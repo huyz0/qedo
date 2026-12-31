@@ -520,7 +520,9 @@ impl<'a> Writer<'a> {
                 let shape = shapes[0].clone();
                 let first = first.iter();
                 let mut tests: Vec<_> = first
-                    .map(|(name, names)| is_one_of(field(code.clone(), name), all(names)))
+                    .map(|(path, names)| {
+                        is_one_of(path.iter().fold(code.clone(), field), all(names))
+                    })
                     .collect();
                 let own = shape.names.iter().map(|name| field(code.clone(), name));
                 let own = Rc::new(Node::Record(shape.clone(), own.collect()));
@@ -541,6 +543,7 @@ impl<'a> Writer<'a> {
         write: impl FnMut(&mut Self, Written) -> Out<Written>,
     ) -> Out<Option<Written>> {
         let parts = self.find.kinds.records_to_ask(value.of);
+
         self.each_part(parts, value, found, others, at, env, write)
     }
 

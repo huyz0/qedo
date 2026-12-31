@@ -885,12 +885,12 @@ Next == x' = x
 INIT Init
 NEXT Next
 -----
-M.tla: error: Qedo cannot import `RandomElement`
- --> 5:14
-  |
-5 | Init == x = (RandomElement(1..2))
-  |              ^^^^^^^^^^^^^^^^^^^
-  = help: TLC takes other values in each run; write the whole set, so that Qedo checks each of its members
+model "M"
+
+var x: int = [sample for sample in 1..2][109 mod len(1..2)]
+
+check:
+    int in -2147483648..2147483647
 =====
 EXTENDS Integers, Sequences, FiniteSets, TLC
 Lazy(S) == 1 \in S

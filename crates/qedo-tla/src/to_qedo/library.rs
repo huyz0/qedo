@@ -281,7 +281,7 @@ impl<'a> Writer<'a> {
 
     pub fn not_yet(&self, name: &str, at: &Term, env: &Env) -> Box<Problem> {
         let help = match name {
-            "RandomElement" | "RandomSubset" | "RandomSetOfSubsets" | "TestRandomSetOfSubsets" => {
+            "RandomSubset" | "RandomSetOfSubsets" | "TestRandomSetOfSubsets" => {
                 "TLC takes other values in each run; write the whole set, so that Qedo checks each of \
                  its members"
             }
@@ -509,6 +509,63 @@ impl<'a> Writer<'a> {
             "PrintT" | "TLCSet" | "JsonSerialize" | "ndJsonSerialize" | "IOSerialize"
             | "CBORSerialize" | "CSVWrite" | "CSVWriteRecord" => return Ok(self.truth(truth(true))),
             "Print" => return self.value(args.remove(1), env),
+            "RandomElement" => {
+                let set = self.value(args.remove(0), env)?;
+                let of = self.find.kinds.member(set.of);
+                let name = self.locals.fresh("sample", &[&set.code]);
+                // Evaluate a reproducible sample for each call, including
+                // different iterations of a recursive graph generator.
+                let list = each(
+                    Group::List,
+                    None,
+                    local(&name),
+                    vec![over(&name, set.code.clone())],
+                );
+                let mut seed = int((term.span.start as i64 + 1) % 32749);
+                for (_, bound) in &env.names {
+                    let super::expr::Bound::Value(v) = bound else {
+                        continue;
+                    };
+                    let kind = self.find.kinds.get(v.of);
+                    let code = v.code.clone();
+                    let salt = if kind.set.is_some()
+                        && kind.function.is_none()
+                        && kind.names.is_empty()
+                        && kind.int == Plain::No
+                        && kind.bool == Plain::No
+                    {
+                        call("len", vec![code])
+                    } else if kind.int != Plain::No
+                        && kind.set.is_none()
+                        && kind.function.is_none()
+                        && kind.names.is_empty()
+                        && kind.bool == Plain::No
+                    {
+                        code
+                    } else if !kind.names.is_empty()
+                        && kind.names.len() <= 32
+                        && kind.int == Plain::No
+                        && kind.bool == Plain::No
+                        && kind.function.is_none()
+                        && kind.set.is_none()
+                    {
+                        kind.names.iter().enumerate().fold(int(0), |rest, (i, n)| {
+                            choice(
+                                row(Op::Equal, code.clone(), Rc::new(Node::Name(n.clone()))),
+                                int(i as i64),
+                                rest,
+                            )
+                        })
+                    } else {
+                        continue;
+                    };
+                    let sum = row(Op::Plus, seed, row(Op::Mod, salt, int(32749)));
+                    seed = row(Op::Mod, row(Op::Times, sum, int(16807)), int(32749));
+                }
+                let offset = row(Op::Mod, seed, call("len", vec![set.code]));
+                let code = index(list, offset);
+                return Ok(Written { code, of });
+            }
             "Assert" => {
                 let test = self.value(args.remove(0), env)?;
                 let test = match self.find.kinds.get(test.of).bool {

@@ -272,3 +272,137 @@ TransitiveClosure(R, S) ==
     ];
     assert_eq!(lines, expected);
 }
+
+#[test]
+fn composed_steps_have_one_visible_change() {
+    let model = r#"EXTENDS Naturals, TLC
+ASSUME TLCGet("-Dtlc2.tool.impl.Tool.cdot") = "true"
+VARIABLES x,y
+Init == x = 1 /\ y = 0
+Add(n) == x < 5 /\ x' = x + n /\ UNCHANGED y
+Double == LET t == x * 2 IN x' = t /\ y' = x
+Next == Add(2) \cdot Double
+Good == (x = 1 /\ y = 0) \/ (x = 6 /\ y = 3)"#;
+    let cfg = "INIT Init NEXT Next INVARIANT Good CHECK_DEADLOCK FALSE";
+    assert_eq!(states(&[("Bank", model)], cfg), 2);
+    let ambiguous = model.replace("x + n", "y' + n");
+    assert!(read(&[("Bank", &ambiguous)], cfg).is_err());
+}
+
+#[test]
+fn companion_modules_and_explicit_files() {
+    let bank = r#"EXTENDS A
+VARIABLE x
+Init == x = K
+Next == x' = K
+Good == x = 3
+====
+---- MODULE A ----
+EXTENDS B
+====
+---- MODULE B ----
+K == 3"#;
+    let cfg = "INIT Init NEXT Next INVARIANT Good";
+    assert_eq!(states(&[("Bank", bank)], cfg), 1);
+    let result = read(&[("Bank", bank), ("B", "K == 5")], cfg).unwrap();
+    assert!(!qedo_checker::check(&result.text).unwrap()[0].all_hold());
+}
+
+#[test]
+fn default_environment_and_search_settings() {
+    let bank = r#"EXTENDS TLC, IOUtils
+ASSUME TLCGet("config").worker = 1 /\ TLCGet("config").mode = "bfs"
+N == IF "K" \in DOMAIN IOEnv THEN IOEnv.K ELSE 3
+ASSUME N = 3"#;
+    let found = read(&[("Bank", bank)], "").unwrap();
+    assert!(found
+        .notes
+        .iter()
+        .any(|n| n.render().contains("empty environment")));
+    assert!(qedo_checker::check(&found.text).unwrap()[0].all_hold());
+}
+
+#[test]
+fn samples_are_repeatable_and_depend_on_the_call() {
+    let bank = r#"EXTENDS Naturals, TLC, FiniteSets
+F(i) == LET Pick == RandomElement(1..17) IN Pick
+S == {F(i): i \in 1..8}
+ASSUME S \subseteq 1..17 /\ Cardinality(S) > 1"#;
+    let found = read(&[("Bank", bank)], "").unwrap();
+    assert_eq!(found.text, read(&[("Bank", bank)], "").unwrap().text);
+    assert!(found.notes.iter().any(|n| n.render().contains("sample")));
+    assert!(
+        qedo_checker::check(&found.text).unwrap()[0].all_hold(),
+        "{}",
+        found.text
+    );
+}
+
+#[test]
+fn a_driver_enumerates_inputs_and_statuses_without_running_commands() {
+    let bank = r#"EXTENDS Naturals, TLC, IOUtils, CSV
+ASSUME \A i \in 1..3 : i = 3 \/
+    LET r == IOEnvExec([Trial |-> i, Count |-> RandomElement(2..3)], <<"no program">>)
+    IN /\ CASE r.exitValue = 0 -> PrintT("ok") [] OTHER -> PrintT(r)
+       /\ CSVWrite("status", <<r.exitValue>>, "unused.csv")"#;
+    let found = read(&[("Bank", bank)], "").unwrap();
+    assert!(found.text.contains("simulated exit codes"));
+    assert_eq!(states(&[("Bank", bank)], ""), 8);
+    let changed = bank.replace("PrintT(r)", "FALSE");
+    assert!(read(&[("Bank", &changed)], "").is_err());
+}
+
+#[test]
+fn a_trace_must_match_the_last_event_too() {
+    let source = r#"---- MODULE Bank ----
+EXTENDS Naturals, Sequences, TLC, Json, VectorClocks
+VARIABLE x
+Raw == ndJsonDeserialize("Bank.ndjson")
+Log == LET entries == SubSeq(Raw, 2, Len(Raw))
+       IN CausalOrder(entries, LAMBDA r: r.vc, LAMBDA r: r.node, LAMBDA v: DOMAIN v)
+Init == x = 0
+Next == x' = x + 1
+Spec == Init /\ [][Next]_x
+Guard == LET i == TLCGet("level") IN /\ i <= Len(Log)
+                                    /\ Log[i].number = x'
+Accepted == LET d == TLCGet("stats").diameter IN
+            IF d - 1 = Len(Log) THEN TRUE ELSE Print("bad", FALSE)
+===="#;
+    let config = || File {
+        name: "Bank.cfg".into(),
+        text: "SPECIFICATION Spec ACTION_CONSTRAINT Guard POSTCONDITION Accepted".into(),
+        as_written: None,
+    };
+    let replay = |data: &str| {
+        qedo_tla::import::import_with_data(
+            "Bank",
+            config(),
+            &|n| (n == "Bank").then(|| source.to_owned()),
+            &|n| (n == "Bank.ndjson").then(|| data.to_owned()),
+        )
+    };
+    let data = r#"{"N":1}
+{"vc":{"0":2},"node":0,"number":2}
+{"vc":{"0":1},"node":0,"number":1}"#;
+    let check = |data: &str| {
+        let model = replay(data).unwrap_or_else(|e| panic!("{}", e.problem.render()));
+        qedo_checker::check(&model.text).unwrap()[0].all_hold()
+    };
+    assert!(check(data));
+    assert!(!check(&data.replace("number\":2", "number\":7")));
+    assert!(replay("bad json").is_err());
+}
+
+#[test]
+fn a_nested_tag_distinguishes_record_domains() {
+    let bank = r#"VARIABLE x
+Init == x = [req |-> [op |-> "read"]]
+Next == IF "source" \in DOMAIN x
+        THEN x' = [req |-> [op |-> "write"]]
+        ELSE x' = [req |-> [op |-> "free"], source |-> 1]
+Good == ("source" \in DOMAIN x) <=> x.req.op = "free""#;
+    assert_eq!(
+        states(&[("Bank", bank)], "INIT Init NEXT Next INVARIANT Good"),
+        3
+    );
+}

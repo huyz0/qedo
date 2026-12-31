@@ -1156,6 +1156,23 @@ impl<'a> Copier<'a> {
         self.frames.last_mut().expect("the model is a frame")
     }
 
+    fn standard_args<'b>(&self, term: &'b Term, name: &str) -> Option<&'b [Term]> {
+        let TermKind::Use { def, args, .. } = &*term.kind else {
+            return None;
+        };
+        let flat = self.defs[def.at()].as_ref()?;
+        (matches!(flat.body, FlatBody::Standard(_)) && flat.name == name).then_some(args)
+    }
+
+    fn note(&mut self, span: Span, message: &str) {
+        let file = &self.modules.files[self.place.file.at()];
+        self.notes.push(Problem {
+            file: format!("{}.tla", file.name),
+            text: file.text.clone(),
+            diagnostic: Diagnostic::warning(span, message),
+        });
+    }
+
     fn copied(&mut self, term: &Term) -> Result<Term> {
         if self.depth == MAX_DEPTH {
             // The definitions of a `LET` are copied inside of the ones around it. Only a replacement
@@ -1185,7 +1202,19 @@ impl<'a> Copier<'a> {
                 }
                 TermKind::Field(_, name) => {
                     let base = done.pop().expect("a row has the base first");
-                    Term::new(TermKind::Field(base, name.clone()), part.span)
+                    if matches!(self.standard_args(&base,"TLCGet"),Some([arg]) if matches!(&*arg.kind,TermKind::String(s) if &**s=="config"))
+                        && matches!(&**name, "worker" | "mode")
+                    {
+                        self.note(part.span, "Qedo imports this model for a single BFS worker");
+                        let value = if &**name == "worker" {
+                            TermKind::Number("1".into())
+                        } else {
+                            TermKind::String("bfs".into())
+                        };
+                        Term::new(value, part.span)
+                    } else {
+                        Term::new(TermKind::Field(base, name.clone()), part.span)
+                    }
                 }
                 _ => self.other(part)?,
             };
@@ -1200,9 +1229,19 @@ impl<'a> Copier<'a> {
     }
 
     fn op(&mut self, op: &'static Op, operands: Vec<Term>, span: Span) -> Result<Term> {
-        if op.name == "\\cdot" {
-            let help = "write the two steps as one";
-            return self.problem(span, "Qedo cannot check `\\cdot`", help);
+        if op.name == "\\in"
+            && operands.len() == 2
+            && matches!(&*operands[0].kind, TermKind::String(_))
+        {
+            if let TermKind::Op(domain, args) = &*operands[1].kind {
+                if domain.name == "DOMAIN"
+                    && args.len() == 1
+                    && self.standard_args(&args[0], "IOEnv").is_some()
+                {
+                    self.note(span, "Qedo uses an empty environment for IOEnv");
+                    return Ok(Term::new(TermKind::Word("FALSE"), span));
+                }
+            }
         }
         if op.name == "ENABLED" && operands.is_empty() {
             let help = "write `LAMBDA A : ENABLED A`, or a definition with it";
@@ -1269,6 +1308,18 @@ impl<'a> Copier<'a> {
                 let modules = self.modules;
                 let takes = || params(modules, &node);
                 self.apply(stand, all, takes, term.span)
+            }
+            TermKind::If([test, yes, no]) => {
+                let condition = self.copied(test)?;
+                if matches!(&*condition.kind, TermKind::Word("FALSE"))
+                    && !matches!(&*test.kind, TermKind::Word("FALSE"))
+                {
+                    return self.copied(no);
+                }
+                Ok(Term::new(
+                    TermKind::If([condition, self.copied(yes)?, self.copied(no)?]),
+                    term.span,
+                ))
             }
             TermKind::Except { changes, .. } => {
                 let steps = changes.iter().map(|change| change.path.len());
@@ -1370,6 +1421,16 @@ impl<'a> Copier<'a> {
             args: first.chain(args.into_iter().skip(skip)).collect(),
         };
         let term = Term::new(kind, span);
+        if matches!(self.standard_args(&term,"TLCGet"),Some([arg]) if matches!(&*arg.kind,TermKind::String(s) if &**s=="-Dtlc2.tool.impl.Tool.cdot"))
+        {
+            return Ok(Term::new(TermKind::String("true".into()), span));
+        }
+        if self.standard_args(&term, "RandomElement").is_some() {
+            self.note(
+                span,
+                "RandomElement uses a reproducible sample. A check covers only the sampled values.",
+            );
+        }
         if locals.is_empty() {
             return Ok(term);
         }

@@ -1,7 +1,7 @@
 //! `qedo import --tla`: writes a TLA+ model as a model for Qedo.
 
 use super::{parse_args, usage};
-use qedo_tla::import::import;
+use qedo_tla::import::import_with_data;
 use qedo_tla::names::{File, Problem};
 use std::cell::RefCell;
 use std::fs;
@@ -85,7 +85,15 @@ pub(super) fn run(rest: &[String]) -> ExitCode {
         text.map_err(|why| unreadable.borrow_mut().get_or_insert(why).clone())
             .ok()
     };
-    let found = import(root, settings, &find);
+    // A module can only request its own sibling data file.
+    let data = |name: &str| {
+        let file = path.with_extension("ndjson");
+        if file.file_name()? != Path::new(name).file_name()? || file.is_symlink() {
+            return None;
+        }
+        read(&file).ok()
+    };
+    let found = import_with_data(root, settings, &find, &data);
     if let Some(why) = &*unreadable.borrow() {
         return fail(why);
     }
