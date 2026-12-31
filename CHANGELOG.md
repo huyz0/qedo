@@ -22,6 +22,8 @@ Studio shows an action table with transition counts, edits action statements as 
 
 Use `strategy coverage` with `engine simulate` to favor states the current run has yet to visit.
 
+Induction and bounded search now respect urgent actions, handlers and process steps when deciding whether time can pass.
+
 If you used the repository before this release, these names, results and rules changed.
 
 ### The name

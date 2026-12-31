@@ -558,6 +558,22 @@ pub fn symbols(cx: &Cx, path: &Path) -> Vec<(String, String)> {
         .collect()
 }
 
+/// A complete path can run for some copy and some choices. Bind them
+/// locally so they do not become free choices of the clock or deadlock query.
+pub(crate) fn enabled(cx: &Cx, path: &Path) -> R<String> {
+    let mut can = smt::and(&path.cond);
+    let whole = Question::about(vec![can.clone()]);
+    let totals = mentioned(&cx.totals, &whole);
+    for (name, sort) in symbols(cx, path) {
+        if totals.iter().any(|t| t.value.contains(&name)) {
+            let what = "a count or sum of any size that depends on the choice of a step";
+            return cx.stop(Span::default(), what);
+        }
+        can = crate::expr::exists(&name, &sort, &can);
+    }
+    Ok(can)
+}
+
 fn declarations(cx: &Cx) -> String {
     let mut out = String::from(
         "(declare-datatypes ((Opt 1)) ((par (T) ((none) (some (val T))))))\n\
@@ -1693,17 +1709,7 @@ fn translate(proof: &mut Proof, part: Part, known: &[&Rule], find: bool) -> R<Ve
             let ended = proof.sys.ended(&mut proof.cx, &now)?;
             parts.push(smt::not(&ended));
             for path in paths {
-                let mut can = smt::and(&path.cond);
-                let whole = Question::about(vec![can.clone()]);
-                let totals = mentioned(&proof.cx.totals, &whole);
-                for (name, sort) in symbols(&proof.cx, &path) {
-                    if totals.iter().any(|t| t.value.contains(&name)) {
-                        let what =
-                            "a count or sum of any size that depends on the choice of a step";
-                        return proof.cx.stop(Span::default(), what);
-                    }
-                    can = crate::expr::exists(&name, &sort, &can);
-                }
+                let can = enabled(&proof.cx, &path)?;
                 parts.push(smt::not(&can));
             }
             out.push(Question::about(parts));

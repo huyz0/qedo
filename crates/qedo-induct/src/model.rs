@@ -25,7 +25,7 @@ pub struct Actor<'a> {
     pub timers: Vec<&'a str>,
     pub defs: BTreeMap<&'a str, &'a DefDecl>,
     pub actions: Vec<&'a ActionDecl>,
-    pub process: Option<&'a [Stmt]>,
+    pub process: Option<(&'a [Stmt], bool)>,
     pub crash: bool,
     /// The variables a restart gives their initial value.
     pub restart: Option<Vec<&'a str>>,
@@ -344,7 +344,9 @@ impl<'a> Model<'a> {
                     actor.defs.insert(&d.name.name, d);
                 }
                 ActorItem::Action(a) => actor.actions.push(a),
-                ActorItem::Process { body, .. } => actor.process = Some(body),
+                ActorItem::Process {
+                    body, modifiers, ..
+                } => actor.process = Some((body, modifiers.iter().any(|m| m.text() == "urgent"))),
                 ActorItem::Timer { name, ty, span } => {
                     actor.timers.push(&name.name);
                     let none = Expr {

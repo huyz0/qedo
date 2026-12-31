@@ -43,6 +43,7 @@ pub struct Path {
     pub name: String,
     /// The actor and the symbol of the copy that takes the step.
     pub me: Option<(usize, String)>,
+    pub urgent: bool,
     pub cond: Vec<String>,
     pub state: State,
     /// Choices of the step, with their types and names in the model.
@@ -73,7 +74,7 @@ pub struct Check {
 #[derive(Default)]
 struct Labels<'a> {
     /// Index of each `then`, and its label.
-    thens: Vec<(usize, Option<&'a str>, Span)>,
+    thens: Vec<(usize, Option<&'a str>, Span, bool)>,
     /// Nothing has run yet in the current step.
     fresh: bool,
     /// Whether there has been a loop, which never ends.
@@ -125,6 +126,7 @@ struct Process<'a> {
     entry: usize,
     /// The positions where steps start, with their labels.
     steps: Vec<(usize, String)>,
+    urgent: HashSet<usize>,
 }
 
 fn canon(code: &[Op], mut at: usize) -> Option<usize> {
@@ -266,15 +268,20 @@ fn statement<'a>(cx: &Cx, s: &'a Stmt, code: &mut Vec<Op<'a>>, at: &mut Labels<'
             block(cx, body, code, at)?;
             // Each pass ends a step, unless the body already does.
             if !at.fresh {
-                at.thens.push((code.len(), None, s.span));
+                at.thens.push((code.len(), None, s.span, false));
                 code.push(Op::Then(0));
                 at.fresh = true;
             }
             code.push(Op::Jump(head));
         }
-        StmtKind::Then { label, .. } => {
+        StmtKind::Then { label, modifiers } => {
             let label = label.as_ref().map(|l| l.name.as_str());
-            at.thens.push((code.len(), label, s.span));
+            at.thens.push((
+                code.len(),
+                label,
+                s.span,
+                modifiers.iter().any(|m| m.text() == "urgent"),
+            ));
             code.push(Op::Then(0));
             at.fresh = true;
         }
@@ -305,7 +312,7 @@ fn process<'a>(cx: &Cx, body: &'a [Stmt], labels: &mut Vec<(String, usize)>) -> 
     };
     let mut label_of = HashMap::new();
     let mut shared = HashSet::new();
-    for (i, label, _) in &at.thens {
+    for (i, label, ..) in &at.thens {
         if let (Some(l), Some(next)) = (*label, canon(&code, i + 1)) {
             if *label_of.entry(next).or_insert(l) != l {
                 shared.insert(next);
@@ -313,7 +320,8 @@ fn process<'a>(cx: &Cx, body: &'a [Stmt], labels: &mut Vec<(String, usize)>) -> 
         }
     }
     let mut places: HashMap<(usize, Option<&str>), usize> = HashMap::new();
-    for (i, label, span) in at.thens {
+    let mut urgent = HashSet::new();
+    for (i, label, span, immediate) in at.thens {
         let code_at = canon(&code, i + 1).ok_or_else(|| forever(cx.m.line(span)))?;
         let to_start = code_at == entry && label.is_none_or(|l| l == "start");
         let next = match shared.contains(&code_at) && !to_start {
@@ -323,6 +331,9 @@ fn process<'a>(cx: &Cx, body: &'a [Stmt], labels: &mut Vec<(String, usize)>) -> 
             false => code_at,
         };
         code[i] = Op::Then(next);
+        if immediate {
+            urgent.insert(next);
+        }
         if let Some(label) = label {
             labels.push((label.into(), next));
         }
@@ -337,7 +348,12 @@ fn process<'a>(cx: &Cx, body: &'a [Stmt], labels: &mut Vec<(String, usize)>) -> 
             None => steps.push((next, name)),
         }
     }
-    Ok(Process { code, entry, steps })
+    Ok(Process {
+        code,
+        entry,
+        steps,
+        urgent,
+    })
 }
 
 impl Op<'_> {
@@ -373,7 +389,13 @@ impl<'a> System<'a> {
             }
             let mut labels = vec![];
             let process = match actor.process {
-                Some(body) => Some(process(cx, body, &mut labels)?),
+                Some((body, immediate)) => {
+                    let mut p = process(cx, body, &mut labels)?;
+                    if immediate {
+                        p.urgent.insert(p.entry);
+                    }
+                    Some(p)
+                }
                 None => None,
             };
             let mut table = std::collections::BTreeMap::<String, Vec<usize>>::new();
@@ -603,6 +625,7 @@ impl<'a> System<'a> {
         let start = |name: String| Path {
             name,
             me: None,
+            urgent: false,
             cond: vec![],
             state: state.clone(),
             picks: vec![],
@@ -641,6 +664,7 @@ impl<'a> System<'a> {
                 run.process = Some(position.clone());
                 for (at, label) in &p.steps {
                     let mut path = up(start(label));
+                    path.urgent = p.urgent.contains(at);
                     let now = smt::select(&state[&position], &me);
                     path.cond.push(smt::eq(&now, &at.to_string()));
                     for path in run.run(&p.code, *at, path, vec![], vec![])? {
@@ -905,7 +929,8 @@ enum Place {
 }
 
 impl<'a> Run<'_, 'a> {
-    fn action(&mut self, action: &'a qedo_core::ast::ActionDecl, path: Path) -> R<()> {
+    fn action(&mut self, action: &'a qedo_core::ast::ActionDecl, mut path: Path) -> R<()> {
+        path.urgent = action.modifiers.iter().any(|m| m.text() == "urgent");
         let mut code: Vec<Op> = action
             .params
             .iter()
@@ -923,7 +948,8 @@ impl<'a> Run<'_, 'a> {
         Ok(())
     }
 
-    fn handler(&mut self, h: &'a Handler, path: Path) -> R<()> {
+    fn handler(&mut self, h: &'a Handler, mut path: Path) -> R<()> {
+        path.urgent = h.urgent;
         let Some(channel) = &h.channel else {
             return self.cx.stop(h.span, "a handler without a channel");
         };
@@ -1447,6 +1473,12 @@ impl<'a> Run<'_, 'a> {
         }
         if !any.is_empty() {
             path.cond.push(smt::or(any));
+            for step in &self.done {
+                if step.urgent {
+                    path.cond
+                        .push(smt::not(&crate::query::enabled(self.cx, step)?));
+                }
+            }
             self.done.push(path);
         }
         Ok(())
