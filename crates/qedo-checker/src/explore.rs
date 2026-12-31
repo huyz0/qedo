@@ -2598,6 +2598,44 @@ struct RunStep {
     bufs: Bufs,
 }
 
+/// Probabilistic concurrency testing with two priority changes per run.
+/// Each unit (including each copy of an action) has its own priority.
+struct Pct {
+    priority: Vec<usize>,
+    changes: Vec<usize>,
+}
+
+impl Pct {
+    fn new(units: usize, depth: usize, rng: &mut Rng) -> Self {
+        // Sample up to two distinct boundaries between steps without
+        // allocating a table proportional to the depth (Floyd's algorithm).
+        let mut changes = Vec::new();
+        for end in depth.saturating_sub(2).max(1)..depth {
+            let point = 1 + rng.below(end);
+            changes.push(if changes.contains(&point) { end } else { point });
+        }
+        // Reserve the lowest priorities for demotions.
+        let mut priority: Vec<_> = (0..units).map(|i| i + changes.len()).collect();
+        for i in 1..units {
+            priority.swap(i, rng.below(i + 1));
+        }
+        Self { priority, changes }
+    }
+
+    fn select(&mut self, edges: &[Edge], step: usize) -> u32 {
+        let unit = edges
+            .iter()
+            .map(|e| e.unit)
+            .max_by_key(|&u| self.priority[u as usize])
+            .unwrap();
+        if let Some(i) = self.changes.iter().position(|&p| p == step) {
+            self.changes.swap_remove(i);
+            self.priority[unit as usize] = self.changes.len();
+        }
+        unit
+    }
+}
+
 /// Simulated run number `r`: from a random initial state, a random step at a
 /// time, until `max depth` steps, a state with no steps, or an error.
 fn walk(m: &Model, init: &[State], cx: &Ctx, seed: u64, r: usize, depth: usize) -> Vec<RunStep> {
@@ -2613,7 +2651,9 @@ fn walk(m: &Model, init: &[State], cx: &Ctx, seed: u64, r: usize, depth: usize) 
     // Keep guidance local so parallel runs are reproducible. Hash collisions
     // can only affect sampling, never graph identity or verdict checks.
     let mut visited = FxHashSet::default();
-    let mut fresh = Vec::new();
+    let mut pct =
+        (m.settings.strategy == Strategy::Pct).then(|| Pct::new(m.units.len(), depth, &mut rng));
+    let mut eligible = Vec::new();
     for d in 0..=depth {
         let mut bytes = Vec::new();
         let mut ends = Vec::new();
@@ -2631,24 +2671,27 @@ fn walk(m: &Model, init: &[State], cx: &Ctx, seed: u64, r: usize, depth: usize) 
             &mut Vec::new(),
         );
         let next = (!x.succs.is_empty() && x.error.is_none()).then(|| {
-            if m.settings.coverage {
+            eligible.clear();
+            if let Some(pct) = &mut pct {
+                let unit = pct.select(&bufs.succs[x.succs.clone()], d + 1);
+                eligible.extend(x.succs.clone().filter(|&i| bufs.succs[i].unit == unit));
+            } else if m.settings.strategy == Strategy::Coverage {
                 visited.insert(hash);
-                fresh.clear();
-                fresh.extend(
+                eligible.extend(
                     x.succs
                         .clone()
                         .filter(|&i| !visited.contains(&bufs.unresolved[i].hash)),
                 );
             }
-            let index = if fresh.is_empty() {
+            let index = if eligible.is_empty() {
                 x.succs.start + rng.weighted(&bufs.shares[x.succs.clone()])
             } else {
                 // Compact the weights in order, keeping even rounding fallback
                 // inside the eligible set. The merge no longer needs shares.
-                for (j, &i) in fresh.iter().enumerate() {
+                for (j, &i) in eligible.iter().enumerate() {
                     bufs.shares[j] = bufs.shares[i];
                 }
-                fresh[rng.weighted(&bufs.shares[..fresh.len()])]
+                eligible[rng.weighted(&bufs.shares[..eligible.len()])]
             };
             crate::store::decode(bufs.encoding(index), cx.layout)
         });
@@ -3882,6 +3925,78 @@ mod simulation_tests {
         for (v, n) in want {
             assert!(got[v].abs_diff(*n) < 130, "{src}: {got:?}");
         }
+    }
+
+    #[test]
+    fn pct_samples_distinct_boundaries_and_shuffles_priorities() {
+        let mut rng = Rng::new(42);
+        for (depth, count) in [(0, 0), (1, 0), (2, 1), (3, 2), (8, 2)] {
+            let mut schedules = std::collections::BTreeSet::new();
+            for _ in 0..4096 {
+                let mut pct = Pct::new(3, depth, &mut rng);
+                pct.changes.sort_unstable();
+                pct.changes.dedup();
+                assert_eq!(pct.changes.len(), count);
+                assert!(pct.changes.iter().all(|p| (1..depth).contains(p)));
+                schedules.insert((pct.priority.clone(), pct.changes));
+                pct.priority.sort_unstable();
+                assert_eq!(pct.priority, [count, count + 1, count + 2]);
+            }
+            // Six priority orders and, at depth eight, 7 choose 2 boundaries.
+            assert_eq!(schedules.len(), if depth == 8 { 126 } else { 6 });
+        }
+    }
+
+    #[test]
+    fn pct_demotes_only_the_unit_that_ran_at_a_change_point() {
+        let mut pct = Pct {
+            priority: vec![4, 3, 2],
+            changes: vec![4, 2],
+        };
+        let edges = [0, 1, 2].map(|unit| Edge { unit, to: 0, ev: 0 });
+        assert_eq!(pct.select(&edges, 1), 0);
+        assert_eq!(pct.select(&edges[1..], 2), 1);
+        assert_eq!(pct.priority, [4, 1, 2]);
+        assert_eq!(pct.select(&edges, 3), 0);
+        assert_eq!(pct.select(&edges, 4), 0);
+        assert_eq!(pct.priority, [0, 1, 2]);
+        assert_eq!(pct.select(&edges, 5), 2);
+        assert_eq!(pct.select(&edges[..2], 6), 1);
+    }
+
+    #[test]
+    fn pct_switches_twice_when_both_units_stay_enabled() {
+        let m = model(include_str!("../tests/cases/sim_pct.qed"));
+        let init = initial_states(&m).unwrap();
+        let starts: Vec<State> = init.iter().map(|s| State::from(s.as_slice())).collect();
+        let b = Builder::new(&m, init);
+        let mut cx = b.ctx(false);
+        cx.shares = true;
+        // Seed 42 ranks Left first and demotes after steps one and two.
+        // Taking the losing unit instead would preserve the switch count.
+        let first = walk(&m, &starts, &cx, 42, 0, 6);
+        let values: Vec<_> = first
+            .iter()
+            .map(|step| crate::store::decode(&step.bytes, cx.layout)[0].clone())
+            .collect();
+        assert_eq!(values, [0, 1, 2, 1, 1, 1, 1].map(Value::Int));
+
+        for r in 0..64 {
+            let run = walk(&m, &starts, &cx, 42, r, 6);
+            assert_eq!(run.len(), 7);
+            let switches = run[1..]
+                .windows(2)
+                .filter(|pair| pair[0].bytes != pair[1].bytes);
+            assert_eq!(switches.count(), 2);
+        }
+    }
+
+    #[test]
+    fn pct_weights_choices_within_the_winning_unit() {
+        about(
+            "var x: 0..3 = 0\naction One:\n    x = 3\naction Two:\n    pick v from {1, 2} weighted {1: 9, 2: 1}\n    x = v\ncheck:\n    strategy pct\n",
+            &[(1, 1800), (2, 200), (3, 2000)],
+        );
     }
 
     #[test]

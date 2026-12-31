@@ -745,10 +745,10 @@ pub fn render(r: &Report) -> String {
         let _ = writeln!(
             out,
             "Simulated {} (seed {}): {} and {} seen, up to {} steps deep.",
-            if m.settings.coverage {
-                plural(runs, "coverage-guided run", "coverage-guided runs")
-            } else {
-                plural(runs, "random run", "random runs")
+            match m.settings.strategy {
+                Strategy::Coverage => plural(runs, "coverage-guided run", "coverage-guided runs"),
+                Strategy::Pct => plural(runs, "PCT run", "PCT runs"),
+                Strategy::Random => plural(runs, "random run", "random runs"),
             },
             m.settings.seed,
             states(r.states),

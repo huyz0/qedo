@@ -11,7 +11,7 @@ Checking "Settings" (N = 1, Top = 2)
 Simulated 20 random runs (seed 1): 12 states and 18 steps seen, up to 5 steps deep.
 Incomplete: a simulation follows only some runs. Each failure shown is real; a pass is not a proof.
 Incomplete: exploration stopped at the `int` range. Results cover only the explored part; a pass is not a proof.
-Note: Unknown simulation strategy. Using `random`. Choose `random` or `coverage`.
+Note: Unknown simulation strategy. Using `random`. Choose `random`, `coverage` or `pct`.
 Note: Approximate memory is not implemented yet; states were stored exactly.
 Checking "Settings" (N = 1, Top = 3)
   ✓ "x small" holds
@@ -27,7 +27,7 @@ Checking "Settings" (N = 1, Top = 3)
 Simulated 20 random runs (seed 1): 14 states and 18 steps seen, up to 5 steps deep.
 Incomplete: a simulation follows only some runs. Each failure shown is real; a pass is not a proof.
 Incomplete: exploration stopped at `explore only where` and the `int` range. Results cover only the explored part; a pass is not a proof.
-Note: Unknown simulation strategy. Using `random`. Choose `random` or `coverage`.
+Note: Unknown simulation strategy. Using `random`. Choose `random`, `coverage` or `pct`.
 Note: Approximate memory is not implemented yet; states were stored exactly.
 Checking "Settings" (N = 2, Top = 2)
   ✓ "x small" holds
@@ -42,7 +42,7 @@ Checking "Settings" (N = 2, Top = 2)
 Simulated 20 random runs (seed 1): 13 states and 26 steps seen, up to 4 steps deep.
 Incomplete: a simulation follows only some runs. Each failure shown is real; a pass is not a proof.
 Incomplete: exploration stopped at the `int` range. Results cover only the explored part; a pass is not a proof.
-Note: Unknown simulation strategy. Using `random`. Choose `random` or `coverage`.
+Note: Unknown simulation strategy. Using `random`. Choose `random`, `coverage` or `pct`.
 Note: Approximate memory is not implemented yet; states were stored exactly.
 Checking "Settings" (N = 2, Top = 3)
   ✓ "x small" holds
@@ -58,5 +58,5 @@ Checking "Settings" (N = 2, Top = 3)
 Simulated 20 random runs (seed 1): 16 states and 26 steps seen, up to 5 steps deep.
 Incomplete: a simulation follows only some runs. Each failure shown is real; a pass is not a proof.
 Incomplete: exploration stopped at the `int` range. Results cover only the explored part; a pass is not a proof.
-Note: Unknown simulation strategy. Using `random`. Choose `random` or `coverage`.
+Note: Unknown simulation strategy. Using `random`. Choose `random`, `coverage` or `pct`.
 Note: Approximate memory is not implemented yet; states were stored exactly.
