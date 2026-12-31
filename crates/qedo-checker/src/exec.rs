@@ -630,7 +630,8 @@ pub(crate) fn can_step(
     // counts only if no other is possible, whatever comes first.
     let mut deep = None;
     for (u, unit) in m.units.iter().enumerate() {
-        if !m.asks_about(pat, given.len(), unit) || !whose(unit.owner) {
+        let joint = given.is_empty() && m.channels.iter().any(|c| c.sync);
+        if !joint && (!m.asks_about(pat, given.len(), unit) || !whose(unit.owner)) {
             continue;
         }
         // These steps may ask about others in turn, without any choice of theirs.
@@ -638,7 +639,7 @@ pub(crate) fn can_step(
             break;
         }
         if let (EventPat::Step { name, .. }, UnitKind::Process) = (pat, &unit.kind) {
-            if label(m, &state, unit) != Some(*name) {
+            if !joint && label(m, &state, unit) != Some(*name) {
                 continue;
             }
         }
@@ -706,6 +707,110 @@ fn bounded_steps(m: &Model, state: &[Value], u: usize, bounds: Bounds, out: &mut
 
 /// The steps of unit `u`, before the monitors see them.
 fn unit_steps(m: &Model, state: &[Value], u: usize, bounds: Bounds, out: &mut Vec<Step>) {
+    if !m.channels.iter().any(|c| c.sync) {
+        return raw_steps(m, state, u, bounds, out);
+    }
+    let mut offers = Vec::new();
+    raw_steps(m, state, u, bounds, &mut offers);
+    for offer in offers {
+        let Step::Next {
+            ref changes,
+            ref events,
+            progress,
+            share,
+            ..
+        } = offer
+        else {
+            out.push(offer);
+            continue;
+        };
+        let mut pending = changes.iter().filter(|(slot, _)| sync_slot(m, *slot));
+        let Some(&(slot, _)) = pending.next() else {
+            out.push(offer);
+            continue;
+        };
+        // The offer exists only in this private working copy. Commit both
+        // participants together before running monitors or checking rules.
+        let mut offered = state.to_vec();
+        for (s, v) in changes {
+            offered[*s as usize] = v.clone();
+        }
+        for (r, unit) in m.units.iter().enumerate() {
+            if r == u || bounds.ends() {
+                continue;
+            }
+            let Some(prog) = m.program(unit) else {
+                continue;
+            };
+            let reads_offer = |ins: &Ins| match &ins.i {
+                I::Receive { chan, .. } => {
+                    let c = &m.channels[chan.chan as usize];
+                    (c.base..c.base + c.instances).contains(&slot)
+                }
+                _ => false,
+            };
+            if !m.programs[prog as usize].code.iter().any(reads_offer) {
+                continue;
+            }
+            let mut replies = Vec::new();
+            raw_steps(
+                m,
+                &offered,
+                r,
+                Bounds {
+                    reach: bounds.reach,
+                    depth: bounds.depth,
+                    patience: bounds.patience,
+                    ..Bounds::new(m)
+                },
+                &mut replies,
+            );
+            for reply in replies {
+                let Step::Next {
+                    changes: received,
+                    events: other,
+                    progress: p,
+                    share: w,
+                    ..
+                } = reply
+                else {
+                    out.push(reply);
+                    continue;
+                };
+                if !received
+                    .iter()
+                    .any(|(s, v)| *s == slot && matches!(v,Value::List(q) if q.is_empty()))
+                {
+                    continue;
+                }
+                let mut joint = changes.clone();
+                joint.retain(|(s, _)| *s != slot);
+                for (s, v) in received {
+                    if s != slot {
+                        put(&mut joint, s as usize, v);
+                    }
+                }
+                let mut all = events.clone().into_vec();
+                all.extend(other.into_vec());
+                out.push(Step::Next {
+                    changes: joint,
+                    events: Events { own: None, all },
+                    progress: progress || p,
+                    share: share * w,
+                    past: false,
+                });
+            }
+        }
+    }
+}
+
+fn sync_slot(m: &Model, slot: u32) -> bool {
+    m.channels
+        .iter()
+        .any(|c| c.sync && (c.base..c.base + c.instances).contains(&slot))
+}
+
+fn raw_steps(m: &Model, state: &[Value], u: usize, bounds: Bounds, out: &mut Vec<Step>) {
     let unit = &m.units[u];
     if let Some((a, c)) = unit.owner {
         let actor = &m.actors[a as usize];
@@ -1980,7 +2085,24 @@ impl Run<'_> {
             let slot = self.chan_slot(st!(w), &mut w.frame, c, span)?;
             slot..slot + 1
         };
-        let is_full = |s: usize| matches!(&st!(w)[s], Value::List(q) if q.len() >= ch.capacity);
+        if ch.sync
+            && !w.changes.iter().any(|(s, _)| sync_slot(self.m, *s))
+            && self.m.channels.iter().filter(|c| c.sync).any(|c| {
+                (c.base..c.base + c.instances)
+                    .any(|s| matches!(&w.base[s as usize], Value::List(q) if !q.is_empty()))
+            })
+        {
+            // This branch of the prospective receiver is itself sending.
+            return Ok(false);
+        }
+        if ch.sync && w.changes.iter().any(|(s, _)| sync_slot(self.m, *s)) {
+            return Err(EvalError::new(
+                span,
+                "only one rendezvous is allowed in a step",
+            ));
+        }
+        let capacity = if ch.sync { 1 } else { ch.capacity };
+        let is_full = |s: usize| matches!(&st!(w)[s], Value::List(q) if q.len() >= capacity);
         if !ch.drop_when_full && slots.clone().any(is_full) {
             return Ok(false);
         }
@@ -1990,7 +2112,7 @@ impl Run<'_> {
         }
         for s in slots {
             if let Value::List(q) = w.slot_mut(s) {
-                if q.len() >= ch.capacity {
+                if q.len() >= capacity {
                     continue;
                 }
                 let q = Arc::make_mut(q);
@@ -2013,6 +2135,9 @@ impl Run<'_> {
         let slot = self.chan_slot(st!(w), &mut probe, c, span);
         pool::give(probe);
         let slot = slot?;
+        if ch.sync && w.changes.iter().any(|(s, _)| *s as usize == slot) {
+            return Ok(vec![]);
+        }
         let Value::List(q) = &st!(w)[slot] else {
             return Ok(vec![]);
         };

@@ -723,6 +723,7 @@ impl<'a> Compiler<'a> {
                         base: 0,
                         msg_ty: Ty::Bool,
                         delivery: Delivery::Fifo,
+                        sync: false,
                         lossy: false,
                         duplicate: false,
                         drop_when_full: false,
@@ -1104,6 +1105,22 @@ impl<'a> Compiler<'a> {
         self.start_values();
         self.compile_units();
         self.steps_read_no_queue();
+        if self.m.channels.iter().any(|c| c.sync) {
+            let mut asks = Vec::new();
+            for ins in self.m.programs.iter().flat_map(|p| &p.code) {
+                crate::visit::instruction(&ins.i, &mut |e, _| {
+                    if crate::explore::asks_enabled(&self.m.defs, e) {
+                        asks.push(e.span);
+                    }
+                });
+            }
+            for span in asks {
+                self.error(
+                    span,
+                    "in a model with rendezvous, use `enabled` only in properties",
+                );
+            }
+        }
         self.starts_read_above();
         self.compile_rest();
     }
@@ -1810,10 +1827,15 @@ impl<'a> Compiler<'a> {
                         ch.fair_loss = false;
                     }
                     "fifo" => ch.delivery = Delivery::Fifo,
-                    "sync" => self.error(
-                        m.span,
-                        "`sync` channels are not supported by the checker yet",
-                    ),
+                    "sync" => {
+                        ch.sync = true;
+                        if c.modifiers.len() != 1 {
+                            self.error(
+                                m.span,
+                                "`sync` cannot be combined with buffered channel options",
+                            );
+                        }
+                    }
                     other => self.error(m.span, format!("unknown channel option `{other}`")),
                 }
             }

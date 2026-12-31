@@ -1052,3 +1052,28 @@ fn a_list_cannot_fill_the_memory() {
         assert!(fits || found.contains(why), "{value}: {found}");
     }
 }
+
+#[test]
+fn rendezvous_has_no_intermediate_state() {
+    let src = "type M = Data(n: 1..2) | Noise
+channel wire: M max 0 (sync)
+var sent: bool = false
+var got: 0..2 = 0
+actor A:
+    process:
+        send Data(n: 2) on wire
+        sent = true
+actor B:
+    process:
+        receive Data(n: v) from wire
+        got = v
+expect \"atomic\": always (sent == (got == 2) and len(wire) == 0)
+expect \"finish\": possible got == 2
+";
+    verdicts(src, &["atomic", "finish", "no deadlock"], &[]);
+    verdicts(
+        &src.replace("send Data(n: 2)", "send Noise"),
+        &["atomic"],
+        &["no deadlock", "finish"],
+    );
+}

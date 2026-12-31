@@ -496,6 +496,7 @@ pub struct Channel {
     pub base: Slot,
     pub msg_ty: Ty,
     pub delivery: Delivery,
+    pub sync: bool,
     pub lossy: bool,
     pub duplicate: bool,
     pub drop_when_full: bool,

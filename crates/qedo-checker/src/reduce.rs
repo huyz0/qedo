@@ -342,6 +342,9 @@ impl Plan {
 
 /// Whether the model has only rules and settings that allow skipping.
 fn possible(m: &Model) -> Result<(), &'static str> {
+    if m.channels.iter().any(|c| c.sync) {
+        return Err("a rendezvous changes two units together");
+    }
     let s = &m.settings;
     if s.engine == Engine::Simulate {
         return Err("a simulation follows one order at a time");

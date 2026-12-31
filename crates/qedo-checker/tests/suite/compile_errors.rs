@@ -312,8 +312,8 @@ fn declarations() {
         "`per` needs an actor name, and `x` is not one",
     );
     t.rejects(
-        "channel c: Msg max 1 (sync)",
-        "`sync` channels are not supported by the checker yet",
+        "channel c: Msg max 1 (sync, lossy)",
+        "`sync` cannot be combined with buffered channel options",
     );
     t.rejects(
         "channel c: Msg max 1 (sideways)",

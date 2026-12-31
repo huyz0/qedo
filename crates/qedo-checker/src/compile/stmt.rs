@@ -476,7 +476,9 @@ impl Compiler<'_> {
                 let m = self.expr(cx, message);
                 if let Some(c) = self.chan_ref(cx, channel) {
                     let per = self.m.channels[c.chan as usize].per.is_some();
-                    if broadcast && (!per || c.index.is_some()) {
+                    if broadcast && self.m.channels[c.chan as usize].sync {
+                        self.error(channel.span, "a rendezvous needs one receiver, use `send`");
+                    } else if broadcast && (!per || c.index.is_some()) {
                         self.error(channel.span, "`broadcast` needs a channel with one queue per actor copy, without `[…]`");
                     } else if !broadcast && per && c.index.is_none() {
                         self.error(
