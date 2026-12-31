@@ -712,3 +712,12 @@ actor R:
     let why = waiting(&src.replace("(sync)", "")).join("\n");
     assert!(why.contains("wire is empty"), "{why}");
 }
+
+#[test]
+fn a_synchronous_sender_reports_the_missing_receiver() {
+    let why = waiting(
+        "channel wire: bool max 1 (sync)\nactor S:\n    process:\n        send true on wire\n",
+    )
+    .join("\n");
+    assert!(why.contains("no matching receiver on wire"), "{why}");
+}

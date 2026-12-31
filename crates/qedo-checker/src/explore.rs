@@ -4022,6 +4022,40 @@ mod simulation_tests {
         assert_eq!(shares, [1.5, 1.5, 0.5, 0.5]);
     }
 
+    #[test]
+    fn joint_steps_keep_receiver_weights_and_progress() {
+        let m = simulated(
+            "channel c: bool max 0 (sync)
+var x: 0..2 = 0
+actor Sender:
+    process:
+        send true on c
+actor Reader:
+    process (progress):
+        receive b from c
+        pick v from {1, 2} weighted {1: 3}
+        x = v
+",
+        );
+        let state = initial_states(&m).unwrap().remove(0);
+        let mut out = vec![];
+        for u in 0..m.units.len() {
+            crate::exec::steps(&m, &state, u, &Patience::new(&|| false), &mut out);
+        }
+        let weights: Vec<_> = out
+            .iter()
+            .map(|s| match s {
+                Step::Next {
+                    progress: true,
+                    share,
+                    ..
+                } => *share,
+                other => panic!("{other:?}"),
+            })
+            .collect();
+        assert_eq!(weights, [1.5, 0.5]);
+    }
+
     /// The shares of the steps of the first unit, after it took `n` steps.
     fn shares_after(n: usize, src: &str) -> Vec<f64> {
         let m = simulated(src);

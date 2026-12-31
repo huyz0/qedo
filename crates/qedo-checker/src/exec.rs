@@ -2093,17 +2093,15 @@ impl Run<'_> {
             if !self.m.programs[prog as usize].code.iter().any(reads) {
                 continue;
             }
-            let bounds = Bounds {
-                offer: Some(Offer {
-                    slot,
-                    message: &message,
-                    receiver: r as u32,
-                }),
-                reach: self.reach,
-                depth: self.depth,
-                patience: self.patience,
-                ..Bounds::new(self.m)
-            };
+            // The receiver inherits the caller's evaluation limits but starts
+            // its own program with fresh locals and argument choices.
+            let mut bounds = Bounds::with_limits(self.reach, self.patience);
+            bounds.depth = self.depth;
+            bounds.offer = Some(Offer {
+                slot,
+                message: &message,
+                receiver: r as u32,
+            });
             let mut replies = vec![];
             unit_steps(self.m, &state, r, bounds, &mut replies);
             for reply in replies {
