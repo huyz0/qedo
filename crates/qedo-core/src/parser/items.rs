@@ -435,7 +435,7 @@ impl<'a> Parser<'a> {
         };
         let modifiers = self.modifiers()?;
         let items = if self.eat(T::Colon) {
-            self.block("actor", Self::actor_item)?
+            self.stateful_body()?
         } else {
             self.end_line()?;
             Vec::new()
@@ -450,7 +450,7 @@ impl<'a> Parser<'a> {
         })
     }
 
-    fn actor_item(&mut self) -> PResult<ActorItem> {
+    pub(super) fn actor_item(&mut self) -> PResult<ActorItem> {
         self.annotations()?;
         let start = self.start();
         Ok(match self.kind() {

@@ -1134,3 +1134,33 @@ expect \"priority\": always (not A.ready or A.done or A.t == 1)
     verdicts(src, &["time can pass", "priority"], &[]);
     verdicts(&src.replace(" (urgent)", ""), &[], &["priority"]);
 }
+
+#[test]
+fn state_hooks_cross_only_the_exited_and_entered_paths() {
+    let src = "actor Gate:
+    var n: 0..4 = 0
+    state Closed:
+        action Open:
+            state = Active
+        on exit:
+            n = 1
+    state Active:
+        on enter:
+            n += 1
+        state Green:
+            on enter:
+                n += 1
+            action Finish:
+                state = Red
+            on exit:
+                n += 1
+        state Red:
+            action Remain:
+                when true
+expect \"entered\": possible Gate.n == 3
+expect \"finished\": possible Gate.n == 4
+expect \"atomic\": never (Gate.n == 1 or Gate.n == 2)
+";
+    verdicts(src,&["entered","finished","atomic","no runtime errors","no deadlock"],&[]);
+    assert!(super::compile_errors::first_error(&src.replace("state = Red","state = Blue")).contains("unknown target state"));
+}
