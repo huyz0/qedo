@@ -1242,10 +1242,16 @@ impl<'a> Compiler<'a> {
                                     );
                                 }
                             }
-                            (["memory"], Some("exact")) => {}
-                            (["memory"], _) => self.m.note(*span,
-                                "Approximate memory is not implemented yet; states were stored exactly.".into(),
-                            ),
+                            (["memory"], Some("approximate")) => {
+                                self.m.settings.approximate = true;
+                                self.m.note(*span, "Approximate memory can skip states during exploration. Use `memory exact` for a proof. Simulation ignores this setting.".into());
+                            }
+                            (["memory"], mode) => {
+                                self.m.settings.approximate = false;
+                                if mode != Some("exact") {
+                                    self.m.note(*span, "Unknown memory setting. Using `exact`. Choose `exact` or `approximate`.".into());
+                                }
+                            }
                             _ => self.error_help(
                                 *span,
                                 format!("unknown check setting `{}`", key.join(" ")),

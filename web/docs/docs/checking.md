@@ -683,9 +683,11 @@ This is only about variables with `var`, also those of actors. All else always c
 
 **Watch out:** states that count as the same must also behave the same. Qedo can’t check that. It prints a `Note` if a step or rule reads a variable and it can’t see that you keep all of it, as above: it reads `presses`, and you keep only odd or even. Here that is right, because nothing else about `presses` matters. If it were wrong, Qedo could miss a mistake, or report one that isn’t there. As with `ignore`, there is no `Note` for a variable that you leave out completely and that only its own next value depends on (unless a rule asks what is `enabled`). Qedo can miss an error in that value, and a `fair` line doesn’t count its changes.
 
-### Settings that do nothing yet {#no-effect}
+### Approximate memory {#no-effect}
 
-`memory` and `strategy` are accepted, but Qedo has only one kind of each. If you ask for another one, it says so:
+Use `memory approximate` to search part of a large model. Qedo marks two bits in a 64 KiB table for each state it reaches. If both bits are already set, Qedo checks the rules about that state and skips its next steps. Different states can set the same bits, so Qedo can miss a failure or a goal.
+
+Qedo still keeps reached states and their paths for traces. The table size does not limit total memory. Use `max states` to limit the number of stored states. Simulation ignores this setting.
 
 ```qedo
 var jar: 0..2 = 2
@@ -700,7 +702,7 @@ check:
 ```
 
 ```text
-Note: Approximate memory is not implemented yet; states were stored exactly.
+Incomplete: approximate memory may skip states. A pass is not a proof.
 ```
 
 ## Keeping the state space small {#keeping-the-state-space-small}

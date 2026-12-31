@@ -195,4 +195,4 @@ Some words are planned, but Qedo doesn’t know them yet, and gives an error if 
 | `state` blocks | group what an actor does by the state it is in   | a variable with [a few choices](types.md#enum), and `when` lines            |
 | `pause when`   | stop a simulation at a certain moment            | a rule such as `never jar == 1`. Qedo shows how it comes to that.           |
 
-The settings `memory approximate`, `engine explicit` and every `strategy` but `random` are accepted in [the check block](../checking.md#the-check-block), but do not change a check for now. Qedo prints a note.
+In [the check block](../checking.md#the-check-block), use `memory exact` (the default) or [`memory approximate`](../checking.md#no-effect) for exploration. Simulation supports `strategy random`, `strategy pct` and `strategy coverage`.

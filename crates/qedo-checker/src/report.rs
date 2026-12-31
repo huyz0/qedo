@@ -789,6 +789,12 @@ pub fn render(r: &Report) -> String {
     }
     if r.limits.any() {
         let mut why = Vec::new();
+        if r.limits.approximate {
+            let _ = writeln!(
+                out,
+                "Incomplete: approximate memory may skip states. A pass is not a proof."
+            );
+        }
         if r.limits.depth {
             why.push("the maximum depth");
         }

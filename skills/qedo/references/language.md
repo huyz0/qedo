@@ -195,7 +195,7 @@ Words such as `count`, `max`, `next`, `start`, `timer` and `group` have a meanin
 
 ## Not supported yet
 
-The specification describes more than the checker can run. The checker gives an error for `sync` channels, `defer`, `urgent`, `state` blocks and `pause when`. `memory approximate` and every `strategy` but `random` only add a note.
+The specification describes more than the checker can run. The checker gives an error for `sync` channels, `defer`, `urgent`, `state` blocks and `pause when`. `memory approximate` uses bitstate hashing during exploration and always marks the result incomplete. Simulations ignore this option and support `strategy random`, `strategy pct` and `strategy coverage`.
 
 ## Example
 

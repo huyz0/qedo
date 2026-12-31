@@ -713,6 +713,8 @@ pub struct Settings {
     /// Seed of the random choices when simulating.
     pub seed: u64,
     pub strategy: Strategy,
+    /// Use bitstate hashing to limit breadth-first expansion.
+    pub approximate: bool,
     /// Symmetry reduction (`symmetry auto`, the default) or not (`off`).
     pub symmetry: bool,
     /// Skip orders of steps that cannot matter (`skip orders on`).
@@ -767,6 +769,7 @@ impl Default for Settings {
             runs: 1000,
             seed: 1,
             strategy: Strategy::Random,
+            approximate: false,
             symmetry: true,
             skip_orders: false,
             all_but: None,

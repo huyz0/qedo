@@ -49,7 +49,7 @@ export function fixesFor(
           {
             engine: ["explore", "exhaustive `explore` engine was used"],
             strategy: ["random", "Unknown simulation strategy"],
-            memory: ["exact", "Approximate memory is not implemented"],
+            memory: ["exact", "Approximate memory can skip states"],
           } as const
         )[key],
         "recognized checker setting",
