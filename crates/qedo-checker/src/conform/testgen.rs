@@ -78,7 +78,7 @@ type Path = Vec<(u32, Option<Taken>)>;
 
 /// A step as tests name it: the copy that takes it, its name and which of its
 /// arguments.
-type StepKey = (Option<(u32, u32)>, String, usize);
+type StepKey = (Option<(u32, u32)>, String, usize, Option<String>);
 
 /// Generates tests covering the model.
 pub fn generate(m: &Model, cover: Cover, max: usize) -> Result<Generated, String> {
@@ -322,7 +322,12 @@ fn cover_steps(calls: &Calls, real: &Real) -> Vec<Run> {
     let (m, g) = (calls.m, calls.g);
     let key = |step: Taken| -> StepKey {
         let owner = m.units[step.unit as usize].owner;
-        (owner, step_name(m, g, step), step.args)
+        (
+            owner,
+            step_name(m, g, step),
+            step.args,
+            super::joint::receiver(m, &g.events[step.ev as usize].0).map(|r| r.text()),
+        )
     };
     // The shallowest place each step can happen.
     let mut first: FxHashMap<StepKey, (u32, u32, Taken)> = FxHashMap::default();
@@ -396,6 +401,9 @@ fn steps(calls: &Calls, real: &Real, run: &Run, hidden: &HashSet<usize>) -> Vec<
         };
         let u = step.unit as usize;
         let mut fields = action_fields(calls, u, step_name(m, g, step), step.args);
+        if let Some(receiver) = super::joint::receiver(m, &g.events[step.ev as usize].0) {
+            fields.push(("receiver".into(), receiver));
+        }
         fields.push(("state".into(), state));
         if open(&call(
             &real.m,
@@ -411,19 +419,7 @@ fn steps(calls: &Calls, real: &Real, run: &Run, hidden: &HashSet<usize>) -> Vec<
 }
 
 fn action_fields(calls: &Calls, u: usize, name: String, args: usize) -> Vec<(String, Json)> {
-    let m = calls.m;
-    let mut fields = vec![("step".into(), Json::Str(name))];
-    if let Some((a, c)) = m.units[u].owner {
-        let actor = &m.actors[a as usize];
-        fields.push(("actor".into(), Json::Str(actor.name.clone())));
-        if !actor.single {
-            let id = match &actor.keys {
-                Some(keys) => encode(m, &keys[c as usize]),
-                None => Json::Int(i64::from(c) + 1),
-            };
-            fields.push(("id".into(), id));
-        }
-    }
+    let mut fields = super::joint::participant(calls.m, u, name);
     if let Some(args) = calls.json(u, args) {
         fields.push(("args".into(), args));
     }

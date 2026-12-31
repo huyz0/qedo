@@ -334,22 +334,57 @@ impl<'a> Checker<'a> {
         // Every way the named step can happen from a matching state.
         let mut next = Vec::new();
         let mut error = None;
+        // A legacy log can identify either participant. A paired record
+        // always starts with the sender, and must match the entire peer.
+        let all;
+        let senders = if e.receiver.is_none() && self.m.channels.iter().any(|c| c.sync) {
+            all = (0..self.m.units.len() as u32).collect::<Vec<_>>();
+            &all
+        } else {
+            &t.units
+        };
         for &n in &layer {
             let state = self.nodes[n].state.clone();
-            for &u in &t.units {
+            for &u in senders {
                 for o in successors(self.m, &state, u as usize) {
                     match o {
                         Outcome::Next {
                             state: s, events, ..
                         } => {
-                            let named = t.label.is_none_or(|l| {
-                                events.iter().any(|ev| matches!(ev, crate::ir::Event::Step { name, .. } if *name == l))
-                            });
-                            if named {
+                            let label = |ev: &crate::ir::Event| match ev {
+                                crate::ir::Event::Step { name, .. } => Some(*name),
+                                _ => None,
+                            };
+                            let sender = t.units.contains(&u)
+                                && t.label
+                                    .is_none_or(|l| events.iter().find_map(label) == Some(l));
+                            let fits = match &e.receiver {
+                                Some(expected) => {
+                                    sender
+                                        && super::joint::receiver(self.m, &events).is_some_and(
+                                            |actual| super::joint::same(&actual, expected),
+                                        )
+                                }
+                                None if sender => true,
+                                None => {
+                                    events
+                                        .iter()
+                                        .filter_map(crate::ir::Event::receiver)
+                                        .any(|r| t.units.contains(&r))
+                                        && t.label.is_none_or(|l| {
+                                            events.iter().rev().find_map(label) == Some(l)
+                                        })
+                                }
+                            };
+                            if fits {
                                 next.push(self.push(s.into(), Some(n), Some(u), events));
                             }
                         }
-                        Outcome::Error(err) => error = error.or(Some(err.message)),
+                        Outcome::Error(err) => {
+                            if t.units.contains(&u) {
+                                error = error.or(Some(err.message));
+                            }
+                        }
                         Outcome::Beyond(_) => {}
                     }
                 }

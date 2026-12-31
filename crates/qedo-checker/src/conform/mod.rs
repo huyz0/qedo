@@ -8,6 +8,7 @@ pub mod contracts;
 pub mod events;
 mod host;
 pub mod instrument;
+mod joint;
 pub mod jsonv;
 #[cfg(any(not(target_family = "wasm"), feature = "sources"))]
 pub mod native;
