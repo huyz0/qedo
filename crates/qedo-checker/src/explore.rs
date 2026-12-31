@@ -3972,6 +3972,15 @@ mod simulation_tests {
         let b = Builder::new(&m, init);
         let mut cx = b.ctx(false);
         cx.shares = true;
+        // Seed 42 ranks Left first and demotes after steps one and two.
+        // Taking the losing unit instead would preserve the switch count.
+        let first = walk(&m, &starts, &cx, 42, 0, 6);
+        let values: Vec<_> = first
+            .iter()
+            .map(|step| crate::store::decode(&step.bytes, cx.layout)[0].clone())
+            .collect();
+        assert_eq!(values, [0, 1, 2, 1, 1, 1, 1].map(Value::Int));
+
         for r in 0..64 {
             let run = walk(&m, &starts, &cx, 42, r, 6);
             assert_eq!(run.len(), 7);
