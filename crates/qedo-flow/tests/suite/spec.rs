@@ -332,7 +332,7 @@ fn unsupported_models_say_what_is_missing() {
         ("", "out[1] = 1", "the action assigns to part of a variable"),
         (
             "",
-            "pick x from 0..1\n    out = x",
+            "pick x from 0..1 weighted {0: 2}\n    out = x",
             "the action uses a statement proofs do not support",
         ),
         ("", "when {n} subset of {lit}", "compares two types"),
@@ -576,4 +576,57 @@ fn subset_binds_the_element_type_even_when_the_left_set_is_empty() {
             step.guard
         );
     }
+}
+
+#[test]
+fn a_pick_allows_any_one_consistent_result() {
+    let action = "pick x from 1..3\n    when x != 2\n    out = x";
+    for code in ["r = let 1", "r = let 3"] {
+        assert_eq!(sets("", action, code), "proved");
+    }
+    assert!(sets("", action, "r = let 2").starts_with("wrong update"));
+    assert!(sets("", action, "r = let 4").starts_with("wrong update"));
+    assert_eq!(
+        sets(r#"expect "small": always out < 3"#, action, "r = let 1"),
+        "wrong invariant at 0"
+    );
+    assert_eq!(
+        sets("", "pick x from {}\n    out = x", "r = let 0"),
+        "never enabled"
+    );
+    assert_eq!(
+        sets(
+            "",
+            "pick b from {true, false}\n    out = 1 if b else 0",
+            "r = let 0"
+        ),
+        "proved"
+    );
+    assert_eq!(
+        sets(
+            "",
+            "pick x from {1,2}\n    pick y from {x + 1}\n    out = x + y",
+            "r = let 5"
+        ),
+        "proved"
+    );
+    assert_eq!(
+        sets(
+            "",
+            "if n > SIZE:\n        pick x from {}\n        out = x\n    else:\n        out = 2",
+            "r = let 2"
+        ),
+        "proved"
+    );
+    assert_eq!(
+        guarded("pick x from 3..n\n    when x > 4", "c = lt a 5"),
+        "proved"
+    );
+}
+
+#[test]
+fn a_pick_cannot_choose_again_for_another_field() {
+    let text = model("", "pick x from {0,1}\n    n = x\n    out = x");
+    let code = "go(self:ref) other\n -\n put i32 self n 0\n put i32 self out 1\n return";
+    assert!(prove(&text, &NAMES, code).starts_with("wrong update"));
 }

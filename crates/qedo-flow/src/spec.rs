@@ -48,6 +48,19 @@ pub struct Step {
     pub post: Terms,
     /// The ranges and invariants the action must keep.
     pub valid: Vec<String>,
+    pub(crate) picks: Vec<String>,
+}
+
+impl Step {
+    /// All fields, guards and the predicate refer to one joint choice.
+    pub(crate) fn possible(&self, predicate: &str) -> String {
+        let condition = and(&self.guard, predicate);
+        if self.picks.is_empty() {
+            condition
+        } else {
+            format!("(exists ({}) {condition})", self.picks.join(" "))
+        }
+    }
 }
 
 enum Domain {
@@ -329,18 +342,15 @@ impl Spec {
 
     pub fn step(&self, state: &Terms) -> Result<Step, String> {
         let mut post = state.clone();
-        let mut guard = "true".to_owned();
-        let mut valid = vec![];
+        let mut step = Step {
+            guard: "true".into(),
+            post: Terms::new(),
+            valid: vec![],
+            picks: vec![],
+        };
         let mut locals = self.scope(state, true).locals;
-        self.block(
-            &self.body,
-            "true",
-            &mut post,
-            &mut locals,
-            &mut guard,
-            &mut valid,
-        )?;
-        valid.extend(self.valid(&post)?);
+        self.block(&self.body, "true", &mut post, &mut locals, &mut step)?;
+        step.valid.extend(self.valid(&post)?);
         // Conservation relates the endpoints of the atomic action. It imposes
         // no assumption about the value in an arbitrary starting state.
         let mut before = self.scope(state, false);
@@ -348,9 +358,10 @@ impl Spec {
         for expr in &self.conserved {
             let (_, old) = before.term(expr)?;
             let (_, new) = after.term(expr)?;
-            valid.push(format!("(= {old} {new})"));
+            step.valid.push(format!("(= {old} {new})"));
         }
-        Ok(Step { guard, post, valid })
+        step.post = post;
+        Ok(step)
     }
 
     fn block(
@@ -359,8 +370,7 @@ impl Spec {
         when: &str,
         state: &mut Terms,
         locals: &mut Vec<(String, (Kind, String))>,
-        guard: &mut String,
-        valid: &mut Vec<String>,
+        step: &mut Step,
     ) -> Result<(), String> {
         let implied = |term: String| format!("(=> {when} {term})");
         for stmt in body {
@@ -371,7 +381,26 @@ impl Spec {
                 depth: 0,
             };
             match &stmt.kind {
-                StmtKind::When(e) => *guard = and(guard, &implied(scope.truth(e)?)),
+                StmtKind::When(e) => step.guard = and(&step.guard, &implied(scope.truth(e)?)),
+                StmtKind::Pick {
+                    name,
+                    domain,
+                    weights: None,
+                } => {
+                    let mut kind = None;
+                    let set = scope.set(domain, &mut kind)?;
+                    // An empty domain disables this branch, so its sort cannot
+                    // affect an enabled result.
+                    let kind = kind.unwrap_or(Kind::Int);
+                    let sort = match kind {
+                        Kind::Int => "Int",
+                        Kind::Bool => "Bool",
+                    };
+                    let symbol = format!("pick_{}", step.picks.len());
+                    step.picks.push(format!("({symbol} {sort})"));
+                    step.guard = and(&step.guard, &implied(set.contains(&symbol)));
+                    locals.push((name.name.clone(), (kind, symbol)));
+                }
                 StmtKind::Let { names, value } if names.len() == 1 => {
                     let value = scope.term(value)?;
                     locals.push((names[0].name.clone(), value));
@@ -396,7 +425,7 @@ impl Spec {
                         AssignOp::Sub => format!("(- {old} {value})"),
                     };
                     if let Some(range) = scope.range(var, &value)? {
-                        valid.push(implied(range));
+                        step.valid.push(implied(range));
                     }
                     state.insert(var.name.clone(), value);
                 }
@@ -420,7 +449,7 @@ impl Spec {
                         };
                         let mut end = state.clone();
                         let mut inner = locals.clone();
-                        self.block(body, &when, &mut end, &mut inner, guard, valid)?;
+                        self.block(body, &when, &mut end, &mut inner, step)?;
                         ends.push(end);
                         if let Some(test) = tests.get(i) {
                             rest = and(&rest, &format!("(not {test})"));
