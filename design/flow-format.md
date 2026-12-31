@@ -258,6 +258,13 @@ ordered pair. Bounds can depend on the current state. On an empty domain,
 `all` is true and `some` is false. The solver handles the quantifier directly
 and may return an inconclusive result.
 
+A model action can loop over a literal integer range or a set of literal
+integers or truth values. Each value runs once, in ascending order. For
+example, `for i in {2, 1, 2}:` runs with 1 and then 2. The proof expands
+at most 32 iterations in total across loops, nested bodies and branches.
+It rejects larger expansions, variable domains and tuples. A state term
+larger than 64 KiB at the end of an iteration also stops the proof.
+
 An unweighted `pick` can draw from a range, a literal set or a combination
 of them. A call is enabled if some sequence of choices satisfies all the
 guards. Every enabled choice must preserve the model rules. A method may
