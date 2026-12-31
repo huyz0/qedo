@@ -2,19 +2,42 @@ import { parse } from "./machine.ts";
 import type { Trace, State } from "./types.ts";
 import { atIndex } from "./guards.ts";
 
+// Keep one known interval per field so playing a long run does not repeatedly
+// scan its entire prefix for values that have stayed constant.
+const intervals = new WeakMap<
+  Trace,
+  Map<string, { first: number; last: number }>
+>();
+
 // Trace frames record values, so an assignment of the same value is invisible.
 export function lastChange(
   trace: Trace,
   step: number,
+  key: string,
   read: (state: State) => unknown,
 ) {
+  let fields = intervals.get(trace);
+  if (!fields) {
+    fields = new Map();
+    intervals.set(trace, fields);
+  }
+  const previous = fields.get(key);
+  if (previous && previous.first <= step && step <= previous.last)
+    return previous.first;
   const current = JSON.stringify(read(atIndex(trace.steps, step).state));
+  let first = step;
   while (
-    step > 0 &&
-    JSON.stringify(read(atIndex(trace.steps, step - 1).state)) === current
-  )
-    step--;
-  return step;
+    first > 0 &&
+    JSON.stringify(read(atIndex(trace.steps, first - 1).state)) === current
+  ) {
+    first--;
+    if (previous?.last === first) {
+      first = previous.first;
+      break;
+    }
+  }
+  fields.set(key, { first, last: step });
+  return first;
 }
 
 // Recognize a direct snapshot immediately before a named suspension. Only

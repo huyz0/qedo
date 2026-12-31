@@ -19,7 +19,6 @@ assert.equal(globalSpace("var n: 2..1 = 1"), undefined);
 assert.equal(globalSpace("var n: 0..MAX = 1"), undefined);
 assert.equal(globalSpace("var n: 0..9007199254740992 = 1"), 9007199254740993n);
 const model = {
-  units: [{ name: "Idle" }, { name: "Add" }],
   check: {
     states: 3,
     steps: 3,
@@ -27,10 +26,17 @@ const model = {
     incomplete: [],
     notes: [],
     results: [],
-    explorer: { initial: 0, index: 0, counts: Uint32Array.of(0, 3) },
+    fired: [
+      { unit: "Idle", count: 0 },
+      { unit: "Add", count: 3 },
+    ],
   },
 };
 const rows = actionRows(source, model);
+assert.equal(
+  actionRows(source, { check: { ...model.check, fired: [] } })[0]?.count,
+  undefined,
+);
 assert.deepEqual(
   rows.map((r) => [r.name, r.guard, r.effect, r.count]),
   [
@@ -56,10 +62,10 @@ const steps = [0, 1, 1, 0].map((v) => ({
   state: { globals: { total: { v } }, actors: [actor], channels: [] },
 }));
 const read = (s: State) => s.globals.total;
-assert.equal(lastChange({ steps }, 2, read), 1);
-assert.equal(lastChange({ steps }, 3, read), 3);
+assert.equal(lastChange({ steps }, 2, "total", read), 1);
+assert.equal(lastChange({ steps }, 3, "total", read), 3);
 assert.equal(
-  lastChange({ steps }, 2, (s) => s.actors[0]?.vars.saved),
+  lastChange({ steps }, 2, "saved", (s) => s.actors[0]?.vars.saved),
   0,
 );
 const state = steps[1]?.state;
@@ -70,3 +76,17 @@ assert.equal(
   stale(state, { ...actor, vars: { saved: { v: 1 } } }, "saved"),
   undefined,
 );
+
+const run = { steps };
+let reads = 0;
+for (const step of [0, 1, 2, 3, 2, 0]) {
+  assert.equal(
+    lastChange(run, step, "Worker[2].saved", (s) => {
+      reads++;
+      return s.actors[0]?.vars.saved;
+    }),
+    0,
+  );
+  assert.equal(lastChange(run, step, "total", read), [0, 1, 1, 3][step]);
+}
+assert.equal(reads, 7);

@@ -4,7 +4,7 @@ export async function testActions(page: Page) {
   const url = new URL("./dist/index.html", import.meta.url);
   url.hash = new URLSearchParams({
     source:
-      "var x: 0..2 = 0\naction Up:\n    when x < 2\n    x += 1\naction Stop:\n    when false\n    x = 0",
+      "var x: 0..2 = 0\naction Up(n: 1..2):\n    when x < 2\n    x += n - n + 1\naction Stop:\n    when false\n    x = 0",
   }).toString();
   await page.goto(url.href);
   const table = page.getByRole("button", { name: "Action table" });
@@ -13,8 +13,8 @@ export async function testActions(page: Page) {
   assert.deepEqual(await rows.first().locator("td").allTextContents(), [
     "Up",
     "x < 2",
-    "x += 1",
-    "2",
+    "x += n - n + 1",
+    "4",
   ]);
   assert.equal(
     await page.locator(".actionTable .unfired td:last-child").innerText(),
@@ -24,7 +24,7 @@ export async function testActions(page: Page) {
   await page.locator("#actionBody textarea").first().fill("    when x < 1");
   await page.getByRole("button", { name: "Apply and check" }).click();
   await table.click();
-  assert.equal(await rows.first().locator("td").last().innerText(), "1");
+  assert.equal(await rows.first().locator("td").last().innerText(), "2");
   await page.click("#close");
   url.hash = "example=lost-update";
   await page.goto(url.href);

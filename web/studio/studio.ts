@@ -1439,7 +1439,7 @@ function showActions(m: T.Model) {
   open.onclick = () => {
     modal(
       "Action table",
-      `<section class="actionTable"><small>Counts show transitions in the explored graph. A dash means no count is available. Select an action to edit its block.</small><table><thead><tr><th>Action</th><th>Guard</th><th>Effect</th><th>Fired</th></tr></thead><tbody>${rows.map((r, i) => `<tr class="${r.count === 0 ? "unfired" : ""}"><td><button type="button" data-edit="${i}">${esc(r.name)}</button></td><td>${esc(r.guard)}</td><td>${esc(r.effect)}</td><td>${r.count ?? "—"}</td></tr>`).join("")}</tbody></table></section>`,
+      `<section class="actionTable"><small>Counts include distinct choices that reach the same state. A dash means no count is available. Select an action to edit its block.</small><table><thead><tr><th>Action</th><th>Guard</th><th>Effect</th><th>Fired</th></tr></thead><tbody>${rows.map((r, i) => `<tr class="${r.count === 0 ? "unfired" : ""}"><td><button type="button" data-edit="${i}">${esc(r.name)}</button></td><td>${esc(r.guard)}</td><td>${esc(r.effect)}</td><td>${r.count ?? "—"}</td></tr>`).join("")}</tbody></table></section>`,
     );
     $("content")
       .querySelectorAll<HTMLButtonElement>("[data-edit]")
@@ -1776,8 +1776,10 @@ function render(modelSnapshot = model) {
       colour = styles.field(a, b),
       read?: (s: T.State) => unknown,
       stale?: string,
+      field = a,
     ) => {
-      const change = trace && read ? lastChange(trace, step, read) : undefined;
+      const change =
+        trace && read ? lastChange(trace, step, field, read) : undefined;
       return (
         "<p><span>" +
         esc(a) +
@@ -1868,6 +1870,7 @@ function render(modelSnapshot = model) {
                       (s) =>
                         s.actors.find((item) => item.copy === a.copy)?.vars[k],
                       frame ? staleSnapshot?.(frame.state, a, k) : undefined,
+                      a.copy + "." + k,
                     ),
                   )
                   .join(""),
@@ -1881,6 +1884,8 @@ function render(modelSnapshot = model) {
                 undefined,
                 (s) =>
                   s.channels.find((item) => item.name === c.name)?.messages,
+                undefined,
+                "channel:" + c.name,
               ),
             )
             .join("")

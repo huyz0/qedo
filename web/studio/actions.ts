@@ -2,13 +2,12 @@ import { parse } from "./machine.ts";
 import { atIndex } from "./guards.ts";
 import type { Model } from "./types.ts";
 
-export function actionRows(
-  source: string,
-  model: Pick<Model, "units" | "check">,
-) {
+export function actionRows(source: string, model: Pick<Model, "check">) {
   const { clean, lines, top, heads } = parse(source);
-  const counts = model.check.explorer?.counts;
-  const byName = new Map(model.units.map(({ name }, i) => [name, counts?.[i]]));
+  // Multiple choices can reach the same successor and share a graph edge.
+  const byName = new Map(
+    model.check.fired?.map(({ unit, count }) => [unit, count]),
+  );
   return top.flatMap((line, i) => {
     const match = /^action\s+(\w+)\b/.exec(atIndex(clean, line));
     if (!match) return [];
