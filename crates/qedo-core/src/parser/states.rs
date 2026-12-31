@@ -164,7 +164,7 @@ impl Parser<'_> {
         Ok(())
     }
 
-    pub(super) fn stateful_body(&mut self) -> PResult<Vec<ActorItem>> {
+    pub(super) fn stateful_body(&mut self) -> PResult<(Vec<ActorItem>, bool)> {
         let mut items = vec![];
         let mut states = vec![];
         let mut next = 1;
@@ -177,7 +177,7 @@ impl Parser<'_> {
             }
         })?;
         if states.is_empty() {
-            return Ok(items);
+            return Ok((items, false));
         }
         let span = states[0].name.span;
         if items.iter().any(|i| matches!(i, ActorItem::Process { .. })) {
@@ -316,6 +316,6 @@ impl Parser<'_> {
                 items.push(step);
             }
         }
-        Ok(items)
+        Ok((items, true))
     }
 }

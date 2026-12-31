@@ -441,13 +441,14 @@ impl<'a> Parser<'a> {
             None
         };
         let modifiers = self.modifiers()?;
-        let items = if self.eat(T::Colon) {
+        let (items, stateful) = if self.eat(T::Colon) {
             self.stateful_body()?
         } else {
             self.end_line()?;
-            Vec::new()
+            (Vec::new(), false)
         };
         Ok(ActorDecl {
+            stateful,
             name,
             multiplicity,
             is,

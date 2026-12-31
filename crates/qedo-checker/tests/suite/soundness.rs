@@ -1352,3 +1352,38 @@ expect \"finish\": possible n == 3
         &["no runtime errors"],
     );
 }
+
+#[test]
+fn generated_positions_are_read_only_through_actor_references() {
+    let src = "actor A:
+    var seen: bool = false
+    state First:
+        on exit:
+            seen = true
+        action Go:
+            state = Second
+    state Second:
+        action Stay:
+            seen = true
+expect \"hook\": always (A.state != 2 or A.seen)
+";
+    for invalid in [
+        src.replace("state = Second", "me.state = 2"),
+        src.replace("seen = true", "A.state = 2"),
+        format!("{src}actor B:\n    action Jump:\n        A.state = 2\n"),
+        format!("{src}action Jump:\n    A.state += 1\n"),
+    ] {
+        let error = super::compile_errors::first_error(&invalid);
+        assert!(error.contains("state = Target"), "{invalid}\n{error}");
+    }
+    verdicts(src, &["hook", "no runtime errors"], &[]);
+    let indirect = format!("{src}action Jump:\n    let target = A\n    target.state = 2\n");
+    verdicts(&indirect, &["hook"], &["no runtime errors"]);
+    let ordinary = "actor A:
+    var state: 1..2 = 1
+    action Go:
+        me.state = 2
+expect \"writable\": possible A.state == 2
+";
+    verdicts(ordinary, &["writable", "no runtime errors"], &[]);
+}

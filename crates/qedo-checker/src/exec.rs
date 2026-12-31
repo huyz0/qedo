@@ -1697,6 +1697,13 @@ impl Run<'_> {
     /// The slot of variable `f` of copy `c` of actor `a`.
     fn copy_slot(&self, a: u32, c: u32, f: Sym, span: Span) -> R<usize> {
         let actor = &self.m.actors[a as usize];
+        // A target reached through a stored copy may only be known at runtime.
+        if actor.state_position == Some(f) {
+            return Err(EvalError::new(
+                span,
+                "change state with a final `state = Target` inside a state block",
+            ));
+        }
         match actor.var_index.get(&f) {
             Some(&var) => Ok(actor.slot(c, var)),
             None => {

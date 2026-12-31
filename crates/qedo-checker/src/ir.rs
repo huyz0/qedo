@@ -460,6 +460,8 @@ pub struct Actor {
     /// It `may pause`: none of its steps is ever forced.
     pub pauses: bool,
     pub deferred: Vec<Sym>,
+    /// Only lowered transitions may assign this actor variable.
+    pub state_position: Option<Sym>,
     pub base: Slot,
     pub stride: u32,
     pub vars: Vec<ActorVar>,

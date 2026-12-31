@@ -1394,6 +1394,7 @@ impl<'a> Compiler<'a> {
                 crashed: crash.then_some(0),
                 timers: vec![],
                 deferred: vec![],
+                state_position: a.stateful.then(|| self.syms.intern("state")),
                 step_names: vec![],
             });
         }

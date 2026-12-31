@@ -221,6 +221,8 @@ pub struct ActorDecl {
     /// `actor Client is Lock.User`
     pub is: Option<Expr>,
     pub modifiers: Vec<Modifier>,
+    /// The parser generated a position for hierarchical state blocks.
+    pub stateful: bool,
     pub items: Vec<ActorItem>,
     pub span: Span,
 }
