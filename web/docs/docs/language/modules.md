@@ -183,12 +183,14 @@ Don’t call a variable `me` either. `me` always means [the copy itself](actors.
 
 If you write a `def next(…)`, then `next(x)` calls it. With a space, `next (x == 1)` is about [the next step](../properties.md#next-step).
 
-## Actor states and breakpoints {#not-supported-yet}
+## Actor states and breakpoints {#actor-states-and-simulation-breakpoints}
 
 Use `state Closed:` and `state Open:` blocks inside an actor instead of a process. Put actions or message handlers inside. End a step with `state = Open` to change state. Names must be unique within the actor. Nested states inherit the steps of their parents. The first child is the default on every entry. Exits run inside out and entries outside in, in the same step. A self transition leaves and re-enters the target. The actor variable `state` numbers leaves from 1 in source order. If the initial path has an `on enter:` hook, an `EnterInitial` action runs it from position 0.
 
 A top-level `pause when P` stops each simulated run at its first matching state, including the initial state. Studio's debugger also stops there on Continue. Multiple predicates are alternatives. Exhaustive checking still explores successors.
 
 See [messaging](../messaging.md) for rendezvous, deferral and urgent steps.
+
+## Settings that have no effect yet {#not-supported-yet}
 
 The settings `memory approximate`, `engine explicit` and every `strategy` but `random` are accepted in [the check block](../checking.md#the-check-block), but do not change a check for now. Qedo prints a note.
