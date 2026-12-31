@@ -1193,11 +1193,13 @@ expect \"later\": possible n == 3
 ";
     verdicts(src, &["later", "no deadlock"], &[]);
     let sim = format!("{src}check:\n    engine simulate\n    runs 2\n");
-    for n in [0, 1, 2] {
-        let r = &reports(&sim.replace("n == 1", &format!("n == {n}")), None)[0];
-        assert_eq!(r.error, None);
-        assert_eq!(r.states, n + 1);
-        assert_eq!(r.limits.runs, Some(2));
+    for sim in [sim.clone(), format!("{sim}    strategy coverage\n")] {
+        for n in [0, 1, 2] {
+            let r = &reports(&sim.replace("n == 1", &format!("n == {n}")), None)[0];
+            assert_eq!(r.error, None);
+            assert_eq!(r.states, n + 1);
+            assert_eq!(r.limits.runs, Some(2));
+        }
     }
     assert!(
         super::compile_errors::first_error("var b: bool = true\npause when was b\n")

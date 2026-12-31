@@ -3933,7 +3933,7 @@ mod simulation_tests {
         let mut cx = b.ctx(false);
         cx.shares = true;
         for r in 0..16 {
-            let run = walk(&m, &starts, &cx, 1, r, 4);
+            let run = walk(&m, &starts, &cx, 1, r, 4).unwrap();
             let values: Vec<_> = run
                 .iter()
                 .map(|step| crate::store::decode(&step.bytes, cx.layout)[0].clone())
