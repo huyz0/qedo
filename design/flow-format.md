@@ -245,6 +245,13 @@ set literals. For example, `when n in {0, limit}` allows either endpoint.
 The tested value and all elements must be whole numbers or all must be
 truth values. Membership in `{}` is always false.
 
+Combine literal sets and ranges with union (`|`) and intersection (`&`).
+Use parentheses around a range, as in `{n} & (1..3)`. Compare sets with
+`subset of`. The prover can count a single range or a combination of
+literal sets with up to 64 entries in total. For example,
+`len({x} | {y})` is 1 when the two values agree and 2 otherwise.
+Counting a combination that includes a range is unsupported.
+
 Use `all` or `some` over an inclusive integer range or a set literal.
 For example, `some i, j in {0, n} where i < j: j - i > 1` considers each
 ordered pair. Bounds can depend on the current state. On an empty domain,
