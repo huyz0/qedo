@@ -302,3 +302,56 @@ pub fn prepare(
         goal,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn event_literals_distinguish_records_and_maps() {
+        for (value, expected) in [
+            (json!(false), "FALSE"),
+            (json!({"is_ok":true}), "[is_ok |-> TRUE]"),
+            (json!({"x-y":2}), r#"("x-y" :> 2)"#),
+        ] {
+            assert_eq!(literal(&value).as_deref(), Some(expected));
+        }
+        assert_eq!(literal(&json!({})), None);
+        assert_eq!(literal(&json!("line\nbreak")), None);
+    }
+
+    #[test]
+    fn missing_clock_entries_mean_zero() {
+        let rows = [json!({"a":1}), json!({"a":1,"b":0})];
+        assert!(ordered(&rows, &[]).is_none());
+    }
+}
+
+#[test]
+fn replay_edits_can_touch_but_not_overlap() {
+    let source = include_str!("../../tests/import/Bank.tla");
+    let translate = |text: &str| {
+        let mut config =
+            crate::cfg::parse("SPECIFICATION Spec ACTION_CONSTRAINT Guard POSTCONDITION Accepted")
+                .unwrap();
+        prepare(text, &mut config, &|_| {
+            Some(
+                r#"{"N":1}
+{"vc":{"0":1},"node":0,"number":1}"#
+                    .into(),
+            )
+        })
+    };
+    let adjacent = source.replace(
+        "====",
+        r#"Position == TLCGet("level")
+===="#,
+    );
+    assert!(translate(&adjacent)
+        .unwrap()
+        .source
+        .contains("Position == qedoTraceLevel"));
+    let overlapping = source.replace("r.node", r#"TLCGet("level")"#);
+    assert!(translate(&overlapping).is_none());
+}

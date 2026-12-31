@@ -168,3 +168,22 @@ impl Change for Expand<'_> {
         Ok(result)
     }
 }
+
+#[test]
+fn bound_names_survive_expansion_and_siblings_share_no_depth() {
+    let spec = Spec::default();
+    let mut budget = 1000;
+    let mut copy = Expand {
+        spec: &spec,
+        values: HashMap::new(),
+        params: HashMap::new(),
+        depth: 2,
+        budget: &mut budget,
+    };
+    let id = LocalId(7);
+    assert_eq!(copy.bind(id), Ok(id));
+    let local = Term::new(Local(id, vec![]), Default::default());
+    let term = copy.term(&local).unwrap();
+    assert!(matches!(*term.kind, Local(n,_) if n==id));
+    assert_eq!(copy.depth, 2);
+}

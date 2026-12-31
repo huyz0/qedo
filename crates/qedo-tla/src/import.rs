@@ -266,3 +266,10 @@ fn companions(mut text: &str) -> std::collections::HashMap<&str, &str> {
     }
     found
 }
+
+#[test]
+fn companions_follow_the_outer_module_only() {
+    let text="---- MODULE Root ----\n---- MODULE Nested ----\n====\n---- MODULE Hidden ----\n====\n====\n====\n---- MODULE Visible ----\n====";
+    let found = companions(text);
+    assert_eq!(found.keys().collect::<Vec<_>>(), vec![&"Visible"]);
+}

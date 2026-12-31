@@ -338,13 +338,15 @@ ASSUME S \subseteq 1..17 /\ Cardinality(S) > 1"#;
     );
 }
 
-#[test]
-fn a_driver_enumerates_inputs_and_statuses_without_running_commands() {
-    let bank = r#"EXTENDS Naturals, TLC, IOUtils, CSV
+const DRIVER: &str = r#"EXTENDS Naturals, TLC, IOUtils, CSV
 ASSUME \A i \in 1..3 : i = 3 \/
     LET r == IOEnvExec([Trial |-> i, Count |-> RandomElement(2..3)], <<"no program">>)
     IN /\ CASE r.exitValue = 0 -> PrintT("ok") [] OTHER -> PrintT(r)
        /\ CSVWrite("status", <<r.exitValue>>, "unused.csv")"#;
+
+#[test]
+fn a_driver_enumerates_inputs_and_statuses_without_running_commands() {
+    let bank = DRIVER;
     let found = read(&[("Bank", bank)], "").unwrap();
     assert!(found.text.contains("simulated exit codes"));
     assert_eq!(states(&[("Bank", bank)], ""), 8);
@@ -352,23 +354,11 @@ ASSUME \A i \in 1..3 : i = 3 \/
     assert!(read(&[("Bank", &changed)], "").is_err());
 }
 
+const REPLAY: &str = include_str!("import/Bank.tla");
+
 #[test]
 fn a_trace_must_match_the_last_event_too() {
-    let source = r#"---- MODULE Bank ----
-EXTENDS Naturals, Sequences, TLC, Json, VectorClocks
-VARIABLE x
-Raw == ndJsonDeserialize("Bank.ndjson")
-Log == LET entries == SubSeq(Raw, 2, Len(Raw))
-       IN CausalOrder(entries, LAMBDA r: r.vc, LAMBDA r: r.node, LAMBDA v: DOMAIN v)
-Init == x = 0
-Next == x' = x + 1
-Spec == Init /\ [][Next]_x
-Projection == x % 1
-Guard == LET i == TLCGet ( "level" ) IN /\ i <= Len(Log)
-                                    /\ Log[i].number = x'
-Accepted == LET d == TLCGet("stats").diameter IN
-            IF d - 1 = Len(Log) THEN TRUE ELSE Print("bad", FALSE)
-===="#;
+    let source = REPLAY;
     let config = || File {
         name: "Bank.cfg".into(),
         text: "SPECIFICATION Spec ACTION_CONSTRAINT Guard POSTCONDITION Accepted VIEW Projection"
@@ -407,4 +397,105 @@ Good == ("source" \in DOMAIN x) <=> x.req.op = "free""#;
         states(&[("Bank", bank)], "INIT Init NEXT Next INVARIANT Good"),
         3
     );
+}
+
+#[test]
+fn a_driver_cannot_replace_a_specification_or_an_unrelated_assumption() {
+    for cfg in ["SPECIFICATION Spec", "INIT Init", "NEXT Next"] {
+        assert!(read(&[("Bank", DRIVER)], cfg).is_err(), "{cfg}");
+    }
+    for (from, to) in [
+        ("Trial |-> i", "Trial |-> 10"),
+        ("i = 3 \\/", "i = 3 =>"),
+        ("r.exitValue =", "r.exitValue #"),
+        ("r.exitValue =", "r.status ="),
+        ("r.exitValue =", "i.exitValue ="),
+        ("ASSUME", "qedoDriver == 1\nASSUME"),
+    ] {
+        let changed = DRIVER.replace(from, to);
+        assert!(
+            read(&[("Bank", &changed)], "")
+                .map_or(true, |m| !m.text.contains("simulated exit codes")),
+            "{to}"
+        );
+    }
+    let multiple = DRIVER.replace("ASSUME", "ASSUME TRUE\nASSUME");
+    assert_eq!(states(&[("Bank", &multiple)], ""), 8);
+    let file = DRIVER.replace("Trial |-> i", r#"Filename |-> "unused.csv", Trial |-> i"#);
+    assert_eq!(states(&[("Bank", &file)], ""), 8);
+}
+
+#[test]
+fn replay_only_translates_the_supported_protocol() {
+    let import = |source: &str| {
+        qedo_tla::import::import_with_data(
+            "Bank",
+            File {
+                name: "Bank.cfg".into(),
+                text: "SPECIFICATION Spec ACTION_CONSTRAINT Guard POSTCONDITION Accepted".into(),
+                as_written: None,
+            },
+            &|n| (n == "Bank").then(|| source.to_owned()),
+            &|_| Some("{\"N\":1}\n{\"vc\":{\"0\":1},\"node\":0,\"number\":1}".into()),
+        )
+    };
+    for (from, to) in [
+        ("diameter", "depth"),
+        ("1 = Len", "1 # Len"),
+        ("d - 1", "d - 2"),
+        ("THEN TRUE", "THEN FALSE"),
+        ("bad\", FALSE", "bad\", TRUE"),
+        ("CausalOrder(entries", "CausalOrder(Raw"),
+        ("Raw, 2", "Raw, 1"),
+        ("Len(Raw)", "Len(entries)"),
+        ("Init /\\", "Init \\/"),
+        ("[][Next]", "<>[Next]"),
+        ("VARIABLE x", "VARIABLE x \\* qedoTrace"),
+        ("i <= Len", "i < Len"),
+        ("\"level\"", "\"other\""),
+        (
+            "\"Bank.ndjson\"",
+            "IF TRUE THEN \"other\" ELSE \"Bank.ndjson\"",
+        ),
+    ] {
+        let changed = REPLAY.replace(from, to);
+        assert_ne!(changed, REPLAY);
+        assert!(import(&changed).is_err(), "{to}");
+    }
+    let env = REPLAY.replace(
+        "\"Bank.ndjson\"",
+        r#"IF "K" \in DOMAIN IOEnv THEN IOEnv["K"] ELSE "Bank.ndjson""#,
+    );
+    let model = import(&env).unwrap();
+    assert!(model.text.contains("\nexpect \"Accepted\": possible"));
+}
+
+#[test]
+fn composition_handles_lists_and_scoped_names() {
+    let model = r#"EXTENDS Naturals
+VARIABLE x
+Init == x = 0
+First == LET N == 1 IN
+             /\ x < 2
+             /\ x' = x + N
+Second == x' = x + 1
+Next == First \cdot Second
+Good == x \in {0,2}"#;
+    let cfg = "INIT Init NEXT Next INVARIANT Good CHECK_DEADLOCK FALSE";
+    assert_eq!(states(&[("Bank", model)], cfg), 2);
+    for (from, to) in [
+        ("x' = x + 1", "UNCHANGED x"),
+        ("First \\cdot Second", "(First \\cdot Second) /\\ TRUE"),
+    ] {
+        assert!(read(&[("Bank", &model.replace(from, to))], cfg).is_err());
+    }
+}
+
+#[test]
+fn worker_and_mode_fields_on_records_are_preserved() {
+    let bank = r#"EXTENDS TLC
+R == [worker |-> 7, mode |-> "custom"]
+ASSUME R.worker = 7 /\ R.mode = "custom""#;
+    let imported = read(&[("Bank", bank)], "").unwrap();
+    assert!(qedo_checker::check(&imported.text).unwrap()[0].all_hold());
 }
