@@ -469,6 +469,12 @@ impl<'a> Parser<'a> {
                 }
             }
             T::On => ActorItem::Handler(self.handler()?),
+            T::Ident if self.at_word("urgent") => {
+                self.bump();
+                let mut h = self.handler()?;
+                h.urgent = true;
+                ActorItem::Handler(h)
+            }
             T::Ident if self.at_word("timer") && self.nth(1) == T::Ident => {
                 self.bump();
                 let name = self.ident("a timer name")?;
@@ -518,6 +524,7 @@ impl<'a> Parser<'a> {
         self.expect(T::Colon, "after the message or event")?;
         let body = self.block("on", Self::stmt)?;
         Ok(Handler {
+            urgent: false,
             event,
             channel,
             body,

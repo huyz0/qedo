@@ -257,6 +257,7 @@ pub enum ActorItem {
 /// `on Pattern from channel: body` in an actor, or `on Event: body` in a monitor.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Handler {
+    pub urgent: bool,
     pub event: Expr,
     pub channel: Option<Expr>,
     pub body: Block,

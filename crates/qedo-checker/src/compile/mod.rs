@@ -110,6 +110,7 @@ impl Model {
             in_promises: vec![],
             narrowed: vec![],
             done_when: None,
+            urgent: vec![],
             has_processes: false,
             monitors: vec![],
             properties: vec![],
@@ -382,6 +383,7 @@ pub(crate) enum Bind {
 /// Building a process: where `then`s are and what they name.
 #[derive(Default)]
 pub(crate) struct ProcBuild {
+    pub urgent: Vec<usize>,
     /// Instruction index of each `then`, the label and progress flag of the
     /// step it starts, and the loop locals alive across it.
     pub thens: Vec<(usize, Option<Sym>, bool, Vec<Local>)>,
@@ -2043,6 +2045,9 @@ impl<'a> Compiler<'a> {
         });
         let (fairness, progress) = self.unit_modifiers(&a.modifiers);
         let prog = self.m.programs.len() as u32;
+        if a.modifiers.iter().any(|m| m.text() == "urgent") {
+            self.m.urgent.push((prog, 0));
+        }
         self.m.programs.push(Program {
             spans: vec![],
             code,
@@ -2063,6 +2068,7 @@ impl<'a> Compiler<'a> {
                 "strongly fair" => fairness = Fairness::Strong,
                 "weakly fair" | "fair" => fairness = Fairness::Weak,
                 "progress" => progress = true,
+                "urgent" => {}
                 other => self.error(
                     m.span,
                     format!("unknown option `{other}`; expected unfair, strongly fair or progress"),
@@ -2173,6 +2179,9 @@ impl<'a> Compiler<'a> {
                             span: h.span,
                         });
                         let prog = self.m.programs.len() as u32;
+                        if h.urgent {
+                            self.m.urgent.push((prog, 0));
+                        }
                         self.m.programs.push(Program {
                             spans: vec![],
                             code,

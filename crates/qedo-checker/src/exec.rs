@@ -810,6 +810,41 @@ fn sync_slot(m: &Model, slot: u32) -> bool {
         .any(|c| c.sync && (c.base..c.base + c.instances).contains(&slot))
 }
 
+// Urgency constrains the clock only. Test the complete step, including
+// queue capacity, guards, process position and the actor's availability.
+fn urgent_enabled(m: &Model, state: &[Value], bounds: Bounds) -> bool {
+    m.units.iter().enumerate().any(|(u, unit)| {
+        let Some(prog) = m.program(unit) else {
+            return false;
+        };
+        let pc = if let (UnitKind::Process, Some((a, c))) = (&unit.kind, unit.owner) {
+            let actor = &m.actors[a as usize];
+            let Value::Int(pc) = state[actor.slot(c, actor.pc.unwrap())] else {
+                return false;
+            };
+            pc as usize
+        } else {
+            0
+        };
+        if !m.urgent.contains(&(prog, pc)) {
+            return false;
+        }
+        let mut steps = Vec::new();
+        unit_steps(
+            m,
+            state,
+            u,
+            Bounds {
+                reach: Reach::ALL,
+                patience: bounds.patience,
+                ..Bounds::new(m)
+            },
+            &mut steps,
+        );
+        steps.iter().any(|s| matches!(s, Step::Next { .. }))
+    })
+}
+
 fn raw_steps(m: &Model, state: &[Value], u: usize, bounds: Bounds, out: &mut Vec<Step>) {
     let unit = &m.units[u];
     if let Some((a, c)) = unit.owner {
@@ -973,6 +1008,9 @@ fn raw_steps(m: &Model, state: &[Value], u: usize, bounds: Bounds, out: &mut Vec
             }));
         }
         UnitKind::Tick => {
+            if !m.urgent.is_empty() && urgent_enabled(m, state, bounds) {
+                return;
+            }
             let mut changes = Vec::new();
             for actor in &m.actors {
                 for c in 0..actor.copies {

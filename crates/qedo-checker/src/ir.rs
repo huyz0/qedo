@@ -785,6 +785,8 @@ pub struct Model {
     pub actors: Vec<Actor>,
     pub channels: Vec<Channel>,
     pub programs: Vec<Program>,
+    /// Program and starting instruction of each urgent step.
+    pub urgent: Vec<(u32, usize)>,
     pub defs: Vec<Def>,
     pub units: Vec<Unit>,
     /// The `fair` lines. The actions in them are [`Fairness::Unfair`] units.

@@ -342,6 +342,9 @@ impl Plan {
 
 /// Whether the model has only rules and settings that allow skipping.
 fn possible(m: &Model) -> Result<(), &'static str> {
+    if !m.urgent.is_empty() {
+        return Err("urgent steps constrain time");
+    }
     if m.channels.iter().any(|c| c.sync) {
         return Err("a rendezvous changes two units together");
     }

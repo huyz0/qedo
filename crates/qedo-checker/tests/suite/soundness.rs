@@ -1113,3 +1113,24 @@ expect \"finish\": possible B.phase == 2
         &["finish", "no deadlock"],
     );
 }
+
+#[test]
+fn urgent_steps_block_only_the_clock_and_only_when_enabled() {
+    let src = "actor A:
+    timer t: 0..1
+    var ready: bool = false
+    var done: bool = false
+    process:
+        start t for 1
+        then work (urgent)
+        when ready
+        done = true
+    action Prepare:
+        when t == 1
+        ready = true
+expect \"time can pass\": possible A.t expired
+expect \"priority\": always (not A.ready or A.done or A.t == 1)
+";
+    verdicts(src, &["time can pass", "priority"], &[]);
+    verdicts(&src.replace(" (urgent)", ""), &[], &["priority"]);
+}

@@ -446,6 +446,11 @@ impl Compiler<'_> {
                 for m in modifiers {
                     match m.text().as_str() {
                         "progress" => progress = true,
+                        "urgent" => {
+                            if let Some(p) = cx.proc.as_mut() {
+                                p.urgent.push(code.len());
+                            }
+                        }
                         other => self.error(
                             m.span,
                             format!("unknown step option `{other}`; expected progress"),
@@ -643,6 +648,7 @@ impl Compiler<'_> {
         };
         let mut labels: HashMap<u32, Vec<usize>> = HashMap::new();
         let mut label_at: HashMap<usize, u32> = HashMap::new();
+        let mut urgent = Vec::new();
         let mut progress = Vec::new();
         let start = self.syms.intern("start");
         labels.entry(start).or_default().push(entry);
@@ -694,6 +700,9 @@ impl Compiler<'_> {
                 }
                 label_at.insert(next, *l);
             }
+            if build.urgent.contains(at) {
+                urgent.push(next);
+            }
             if *prog || back {
                 progress.push(next);
             }
@@ -726,6 +735,12 @@ impl Compiler<'_> {
             }
         }
         let prog = self.m.programs.len() as u32;
+        if modifiers.iter().any(|m| m.text() == "urgent") {
+            urgent.push(entry);
+        }
+        self.m
+            .urgent
+            .extend(urgent.into_iter().map(|pc| (prog, pc)));
         self.m.programs.push(Program {
             spans: vec![],
             code,
