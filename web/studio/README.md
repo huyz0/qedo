@@ -259,3 +259,9 @@ mode with `noImplicitAny`, `strictNullChecks`, `noUncheckedIndexedAccess` and
 reserve the checks in `guards.ts` for required values. Shared editor,
 builder and checker types live in `types.ts`. Graph and routing types live
 in `geometry.ts`.
+
+### Rendezvous and breakpoints
+
+Select **sync** alone in the channel editor for an unbuffered exchange. The sender and matching receiver appear together in one replay step. Use the code editor for `defer`, urgent actions and handlers, and nested `state` blocks. [The gate example](../../examples/messaging/rendezvous.qed) combines them.
+
+Add a top-level `pause when P` to stop **Continue** at a state satisfying the condition. Stepping still works there. The same line stops each random simulation at the first match, without restricting exhaustive checking.

@@ -1030,6 +1030,16 @@ impl Compiler<'_> {
             );
             return None;
         }
+        if let Some(id) = actor {
+            let position = self.m.actors[id as usize].state_position;
+            if position == Some(self.syms.intern(&field.name)) {
+                self.error(
+                    field.span,
+                    "change state with a final `state = Target` inside a state block",
+                );
+                return None;
+            }
+        }
         let scope = actor.map(|a| &self.actor_scopes[a as usize]);
         if let Some(scope) = scope.filter(|s| !s.vars.contains_key(&field.name)) {
             let ItemKind::Actor(act) = &self.ast.items[scope.item].kind else {

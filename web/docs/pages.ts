@@ -47,6 +47,7 @@ export const language = {
     Processes: "language/actors.md#processes",
     Modules: "language/modules.md#modules",
     "Reserved words": "language/modules.md#reserved-words",
+    "Actor states and simulation breakpoints": "language/modules.md#actor-states-and-simulation-breakpoints",
     "Not supported yet": "language/modules.md#not-supported-yet",
   } as Record<string, string>,
   parts: [

@@ -1090,8 +1090,8 @@ struct Bufs {
 impl Bufs {
     /// Give each run a disjoint slice of the numbered targets. The coordinator
     /// handles small batches and models requiring large firing-count arrays.
-    fn plan_edges(runs: &mut [(Self, Vec<Expansion>)], units: usize) -> Option<usize> {
-        if runs.len() < 64 || units > 64 {
+    fn plan_edges(runs: &mut [(Self, Vec<Expansion>)], units: usize, joint: bool) -> Option<usize> {
+        if joint || runs.len() < 64 || units > 64 {
             return None;
         }
         let mut offset = 0;
@@ -1925,6 +1925,13 @@ impl<'m> Builder<'m> {
                     let (_, hash, events, progress) = &b.pending[p];
                     e.ev = self.g.intern_hashed(*hash, events.as_slice(), *progress);
                 }
+                for receiver in self.g.events[e.ev as usize]
+                    .0
+                    .iter()
+                    .filter_map(Event::receiver)
+                {
+                    self.fired[receiver as usize] += 1;
+                }
                 if e.to == u32::MAX {
                     let index = b.cursor;
                     let sc = &b.unresolved[index];
@@ -2304,7 +2311,7 @@ pub fn explore_with(
     opts: &Options,
 ) -> Result<(Exploration, Vec<Vec<Early>>), String> {
     if m.settings.engine == Engine::Simulate {
-        return Ok(simulate(m, init, opts));
+        return simulate(m, init, opts);
     }
     let workers = opts.workers.max(1);
     #[cfg(unix)]
@@ -2357,8 +2364,11 @@ pub fn explore_with(
         let serial = numbered.is_empty();
         // When all targets have numbers and adding this batch cannot hit
         // the state bound, resolve edges in parallel in their original slots.
+        // Joint edges count for two units, which requires their interned events.
         if !serial {
-            if let Some(jobs) = Bufs::plan_edges(runs, m.units.len()) {
+            if let Some(jobs) =
+                Bufs::plan_edges(runs, m.units.len(), m.channels.iter().any(|c| c.sync))
+            {
                 pool.for_each_with(
                     runs,
                     jobs,
@@ -2598,6 +2608,18 @@ struct RunStep {
     bufs: Bufs,
 }
 
+/// Model breakpoints affect only an interactive or simulated run.
+pub(crate) fn paused(m: &Model, s: &[Value]) -> Result<bool, String> {
+    for e in &m.pauses {
+        if holds(m, e, 0, s, s, &[], false)
+            .map_err(|e| format!("in `pause when`: {}", e.message))?
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 /// Probabilistic concurrency testing with two priority changes per run.
 /// Each unit (including each copy of an action) has its own priority.
 struct Pct {
@@ -2638,7 +2660,14 @@ impl Pct {
 
 /// Simulated run number `r`: from a random initial state, a random step at a
 /// time, until `max depth` steps, a state with no steps, or an error.
-fn walk(m: &Model, init: &[State], cx: &Ctx, seed: u64, r: usize, depth: usize) -> Vec<RunStep> {
+fn walk(
+    m: &Model,
+    init: &[State],
+    cx: &Ctx,
+    seed: u64,
+    r: usize,
+    depth: usize,
+) -> Result<Vec<RunStep>, String> {
     let mut rng = Rng::new(seed ^ (r as u64).wrapping_mul(0xD6E8_FEB8_6659_FD93));
     let mut s: Vec<Value> = init[rng.below(init.len())].to_vec();
     // The same representative as `Builder::new` stored. That of a
@@ -2665,7 +2694,7 @@ fn walk(m: &Model, init: &[State], cx: &Ctx, seed: u64, r: usize, depth: usize) 
             m,
             &s,
             &parent,
-            (0, d as u32),
+            (0, if paused(m, &s)? { depth } else { d } as u32),
             cx,
             &mut bufs,
             &mut Vec::new(),
@@ -2707,7 +2736,7 @@ fn walk(m: &Model, init: &[State], cx: &Ctx, seed: u64, r: usize, depth: usize) 
             None => break,
         }
     }
-    out
+    Ok(out)
 }
 
 /// `engine simulate`: random runs instead of every state. The runs are
@@ -2721,7 +2750,7 @@ pub fn simulate(
     m: &Model,
     init: Vec<Vec<Value>>,
     opts: &Options,
-) -> (Exploration, Vec<Vec<Early>>) {
+) -> Result<(Exploration, Vec<Vec<Early>>), String> {
     let workers = opts.workers.max(1);
     let starts: Vec<State> = init.iter().map(|s| State::from(s.as_slice())).collect();
     let mut b = Builder::new(m, init);
@@ -2743,6 +2772,7 @@ pub fn simulate(
             walk(ms, &starts, &cx, m.settings.seed, done + k, depth)
         });
         drop(cx);
+        let walks = walks.into_iter().collect::<Result<Vec<_>, _>>()?;
         // A run that was cut ends in a state that was not expanded.
         done += walks
             .iter()
@@ -2805,7 +2835,7 @@ pub fn simulate(
     b.g.edge_start.push(b.g.next_step());
     b.g.cut.sort_unstable();
     b.limits.runs = Some(done);
-    b.finish(workers)
+    Ok(b.finish(workers))
 }
 
 /// `always possible P`: from every explored state some path reaches P.
@@ -3367,9 +3397,10 @@ mod engine_tests {
     fn edge_plan_bounds_scratch_space_and_worker_wakeups() {
         let mut runs = Vec::new();
         runs.resize_with(64, Default::default);
-        assert_eq!(Bufs::plan_edges(&mut runs[..63], 1), None);
-        assert_eq!(Bufs::plan_edges(&mut runs, 65), None);
-        assert_eq!(Bufs::plan_edges(&mut runs, 64), Some(0));
+        assert_eq!(Bufs::plan_edges(&mut runs[..63], 1, false), None);
+        assert_eq!(Bufs::plan_edges(&mut runs, 65, false), None);
+        assert_eq!(Bufs::plan_edges(&mut runs, 64, true), None);
+        assert_eq!(Bufs::plan_edges(&mut runs, 64, false), Some(0));
         for (b, _) in &mut runs {
             b.succs.resize(
                 512,
@@ -3385,10 +3416,11 @@ mod engine_tests {
                 hash: 0,
             });
         }
-        assert_eq!(Bufs::plan_edges(&mut runs, 64), Some(2));
+        assert_eq!(Bufs::plan_edges(&mut runs, 64, true), None);
+        assert_eq!(Bufs::plan_edges(&mut runs, 64, false), Some(2));
         assert_eq!(runs[63].0.cursor, 63);
         runs[0].0.succs.pop();
-        assert_eq!(Bufs::plan_edges(&mut runs, 1), Some(1));
+        assert_eq!(Bufs::plan_edges(&mut runs, 1, false), Some(1));
     }
 
     #[test]
@@ -3908,7 +3940,7 @@ mod simulation_tests {
         cx.shares = true;
         let mut out = std::collections::BTreeMap::new();
         for r in 0..4000 {
-            let run = walk(&m, &starts, &cx, 1, r, 1);
+            let run = walk(&m, &starts, &cx, 1, r, 1).unwrap();
             let state = crate::store::decode(&run[1].bytes, cx.layout);
             let Value::Int(v) = state[0] else {
                 panic!("a number")
@@ -3974,7 +4006,7 @@ mod simulation_tests {
         cx.shares = true;
         // Seed 42 ranks Left first and demotes after steps one and two.
         // Taking the losing unit instead would preserve the switch count.
-        let first = walk(&m, &starts, &cx, 42, 0, 6);
+        let first = walk(&m, &starts, &cx, 42, 0, 6).unwrap();
         let values: Vec<_> = first
             .iter()
             .map(|step| crate::store::decode(&step.bytes, cx.layout)[0].clone())
@@ -3982,7 +4014,7 @@ mod simulation_tests {
         assert_eq!(values, [0, 1, 2, 1, 1, 1, 1].map(Value::Int));
 
         for r in 0..64 {
-            let run = walk(&m, &starts, &cx, 42, r, 6);
+            let run = walk(&m, &starts, &cx, 42, r, 6).unwrap();
             assert_eq!(run.len(), 7);
             let switches = run[1..]
                 .windows(2)
@@ -4016,7 +4048,7 @@ mod simulation_tests {
         let mut cx = b.ctx(false);
         cx.shares = true;
         for r in 0..16 {
-            let run = walk(&m, &starts, &cx, 1, r, 4);
+            let run = walk(&m, &starts, &cx, 1, r, 4).unwrap();
             let values: Vec<_> = run
                 .iter()
                 .map(|step| crate::store::decode(&step.bytes, cx.layout)[0].clone())
@@ -4151,6 +4183,40 @@ mod simulation_tests {
             "type M = Hi(n: 0..1)\nvar x: 0..9 = 0\nchannel c: M max 2 (reorder)\nactor P:\n    process:\n        send Hi(n: 0) on c\n        send Hi(n: 1) on c\n        then\n        pick v from {1, 2} weighted {1: 3}\n        receive Hi(n: k) from c\n        x = v\n",
         );
         assert_eq!(shares, [1.5, 1.5, 0.5, 0.5]);
+    }
+
+    #[test]
+    fn joint_steps_keep_receiver_weights_and_progress() {
+        let m = simulated(
+            "channel c: bool max 0 (sync)
+var x: 0..2 = 0
+actor Sender:
+    process:
+        send true on c
+actor Reader:
+    process (progress):
+        receive b from c
+        pick v from {1, 2} weighted {1: 3}
+        x = v
+",
+        );
+        let state = initial_states(&m).unwrap().remove(0);
+        let mut out = vec![];
+        for u in 0..m.units.len() {
+            crate::exec::steps(&m, &state, u, &Patience::new(&|| false), &mut out);
+        }
+        let weights: Vec<_> = out
+            .iter()
+            .map(|s| match s {
+                Step::Next {
+                    progress: true,
+                    share,
+                    ..
+                } => *share,
+                other => panic!("{other:?}"),
+            })
+            .collect();
+        assert_eq!(weights, [1.5, 0.5]);
     }
 
     /// The shares of the steps of the first unit, after it took `n` steps.

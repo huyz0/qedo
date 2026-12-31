@@ -699,3 +699,25 @@ fn a_circle_whatever_is_chosen() {
     let who = src("{i for i in 1..3 if i != me.id}", "1 on box[P[k]]");
     assert_eq!(circle(&who), None);
 }
+
+#[test]
+fn a_rendezvous_waits_for_a_partner() {
+    let src = "channel wire: bool max 1 (sync)
+actor R:
+    process:
+        receive b from wire
+";
+    let why = waiting(src).join("\n");
+    assert!(why.contains("no matching sender on wire"), "{why}");
+    let why = waiting(&src.replace("(sync)", "")).join("\n");
+    assert!(why.contains("wire is empty"), "{why}");
+}
+
+#[test]
+fn a_synchronous_sender_reports_the_missing_receiver() {
+    let why = waiting(
+        "channel wire: bool max 1 (sync)\nactor S:\n    process:\n        send true on wire\n",
+    )
+    .join("\n");
+    assert!(why.contains("no matching receiver on wire"), "{why}");
+}

@@ -110,6 +110,8 @@ impl Model {
             in_promises: vec![],
             narrowed: vec![],
             done_when: None,
+            pauses: vec![],
+            urgent: vec![],
             has_processes: false,
             monitors: vec![],
             properties: vec![],
@@ -382,6 +384,7 @@ pub(crate) enum Bind {
 /// Building a process: where `then`s are and what they name.
 #[derive(Default)]
 pub(crate) struct ProcBuild {
+    pub urgent: Vec<usize>,
     /// Instruction index of each `then`, the label and progress flag of the
     /// step it starts, and the loop locals alive across it.
     pub thens: Vec<(usize, Option<Sym>, bool, Vec<Local>)>,
@@ -723,6 +726,7 @@ impl<'a> Compiler<'a> {
                         base: 0,
                         msg_ty: Ty::Bool,
                         delivery: Delivery::Fifo,
+                        sync: false,
                         lossy: false,
                         duplicate: false,
                         drop_when_full: false,
@@ -1104,6 +1108,22 @@ impl<'a> Compiler<'a> {
         self.start_values();
         self.compile_units();
         self.steps_read_no_queue();
+        if self.m.channels.iter().any(|c| c.sync) {
+            let mut asks = Vec::new();
+            for ins in self.m.programs.iter().flat_map(|p| &p.code) {
+                crate::visit::instruction(&ins.i, &mut |e, _| {
+                    if crate::explore::asks_enabled(&self.m.defs, e) {
+                        asks.push(e.span);
+                    }
+                });
+            }
+            for span in asks {
+                self.error(
+                    span,
+                    "in a model with rendezvous, use `enabled` only in properties",
+                );
+            }
+        }
         self.starts_read_above();
         self.compile_rest();
     }
@@ -1377,6 +1397,8 @@ impl<'a> Compiler<'a> {
                 alive: None,
                 crashed: crash.then_some(0),
                 timers: vec![],
+                deferred: vec![],
+                state_position: a.stateful.then(|| self.syms.intern("state")),
                 step_names: vec![],
             });
         }
@@ -1817,10 +1839,15 @@ impl<'a> Compiler<'a> {
                         ch.fair_loss = false;
                     }
                     "fifo" => ch.delivery = Delivery::Fifo,
-                    "sync" => self.error(
-                        m.span,
-                        "`sync` channels are not supported by the checker yet",
-                    ),
+                    "sync" => {
+                        ch.sync = true;
+                        if c.modifiers.len() != 1 {
+                            self.error(
+                                m.span,
+                                "`sync` cannot be combined with buffered channel options",
+                            );
+                        }
+                    }
                     other => self.error(m.span, format!("unknown channel option `{other}`")),
                 }
             }
@@ -2027,6 +2054,9 @@ impl<'a> Compiler<'a> {
         });
         let (fairness, progress) = self.unit_modifiers(&a.modifiers);
         let prog = self.m.programs.len() as u32;
+        if a.modifiers.iter().any(|m| m.text() == "urgent") {
+            self.m.urgent.push((prog, 0));
+        }
         self.m.programs.push(Program {
             spans: vec![],
             code,
@@ -2047,9 +2077,10 @@ impl<'a> Compiler<'a> {
                 "strongly fair" => fairness = Fairness::Strong,
                 "weakly fair" | "fair" => fairness = Fairness::Weak,
                 "progress" => progress = true,
+                "urgent" => {}
                 other => self.error(
                     m.span,
-                    format!("unknown option `{other}`; expected unfair, strongly fair or progress"),
+                    format!("unknown option `{other}`; expected unfair, strongly fair, progress or urgent"),
                 ),
             }
         }
@@ -2157,6 +2188,9 @@ impl<'a> Compiler<'a> {
                             span: h.span,
                         });
                         let prog = self.m.programs.len() as u32;
+                        if h.urgent {
+                            self.m.urgent.push((prog, 0));
+                        }
                         self.m.programs.push(Program {
                             spans: vec![],
                             code,
@@ -2190,8 +2224,23 @@ impl<'a> Compiler<'a> {
                         }
                     }
                 }
-                ast::ActorItem::Defer { span, .. } => {
-                    self.error(*span, "`defer` is not supported by the checker yet");
+                ast::ActorItem::Defer { messages, .. } => {
+                    for message in messages {
+                        let ExprKind::Name(n) = &message.kind else {
+                            self.error(
+                                message.span,
+                                "`defer` lists message names, like `defer Ping, Pong`",
+                            );
+                            continue;
+                        };
+                        match self.globals.get(&n.name) {
+                            Some(G::EnumConst(s) | G::Variant(s, _)) => {
+                                self.m.actors[a as usize].deferred.push(*s)
+                            }
+                            _ => self
+                                .error(n.span, format!("unknown message `{}` in `defer`", n.name)),
+                        }
+                    }
                 }
                 _ => {}
             }
@@ -2342,6 +2391,13 @@ impl<'a> Compiler<'a> {
                             }
                         }
                     }
+                }
+                ItemKind::PauseWhen(e) => {
+                    let mut cx = Cx::new(None);
+                    cx.property = true;
+                    let c = self.expr(&mut cx, e);
+                    self.state_only(&c, "`pause when`");
+                    self.m.pauses.push(c);
                 }
                 ItemKind::DoneWhen(e) => {
                     let mut cx = Cx::new(None);

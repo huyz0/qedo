@@ -779,6 +779,7 @@ impl Index {
             I::Model(_) => {}
             I::Const { value, .. }
             | I::Expect { formula: value, .. }
+            | I::PauseWhen(value)
             | I::DoneWhen(value)
             | I::Assume(value) => {
                 self.expr(cx, value);

@@ -2099,7 +2099,7 @@ pub fn match_event(env: &Env, pat: &EventPat, ev: &Event, frame: &mut Vec<Value>
         (EventPat::Send { who, pat }, Event::Send { who: w, msg }) => {
             Ok(match_who(env, who, *w, frame)? && match_pat(env, pat, msg, frame)?)
         }
-        (EventPat::Receive { who, pat }, Event::Receive { who: w, msg }) => {
+        (EventPat::Receive { who, pat }, Event::Receive { who: w, msg, .. }) => {
             Ok(match_who(env, who, *w, frame)? && match_pat(env, pat, msg, frame)?)
         }
         // `[condition]`: a fact about the step's states, whatever happened.

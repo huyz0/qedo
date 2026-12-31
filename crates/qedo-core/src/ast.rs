@@ -85,6 +85,7 @@ pub enum ItemKind {
     },
     /// `done when P`
     DoneWhen(Expr),
+    PauseWhen(Expr),
     /// `assume P`
     Assume(Expr),
     /// `fair: Take or Give`, `strongly fair for each p in Phil: p.Take`
@@ -220,6 +221,8 @@ pub struct ActorDecl {
     /// `actor Client is Lock.User`
     pub is: Option<Expr>,
     pub modifiers: Vec<Modifier>,
+    /// The parser generated a position for hierarchical state blocks.
+    pub stateful: bool,
     pub items: Vec<ActorItem>,
     pub span: Span,
 }
@@ -257,6 +260,7 @@ pub enum ActorItem {
 /// `on Pattern from channel: body` in an actor, or `on Event: body` in a monitor.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Handler {
+    pub urgent: bool,
     pub event: Expr,
     pub channel: Option<Expr>,
     pub body: Block,

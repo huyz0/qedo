@@ -549,7 +549,13 @@ impl<'a> Dues<'a> {
             true => &self.about[unit as usize],
             false => &[],
         };
+        let ev = self.g.edges[ei as usize].ev;
+        let receiver = self.g.events[ev as usize]
+            .0
+            .iter()
+            .filter_map(Event::receiver);
         self.and_narrowed(about, self.changes.narrowed.of_edge(ei))
+            .chain(receiver)
     }
 
     /// The promises that `unit` would pay in state `s` with a step that has no

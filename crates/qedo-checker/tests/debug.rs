@@ -415,3 +415,24 @@ fn the_host_runs_the_check_and_sends_the_rest() {
         .receive(&json!({"seq": 9, "command": "disconnect"})));
     assert_eq!(c.answer().unwrap(), json!({}));
 }
+
+#[test]
+fn continue_stops_at_model_breakpoints_and_can_resume() {
+    let src = "var n: 0..3 = 0
+action Inc:
+    when n < 3
+    n += 1
+done when n == 3
+pause when n == 0
+pause when n == 2
+expect \"reach\": possible n == 3
+";
+    let mut c = Client::new(src, None);
+    c.known(json!({"property":"reach","stopOnEntry":false}))
+        .unwrap();
+    assert_eq!(c.value("n"), "0");
+    c.ask("continue", json!({})).unwrap();
+    assert_eq!(c.value("n"), "2");
+    c.ask("continue", json!({})).unwrap();
+    assert_eq!(c.value("n"), "3");
+}

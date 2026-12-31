@@ -41,6 +41,7 @@ fn main() {
                 format!("scenario {:?}: {}", name.value, sexpr(pattern))
             }
             ItemKind::DoneWhen(e) => format!("done when {}", sexpr(e)),
+            ItemKind::PauseWhen(e) => format!("pause when {}", sexpr(e)),
             ItemKind::Assume(e) => format!("assume {}", sexpr(e)),
             ItemKind::Fair { steps, .. } => format!("fair {}", fair_steps(steps)),
             ItemKind::View(v) => format!("view ({} lines)", v.len()),

@@ -4,6 +4,8 @@ Notable changes to Qedo, newest first. Versions follow [Semantic Versioning](htt
 
 ## Unreleased (0.0.1)
 
+The explicit checker now supports synchronous message exchange, FIFO deferral, urgent steps, nested actor states and simulation breakpoints. See [the gate example](examples/messaging/rendezvous.qed).
+
 The first release: the parser, the checker, the `qedo` command, the language server, Qedo Studio, the drawing tools, and the libraries that check Java, Kotlin, Go, Rust and TypeScript code against a model.
 
 Use `strategy pct` with `engine simulate` to test different interleavings by changing the priorities of enabled actions. The Rust checker API now uses `Settings.strategy` in place of `Settings.coverage`.

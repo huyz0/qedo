@@ -58,6 +58,13 @@ impl<'a> Parser<'a> {
                     pattern,
                 }
             }
+            T::Ident if self.at_word("pause") && self.nth(1) == T::When => {
+                self.bump();
+                self.bump();
+                let e = self.expr()?;
+                self.end_line()?;
+                ItemKind::PauseWhen(e)
+            }
             T::Ident if self.at_word("done") && self.nth(1) == T::When => {
                 self.bump();
                 self.expect(T::When, "after 'done'")?;
@@ -434,13 +441,14 @@ impl<'a> Parser<'a> {
             None
         };
         let modifiers = self.modifiers()?;
-        let items = if self.eat(T::Colon) {
-            self.block("actor", Self::actor_item)?
+        let (items, stateful) = if self.eat(T::Colon) {
+            self.stateful_body()?
         } else {
             self.end_line()?;
-            Vec::new()
+            (Vec::new(), false)
         };
         Ok(ActorDecl {
+            stateful,
             name,
             multiplicity,
             is,
@@ -450,7 +458,7 @@ impl<'a> Parser<'a> {
         })
     }
 
-    fn actor_item(&mut self) -> PResult<ActorItem> {
+    pub(super) fn actor_item(&mut self) -> PResult<ActorItem> {
         self.annotations()?;
         let start = self.start();
         Ok(match self.kind() {
@@ -469,6 +477,12 @@ impl<'a> Parser<'a> {
                 }
             }
             T::On => ActorItem::Handler(self.handler()?),
+            T::Ident if self.at_word("urgent") => {
+                self.bump();
+                let mut h = self.handler()?;
+                h.urgent = true;
+                ActorItem::Handler(h)
+            }
             T::Ident if self.at_word("timer") && self.nth(1) == T::Ident => {
                 self.bump();
                 let name = self.ident("a timer name")?;
@@ -518,6 +532,7 @@ impl<'a> Parser<'a> {
         self.expect(T::Colon, "after the message or event")?;
         let body = self.block("on", Self::stmt)?;
         Ok(Handler {
+            urgent: false,
             event,
             channel,
             body,

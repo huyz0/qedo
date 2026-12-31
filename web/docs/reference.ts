@@ -240,6 +240,7 @@ export const lists = [
   "Actions",
   "Processes",
   "Reserved words",
+  "Actor states and simulation breakpoints",
   "Not supported yet",
   "Fairness (what liveness assumes)",
   "Livelock",

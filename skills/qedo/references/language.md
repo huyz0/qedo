@@ -193,9 +193,14 @@ until use var view was when where
 
 Words such as `count`, `max`, `next`, `start`, `timer` and `group` have a meaning in some places only, and can be names. In a file with a `def next(…)`, `next(x)` calls it and `next (x == 1)`, with a space, is about the next step.
 
-## Not supported yet
+## Actor states and simulation breakpoints
 
-The specification describes more than the checker can run. The checker gives an error for `sync` channels, `defer`, `urgent`, `state` blocks and `pause when`. `memory approximate` and every `strategy` but `random` only add a note.
+Use `state Closed:` and `state Open:` blocks inside an actor instead of a process. Put actions or message handlers inside. End a step with `state = Open` to change state. Names must be unique within the actor. Nested states inherit the steps of their parents. The first child is the default on every entry. Exits run inside out and entries outside in, in the same step. A self transition leaves and re-enters the target. The actor variable `state` numbers leaves from 1 in source order. If the initial path has an `on enter:` hook, an `EnterInitial` action runs it from position 0.
+
+A top-level `pause when P` stops each simulated run at its first matching state, including the initial state. Studio's debugger also stops there on Continue. Multiple predicates are alternatives. Exhaustive checking still explores successors.
+
+## Not supported yet
+ `memory approximate` and every `strategy` but `random` only add a note.
 
 ## Example
 
