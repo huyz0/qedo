@@ -2304,7 +2304,7 @@ pub fn explore_with(
     opts: &Options,
 ) -> Result<(Exploration, Vec<Vec<Early>>), String> {
     if m.settings.engine == Engine::Simulate {
-        return Ok(simulate(m, init, opts));
+        return simulate(m, init, opts);
     }
     let workers = opts.workers.max(1);
     #[cfg(unix)]
@@ -2598,9 +2598,28 @@ struct RunStep {
     bufs: Bufs,
 }
 
+/// Model breakpoints affect only an interactive or simulated run.
+pub(crate) fn paused(m: &Model, s: &[Value]) -> Result<bool, String> {
+    for e in &m.pauses {
+        if holds(m, e, 0, s, s, &[], false)
+            .map_err(|e| format!("in `pause when`: {}", e.message))?
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 /// Simulated run number `r`: from a random initial state, a random step at a
 /// time, until `max depth` steps, a state with no steps, or an error.
-fn walk(m: &Model, init: &[State], cx: &Ctx, seed: u64, r: usize, depth: usize) -> Vec<RunStep> {
+fn walk(
+    m: &Model,
+    init: &[State],
+    cx: &Ctx,
+    seed: u64,
+    r: usize,
+    depth: usize,
+) -> Result<Vec<RunStep>, String> {
     let mut rng = Rng::new(seed ^ (r as u64).wrapping_mul(0xD6E8_FEB8_6659_FD93));
     let mut s: Vec<Value> = init[rng.below(init.len())].to_vec();
     // The same representative as `Builder::new` stored. That of a
@@ -2621,7 +2640,7 @@ fn walk(m: &Model, init: &[State], cx: &Ctx, seed: u64, r: usize, depth: usize) 
             m,
             &s,
             &parent,
-            (0, d as u32),
+            (0, if paused(m, &s)? { depth } else { d } as u32),
             cx,
             &mut bufs,
             &mut Vec::new(),
@@ -2642,7 +2661,7 @@ fn walk(m: &Model, init: &[State], cx: &Ctx, seed: u64, r: usize, depth: usize) 
             None => break,
         }
     }
-    out
+    Ok(out)
 }
 
 /// `engine simulate`: random runs instead of every state. The runs are
@@ -2656,7 +2675,7 @@ pub fn simulate(
     m: &Model,
     init: Vec<Vec<Value>>,
     opts: &Options,
-) -> (Exploration, Vec<Vec<Early>>) {
+) -> Result<(Exploration, Vec<Vec<Early>>), String> {
     let workers = opts.workers.max(1);
     let starts: Vec<State> = init.iter().map(|s| State::from(s.as_slice())).collect();
     let mut b = Builder::new(m, init);
@@ -2678,6 +2697,7 @@ pub fn simulate(
             walk(ms, &starts, &cx, m.settings.seed, done + k, depth)
         });
         drop(cx);
+        let walks = walks.into_iter().collect::<Result<Vec<_>, _>>()?;
         // A run that was cut ends in a state that was not expanded.
         done += walks
             .iter()
@@ -2740,7 +2760,7 @@ pub fn simulate(
     b.g.edge_start.push(b.g.next_step());
     b.g.cut.sort_unstable();
     b.limits.runs = Some(done);
-    b.finish(workers)
+    Ok(b.finish(workers))
 }
 
 /// `always possible P`: from every explored state some path reaches P.
@@ -3843,7 +3863,7 @@ mod simulation_tests {
         cx.shares = true;
         let mut out = std::collections::BTreeMap::new();
         for r in 0..4000 {
-            let run = walk(&m, &starts, &cx, 1, r, 1);
+            let run = walk(&m, &starts, &cx, 1, r, 1).unwrap();
             let state = crate::store::decode(&run[1].bytes, cx.layout);
             let Value::Int(v) = state[0] else {
                 panic!("a number")

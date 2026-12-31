@@ -796,6 +796,7 @@ pub struct Model {
     pub in_promises: Vec<PromisedStep>,
     pub narrowed: Vec<Narrowed>,
     pub done_when: Option<E>,
+    pub pauses: Vec<E>,
     pub has_processes: bool,
     pub monitors: Vec<Monitor>,
     pub properties: Vec<Property>,

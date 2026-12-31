@@ -1161,6 +1161,43 @@ expect \"entered\": possible Gate.n == 3
 expect \"finished\": possible Gate.n == 4
 expect \"atomic\": never (Gate.n == 1 or Gate.n == 2)
 ";
-    verdicts(src,&["entered","finished","atomic","no runtime errors","no deadlock"],&[]);
-    assert!(super::compile_errors::first_error(&src.replace("state = Red","state = Blue")).contains("unknown target state"));
+    verdicts(
+        src,
+        &[
+            "entered",
+            "finished",
+            "atomic",
+            "no runtime errors",
+            "no deadlock",
+        ],
+        &[],
+    );
+    assert!(
+        super::compile_errors::first_error(&src.replace("state = Red", "state = Blue"))
+            .contains("unknown target state")
+    );
+}
+
+#[test]
+fn pause_is_a_simulation_breakpoint_only() {
+    let src = "var n: 0..3 = 0
+action Inc:
+    when n < 3
+    n += 1
+done when n == 3
+pause when n == 1
+expect \"later\": possible n == 3
+";
+    verdicts(src, &["later", "no deadlock"], &[]);
+    let sim = format!("{src}check:\n    engine simulate\n    runs 2\n");
+    for n in [0, 1, 2] {
+        let r = &reports(&sim.replace("n == 1", &format!("n == {n}")), None)[0];
+        assert_eq!(r.error, None);
+        assert_eq!(r.states, n + 1);
+        assert_eq!(r.limits.runs, Some(2));
+    }
+    assert!(
+        super::compile_errors::first_error("var b: bool = true\npause when was b\n")
+            .contains("about one state")
+    );
 }

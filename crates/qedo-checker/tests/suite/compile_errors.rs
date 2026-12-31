@@ -325,7 +325,7 @@ fn declarations() {
     );
     t.rejects(
         "action B (sleepy):\n    x = 0",
-        "unknown option `sleepy`; expected unfair, strongly fair or progress",
+        "unknown option `sleepy`; expected unfair, strongly fair, progress or urgent",
     );
     t.rejects(
         "x = 1",
@@ -353,8 +353,8 @@ fn statements() {
         "`loop` is only allowed in a process; an action is one step and must end",
     );
     t.rejects(
-        "actor B:\n    process:\n        x = 1\n        then next (urgent)\n        x = 2",
-        "unknown step option `urgent`; expected progress",
+        "actor B:\n    process:\n        x = 1\n        then next (sleepy)\n        x = 2",
+        "unknown step option `sleepy`; expected progress or urgent",
     );
     t.rejects(
         "action B:\n    spawn 3",
@@ -472,8 +472,8 @@ fn boundaries() {
     // Two edits away, but as long as the name itself: no suggestion.
     t.rejects_with_help("action B:\n    zz = 1", "declare it with `var`");
     t.rejects(
-        "actor D count 1:\n    defer Ping\n    var w: 0..1 = 0",
-        "unknown message `Ping` in `defer`",
+        "actor D count 1:\n    defer Missing\n    var w: 0..1 = 0",
+        "unknown message `Missing` in `defer`",
     );
     t.rejects(
         "check:\n    int in 5..1",

@@ -110,6 +110,7 @@ impl Model {
             in_promises: vec![],
             narrowed: vec![],
             done_when: None,
+            pauses: vec![],
             urgent: vec![],
             has_processes: false,
             monitors: vec![],
@@ -2071,7 +2072,7 @@ impl<'a> Compiler<'a> {
                 "urgent" => {}
                 other => self.error(
                     m.span,
-                    format!("unknown option `{other}`; expected unfair, strongly fair or progress"),
+                    format!("unknown option `{other}`; expected unfair, strongly fair, progress or urgent"),
                 ),
             }
         }
@@ -2382,6 +2383,13 @@ impl<'a> Compiler<'a> {
                             }
                         }
                     }
+                }
+                ItemKind::PauseWhen(e) => {
+                    let mut cx = Cx::new(None);
+                    cx.property = true;
+                    let c = self.expr(&mut cx, e);
+                    self.state_only(&c, "`pause when`");
+                    self.m.pauses.push(c);
                 }
                 ItemKind::DoneWhen(e) => {
                     let mut cx = Cx::new(None);

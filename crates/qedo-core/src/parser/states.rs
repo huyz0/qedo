@@ -235,7 +235,9 @@ impl Parser<'_> {
                         return Err(self.error(e.span, "expected a target state name"));
                     };
                     let Some(target) = states.iter().find(|s| s.name.name == n.name) else {
-                        return Err(self.error(n.span, format!("unknown target state `{}`", n.name)));
+                        return Err(
+                            self.error(n.span, format!("unknown target state `{}`", n.name))
+                        );
                     };
                     let to = leaves[(target.first - 1) as usize];
                     let mut branches = vec![];

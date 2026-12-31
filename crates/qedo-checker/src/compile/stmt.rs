@@ -453,7 +453,7 @@ impl Compiler<'_> {
                         }
                         other => self.error(
                             m.span,
-                            format!("unknown step option `{other}`; expected progress"),
+                            format!("unknown step option `{other}`; expected progress or urgent"),
                         ),
                     }
                 }

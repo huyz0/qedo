@@ -58,6 +58,13 @@ impl<'a> Parser<'a> {
                     pattern,
                 }
             }
+            T::Ident if self.at_word("pause") && self.nth(1) == T::When => {
+                self.bump();
+                self.bump();
+                let e = self.expr()?;
+                self.end_line()?;
+                ItemKind::PauseWhen(e)
+            }
             T::Ident if self.at_word("done") && self.nth(1) == T::When => {
                 self.bump();
                 self.expect(T::When, "after 'done'")?;

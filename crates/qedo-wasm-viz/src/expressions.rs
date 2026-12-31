@@ -68,6 +68,7 @@ pub fn expressions(src: &str) -> String {
             I::Expect { formula, .. } => tree.add("Property", formula),
             I::Assume(e) => tree.add("Assumption", e),
             I::DoneWhen(e) => tree.add("Completion", e),
+            I::PauseWhen(e) => tree.add("Breakpoint", e),
             I::Scenario { pattern, .. } => tree.add("Scenario", pattern),
             _ => (),
         }

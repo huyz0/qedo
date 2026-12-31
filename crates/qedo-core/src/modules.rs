@@ -1237,6 +1237,7 @@ impl<'n> Names<'n> {
             }
             ItemKind::Expect { formula: e, .. }
             | ItemKind::Scenario { pattern: e, .. }
+            | ItemKind::PauseWhen(e)
             | ItemKind::DoneWhen(e)
             | ItemKind::Assume(e) => self.expr(e),
             ItemKind::Fair { steps, .. } => self.fair_steps(steps),

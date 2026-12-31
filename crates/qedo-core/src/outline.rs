@@ -227,6 +227,7 @@ impl Outline {
                 sexpr(pattern)
             )),
             ItemKind::DoneWhen(e) => self.line(format!("done when {}", sexpr(e))),
+            ItemKind::PauseWhen(e) => self.line(format!("pause when {}", sexpr(e))),
             ItemKind::Assume(e) => self.line(format!("assume {}", sexpr(e))),
             ItemKind::Fair { strongly, steps } => {
                 let strongly = if *strongly { "strongly " } else { "" };

@@ -85,6 +85,7 @@ pub enum ItemKind {
     },
     /// `done when P`
     DoneWhen(Expr),
+    PauseWhen(Expr),
     /// `assume P`
     Assume(Expr),
     /// `fair: Take or Give`, `strongly fair for each p in Phil: p.Take`

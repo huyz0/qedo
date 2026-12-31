@@ -198,6 +198,7 @@ impl<'a> Model<'a> {
                 | ItemKind::Scenario { .. }
                 | ItemKind::Fair { .. }
                 | ItemKind::View(_)
+                | ItemKind::PauseWhen(_)
                 | ItemKind::Check(_) => {}
             }
         }
