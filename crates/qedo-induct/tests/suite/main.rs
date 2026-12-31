@@ -3851,3 +3851,22 @@ fn examples_that_facts_about_members_exclude() {
         assert_eq!(rule_about_members(remains), (false, 69));
     }
 }
+
+#[test]
+fn urgent_parameter_choices_block_inductive_clock_counterexamples() {
+    let src = "actor A:
+    timer t: 0..1
+    action Arm:
+        start t for 1
+    action Serve(n: 0..1) (urgent):
+        when n == 1 and t == 1
+        start t for 1
+expect \"time\": always (not A.t expired)
+";
+    assert!(names(src, |v| matches!(v, Verdict::Proved)).contains(&"time".to_owned()));
+    assert!(names(&src.replace(" (urgent)", ""), |v| matches!(
+        v,
+        Verdict::NotInductive(_)
+    ))
+    .contains(&"time".to_owned()));
+}

@@ -331,12 +331,13 @@ The proof reads rules of the form `always`, `never`, `for each … always` and
 `conserved`, with `was` for the state before a step, rules about the initial
 state only, and [`refines`](refinement.md). It covers variables of
 every type, actions, processes with steps, crashes and restarts, timers, and
-channels with all their options. Counts and
+buffered channels. Both induction and bounded search allow a tick only when no urgent action, handler or process position can complete. A blocked send or receive does not prevent time from passing. Counts and
 sums can go over any number of copies.
 
 It does not cover:
 
 - rules about what is possible or what happens later, and event patterns
+- synchronous channels and deferred messages
 - pools, and timers with a type that starts above 0 or leaves out a number on
   the way down to it
 - types like `0..3 or bool`, with values of several types

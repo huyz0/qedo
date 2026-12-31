@@ -516,3 +516,42 @@ fn a_number_in_a_set_that_the_checker_does_not_allow() {
     let why = "r: Some(0) the checker does not confirm the run that was found";
     assert_eq!(run(8), (vec![why.into()], 3));
 }
+
+#[test]
+fn urgency_excludes_only_ticks_with_a_complete_urgent_step() {
+    let handler = "type M = Ping | Pong
+channel c: M max 1
+actor A:
+    timer t: 0..1
+    process:
+        start t for 1
+        send Ping on c
+    urgent on Ping from c:
+        start t for 1
+expect \"time\": always (len(c) == 0 or not A.t expired)
+";
+    let holds = |src: &str| assert_eq!(found(src, 3, &[]), ["time: nothing"], "{src}");
+    let ticks = |src: &str| {
+        let results = found(src, 3, &[]);
+        assert!(results[0].contains("time passes"), "{src} {results:?}");
+    };
+    holds(handler);
+    ticks(&handler.replace("urgent on", "on"));
+    ticks(&handler.replace("on Ping", "on Pong"));
+    let action = handler.replace(
+        "urgent on Ping from c:",
+        "action Serve (urgent):\n        when t == 1",
+    );
+    holds(&action);
+    ticks(&action.replace("t == 1", "t == 0"));
+    ticks(&action.replace("when t == 1", "send Ping on c"));
+    let later = handler.replace(
+        "    urgent on Ping from c:",
+        "        then work (urgent)\n        receive Ping from c",
+    );
+    holds(&later);
+    ticks(&later.replace(" (urgent)", ""));
+    let entry = action.replace("    action Serve (urgent):\n        when t == 1\n        start t for 1", "actor B count 2:\n    process (urgent):\n        when me.id == 2 and A.t == 1\n        receive Ping from c");
+    holds(&entry);
+    ticks(&entry.replace("process (urgent)", "process"));
+}
