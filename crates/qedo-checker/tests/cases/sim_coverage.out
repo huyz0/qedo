@@ -1,0 +1,10 @@
+Checking "Coverage escapes a loop"
+  ✓ "finish" holds; it is reached in 3 steps:
+    0. initial state: x = 0
+    1. Advance: x = 1
+    2. Advance: x = 2
+    3. Advance: x = 3
+  ✓ no runtime errors
+  ✓ no deadlock
+Simulated 1 coverage-guided run (seed 1): 4 states and 7 steps seen, up to 3 steps deep.
+Incomplete: a simulation follows only some runs. Each failure shown is real; a pass is not a proof.

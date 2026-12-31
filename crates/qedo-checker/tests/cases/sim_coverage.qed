@@ -1,0 +1,19 @@
+model "Coverage escapes a loop"
+
+var x: 0..3 = 0
+
+action Advance:
+    when x < 3
+    x += 1
+
+action Reset:
+    x = 0
+
+expect "finish": possible x == 3
+
+check:
+    engine simulate
+    strategy coverage
+    runs 1
+    max depth 4
+    seed 1

@@ -6,6 +6,8 @@ Notable changes to Qedo, newest first. Versions follow [Semantic Versioning](htt
 
 The first release: the parser, the checker, the `qedo` command, the language server, Qedo Studio, the drawing tools, and the libraries that check Java, Kotlin, Go, Rust and TypeScript code against a model.
 
+Use `strategy coverage` with `engine simulate` to favor states the current run has yet to visit.
+
 If you used the repository before this release, these names, results and rules changed.
 
 ### The name
