@@ -47,7 +47,7 @@ export function fixesFor(
       const [value, reason] = required(
         (
           {
-            engine: ["explore", "exhaustive `explore` engine was used"],
+            engine: ["explore", "engine was not used. This check uses the explicit checker."],
             strategy: ["random", "Unknown simulation strategy"],
             memory: ["exact", "Approximate memory can skip states"],
           } as const

@@ -1044,7 +1044,7 @@ fn check_dispatches_proofs_and_bounded_search() {
     let path = std::env::temp_dir().join(format!("engines-{}.qed", std::process::id()));
     let file = path.to_str().unwrap();
     let check = |engine: &str, rule: &str, flags: &[&str], status: i32, expected: &str| {
-        let src = format!("var n: 0..2 = 0\naction Up:\n    n = (n + 1) mod 3\nexpect \"safe\": {rule}\ncheck:\n    engine {engine}\n");
+        let src = format!("model \"Counter\"\nvar n: 0..2 = 0\naction Up:\n    n = (n + 1) mod 3\nexpect \"safe\": {rule}\ncheck:\n    engine {engine}\n");
         std::fs::write(&path, src).unwrap();
         let out = qedo(&[&["check", file], flags].concat());
         let text = format!(
@@ -1084,6 +1084,9 @@ fn check_dispatches_proofs_and_bounded_search() {
         "only one engine",
     );
     check("induct", safe, &["--workers", "2"], 2, "incompatible");
+    check("induct", safe, &["--max-depth", "2"], 2, "incompatible");
+    check("induct", safe, &["--time-limit", "1s"], 2, "incompatible");
+    check("induct", safe, &["--exclude-model", "Other"], 0, "PROVED");
     for flag in ["--progress", "--skip-orders", "--no-symmetry"] {
         check("induct", safe, &[flag], 2, "exploration flags");
     }
