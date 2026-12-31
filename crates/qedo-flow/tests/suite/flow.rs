@@ -1150,6 +1150,9 @@ fn parameters_match_by_name_and_a_swept_constant_stands_for_any_size() {
         ]
     );
     assert_eq!(plan.queries[0].label, "initial-domain");
+    assert!(plan.queries[0].symbols.iter().any(|s| s == "const_N"));
+    assert!(plan.queries[0].symbols.iter().any(|s| s == "initial_n"));
+    assert!(!plan.queries[0].symbols.iter().any(|s| s == "arg_fast"));
     assert_eq!(plan.queries[1].meaning, Meaning::Witness);
     assert_eq!(verdict(&plan), "proved");
 

@@ -310,6 +310,17 @@ pub(super) fn run(args: &Args) -> ExitCode {
             }
             ("sat", Meaning::Violation) => {
                 println!("COUNTEREXAMPLE {label} {details}{place}");
+                // get-value returns (symbol value) pairs, possibly across lines.
+                for pair in details.split(['(', ')']) {
+                    let mut words = pair.split_whitespace();
+                    if let (Some(flag), Some("true")) = (words.next(), words.next()) {
+                        if let Some((_, reason)) =
+                            query.failures.iter().find(|(name, _)| name == flag)
+                        {
+                            println!("  violated {reason}");
+                        }
+                    }
+                }
                 return ExitCode::FAILURE;
             }
             ("unknown", _) => {

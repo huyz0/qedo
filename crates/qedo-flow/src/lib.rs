@@ -33,6 +33,8 @@ pub struct Query {
     pub smt: String,
     /// Names to print from a counterexample.
     pub symbols: Vec<String>,
+    /// Solver flags and the model obligations they identify.
+    pub failures: Vec<(String, String)>,
     /// The result depends on a value the prover knows nothing about, so a
     /// satisfying assignment may be impossible in the real program.
     pub inexact: bool,
@@ -47,6 +49,14 @@ pub struct Plan {
     pub assumptions: BTreeSet<String>,
     /// Why no other thread can interleave with the method, if that is known.
     pub atomic: Option<String>,
+}
+
+struct Report<'a> {
+    prefix: &'static str,
+    state: &'a BTreeMap<String, String>,
+    picks: &'a [(String, &'static str)],
+    reasons: &'a [String],
+    conditions: &'a [String],
 }
 
 fn all(terms: &[String]) -> String {
@@ -149,10 +159,42 @@ pub fn plan(
     let disabled = format!("(not {enabled})");
 
     let mut queries = vec![];
-    let mut add = |label: String, meaning, terms: Vec<String>, site, extra: &[(&str, String)]| {
+    let mut add = |label: String,
+                   meaning,
+                   terms: Vec<String>,
+                   site,
+                   extra: &[(&str, String)],
+                   report: Option<Report<'_>>| {
         let body = all(&terms);
         let mut smt = declarations.clone();
         let mut symbols = symbols.clone();
+        let mut failures = vec![];
+        if let Some(report) = report {
+            if report.prefix == "initial" {
+                // No arbitrary pre-state or method arguments participate here.
+                symbols.retain(|name| name.starts_with("const_"));
+            }
+            for (name, sort) in report.picks {
+                smt.push_str(&format!("(declare-const {name} {sort})\n"));
+                symbols.push(name.clone());
+            }
+            for var in &spec.vars {
+                let name = format!("{}_{}", report.prefix, var.name);
+                let sort = match var.kind {
+                    Kind::Int => "Int",
+                    Kind::Bool => "Bool",
+                };
+                let term = &report.state[&var.name];
+                smt.push_str(&format!("(define-fun {name} () {sort} {term})\n"));
+                symbols.push(name);
+            }
+            for (i, (reason, term)) in report.reasons.iter().zip(report.conditions).enumerate() {
+                let name = format!("failed_{i}");
+                smt.push_str(&format!("(define-fun {name} () Bool (not {term}))\n"));
+                symbols.push(name.clone());
+                failures.push((name, reason.clone()));
+            }
+        }
         for (name, value) in extra {
             let sort = if value.starts_with("bool:") {
                 "Bool"
@@ -170,37 +212,51 @@ pub fn plan(
             meaning,
             smt,
             symbols,
+            failures,
             site,
         });
     };
 
+    let start = spec.initial()?;
+    let (reasons, conditions): (Vec<_>, Vec<_>) =
+        spec.initial_conditions(&start)?.into_iter().unzip();
     let mut initial = spec.constants()?;
-    initial.push(format!("(not {})", all(&spec.initial_conditions()?)));
+    initial.push(format!("(not {})", all(&conditions)));
     add(
         "initial-domain".into(),
         Meaning::Violation,
         initial,
         None,
         &[],
+        Some(Report {
+            prefix: "initial",
+            state: &start,
+            picks: &[],
+            reasons: &reasons,
+            conditions: &conditions,
+        }),
     );
     let mut can_run = domain.clone();
     can_run.push(enabled.clone());
-    add(
-        "enabled".into(),
-        Meaning::Witness,
-        can_run.clone(),
-        None,
-        &[],
-    );
-    // A single enabled choice breaking an invariant refutes the model.
+    add("enabled".into(), Meaning::Witness, can_run, None, &[], None);
+    // Free pick constants here are existential witnesses of a bad step.
+    // Keep the guard and all displayed values tied to that same witness.
     let mut violations = domain.clone();
-    violations.push(step.possible(&format!("(not {})", all(&step.valid))));
+    violations.push(step.guard.clone());
+    violations.push(format!("(not {})", all(&step.valid)));
     add(
         "invariant".into(),
         Meaning::Violation,
         violations,
         None,
         &[],
+        Some(Report {
+            prefix: "post",
+            state: &step.post,
+            picks: &step.picks,
+            reasons: &step.reasons,
+            conditions: &step.valid,
+        }),
     );
 
     for (i, path) in run.paths.iter().enumerate() {
@@ -208,7 +264,14 @@ pub fn plan(
             let mut parts = domain.clone();
             parts.extend(path.cond.iter().cloned());
             parts.extend(terms.iter().cloned());
-            add(format!("{label}-{}", i + 1), meaning, parts, site, extra);
+            add(
+                format!("{label}-{}", i + 1),
+                meaning,
+                parts,
+                site,
+                extra,
+                None,
+            );
         };
         let site = path.site.clone();
         let accepted = match &path.outcome {

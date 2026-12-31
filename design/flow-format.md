@@ -315,3 +315,19 @@ The prover rejects what it cannot follow, and never counts it as proved.
 Loops run up to 32 times. Collections are opaque. Writing a field of the
 model through a reference of unknown origin is unsupported, because it might
 be the same object.
+
+
+## Reading a counterexample
+
+An `initial-domain` failure shows the initial values as `initial_*`.
+For an `invariant` failure, compare `pre_*` and `post_*` to see what
+the action changed. A `violated rule` line gives the name from `expect`.
+A range failure can also identify an assignment that went out of range
+before the end of the action, even if the final value is valid.
+
+The solver assigns `pick_0`, `pick_1` and so on in expansion order.
+For example, if a choice of 10 reduces a balance from 30 to 20,
+look for `(pick_0 10)`, `(pre_balance 30)` and `(post_balance 20)`.
+Only choices in branches taken by that step matter. A choice in another
+branch can have an arbitrary value. The `failed_*` flags identify which
+checks failed in this particular example.
