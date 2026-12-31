@@ -119,7 +119,11 @@ function check(source: string, files: Files = {}) {
   response.models.forEach((model, i) => {
     const initial = session.initial(i);
     if (initial == null) return;
-    model.check.explorer = { initial, index: i };
+    model.check.explorer = {
+      initial,
+      index: i,
+      counts: session.action_counts(i),
+    };
     if (model.check.graph) return;
     model.check.results.forEach((r, j) => {
       if (r.trace) r.trace.ids = session.trace_ids(i, j);

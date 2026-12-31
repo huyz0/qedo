@@ -136,7 +136,7 @@ export interface Model extends Fields {
     error?: string | null;
     incomplete: string[];
     notes: string[];
-    explorer?: { initial: number; index: number };
+    explorer?: { initial: number; index: number; counts?: Uint32Array };
     graph?: Graph | null;
     results: {
       name: string;

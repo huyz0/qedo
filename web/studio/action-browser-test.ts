@@ -1,0 +1,44 @@
+import assert from "node:assert/strict";
+import type { Page } from "playwright-core";
+export async function testActions(page: Page) {
+  const url = new URL("./dist/index.html", import.meta.url);
+  url.hash = new URLSearchParams({
+    source:
+      "var x: 0..2 = 0\naction Up:\n    when x < 2\n    x += 1\naction Stop:\n    when false\n    x = 0",
+  }).toString();
+  await page.goto(url.href);
+  const table = page.getByRole("button", { name: "Action table" });
+  await table.click();
+  const rows = page.locator(".actionTable tbody tr");
+  assert.deepEqual(await rows.first().locator("td").allTextContents(), [
+    "Up",
+    "x < 2",
+    "x += 1",
+    "2",
+  ]);
+  assert.equal(
+    await page.locator(".actionTable .unfired td:last-child").innerText(),
+    "0",
+  );
+  await rows.first().getByRole("button").click();
+  await page.locator("#actionBody textarea").first().fill("    when x < 1");
+  await page.getByRole("button", { name: "Apply and check" }).click();
+  await table.click();
+  assert.equal(await rows.first().locator("td").last().innerText(), "1");
+  await page.click("#close");
+  url.hash = "example=lost-update";
+  await page.goto(url.href);
+  await page
+    .locator(".checkRow")
+    .filter({ hasText: "Both increments survive" })
+    .getByText("Replay")
+    .click();
+  for (let i = 0; i < 3; i++) await page.click("#next");
+  await page.getByText("Stale copy of total").waitFor();
+  await page
+    .locator("#canvas .history")
+    .filter({ hasText: "Initial" })
+    .first()
+    .click();
+  assert.match(await page.innerText("#controls"), /Trace 0/);
+}

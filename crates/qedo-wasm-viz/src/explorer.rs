@@ -367,6 +367,22 @@ impl Explorer {
         let state = self.graph(model)?.state(*order.ids.get(pos)?);
         Some(order.keys.get(level)?.label(m, &state))
     }
+    /// Count explored transitions without sending the full graph to Studio.
+    pub fn action_counts(&self, model: usize) -> Vec<u32> {
+        let Some(g) = self.graph(model) else {
+            return vec![];
+        };
+        let mut counts = vec![0; self.reports[model].model.units.len()];
+        for id in 0..g.states.len() {
+            for edge in g.out(id as u32) {
+                if edge.unit != STUTTER {
+                    counts[edge.unit as usize] += 1;
+                }
+            }
+        }
+        counts
+    }
+
     pub fn initial(&self, model: usize) -> Option<u32> {
         self.graph(model)?.init.first().copied()
     }
@@ -689,6 +705,8 @@ mod tests {
     fn compact_graph_keeps_real_ids_and_filters_edges() {
         let mut session = Explorer::new();
         let doc = session.check("var n: 0..256 = 0\naction Up:\n    when n < 256\n    n += 1\nexpect \"done\": possible n == 256");
+        assert_eq!(session.action_counts(0), vec![256]);
+        assert!(session.action_counts(1).is_empty());
         assert!(doc.contains("\"states\":257"));
         assert!(doc.contains("\"graph\":null"));
         assert_eq!(session.initial(0), Some(0));
