@@ -107,6 +107,7 @@ impl Domain {
         match self {
             Self::Combine(op, a, b) => format!("({op} {} {})", a.contains(var), b.contains(var)),
             Self::Range(lo, hi) => format!("(<= {lo} {var} {hi})"),
+            Self::Set(values) if values.is_empty() => "false".into(),
             Self::Set(values) => {
                 let mut tests = String::from("(or false");
                 for value in values {

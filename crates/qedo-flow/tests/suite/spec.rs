@@ -563,3 +563,17 @@ fn limits_on_counting_are_explicit() {
         "error: len needs literal sets when combining sets"
     );
 }
+
+#[test]
+fn subset_binds_the_element_type_even_when_the_left_set_is_empty() {
+    for (set, sort) in [("{lit}", "Bool"), ("{n}", "Int")] {
+        let spec = Spec::read(&model("", &format!("when {{}} subset of {set}")), "go").unwrap();
+        let step = spec.step(&spec.state("pre_")).unwrap();
+        assert!(!step.guard.contains("(or false)"));
+        assert!(
+            step.guard.contains(&format!("(forall ((member {sort}))")),
+            "{}",
+            step.guard
+        );
+    }
+}
