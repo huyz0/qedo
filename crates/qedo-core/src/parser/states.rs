@@ -76,6 +76,25 @@ fn destination(s: &Stmt) -> Option<&Expr> {
         _ => None,
     }
 }
+
+/// The generated position must not be assigned like an ordinary variable:
+/// that would bypass the exit and entry hooks.
+fn position_write(body: &[Stmt]) -> Option<Span> {
+    body.iter().find_map(|s| match &s.kind {
+        StmtKind::If {
+            branches,
+            otherwise,
+        } => branches
+            .iter()
+            .map(|(_, b)| b)
+            .chain(otherwise)
+            .find_map(|b| position_write(b)),
+        StmtKind::Match { cases, .. } => cases.iter().find_map(|c| position_write(&c.body)),
+        StmtKind::For { body, .. } | StmtKind::Loop(body) => position_write(body),
+        _ => destination(s).map(|_| s.span),
+    })
+}
+
 impl Parser<'_> {
     fn read_state(
         &mut self,
@@ -122,6 +141,9 @@ impl Parser<'_> {
                     return Err(p.error(span, "duplicate state hook"));
                 }
                 *hook = p.block("state hook", Self::stmt)?;
+                if let Some(at) = position_write(hook) {
+                    return Err(p.error(at, "a state hook cannot change state"));
+                }
                 return Ok(());
             }
             match p.actor_item()? {
@@ -160,6 +182,16 @@ impl Parser<'_> {
         let span = states[0].name.span;
         if items.iter().any(|i| matches!(i, ActorItem::Process { .. })) {
             return Err(self.error(span, "use either state blocks or a process in one actor"));
+        }
+        for item in &items {
+            let body = match item {
+                ActorItem::Action(a) => &a.body,
+                ActorItem::Handler(h) => &h.body,
+                _ => continue,
+            };
+            if let Some(at) = position_write(body) {
+                return Err(self.error(at, "put the transition inside a state block"));
+            }
         }
         let leaves: Vec<_> = states
             .iter()
@@ -223,13 +255,27 @@ impl Parser<'_> {
                         span,
                     },
                 );
-                if let Some(at) = body.iter().position(|s| destination(s).is_some()) {
-                    if at + 1 != body.len() {
-                        return Err(
-                            self.error(body[at].span, "a state transition must end the step")
-                        );
+                let transition = body
+                    .last()
+                    .and_then(destination)
+                    .is_some()
+                    .then(|| body.pop().unwrap());
+                if let Some(at) = position_write(body) {
+                    return Err(self.error(
+                        at,
+                        "a state transition must end the step outside any branches or loops",
+                    ));
+                }
+                if let Some(last) = transition {
+                    if !matches!(
+                        last.kind,
+                        StmtKind::Assign {
+                            op: AssignOp::Set,
+                            ..
+                        }
+                    ) {
+                        return Err(self.error(last.span, "write `state = Target` to change state"));
                     }
-                    let last = body.pop().unwrap();
                     let e = destination(&last).unwrap();
                     let ExprKind::Name(n) = &e.kind else {
                         return Err(self.error(e.span, "expected a target state name"));

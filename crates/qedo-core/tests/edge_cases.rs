@@ -528,3 +528,30 @@ pause when A.state == 2
     }
     assert!(!errors("pause when\n").is_empty());
 }
+
+#[test]
+fn state_positions_cannot_be_changed_without_hooks() {
+    let model = "actor A:\n    state Idle:\n        action Go:\n            state = Idle\n";
+    for statement in [
+        "state += Idle",
+        "if true:\n                state = 1",
+        "if true:\n                assert true\n            else:\n                state = 1",
+        "for x in 1..2:\n                state = 1",
+        "loop:\n                state = 1",
+        "match x:\n                case A:\n                    state = 1",
+    ] {
+        let es = errors(&model.replace("state = Idle", statement));
+        assert!(
+            es.iter()
+                .any(|s| s.contains("change state") || s.contains("end the step")),
+            "{statement}: {es:?}"
+        );
+    }
+    for hook in ["on enter", "on exit"] {
+        assert!(errors(&model.replace("action Go", hook))[0].contains("hook cannot"));
+    }
+    for outside in ["action Reset", "on Ping from q"] {
+        let src = format!("{model}    {outside}:\n        state = 1\n");
+        assert!(errors(&src)[0].contains("inside a state block"));
+    }
+}
