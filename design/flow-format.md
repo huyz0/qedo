@@ -240,6 +240,13 @@ invariants of the model. It checks that
 - an accepted call changes the variables as the action does
 - a call the model allows does not fail
 
+For single-state conditions, `always P` and `never P` require `P` and `not P`
+respectively in the initial state and on both sides of a step.
+For `conserved balance + spent`, the prover compares the total before and
+after each enabled action. The total can change between assignments inside
+the action. Only the two endpoints matter. Conserved expressions can be
+whole numbers or truth values.
+
 A constant that the `check` block sweeps stands for every whole number the
 `assume` lines allow. `N in 1..3` bounds the model checker, not the proof.
 
@@ -249,7 +256,8 @@ It does not show
 - that the constructor produces the initial state
 - that concurrent calls behave as single steps, unless the report says that
   every access holds one lock
-- properties other than `always`, which it lists
+- temporal properties such as `eventually`. The report lists unsupported rules.
+  Check reachability (`possible`) separately with `qedo check`.
 
 The prover rejects what it cannot follow, and never counts it as proved.
 Loops run up to 32 times. Collections are opaque. Writing a field of the

@@ -37,6 +37,7 @@ pub struct Spec {
     defs: BTreeMap<String, DefDecl>,
     assumes: Vec<Expr>,
     invariants: Vec<Expr>,
+    conserved: Vec<Expr>,
     body: Vec<Stmt>,
 }
 
@@ -79,6 +80,7 @@ impl Spec {
             defs: BTreeMap::new(),
             assumes: vec![],
             invariants: vec![],
+            conserved: vec![],
             body: vec![],
         };
         let mut found = false;
@@ -148,21 +150,36 @@ impl Spec {
         }
         let state = spec.state("pre_");
         for (name, formula) in expects {
-            let invariant = match &formula.kind {
+            let mut scope = spec.scope(&state, false);
+            match &formula.kind {
                 E::Unary {
                     op: U::Always,
                     operand,
-                } => Some(operand),
+                } if scope.truth(operand).is_ok() => {
+                    spec.invariants.push((**operand).clone());
+                }
+                E::Unary {
+                    op: U::Never,
+                    operand,
+                } if scope.truth(operand).is_ok() => {
+                    spec.invariants.push(Expr {
+                        kind: E::Unary {
+                            op: U::Not,
+                            operand: operand.clone(),
+                        },
+                        span: formula.span,
+                    });
+                }
+                E::Unary {
+                    op: U::Conserved,
+                    operand,
+                } if scope.term(operand).is_ok() => {
+                    spec.conserved.push((**operand).clone());
+                }
                 // Reachability is about the model alone.
                 E::Unary {
                     op: U::Possible, ..
                 } => continue,
-                _ => None,
-            };
-            match invariant {
-                Some(p) if spec.scope(&state, false).truth(p).is_ok() => {
-                    spec.invariants.push((**p).clone())
-                }
                 _ => spec.skipped.push(name.value.clone()),
             }
         }
@@ -255,6 +272,15 @@ impl Spec {
             &mut valid,
         )?;
         valid.extend(self.valid(&post)?);
+        // Conservation relates the endpoints of the atomic action. It imposes
+        // no assumption about the value in an arbitrary starting state.
+        let mut before = self.scope(state, false);
+        let mut after = self.scope(&post, false);
+        for expr in &self.conserved {
+            let (_, old) = before.term(expr)?;
+            let (_, new) = after.term(expr)?;
+            valid.push(format!("(= {old} {new})"));
+        }
         Ok(Step { guard, post, valid })
     }
 
