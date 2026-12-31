@@ -1,3 +1,5 @@
+import { lastChange, snapshots } from "./history.ts";
+import { actionRows, globalSpace } from "./actions.ts";
 import {
   openLocal,
   pickFiles,
@@ -1269,6 +1271,11 @@ function validate({ layout }: { layout?: Resume } = {}) {
     errors([{ message: "Enter a Qedo specification." }]);
     return;
   }
+  const space = globalSpace(current.source);
+  if (space)
+    $("results").textContent =
+      space.toLocaleString() +
+      " possible global assignments before reachability checks";
   worker = createWorker();
   worker.onerror = () => {
     errors([{ message: "Checker stopped unexpectedly. Try a smaller model." }]);
@@ -1423,6 +1430,85 @@ const stopReasons: Record<string, string> = {
   time: "the time limit",
   simulation: "random simulation",
 };
+function showActions(m: T.Model) {
+  const source = current.source;
+  const rows = actionRows(source, m);
+  if (!rows.length) return;
+  const open = document.createElement("button");
+  open.textContent = "Action table";
+  open.onclick = () => {
+    modal(
+      "Action table",
+      `<section class="actionTable"><small>Counts include distinct choices that reach the same state. A dash means no count is available. Select an action to edit its block.</small><table><thead><tr><th>Action</th><th>Guard</th><th>Effect</th><th>Fired</th></tr></thead><tbody>${rows.map((r, i) => `<tr class="${r.count === 0 ? "unfired" : ""}"><td><button type="button" data-edit="${i}">${esc(r.name)}</button></td><td>${esc(r.guard)}</td><td>${esc(r.effect)}</td><td>${r.count ?? "—"}</td></tr>`).join("")}</tbody></table></section>`,
+    );
+    $("content")
+      .querySelectorAll<HTMLButtonElement>("[data-edit]")
+      .forEach((button, i) => {
+        const r = atIndex(rows, i);
+        button.onclick = () => {
+          modal(
+            "Edit " + r.name,
+            `<div id="actionBody"></div><button type="button" id="addBlock">Add statement</button><button type="button" id="actionSource">Go to declaration</button><button class="primary">Apply and check</button>`,
+            () => {
+              const body = Array.from(
+                $("actionBody").querySelectorAll("textarea"),
+                (area) => area.value,
+              ).join("\n");
+              dialog.close();
+              if (current.source !== source) {
+                toast("Source changed. Reopen the action table.");
+                return;
+              }
+              const lines = source.split("\n");
+              lines.splice(r.start, r.end - r.start, body);
+              editor.apply(lines.join("\n"));
+              validate();
+            },
+          );
+          const addBlock = (text: string) => {
+            const block = document.createElement("div");
+            const area = document.createElement("textarea");
+            area.setAttribute("aria-label", "Statement");
+            area.spellcheck = false;
+            area.rows = Math.min(10, text.split("\n").length);
+            area.value = text;
+            block.append(area);
+            function control(label: string, act: () => void) {
+              const button = document.createElement("button");
+              button.type = "button";
+              button.textContent = label;
+              button.onclick = act;
+              block.append(button);
+            }
+            control("Move up", () => {
+              const prev = block.previousElementSibling;
+              if (prev) prev.before(block);
+            });
+            control("Move down", () => {
+              const next = block.nextElementSibling;
+              if (next) next.after(block);
+            });
+            control("Remove", () => {
+              block.remove();
+            });
+            $("actionBody").append(block);
+            return area;
+          };
+          r.blocks.forEach(addBlock);
+          $("addBlock").onclick = () => {
+            addBlock("    ").focus();
+          };
+          $("actionSource").onclick = () => {
+            dialog.close();
+            editor.revealLine(r.line + 1);
+          };
+        };
+      });
+  };
+  $("results").append(open);
+}
+
+let staleSnapshot: ReturnType<typeof snapshots> | undefined;
 function showModel(m: T.Model, resume?: Resume) {
   model = m;
   const first = m.view.find((h) => h.widget[0] === "group");
@@ -1452,6 +1538,14 @@ function showModel(m: T.Model, resume?: Resume) {
     icon("Flag") +
     c.results.length +
     " checks</div>";
+  const space = globalSpace(current.source);
+  if (space) {
+    const label = document.createElement("small");
+    label.textContent = space.toLocaleString() + " possible global assignments";
+    $("results").append(label);
+  }
+  staleSnapshot = snapshots(current.source);
+  showActions(m);
   const warnings = m.warnings ?? [],
     issues = [...warnings];
   const warningRows = document.createElement("div");
@@ -1676,14 +1770,37 @@ function render(modelSnapshot = model) {
   }
   if (trace && graph) selected = inGraph(graph, atIndex(trace.steps, step));
   if (inspecting || (!graph && !large)) {
-    const row = (a: string, b: string, colour = styles.field(a, b)) =>
-      "<p><span>" +
-      esc(a) +
-      '</span><code style="color:' +
-      (colour || "inherit") +
-      '">' +
-      esc(b) +
-      "</code></p>";
+    const row = (
+      a: string,
+      b: string,
+      colour = styles.field(a, b),
+      read?: (s: T.State) => unknown,
+      stale?: string,
+      field = a,
+    ) => {
+      const change =
+        trace && read ? lastChange(trace, step, field, read) : undefined;
+      return (
+        "<p><span>" +
+        esc(a) +
+        '</span><code style="color:' +
+        (colour || "inherit") +
+        '">' +
+        esc(b) +
+        "</code>" +
+        (stale
+          ? '<strong class="warn">Stale copy of ' + esc(stale) + "</strong>"
+          : "") +
+        (change !== undefined
+          ? '<button class="history" data-change="' +
+            change +
+            '" title="Go to last observed change">' +
+            (change ? "Step " + change : "Initial") +
+            "</button>"
+          : "") +
+        "</p>"
+      );
+    };
     canvas.innerHTML =
       '<article><b style="color:' +
       (state ? styles.state(state) || "inherit" : "inherit") +
@@ -1729,6 +1846,8 @@ function render(modelSnapshot = model) {
                       " · Actual " +
                       value(v)
                   : value(v),
+                undefined,
+                (s) => s.globals[k],
               ),
             )
             .join("") +
@@ -1744,14 +1863,30 @@ function render(modelSnapshot = model) {
                 ) +
                 Object.entries(a.vars)
                   .map(([k, v]) =>
-                    row(k, value(v), styles.field(a.copy + "." + k, value(v))),
+                    row(
+                      k,
+                      value(v),
+                      styles.field(a.copy + "." + k, value(v)),
+                      (s) =>
+                        s.actors.find((item) => item.copy === a.copy)?.vars[k],
+                      frame ? staleSnapshot?.(frame.state, a, k) : undefined,
+                      a.copy + "." + k,
+                    ),
                   )
                   .join(""),
             )
             .join("") +
           (state.channels ?? [])
             .map((c) =>
-              row(c.name, c.messages.map(value).join(", ") || "empty"),
+              row(
+                c.name,
+                c.messages.map(value).join(", ") || "empty",
+                undefined,
+                (s) =>
+                  s.channels.find((item) => item.name === c.name)?.messages,
+                undefined,
+                "channel:" + c.name,
+              ),
             )
             .join("")
         : model.globals.map((v) => row(v.name, v.type)).join("")) +
@@ -1775,6 +1910,15 @@ function render(modelSnapshot = model) {
             .join("")
         : "") +
       "</article>";
+    canvas
+      .querySelectorAll<HTMLButtonElement>("[data-change]")
+      .forEach((button) => {
+        button.onclick = () => {
+          stop();
+          step = Number(button.dataset.change);
+          render();
+        };
+      });
     if (large && !trace)
       large.pager(
         required(canvas.querySelector("article"), "article"),
@@ -1989,12 +2133,7 @@ function render(modelSnapshot = model) {
       session,
       view,
       esc,
-      (
-        scale,
-        before,
-        committed,
-        rename?: { ref: string; next: string },
-      ) => {
+      (scale, before, committed, rename?: { ref: string; next: string }) => {
         stop();
         zoom = scale;
         if (committed && session.saved && !session.invalid) {

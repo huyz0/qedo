@@ -10,6 +10,8 @@ The first release: the parser, the checker, the `qedo` command, the language ser
 
 Use `strategy pct` with `engine simulate` to test different interleavings by changing the priorities of enabled actions. The Rust checker API now uses `Settings.strategy` in place of `Settings.coverage`.
 
+Studio shows an action table with transition counts, edits action statements as blocks and estimates possible global assignments. Replay links values to their last change and flags stale direct copies.
+
 Use `strategy coverage` with `engine simulate` to favor states the current run has yet to visit.
 
 If you used the repository before this release, these names, results and rules changed.
