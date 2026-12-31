@@ -878,7 +878,7 @@ fn raw_steps(m: &Model, state: &[Value], u: usize, bounds: Bounds, out: &mut Vec
             let Value::List(q) = &state[slot] else {
                 return;
             };
-            for p in delivery_positions(q, ch.delivery) {
+            for p in deliverable(m, unit.owner, q, ch.delivery) {
                 if message_name(m, &q[p]).is_some_and(|n| names.contains(&n)) {
                     let mut l = q.as_ref().clone();
                     l.remove(p);
@@ -1033,6 +1033,26 @@ fn initial_values(m: &Model, a: u32, c: u32, var: u32) -> R<Vec<Value>> {
 /// the same result on a reordering channel).
 fn distinct_positions(q: &[Value]) -> impl Iterator<Item = usize> + '_ {
     (0..q.len()).filter(|&i| !q[..i].contains(&q[i]))
+}
+
+// Keep the head available to a matching handler. Only a contiguous
+// deferred prefix can be passed, without moving anything in the queue.
+fn deliverable<'a>(
+    m: &Model,
+    owner: Option<(u32, u32)>,
+    q: &'a [Value],
+    delivery: Delivery,
+) -> impl Iterator<Item = usize> + 'a {
+    let later = owner.and_then(|(a, _)| {
+        let names = &m.actors[a as usize].deferred;
+        if delivery != Delivery::Fifo || names.is_empty() {
+            return None;
+        }
+        q.iter()
+            .position(|v| !message_name(m, v).is_some_and(|n| names.contains(&n)))
+            .filter(|&i| i > 0)
+    });
+    delivery_positions(q, delivery).chain(later)
 }
 
 fn delivery_positions(q: &[Value], delivery: Delivery) -> impl Iterator<Item = usize> + '_ {
@@ -2142,7 +2162,7 @@ impl Run<'_> {
             return Ok(vec![]);
         };
         let mut out = Vec::new();
-        for p in delivery_positions(q, ch.delivery) {
+        for p in deliverable(self.m, self.me, q, ch.delivery) {
             let mut frame = pool::copy(&w.frame);
             let ok = {
                 let en = env(self, st!(w));

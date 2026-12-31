@@ -473,7 +473,7 @@ fn boundaries() {
     t.rejects_with_help("action B:\n    zz = 1", "declare it with `var`");
     t.rejects(
         "actor D count 1:\n    defer Ping\n    var w: 0..1 = 0",
-        "`defer` is not supported by the checker yet",
+        "unknown message `Ping` in `defer`",
     );
     t.rejects(
         "check:\n    int in 5..1",

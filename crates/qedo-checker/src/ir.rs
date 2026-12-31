@@ -459,6 +459,7 @@ pub struct Actor {
     pub pool: bool,
     /// It `may pause`: none of its steps is ever forced.
     pub pauses: bool,
+    pub deferred: Vec<Sym>,
     pub base: Slot,
     pub stride: u32,
     pub vars: Vec<ActorVar>,

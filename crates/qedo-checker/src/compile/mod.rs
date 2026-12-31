@@ -1387,6 +1387,7 @@ impl<'a> Compiler<'a> {
                 alive: None,
                 crashed: crash.then_some(0),
                 timers: vec![],
+                deferred: vec![],
                 step_names: vec![],
             });
         }
@@ -2205,8 +2206,23 @@ impl<'a> Compiler<'a> {
                         }
                     }
                 }
-                ast::ActorItem::Defer { span, .. } => {
-                    self.error(*span, "`defer` is not supported by the checker yet");
+                ast::ActorItem::Defer { messages, .. } => {
+                    for message in messages {
+                        let ExprKind::Name(n) = &message.kind else {
+                            self.error(
+                                message.span,
+                                "`defer` lists message names, like `defer Ping, Pong`",
+                            );
+                            continue;
+                        };
+                        match self.globals.get(&n.name) {
+                            Some(G::EnumConst(s) | G::Variant(s, _)) => {
+                                self.m.actors[a as usize].deferred.push(*s)
+                            }
+                            _ => self
+                                .error(n.span, format!("unknown message `{}` in `defer`", n.name)),
+                        }
+                    }
                 }
                 _ => {}
             }

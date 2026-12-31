@@ -1077,3 +1077,39 @@ expect \"finish\": possible got == 2
         &["no deadlock", "finish"],
     );
 }
+
+#[test]
+fn deferred_prefix_preserves_fifo_order() {
+    let src = "type M = Wait | First | Last
+channel q: M max 4
+var sent: bool = false
+action Fill:
+    when not sent
+    send Wait on q
+    send Wait on q
+    send First on q
+    send Last on q
+    sent = true
+actor B:
+    defer Wait
+    var phase: 0..2 = 0
+    on First from q:
+        phase = 1
+    on Last from q:
+        assert phase == 1, \"order\"
+        phase = 2
+done when B.phase == 2
+expect \"retained\": always (B.phase != 2 or q == [Wait, Wait])
+expect \"finish\": possible B.phase == 2
+";
+    verdicts(
+        src,
+        &["retained", "finish", "no deadlock", "no runtime errors"],
+        &[],
+    );
+    verdicts(
+        &src.replace("    defer Wait\n", ""),
+        &[],
+        &["finish", "no deadlock"],
+    );
+}
