@@ -1225,7 +1225,7 @@ impl<'a> Compiler<'a> {
                                 self.m.settings.engine = Engine::Simulate
                             }
                             (["engine"], Some(e)) => self.m.note(*span, format!(
-                                "The `{e}` engine is not available yet; the exhaustive `explore` engine was used."
+                                "The `{e}` engine was not used. This check uses the explicit checker."
                             )),
                             (["runs"], _) => {
                                 if let Some(v) = value {
