@@ -258,6 +258,14 @@ ordered pair. Bounds can depend on the current state. On an empty domain,
 `all` is true and `some` is false. The solver handles the quantifier directly
 and may return an inconclusive result.
 
+An unweighted `pick` can draw from a range, a literal set or a combination
+of them. A call is enabled if some sequence of choices satisfies all the
+guards. Every enabled choice must preserve the model rules. A method may
+implement any one of the allowed results, but the same choices must explain
+every field. For example, after `pick x from {0, 1}` and assignments of `x`
+to both fields, a result of 0 and 1 is a counterexample. The report shows
+the actual fields and omits the expected fields for actions with choices.
+
 For single-state conditions, `always P` and `never P` require `P` and `not P`
 respectively in the initial state and on both sides of a step.
 For `conserved balance + spent`, the prover compares the total before and

@@ -145,7 +145,7 @@ pub fn plan(
     let mut domain = spec.domain(&pre)?;
     domain.extend(spec.param_ranges()?);
     let step = spec.step(&pre)?;
-    let enabled = step.guard.clone();
+    let enabled = step.possible("true");
     let disabled = format!("(not {enabled})");
 
     let mut queries = vec![];
@@ -192,8 +192,16 @@ pub fn plan(
         None,
         &[],
     );
-    can_run.push(format!("(not {})", all(&step.valid)));
-    add("invariant".into(), Meaning::Violation, can_run, None, &[]);
+    // A single enabled choice breaking an invariant refutes the model.
+    let mut violations = domain.clone();
+    violations.push(step.possible(&format!("(not {})", all(&step.valid))));
+    add(
+        "invariant".into(),
+        Meaning::Violation,
+        violations,
+        None,
+        &[],
+    );
 
     for (i, path) in run.paths.iter().enumerate() {
         let mut add = |label: &str, meaning, terms: &[String], site, extra: &[(&str, String)]| {
@@ -254,10 +262,13 @@ pub fn plan(
         let mut shown = vec![];
         for var in &spec.vars {
             let tag = if var.kind == Kind::Bool { "bool:" } else { "" };
-            shown.push((
-                format!("expected_{}", var.name),
-                format!("{tag}{}", step.post[&var.name]),
-            ));
+            // With choices there may be several legal results.
+            if step.picks.is_empty() {
+                shown.push((
+                    format!("expected_{}", var.name),
+                    format!("{tag}{}", step.post[&var.name]),
+                ));
+            }
             shown.push((
                 format!("actual_{}", var.name),
                 format!("{tag}{}", post[&var.name]),
@@ -275,7 +286,9 @@ pub fn plan(
                 &[],
             );
         }
-        let wrong = differs(&post, &step.post);
+        let difference = differs(&post, &step.post);
+        let matches = step.possible(&format!("(not {difference})"));
+        let wrong = format!("(not {matches})");
         add(
             "update",
             Meaning::Violation,
