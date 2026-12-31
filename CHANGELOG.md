@@ -153,6 +153,7 @@ If you used the repository before this release, these names, results and rules c
 - Generated tests and bindings work for actions with parameters, such as `action take(n: 1..2)`. Each step of a test carries its arguments, `--cover` and `--negative` use every set of them, and the adapter of `qedo bind` passes them to the method. The arguments used to be left out.
 - Compiler-output proofs support finite map expressions and action-local maps, including missing keys, guarded reads and `without`. Map-valued fields remain unsupported.
 - Compiler-output proofs expand bounded `for` loops in model actions over literal ranges and sets, with up to 32 iterations per action.
+- Compiler-output proof counterexamples name violated rules and show initial or final values, choices and failed range checks.
 - Compiler-output proofs support `was` in actions and in `always` and `never` rules, including through definitions.
 - Compiler-output proofs now accept unweighted `pick` over scalar sets and ranges. Each accepted call must match a single legal combination of choices.
 - Compiler-output proofs support union, intersection and subset tests on literal sets and ranges. `len` counts a range or up to 64 literal entries, counting equal values once.

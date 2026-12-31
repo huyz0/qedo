@@ -667,3 +667,51 @@ fn a_method_may_choose_one_of_several_legal_amounts() {
     assert!(text.contains("actual_n"), "{text}");
     assert!(!text.contains("expected_n"), "{text}");
 }
+
+#[test]
+fn a_counterexample_names_only_failed_rules_and_shows_the_choice() {
+    let dir = Dir::new("named");
+    let action = MODEL.replace("n -= 10", "pick amount from {0, 10}\n    n -= amount");
+    let model = action.replace(
+        "check:",
+        r#"expect "nonnegative": always n >= 0
+expect "unchanged": conserved n
+expect "never decreases": always n >= was n
+check:"#,
+    );
+    dir.write("acc.qed", &model);
+    let text = run(&mut dir.prove(&["--flow", "right.json"]), 1);
+    for expected in [
+        "COUNTEREXAMPLE invariant ",
+        "(pick_0 10)",
+        "(pre_n ",
+        "(post_n ",
+        "violated rule \"unchanged\"",
+        "violated rule \"never decreases\"",
+    ] {
+        assert!(text.contains(expected), "{text}");
+    }
+    assert!(!text.contains("violated rule \"nonnegative\""), "{text}");
+}
+
+#[test]
+fn initial_and_intermediate_failures_are_distinct() {
+    let dir = Dir::new("initial");
+    dir.write(
+        "acc.qed",
+        &MODEL.replace("check:", "expect \"limit\": always n <= 20\ncheck:"),
+    );
+    let text = run(&mut dir.prove(&["--flow", "right.json"]), 1);
+    assert!(text.contains("COUNTEREXAMPLE initial-domain "), "{text}");
+    assert!(!text.contains("(pre_n "), "{text}");
+    assert!(text.contains("(initial_n 30)"), "{text}");
+    assert!(text.contains("violated rule \"limit\""), "{text}");
+    dir.write("acc.qed", &MODEL.replace("n -= 10", "n = 101\n    n = 0"));
+    let text = run(&mut dir.prove(&["--flow", "right.json"]), 1);
+    assert!(
+        text.contains("violated range during assignment to n"),
+        "{text}"
+    );
+    assert!(text.contains("(post_n 0)"), "{text}");
+    assert!(!text.contains("violated range of n"), "{text}");
+}

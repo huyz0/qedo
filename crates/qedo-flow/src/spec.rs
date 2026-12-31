@@ -38,9 +38,9 @@ pub struct Spec {
     consts: BTreeMap<String, Expr>,
     defs: BTreeMap<String, DefDecl>,
     assumes: Vec<Expr>,
-    invariants: Vec<Expr>,
-    changes: Vec<Expr>,
-    conserved: Vec<Expr>,
+    invariants: Vec<(String, Expr)>,
+    changes: Vec<(String, Expr)>,
+    conserved: Vec<(String, Expr)>,
     body: Vec<Stmt>,
 }
 
@@ -51,7 +51,8 @@ pub struct Step {
     pub post: Terms,
     /// The ranges and invariants the action must keep.
     pub valid: Vec<String>,
-    pub(crate) picks: Vec<String>,
+    pub(crate) picks: Vec<(String, &'static str)>,
+    pub(crate) reasons: Vec<String>,
     iterations_left: usize,
 }
 
@@ -62,7 +63,12 @@ impl Step {
         if self.picks.is_empty() {
             condition
         } else {
-            format!("(exists ({}) {condition})", self.picks.join(" "))
+            let names = self
+                .picks
+                .iter()
+                .map(|(name, sort)| format!("({name} {sort})"))
+                .collect::<Vec<_>>();
+            format!("(exists ({}) {condition})", names.join(" "))
         }
     }
 }
@@ -258,11 +264,11 @@ impl Spec {
                     // Only state predicates may restrict arbitrary pre-states.
                     // Try again with a predecessor to detect was, even in a def.
                     if scope.truth(&condition).is_ok() {
-                        spec.invariants.push(condition);
+                        spec.invariants.push((name.value.clone(), condition));
                     } else {
                         scope.previous = Some(&state);
                         if scope.truth(&condition).is_ok() {
-                            spec.changes.push(condition);
+                            spec.changes.push((name.value.clone(), condition));
                         } else {
                             spec.skipped.push(name.value.clone());
                         }
@@ -272,7 +278,8 @@ impl Spec {
                     op: U::Conserved,
                     operand,
                 } if scope.term(operand).is_ok() => {
-                    spec.conserved.push((**operand).clone());
+                    spec.conserved
+                        .push((name.value.clone(), (**operand).clone()));
                 }
                 // Reachability is about the model alone.
                 E::Unary {
@@ -336,14 +343,16 @@ impl Spec {
     /// What holds in every state the proof considers.
     pub fn domain(&self, state: &Terms) -> Result<Vec<String>, String> {
         let mut terms = self.constants()?;
-        terms.extend(self.valid(state)?);
+        terms.extend(self.valid(state)?.into_iter().map(|(_, term)| term));
         Ok(terms)
     }
 
-    pub(crate) fn initial_conditions(&self) -> Result<Vec<String>, String> {
-        let initial = self.initial()?;
-        let mut conditions = self.domain(&initial)?;
-        self.check_changes(&initial, &initial, &mut conditions)?;
+    pub(crate) fn initial_conditions(
+        &self,
+        initial: &Terms,
+    ) -> Result<Vec<(String, String)>, String> {
+        let mut conditions = self.valid(initial)?;
+        self.check_changes(initial, initial, &mut conditions)?;
         Ok(conditions)
     }
 
@@ -351,24 +360,26 @@ impl Spec {
         &self,
         previous: &Terms,
         state: &Terms,
-        valid: &mut Vec<String>,
+        valid: &mut Vec<(String, String)>,
     ) -> Result<(), String> {
         let mut scope = self.scope(state, false);
         scope.previous = Some(previous);
-        for change in &self.changes {
-            valid.push(scope.truth(change)?);
+        for (name, change) in &self.changes {
+            valid.push((format!("rule {name:?}"), scope.truth(change)?));
         }
         Ok(())
     }
 
-    fn valid(&self, state: &Terms) -> Result<Vec<String>, String> {
+    fn valid(&self, state: &Terms) -> Result<Vec<(String, String)>, String> {
         let mut scope = self.scope(state, false);
         let mut terms = vec![];
         for v in &self.vars {
-            terms.extend(scope.range(v, &state[&v.name])?);
+            if let Some(term) = scope.range(v, &state[&v.name])? {
+                terms.push((format!("range of {}", v.name), term));
+            }
         }
-        for e in &self.invariants {
-            terms.push(scope.truth(e)?);
+        for (name, e) in &self.invariants {
+            terms.push((format!("rule {name:?}"), scope.truth(e)?));
         }
         Ok(terms)
     }
@@ -390,20 +401,25 @@ impl Spec {
             post: Terms::new(),
             valid: vec![],
             picks: vec![],
+            reasons: vec![],
             iterations_left: 32,
         };
         let mut locals = self.scope(state, true).locals;
         self.block(&self.body, "true", state, &mut post, &mut locals, &mut step)?;
-        self.check_changes(state, &post, &mut step.valid)?;
-        step.valid.extend(self.valid(&post)?);
+        let mut checks = self.valid(&post)?;
+        self.check_changes(state, &post, &mut checks)?;
         // Conservation relates the endpoints of the atomic action. It imposes
         // no assumption about the value in an arbitrary starting state.
         let mut before = self.scope(state, false);
         let mut after = self.scope(&post, false);
-        for expr in &self.conserved {
+        for (name, expr) in &self.conserved {
             let (_, old) = before.term(expr)?;
             let (_, new) = after.term(expr)?;
-            step.valid.push(format!("(= {old} {new})"));
+            checks.push((format!("rule {name:?}"), format!("(= {old} {new})")));
+        }
+        for (reason, condition) in checks {
+            step.reasons.push(reason);
+            step.valid.push(condition);
         }
         step.post = post;
         Ok(step)
@@ -468,7 +484,7 @@ impl Spec {
                         Kind::Bool => "Bool",
                     };
                     let symbol = format!("pick_{}", step.picks.len());
-                    step.picks.push(format!("({symbol} {sort})"));
+                    step.picks.push((symbol.clone(), sort));
                     step.guard = and(&step.guard, &implied(set.contains(&symbol)));
                     locals.push((name.name.clone(), Binding::Scalar((kind, symbol))));
                 }
@@ -499,6 +515,8 @@ impl Spec {
                         AssignOp::Sub => format!("(- {old} {value})"),
                     };
                     if let Some(range) = scope.range(var, &value)? {
+                        step.reasons
+                            .push(format!("range during assignment to {}", var.name));
                         step.valid.push(implied(range));
                     }
                     state.insert(var.name.clone(), value);
