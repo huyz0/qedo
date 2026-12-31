@@ -704,6 +704,14 @@ pub enum Engine {
     Simulate,
 }
 
+/// How a simulated run chooses its next step.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Strategy {
+    Random,
+    Coverage,
+    Pct,
+}
+
 #[derive(Clone, Debug)]
 pub struct Settings {
     pub max_depth: Option<usize>,
@@ -719,8 +727,7 @@ pub struct Settings {
     pub runs: usize,
     /// Seed of the random choices when simulating.
     pub seed: u64,
-    /// Prefer states not yet visited in this simulated run.
-    pub coverage: bool,
+    pub strategy: Strategy,
     /// Symmetry reduction (`symmetry auto`, the default) or not (`off`).
     pub symmetry: bool,
     /// Skip orders of steps that cannot matter (`skip orders on`).
@@ -774,7 +781,7 @@ impl Default for Settings {
             engine: Engine::Explore,
             runs: 1000,
             seed: 1,
-            coverage: false,
+            strategy: Strategy::Random,
             symmetry: true,
             skip_orders: false,
             all_but: None,
