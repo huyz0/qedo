@@ -1428,6 +1428,7 @@ const stopReasons: Record<string, string> = {
   list: "1,000 items in a list without `max`",
   "max states": "the maximum number of states",
   time: "the time limit",
+  approximate: "approximate memory",
   simulation: "random simulation",
 };
 function showActions(m: T.Model) {

@@ -877,7 +877,7 @@ impl StateStore {
     }
 
     /// The identity part of state `i`'s encoding.
-    fn view(&self, i: u32) -> &[u8] {
+    pub(crate) fn view(&self, i: u32) -> &[u8] {
         let b = self.bytes(i);
         match self.views.get(i as usize) {
             Some(v) => &b[..v as usize],

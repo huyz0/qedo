@@ -8,6 +8,8 @@ The explicit checker now supports synchronous message exchange, FIFO deferral, u
 
 The first release: the parser, the checker, the `qedo` command, the language server, Qedo Studio, the drawing tools, and the libraries that check Java, Kotlin, Go, Rust and TypeScript code against a model.
 
+With `memory approximate`, the checker uses bitstate hashing to skip some expansions. It labels the result incomplete even if no states were skipped. The default remains `memory exact`.
+
 Use `strategy pct` with `engine simulate` to test different interleavings by changing the priorities of enabled actions. The Rust checker API now uses `Settings.strategy` in place of `Settings.coverage`.
 
 Studio shows an action table with transition counts, edits action statements as blocks and estimates possible global assignments. Replay links values to their last change and flags stale direct copies.

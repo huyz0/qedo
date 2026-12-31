@@ -191,6 +191,6 @@ A top-level `pause when P` stops each simulated run at its first matching state,
 
 See [messaging](../messaging.md) for rendezvous, deferral and urgent steps.
 
-## Settings that have no effect yet {#not-supported-yet}
+## Exploration and simulation {#not-supported-yet}
 
-The settings `memory approximate`, `engine explicit` and every `strategy` but `random` are accepted in [the check block](../checking.md#the-check-block), but do not change a check for now. Qedo prints a note.
+In [the check block](../checking.md#the-check-block), use `memory exact` (the default) or [`memory approximate`](../checking.md#no-effect) for exploration. Simulation supports `strategy random`, `strategy pct` and `strategy coverage`.

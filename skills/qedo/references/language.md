@@ -199,8 +199,9 @@ Use `state Closed:` and `state Open:` blocks inside an actor instead of a proces
 
 A top-level `pause when P` stops each simulated run at its first matching state, including the initial state. Studio's debugger also stops there on Continue. Multiple predicates are alternatives. Exhaustive checking still explores successors.
 
-## Not supported yet
- `memory approximate` and every `strategy` but `random` only add a note.
+## Exploration and simulation
+
+`memory approximate` uses bitstate hashing during exploration and always marks the result incomplete. Simulations ignore this option and support `strategy random`, `strategy pct` and `strategy coverage`.
 
 ## Example
 
