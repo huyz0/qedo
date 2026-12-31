@@ -66,6 +66,9 @@ mod tests {
 
     #[test]
     fn receiver_fields_are_unordered_but_sequences_are_ordered() {
+        let first = parse(r#"[{"id":1,"amount":2}]"#).unwrap();
+        let reordered = parse(r#"[{"amount":2,"id":1}]"#).unwrap();
+        assert!(same(&first, &reordered));
         let message = parse(r#"{"Data":{"n":2,"items":[true,false]}}"#).unwrap();
         for (other, expected) in [
             (r#"{"Data":{"items":[true,false],"n":2}}"#, true),
