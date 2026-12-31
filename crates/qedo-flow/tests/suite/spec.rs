@@ -308,11 +308,11 @@ fn unsupported_models_say_what_is_missing() {
         (
             "",
             "when (some i in n: true)",
-            "proofs need a range or set literal for a quantifier",
+            "proofs need literal sets or ranges",
         ),
         ("", "when n in {1, lit}", "compares two types"),
         ("", "when later in {}", "proofs do not support later"),
-        ("", "when n in n", "proofs do not support the operator In"),
+        ("", "when n in n", "proofs need literal sets or ranges"),
         ("", "when n == lit", "compares two types"),
         ("", "when n", "expected a truth value"),
         ("", "out = lit + 1", "expected a whole number"),
@@ -335,11 +335,7 @@ fn unsupported_models_say_what_is_missing() {
             "pick x from 0..1\n    out = x",
             "the action uses a statement proofs do not support",
         ),
-        (
-            "",
-            "when {n} subset of {4}",
-            "proofs do not support the operator Subset",
-        ),
+        ("", "when {n} subset of {lit}", "compares two types"),
     ] {
         assert_eq!(
             prove(&model(items, body), &NAMES, code),
@@ -385,7 +381,7 @@ fn properties_that_cannot_be_used_are_listed() {
     let items = "expect \"kept\": always n >= 0
 expect \"reach\": possible out == 1
 expect \"eventual\": n == 4 leads to out == 1
-expect \"foreign\": always {n} subset of {4}";
+expect \"foreign\": always {n} subset of {lit}";
     let spec = Spec::read(&model(items, "out = 1"), "go").unwrap();
     assert_eq!(spec.skipped, ["eventual", "foreign"]);
 }
@@ -468,7 +464,7 @@ fn never_restricts_initial_states_and_both_sides_of_a_step() {
         "wrong initial-domain at 0"
     );
     let skipped = Spec::read(
-        &model(r#"expect "set": never {out} subset of {0}"#, "out = 1"),
+        &model(r#"expect "set": never {out} subset of {lit}"#, "out = 1"),
         "go",
     )
     .unwrap();
@@ -523,4 +519,61 @@ fn quantified_rules_can_fail() {
     let rule = r#"expect "small": always (all i in 0..out: i <= 3)"#;
     assert_eq!(sets(rule, "out = 4", "r = let 4"), "wrong invariant at 0");
     assert_eq!(sets(rule, "out = 3", "r = let 3"), "proved");
+}
+
+#[test]
+fn set_operations_compare_values_in_each_state() {
+    for (expr, code) in [
+        ("len({})", "r = let 0"),
+        ("len({n, n, n})", "r = let 1"),
+        ("len({n, 2} | {2, n})", "d = ne a 2\n r = add i32 d 1"),
+        ("len({n, 2} & {n, 3})", "r = let 1"),
+        ("len({len({1, 2}), n} & {2})", "r = let 1"),
+        ("len(1..n)", "r = let a"),
+        ("len(3..1)", "r = let 0"),
+        (
+            "1 if {n, 2} subset of 2..5 else 0",
+            "c = ge a 2\n d = le a 5\n r = and c d",
+        ),
+        (
+            "1 if {lit} subset of {true} else 0",
+            "r = get bool self lit",
+        ),
+        ("1 if {} subset of {} else 0", "r = let 1"),
+        ("1 if n in ({1, 3} | {4}) & {3, 5} else 0", "r = eq a 3"),
+        ("1 if (some i in {n} & (1..3): i > 2) else 0", "r = eq a 3"),
+    ] {
+        assert_eq!(sets("", &format!("out = {expr}"), code), "proved", "{expr}");
+    }
+}
+
+#[test]
+fn limits_on_counting_are_explicit() {
+    let count = |n| {
+        sets(
+            "",
+            &format!("out = len({{{}}})", vec!["n"; n].join(",")),
+            "r = let 1",
+        )
+    };
+    assert_eq!(count(64), "proved");
+    assert_eq!(count(65), "error: len supports at most 64 literal elements");
+    assert_eq!(
+        sets("", "out = len((1..3) | {2})", "r = let 3"),
+        "error: len needs literal sets when combining sets"
+    );
+}
+
+#[test]
+fn subset_binds_the_element_type_even_when_the_left_set_is_empty() {
+    for (set, sort) in [("{lit}", "Bool"), ("{n}", "Int")] {
+        let spec = Spec::read(&model("", &format!("when {{}} subset of {set}")), "go").unwrap();
+        let step = spec.step(&spec.state("pre_")).unwrap();
+        assert!(!step.guard.contains("(or false)"));
+        assert!(
+            step.guard.contains(&format!("(forall ((member {sort}))")),
+            "{}",
+            step.guard
+        );
+    }
 }

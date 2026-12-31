@@ -53,12 +53,61 @@ pub struct Step {
 enum Domain {
     Range(String, String),
     Set(Vec<String>),
+    Combine(&'static str, Box<Domain>, Box<Domain>),
 }
 
 impl Domain {
+    // Give each occurrence a short name before reusing it in the membership
+    // tests. The simultaneous let keeps nested cardinalities independent.
+    fn bind_elements(&mut self, bindings: &mut Vec<String>) -> Result<(), String> {
+        match self {
+            Self::Range(..) => return Err("len needs literal sets when combining sets".into()),
+            Self::Combine(_, a, b) => {
+                a.bind_elements(bindings)?;
+                b.bind_elements(bindings)?;
+            }
+            Self::Set(values) => {
+                for value in values {
+                    let name = format!("elem_{}", bindings.len());
+                    bindings.push(format!("({name} {value})"));
+                    *value = name;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn size(mut self) -> Result<String, String> {
+        if let Self::Range(lo, hi) = self {
+            return Ok(format!("(ite (< {hi} {lo}) 0 (+ 1 (- {hi} {lo})))"));
+        }
+        let mut bindings = vec![];
+        self.bind_elements(&mut bindings)?;
+        if bindings.is_empty() {
+            return Ok("0".into());
+        }
+        if bindings.len() > 64 {
+            return Err("len supports at most 64 literal elements".into());
+        }
+        let mut sum = String::from("(+ 0");
+        // Count the first occurrence of each value that belongs to the result.
+        // Distinct expressions may be equal in only some states.
+        for i in 0..bindings.len() {
+            let name = format!("elem_{i}");
+            let mut test = self.contains(&name);
+            for j in 0..i {
+                test = and(&test, &format!("(distinct {name} elem_{j})"));
+            }
+            sum.push_str(&format!(" (ite {test} 1 0)"));
+        }
+        Ok(format!("(let ({}) {sum}))", bindings.join(" ")))
+    }
+
     fn contains(&self, var: &str) -> String {
         match self {
+            Self::Combine(op, a, b) => format!("({op} {} {})", a.contains(var), b.contains(var)),
             Self::Range(lo, hi) => format!("(<= {lo} {var} {hi})"),
+            Self::Set(values) if values.is_empty() => "false".into(),
             Self::Set(values) => {
                 let mut tests = String::from("(or false");
                 for value in values {
@@ -466,6 +515,9 @@ impl Scope<'_> {
     }
 
     fn call(&mut self, name: &str, args: &[&Expr]) -> Result<(Kind, String), String> {
+        if let ("len", [domain]) = (name, args) {
+            return Ok((Kind::Int, self.set(domain, &mut None)?.size()?));
+        }
         if let ("min" | "max", [a, b]) = (name, args) {
             let (a, b) = (self.int(a)?, self.int(b)?);
             let op = if name == "min" { "<=" } else { ">=" };
@@ -493,6 +545,49 @@ impl Scope<'_> {
         inner.term(&def.body)
     }
 
+    fn set(&mut self, e: &Expr, kind: &mut Option<Kind>) -> Result<Domain, String> {
+        let mut check = |found| {
+            if kind.is_some_and(|k| k != found) {
+                return Err("compares two types".to_string());
+            }
+            *kind = Some(found);
+            Ok(())
+        };
+        match &e.kind {
+            E::EmptyBraces => Ok(Domain::Set(vec![])),
+            E::Set(items) => {
+                let mut values = vec![];
+                for item in items {
+                    let (k, value) = self.term(item)?;
+                    check(k)?;
+                    values.push(value);
+                }
+                Ok(Domain::Set(values))
+            }
+            E::Binary {
+                op: B::Range,
+                lhs,
+                rhs,
+            } => {
+                check(Kind::Int)?;
+                Ok(Domain::Range(self.int(lhs)?, self.int(rhs)?))
+            }
+            E::Binary {
+                op: op @ (B::Union | B::Intersect),
+                lhs,
+                rhs,
+            } => {
+                let symbol = if *op == B::Union { "or" } else { "and" };
+                Ok(Domain::Combine(
+                    symbol,
+                    Box::new(self.set(lhs, kind)?),
+                    Box::new(self.set(rhs, kind)?),
+                ))
+            }
+            _ => Err("proofs need literal sets or ranges".into()),
+        }
+    }
+
     fn term(&mut self, e: &Expr) -> Result<(Kind, String), String> {
         match &e.kind {
             E::Quantifier {
@@ -505,27 +600,10 @@ impl Scope<'_> {
                 let all = *quant == Q::All;
                 // Evaluate the domain outside all bindings, including for
                 // "all i, j in S", which ranges over the product S x S.
-                let (kind, domain) = match &domain.kind {
-                    E::Binary {
-                        op: B::Range,
-                        lhs,
-                        rhs,
-                    } => (Kind::Int, Domain::Range(self.int(lhs)?, self.int(rhs)?)),
-                    E::EmptyBraces => return Ok((Kind::Bool, all.to_string())),
-                    E::Set(items) => {
-                        // The parser represents {} separately as EmptyBraces.
-                        let (kind, first) = self.term(&items[0])?;
-                        let mut values = vec![first];
-                        for item in &items[1..] {
-                            let (other, value) = self.term(item)?;
-                            if other != kind {
-                                return Err("compares two types".into());
-                            }
-                            values.push(value);
-                        }
-                        (kind, Domain::Set(values))
-                    }
-                    _ => return Err("proofs need a range or set literal for a quantifier".into()),
+                let mut kind = None;
+                let domain = self.set(domain, &mut kind)?;
+                let Some(kind) = kind else {
+                    return Ok((Kind::Bool, all.to_string()));
                 };
                 let sort = match kind {
                     Kind::Int => "Int",
@@ -595,37 +673,30 @@ impl Scope<'_> {
     }
 
     fn binary(&mut self, op: B, lhs: &Expr, rhs: &Expr) -> Result<(Kind, String), String> {
-        if matches!(op, B::In | B::NotIn) {
-            let term = match &rhs.kind {
-                E::Binary {
-                    op: B::Range,
-                    lhs: lo,
-                    rhs: hi,
-                } => format!(
-                    "(<= {} {} {})",
-                    self.int(lo)?,
-                    self.int(lhs)?,
-                    self.int(hi)?
-                ),
-                E::EmptyBraces => {
-                    self.term(lhs)?;
-                    "false".into()
-                }
-                E::Set(items) => {
-                    let (kind, value) = self.term(lhs)?;
-                    // Bind the candidate once even for a large expression.
-                    let mut tests = String::new();
-                    for item in items {
-                        let (other, element) = self.term(item)?;
-                        if kind != other {
-                            return Err("compares two types".into());
-                        }
-                        tests.push_str(&format!(" (= candidate {element})"));
-                    }
-                    format!("(let ((candidate {value})) (or false{tests}))")
-                }
-                _ => return Err(format!("proofs do not support the operator {op:?}")),
+        if op == B::Subset {
+            let mut kind = None;
+            let a = self.set(lhs, &mut kind)?;
+            let b = self.set(rhs, &mut kind)?;
+            let sort = match kind {
+                Some(Kind::Bool) => "Bool",
+                _ => "Int",
             };
+            return Ok((
+                Kind::Bool,
+                format!(
+                    "(forall ((member {sort})) (=> {} {}))",
+                    a.contains("member"),
+                    b.contains("member")
+                ),
+            ));
+        }
+        if matches!(op, B::In | B::NotIn) {
+            let (kind, value) = self.term(lhs)?;
+            let domain = self.set(rhs, &mut Some(kind))?;
+            let term = format!(
+                "(let ((candidate {value})) {})",
+                domain.contains("candidate")
+            );
             let term = if op == B::In {
                 term
             } else {
