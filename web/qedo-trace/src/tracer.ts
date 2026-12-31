@@ -73,6 +73,12 @@ export class StepBuilder {
     return this;
   }
 
+  /** The receiving step and message of a rendezvous. */
+  receiver(peer: { [name: string]: Json }): this {
+    this.fields.receiver = toJson(peer);
+    return this;
+  }
+
   /** A variable's value right after the step, by its model name. */
   set(name: string, value: unknown): this {
     this.state[name] = toJson(value);

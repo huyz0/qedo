@@ -29,9 +29,11 @@ type TestCase struct {
 
 // A Step of a test, in the same form as a logged step event.
 type Step struct {
-	Init  bool
-	Step  string
-	Actor string
+	// Receiver is the receiving step and message of a rendezvous.
+	Receiver map[string]any
+	Init     bool
+	Step     string
+	Actor    string
 	// ID is the copy's number or key, nil for a single actor.
 	ID any
 	// Args are the arguments of an action with parameters, by name.
@@ -132,13 +134,14 @@ func ParseTests(data []byte) (*TestFile, error) {
 			step.Step, _ = s["step"].(string)
 			step.Actor, _ = s["actor"].(string)
 			step.ID = s["id"]
+			step.Receiver, _ = s["receiver"].(map[string]any)
 			step.Args, _ = s["args"].(map[string]any)
 			step.Refuse, _ = s["refuse"].(bool)
 			step.Open, _ = s["open"].(bool)
 			if st, ok := s["state"].(map[string]any); ok {
 				step.State = st
 			}
-			for _, v := range []any{s["id"], s["args"], s["state"]} {
+			for _, v := range []any{s["id"], s["args"], s["state"], s["receiver"]} {
 				if n, ok := tooLarge(v); ok {
 					return nil, fmt.Errorf("a test has a number of about %.0f, but Go tests hold whole numbers only "+
 						"up to 2^53 - 1. Use smaller numbers in the model", n)
@@ -270,6 +273,9 @@ func emit(tr *Tracer, step Step, seen map[string]any) {
 	e := tr.Init()
 	if !step.Init {
 		e = tr.Step(step.Step)
+	}
+	if step.Receiver != nil {
+		e.Receiver(step.Receiver)
 	}
 	if step.Actor != "" {
 		if step.ID == nil {
