@@ -1105,6 +1105,18 @@ fn check_dispatches_proofs_and_bounded_search() {
         "do not check scenarios",
     );
     check("induct", safe, &["--rules-of", file], 0, "");
+
+    // An incomplete first input must not hide a later failure.
+    let second = path.with_extension("second.qed");
+    std::fs::copy(&path, &second).unwrap();
+    check("symbolic", safe, &[], 3, "HOLDS");
+    let both = || qedo(&["check", file, second.to_str().unwrap()]);
+    let out = both();
+    assert_eq!(out.status.code(), Some(3));
+    assert!(String::from_utf8_lossy(&out.stdout).contains("PROVED safe"));
+    std::fs::write(&second, "expect \"broken\": always false\n").unwrap();
+    assert_eq!(both().status.code(), Some(1));
+    std::fs::remove_file(second).unwrap();
     std::fs::remove_file(path).unwrap();
 }
 
