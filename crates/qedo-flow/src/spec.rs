@@ -2,7 +2,9 @@
 //!
 //! A constant that the `check` block sweeps stands for any whole number the
 //! `assume` lines allow, so a proof covers every size of the model.
+mod maps;
 use crate::program::number;
+use maps::Binding;
 use qedo_core::ast::{
     ActorItem, AssignOp, BinaryOp as B, CheckItem, DefDecl, Expr, ExprKind as E, Init, ItemKind,
     Param, QuantKind as Q, Stmt, StmtKind, TypeExpr, TypeKind, UnaryOp as U, VarDecl,
@@ -138,7 +140,7 @@ struct Scope<'a> {
     spec: &'a Spec,
     state: &'a Terms,
     previous: Option<&'a Terms>,
-    locals: Vec<(String, (Kind, String))>,
+    locals: Vec<(String, Binding)>,
     depth: usize,
 }
 
@@ -295,7 +297,12 @@ impl Spec {
             .params
             .iter()
             .filter(|_| params)
-            .map(|p| (p.name.clone(), (p.kind, format!("arg_{}", p.name))))
+            .map(|p| {
+                (
+                    p.name.clone(),
+                    Binding::Scalar((p.kind, format!("arg_{}", p.name))),
+                )
+            })
             .collect();
         Scope {
             spec: self,
@@ -408,7 +415,7 @@ impl Spec {
         when: &str,
         previous: &Terms,
         state: &mut Terms,
-        locals: &mut Vec<(String, (Kind, String))>,
+        locals: &mut Vec<(String, Binding)>,
         step: &mut Step,
     ) -> Result<(), String> {
         let implied = |term: String| format!("(=> {when} {term})");
@@ -439,7 +446,7 @@ impl Spec {
                         .ok_or("proofs support 32 model loop iterations per action")?;
                     for value in values {
                         let mut inner = locals.clone();
-                        inner.push((name.name.clone(), value));
+                        inner.push((name.name.clone(), Binding::Scalar(value)));
                         self.block(body, when, previous, state, &mut inner, step)?;
                         for term in state.values() {
                             check_expansion(term)?;
@@ -463,10 +470,13 @@ impl Spec {
                     let symbol = format!("pick_{}", step.picks.len());
                     step.picks.push(format!("({symbol} {sort})"));
                     step.guard = and(&step.guard, &implied(set.contains(&symbol)));
-                    locals.push((name.name.clone(), (kind, symbol)));
+                    locals.push((name.name.clone(), Binding::Scalar((kind, symbol))));
                 }
                 StmtKind::Let { names, value } if names.len() == 1 => {
-                    let value = scope.term(value)?;
+                    let value = match scope.map(value)? {
+                        Some(m) => Binding::Map(m),
+                        None => Binding::Scalar(scope.term(value)?),
+                    };
                     locals.push((names[0].name.clone(), value));
                 }
                 StmtKind::Assign { target, op, value } => {
@@ -648,7 +658,10 @@ impl Scope<'_> {
 
     fn name(&mut self, name: &str) -> Result<(Kind, String), String> {
         if let Some((_, value)) = self.locals.iter().rev().find(|(n, _)| n == name) {
-            return Ok(value.clone());
+            return match value {
+                Binding::Scalar(term) => Ok(term.clone()),
+                Binding::Map(_) => Err("a map needs a key".into()),
+            };
         }
         if let Some(value) = self.state.get(name) {
             let var = self.spec.vars.iter().find(|v| v.name == name);
@@ -666,6 +679,9 @@ impl Scope<'_> {
 
     fn call(&mut self, name: &str, args: &[&Expr]) -> Result<(Kind, String), String> {
         if let ("len", [domain]) = (name, args) {
+            if let Some(map) = self.map(domain)? {
+                return Ok((Kind::Int, map.keys(&mut None)?.size()?));
+            }
             return Ok((Kind::Int, self.set(domain, &mut None)?.size()?));
         }
         if let ("min" | "max", [a, b]) = (name, args) {
@@ -684,7 +700,7 @@ impl Scope<'_> {
         }
         let mut locals = vec![];
         for (p, arg) in def.params.iter().zip(args) {
-            locals.push((p.name.name.clone(), self.term(arg)?));
+            locals.push((p.name.name.clone(), Binding::Scalar(self.term(arg)?)));
         }
         let mut inner = Scope {
             spec: self.spec,
@@ -705,6 +721,12 @@ impl Scope<'_> {
             Ok(())
         };
         match &e.kind {
+            E::Call { callee, args } if matches!(&callee.kind,E::Name(n) if n.name=="keys") => {
+                let [arg] = args.as_slice() else {
+                    return Err("keys needs a map".into());
+                };
+                self.require_map(&arg.value)?.keys(kind)
+            }
             E::EmptyBraces => Ok(Domain::Set(vec![])),
             E::Set(items) => {
                 let mut values = vec![];
@@ -771,7 +793,9 @@ impl Scope<'_> {
                     let var = format!("bound_{}_{}", self.depth, inner.locals.len());
                     bindings.push_str(&format!("({var} {sort})"));
                     guard = and(&guard, &domain.contains(&var));
-                    inner.locals.push((name.name.clone(), (kind, var)));
+                    inner
+                        .locals
+                        .push((name.name.clone(), Binding::Scalar((kind, var))));
                 }
                 if let Some(test) = filter {
                     guard = and(&guard, &inner.truth(test)?);
@@ -799,6 +823,7 @@ impl Scope<'_> {
                 };
                 old.term(operand)
             }
+            E::Index { base, index } => self.require_map(base)?.lookup(self.term(index)?, None),
             E::Int(n) => Ok((Kind::Int, number(i128::from(*n)))),
             E::Bool(b) => Ok((Kind::Bool, b.to_string())),
             E::Name(n) => self.name(&n.name),
@@ -822,6 +847,9 @@ impl Scope<'_> {
                 cond,
                 otherwise,
             } => {
+                if let Some(value) = self.guarded_read(then, cond, otherwise)? {
+                    return Ok(value);
+                }
                 let test = self.truth(cond)?;
                 let (kind, a) = self.term(then)?;
                 let (other, b) = self.term(otherwise)?;
@@ -855,7 +883,10 @@ impl Scope<'_> {
         }
         if matches!(op, B::In | B::NotIn) {
             let (kind, value) = self.term(lhs)?;
-            let domain = self.set(rhs, &mut Some(kind))?;
+            let domain = match self.map(rhs)? {
+                Some(map) => map.keys(&mut Some(kind))?,
+                None => self.set(rhs, &mut Some(kind))?,
+            };
             let term = format!(
                 "(let ((candidate {value})) {})",
                 domain.contains("candidate")

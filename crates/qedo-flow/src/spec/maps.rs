@@ -1,0 +1,167 @@
+//! Finite scalar maps evaluated in the scope where the map was built.
+use super::*;
+
+pub(super) type Scalar = (Kind, String);
+#[derive(Clone)]
+pub(super) enum Binding {
+    Scalar(Scalar),
+    Map(FiniteMap),
+}
+
+#[derive(Clone, Default)]
+pub(super) struct FiniteMap {
+    kind: Option<Kind>,
+    entries: BTreeMap<String, Scalar>,
+}
+
+impl FiniteMap {
+    fn key(&mut self, (kind, key): Scalar) -> Result<String, String> {
+        if self.kind.is_some_and(|k| k != kind) {
+            return Err("map keys have different types".into());
+        }
+        self.kind = Some(kind);
+        Ok(key)
+    }
+
+    fn insert(&mut self, key: Scalar, value: Scalar) -> Result<(), String> {
+        let key = self.key(key)?;
+        self.entries.insert(key, value);
+        if self.entries.len() > 32 {
+            return Err("proofs support maps with at most 32 keys".into());
+        }
+        Ok(())
+    }
+
+    pub(super) fn keys(self, kind: &mut Option<Kind>) -> Result<Domain, String> {
+        if let Some(k) = self.kind {
+            if kind.is_some_and(|other| other != k) {
+                return Err("map key has the wrong type".into());
+            }
+            *kind = Some(k);
+        }
+        Ok(Domain::Set(self.entries.into_keys().collect()))
+    }
+
+    pub(super) fn lookup(mut self, key: Scalar, default: Option<Scalar>) -> Result<Scalar, String> {
+        let key = self.key(key)?;
+        let Some((kind, mut result)) = default else {
+            return self
+                .entries
+                .remove(&key)
+                .ok_or_else(|| "map lookup needs a known key or a membership guard".into());
+        };
+        for (index, (other, value)) in self.entries {
+            if other != kind {
+                return Err("map value and fallback need one type".into());
+            }
+            result = format!("(ite (= {key} {index}) {value} {result})");
+        }
+        Ok((kind, result))
+    }
+}
+
+fn literal(e: &Expr) -> Result<Scalar, String> {
+    match &e.kind {
+        E::Int(n) => Ok((Kind::Int, number(i128::from(*n)))),
+        E::Bool(b) => Ok((Kind::Bool, b.to_string())),
+        _ => Err("proofs need literal map keys".into()),
+    }
+}
+
+impl Scope<'_> {
+    pub(super) fn map(&mut self, e: &Expr) -> Result<Option<FiniteMap>, String> {
+        let mut map = FiniteMap::default();
+        match &e.kind {
+            E::EmptyBraces => {}
+            E::MapLit(entries) => {
+                for (key, value) in entries {
+                    map.insert(literal(key)?, self.term(value)?)?;
+                }
+            }
+            E::Quantifier {
+                kind: Q::Map,
+                names,
+                domain,
+                filter: None,
+                body,
+            } => {
+                let [name] = names.as_slice() else {
+                    return Err("proofs need one map key variable".into());
+                };
+                for key in loop_values(domain)? {
+                    let mut inner = Scope {
+                        locals: self.locals.clone(),
+                        ..*self
+                    };
+                    inner
+                        .locals
+                        .push((name.name.clone(), Binding::Scalar(key.clone())));
+                    map.insert(key, inner.term(body)?)?;
+                }
+            }
+            E::Name(n) => {
+                return Ok(
+                    match self.locals.iter().rev().find(|(name, _)| name == &n.name) {
+                        Some((_, Binding::Map(m))) => Some(m.clone()),
+                        _ => None,
+                    },
+                )
+            }
+            E::Call { callee, args } if matches!(&callee.kind,E::Name(n) if n.name=="without") => {
+                let [base, key] = args.as_slice() else {
+                    return Err("without needs a map and key".into());
+                };
+                map = self.require_map(&base.value)?;
+                let key = map.key(literal(&key.value)?)?;
+                map.entries.remove(&key);
+            }
+            _ => return Ok(None),
+        }
+        Ok(Some(map))
+    }
+
+    pub(super) fn require_map(&mut self, e: &Expr) -> Result<FiniteMap, String> {
+        self.map(e)?
+            .ok_or_else(|| "proofs need a finite map expression".into())
+    }
+
+    // Only this exact guarded read makes a missing key safe. Other
+    // conditionals still have to translate both arms independently.
+    pub(super) fn guarded_read(
+        &mut self,
+        then: &Expr,
+        cond: &Expr,
+        otherwise: &Expr,
+    ) -> Result<Option<Scalar>, String> {
+        let E::Index { base, index } = &then.kind else {
+            return Ok(None);
+        };
+        let E::Binary {
+            op: B::In,
+            lhs,
+            rhs,
+        } = &cond.kind
+        else {
+            return Ok(None);
+        };
+        let guarded = match &rhs.kind {
+            E::Call { callee, args } if matches!(&callee.kind,E::Name(n) if n.name=="keys") => {
+                let [arg] = args.as_slice() else {
+                    return Err("keys needs a map".into());
+                };
+                &arg.value.kind
+            }
+            other => other,
+        };
+        let (E::Name(a), E::Name(b)) = (&base.kind, guarded) else {
+            return Ok(None);
+        };
+        let key = self.term(index)?;
+        if a.name != b.name || key != self.term(lhs)? {
+            return Ok(None);
+        }
+        self.require_map(base)?
+            .lookup(key, Some(self.term(otherwise)?))
+            .map(Some)
+    }
+}
