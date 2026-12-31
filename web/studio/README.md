@@ -16,6 +16,14 @@ Studio checks the model shortly after each edit. **Validation** lists every rule
 - **Fix** offers a correction for common mistakes, such as a misspelled name or a range written backwards. **Fix all** lets you review all of them first. A mistake that needs a decision about the design has no fix.
 - Open **State graph** to see every state that the model can reach. In **Inspector**, choose any next step to follow a run of your own.
 
+### Inspect actions and values
+
+Open **Action table** in Validation to compare top-level actions. **Fired** shows the checker’s firing count, including different parameter choices that reach the same state. Grey rows have zero transitions. A dash means the checker did not return a count or Studio could not match the declaration. Select an action to edit, move, add or remove statement blocks. **Apply and check** updates the source and reruns validation. Undo in the code editor to restore the previous text.
+
+For globals declared with Boolean or literal integer ranges, Studio multiplies their domain sizes before checking. This counts possible global assignments. It includes unreachable combinations and excludes local variables, control positions and channel contents.
+
+In replay, choose **Initial** or a step beside a variable or channel to see when its value last changed. Assigning the same value again leaves no visible change. A **Stale copy** warning marks a local copied directly from a global immediately before a named `then` when the two values differ at that suspension. Try step 3 of **Lost update**.
+
 A check stops after 15 seconds. For a larger model use [`qedo check`](../../skills/qedo/references/checking.md) on the command line.
 
 ## Debug a run
@@ -259,3 +267,9 @@ mode with `noImplicitAny`, `strictNullChecks`, `noUncheckedIndexedAccess` and
 reserve the checks in `guards.ts` for required values. Shared editor,
 builder and checker types live in `types.ts`. Graph and routing types live
 in `geometry.ts`.
+
+### Rendezvous and breakpoints
+
+Select **sync** alone in the channel editor for an unbuffered exchange. The sender and matching receiver appear together in one replay step. Use the code editor for `defer`, urgent actions and handlers, and nested `state` blocks. [The gate example](../../examples/messaging/rendezvous.qed) combines them.
+
+Add a top-level `pause when P` to stop **Continue** at a state satisfying the condition. Stepping still works there. The same line stops each random simulation at the first match, without restricting exhaustive checking.

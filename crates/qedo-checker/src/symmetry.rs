@@ -628,6 +628,7 @@ impl<'a> Scan<'a> {
             .assumes
             .iter()
             .chain(&m.done_when)
+            .chain(&m.pauses)
             .chain(&m.settings.constraint)
             .chain(&m.settings.step_limits)
             .chain(&m.settings.all_but)

@@ -239,7 +239,23 @@ enum Start<'a> {
     Value(Value),
 }
 
+/// A synchronous message is visible only to the receiver being tried.
+/// It never occupies a queue or becomes part of a reachable state.
+#[derive(Clone, Copy)]
+struct Offer<'a> {
+    slot: usize,
+    message: &'a Value,
+    receiver: u32,
+}
+
+enum Sent {
+    Blocked,
+    Buffered,
+    Rendezvous(usize, Value),
+}
+
 struct Run<'a> {
+    offer: Option<Offer<'a>>,
     m: &'a Model,
     start: &'a [Value],
     me: Option<(u32, u32)>,
@@ -352,6 +368,7 @@ pub(crate) fn halts(m: &Model, state: &[Value], u: usize) -> Halts {
 /// What a step may do that differs between those who ask for it.
 #[derive(Clone, Copy)]
 struct Bounds<'a> {
+    offer: Option<Offer<'a>>,
     reach: Reach,
     /// How many definitions and questions the one is in that asks for the step.
     depth: u32,
@@ -367,16 +384,21 @@ struct Bounds<'a> {
     halts: Option<&'a RefCell<Halts>>,
 }
 
-impl Bounds<'_> {
+impl<'a> Bounds<'a> {
     fn new(m: &Model) -> Self {
+        Self::with_limits(m.settings.reach, None)
+    }
+
+    fn with_limits(reach: Reach, patience: Option<&'a Patience<'a>>) -> Self {
         Bounds {
-            reach: m.settings.reach,
+            offer: None,
+            reach,
             depth: 0,
             program: None,
             args: &[],
             given: &[],
             only: None,
-            patience: None,
+            patience,
             halts: None,
         }
     }
@@ -593,11 +615,9 @@ pub(crate) fn can_step(
     let state = env.state.to_vec();
     let mut out = Vec::new();
     let bounds = Bounds {
-        reach: Reach::ALL,
         depth: env.depth.get() + 1,
         given,
-        patience: env.patience,
-        ..Bounds::new(m)
+        ..Bounds::with_limits(Reach::ALL, env.patience)
     };
     let env = &Env {
         m,
@@ -630,7 +650,8 @@ pub(crate) fn can_step(
     // counts only if no other is possible, whatever comes first.
     let mut deep = None;
     for (u, unit) in m.units.iter().enumerate() {
-        if !m.asks_about(pat, given.len(), unit) || !whose(unit.owner) {
+        let joint = given.is_empty() && m.channels.iter().any(|c| c.sync);
+        if !joint && (!m.asks_about(pat, given.len(), unit) || !whose(unit.owner)) {
             continue;
         }
         // These steps may ask about others in turn, without any choice of theirs.
@@ -638,7 +659,7 @@ pub(crate) fn can_step(
             break;
         }
         if let (EventPat::Step { name, .. }, UnitKind::Process) = (pat, &unit.kind) {
-            if label(m, &state, unit) != Some(*name) {
+            if !joint && label(m, &state, unit) != Some(*name) {
                 continue;
             }
         }
@@ -704,6 +725,48 @@ fn bounded_steps(m: &Model, state: &[Value], u: usize, bounds: Bounds, out: &mut
     }
 }
 
+// Urgency constrains the clock only. Test the complete step, including
+// queue capacity, guards, process position and the actor's availability.
+fn urgent_enabled(m: &Model, state: &[Value], bounds: Bounds) -> bool {
+    let urgent = |u: usize| {
+        let unit = &m.units[u];
+        let Some(prog) = m.program(unit) else {
+            return false;
+        };
+        let pc = if let (UnitKind::Process, Some((a, c))) = (&unit.kind, unit.owner) {
+            let actor = &m.actors[a as usize];
+            let Value::Int(pc) = state[actor.slot(c, actor.pc.unwrap())] else {
+                return false;
+            };
+            pc as usize
+        } else {
+            0
+        };
+        m.urgent.contains(&(prog, pc))
+    };
+    let joint = m.channels.iter().any(|c| c.sync);
+    m.units.iter().enumerate().any(|(u, unit)| {
+        if m.program(unit).is_none() || (!joint && !urgent(u)) {
+            return false;
+        }
+        let mut steps = Vec::new();
+        unit_steps(
+            m,
+            state,
+            u,
+            Bounds::with_limits(Reach::ALL, bounds.patience),
+            &mut steps,
+        );
+        steps.iter().any(|step| {
+            let Step::Next { events, .. } = step else {
+                return false;
+            };
+            let peer = events.as_slice().iter().find_map(Event::receiver);
+            urgent(u) || peer.is_some_and(|r| urgent(r as usize))
+        })
+    })
+}
+
 /// The steps of unit `u`, before the monitors see them.
 fn unit_steps(m: &Model, state: &[Value], u: usize, bounds: Bounds, out: &mut Vec<Step>) {
     let unit = &m.units[u];
@@ -741,6 +804,7 @@ fn unit_steps(m: &Model, state: &[Value], u: usize, bounds: Bounds, out: &mut Ve
                 progress: *progress,
                 process: false,
                 monitor: false,
+                offer: bounds.offer,
                 events: &[],
                 reach: bounds.reach,
                 depth: bounds.depth,
@@ -773,7 +837,7 @@ fn unit_steps(m: &Model, state: &[Value], u: usize, bounds: Bounds, out: &mut Ve
             let Value::List(q) = &state[slot] else {
                 return;
             };
-            for p in delivery_positions(q, ch.delivery) {
+            for p in deliverable(m, unit.owner, q, ch.delivery) {
                 if message_name(m, &q[p]).is_some_and(|n| names.contains(&n)) {
                     let mut l = q.as_ref().clone();
                     l.remove(p);
@@ -868,6 +932,9 @@ fn unit_steps(m: &Model, state: &[Value], u: usize, bounds: Bounds, out: &mut Ve
             }));
         }
         UnitKind::Tick => {
+            if !m.urgent.is_empty() && urgent_enabled(m, state, bounds) {
+                return;
+            }
             let mut changes = Vec::new();
             for actor in &m.actors {
                 for c in 0..actor.copies {
@@ -928,6 +995,27 @@ fn initial_values(m: &Model, a: u32, c: u32, var: u32) -> R<Vec<Value>> {
 /// the same result on a reordering channel).
 fn distinct_positions(q: &[Value]) -> impl Iterator<Item = usize> + '_ {
     (0..q.len()).filter(|&i| !q[..i].contains(&q[i]))
+}
+
+// Keep the head available to a matching handler. Only a contiguous
+// deferred prefix can be passed, without moving anything in the queue.
+fn deliverable<'a>(
+    m: &Model,
+    owner: Option<(u32, u32)>,
+    q: &'a [Value],
+    delivery: Delivery,
+) -> impl Iterator<Item = usize> + 'a {
+    let later = owner.and_then(|(a, _)| {
+        let names = &m.actors[a as usize].deferred;
+        // Reordering already offers every distinct message.
+        if let Delivery::Reorder = delivery {
+            return None;
+        }
+        q.iter()
+            .position(|v| !message_name(m, v).is_some_and(|n| names.contains(&n)))
+            .filter(|&i| i > 0)
+    });
+    delivery_positions(q, delivery).chain(later)
 }
 
 fn delivery_positions(q: &[Value], delivery: Delivery) -> impl Iterator<Item = usize> + '_ {
@@ -1000,6 +1088,7 @@ fn process_step(m: &Model, state: &[Value], unit: &Unit, bounds: Bounds, out: &m
         progress: p.progress.contains(&pc),
         process: true,
         monitor: false,
+        offer: bounds.offer,
         events: &[],
         reach: bounds.reach,
         depth: bounds.depth,
@@ -1123,6 +1212,7 @@ fn run_handler(
         progress: false,
         process: false,
         monitor: true,
+        offer: None,
         events: evs,
         reach: m.settings.reach,
         given: &[],
@@ -1186,6 +1276,10 @@ impl Run<'_> {
     }
 
     fn error(&mut self, e: EvalError) {
+        // A candidate branch that did not take the offer is unrelated.
+        if self.offer.is_some() {
+            return;
+        }
         self.out.push(match e.beyond {
             Some(what) => Step::Beyond(what),
             None => Step::Error(e),
@@ -1193,6 +1287,9 @@ impl Run<'_> {
     }
 
     fn finish(&mut self, mut w: Work<'_>) {
+        if self.offer.is_some() {
+            return;
+        }
         let mut all = std::mem::take(&mut w.events);
         let own = if all.is_empty() {
             self.step.clone()
@@ -1467,13 +1564,21 @@ impl Run<'_> {
                         Err(e) => return self.error(e),
                     }
                 }
+                I::Send { chan, .. }
+                    if self.halts.is_some() && self.m.channels[chan.chan as usize].sync =>
+                {
+                    return self.halt(pc, &w)
+                }
                 I::Send {
                     chan,
                     msg,
                     broadcast,
                 } => match self.send(&mut w, chan, msg, *broadcast, span) {
-                    Ok(true) => pc += 1,
-                    Ok(false) => return self.halt(pc, &w),
+                    Ok(Sent::Buffered) => pc += 1,
+                    Ok(Sent::Blocked) => return self.halt(pc, &w),
+                    Ok(Sent::Rendezvous(slot, message)) => {
+                        return self.rendezvous(pc, w, chan.chan, slot, message)
+                    }
                     Err(e) => return self.error(e),
                 },
                 I::Receive { chan, pat } => {
@@ -1489,7 +1594,12 @@ impl Run<'_> {
                         if self.ends() {
                             return;
                         }
+                        let pending = self.offer;
+                        if self.m.channels[chan.chan as usize].sync {
+                            self.offer = None;
+                        }
                         self.exec(pc + 1, w2);
+                        self.offer = pending;
                     }
                     return;
                 }
@@ -1587,6 +1697,13 @@ impl Run<'_> {
     /// The slot of variable `f` of copy `c` of actor `a`.
     fn copy_slot(&self, a: u32, c: u32, f: Sym, span: Span) -> R<usize> {
         let actor = &self.m.actors[a as usize];
+        // A target reached through a stored copy may only be known at runtime.
+        if actor.state_position == Some(f) {
+            return Err(EvalError::new(
+                span,
+                "change state with a final `state = Target` inside a state block",
+            ));
+        }
         match actor.var_index.get(&f) {
             Some(&var) => Ok(actor.slot(c, var)),
             None => {
@@ -1954,7 +2071,76 @@ impl Run<'_> {
         Ok((ch.base + inst) as usize)
     }
 
-    fn send(&self, w: &mut Work, c: &ChanRef, msg: &E, broadcast: bool, span: Span) -> R<bool> {
+    /// Suspend at the send. Only a completed receiver can resume this
+    /// branch. Monitors, watches and fairness see one combined step.
+    fn rendezvous(
+        &mut self,
+        pc: usize,
+        mut w: Work<'_>,
+        channel: u32,
+        slot: usize,
+        message: Value,
+    ) {
+        let state = st!(w).to_vec();
+        w.events.push(Event::Send {
+            who: self.me,
+            msg: message.clone(),
+        });
+        for (r, unit) in self.m.units.iter().enumerate() {
+            if self.ends() {
+                return;
+            }
+            let Some(prog) = self.m.program(unit) else {
+                continue;
+            };
+            if self.process && unit.owner == self.me && matches!(unit.kind, UnitKind::Process) {
+                continue;
+            }
+            let reads = |ins: &Ins| matches!(&ins.i,I::Receive{chan,..} if chan.chan==channel);
+            if !self.m.programs[prog as usize].code.iter().any(reads) {
+                continue;
+            }
+            // The receiver inherits the caller's evaluation limits but starts
+            // its own program with fresh locals and argument choices.
+            let mut bounds = Bounds::with_limits(self.reach, self.patience);
+            bounds.depth = self.depth;
+            bounds.offer = Some(Offer {
+                slot,
+                message: &message,
+                receiver: r as u32,
+            });
+            let mut replies = vec![];
+            unit_steps(self.m, &state, r, bounds, &mut replies);
+            for reply in replies {
+                let Step::Next {
+                    changes,
+                    events,
+                    progress,
+                    share,
+                    ..
+                } = reply
+                else {
+                    self.out.push(reply);
+                    continue;
+                };
+                let mut branch = w.fork();
+                for (slot, v) in changes {
+                    branch.set(slot as usize, v);
+                }
+                branch.events.extend(events.into_vec());
+                let sender_progress = self.progress;
+                self.progress |= progress;
+                let first = self.out.len();
+                self.exec(pc + 1, branch);
+                self.progress = sender_progress;
+                for weight in shares(&mut self.out[first..]) {
+                    *weight *= share;
+                }
+            }
+        }
+    }
+
+    fn send(&self, w: &mut Work, c: &ChanRef, msg: &E, broadcast: bool, span: Span) -> R<Sent> {
         let ch = &self.m.channels[c.chan as usize];
         let v = { eval(&env(self, st!(w)), msg, &mut w.frame)? };
         let v = ch
@@ -1980,9 +2166,22 @@ impl Run<'_> {
             let slot = self.chan_slot(st!(w), &mut w.frame, c, span)?;
             slot..slot + 1
         };
+        if ch.sync {
+            if self.offer.is_some() {
+                return Ok(Sent::Blocked);
+            }
+            if w.events.iter().any(|e| e.receiver().is_some()) {
+                return Err(EvalError::new(
+                    span,
+                    "only one rendezvous is allowed in a step",
+                ));
+            }
+            fits.map_err(misfit)?;
+            return Ok(Sent::Rendezvous(slots.start, v));
+        }
         let is_full = |s: usize| matches!(&st!(w)[s], Value::List(q) if q.len() >= ch.capacity);
         if !ch.drop_when_full && slots.clone().any(is_full) {
-            return Ok(false);
+            return Ok(Sent::Blocked);
         }
         // Only a message that some queue takes is kept.
         if !slots.clone().all(is_full) {
@@ -2004,7 +2203,7 @@ impl Run<'_> {
             who: self.me,
             msg: v,
         });
-        Ok(true)
+        Ok(Sent::Buffered)
     }
 
     fn receive<'w>(&self, w: &Work<'w>, c: &ChanRef, pat: &Pat, span: Span) -> R<Vec<Work<'w>>> {
@@ -2013,11 +2212,17 @@ impl Run<'_> {
         let slot = self.chan_slot(st!(w), &mut probe, c, span);
         pool::give(probe);
         let slot = slot?;
-        let Value::List(q) = &st!(w)[slot] else {
-            return Ok(vec![]);
+        let offer = self.offer.filter(|o| o.slot == slot);
+        let state = st!(w);
+        let q: &[Value] = match offer {
+            Some(o) => std::slice::from_ref(o.message),
+            None => match &state[slot] {
+                Value::List(q) => q,
+                _ => return Ok(vec![]),
+            },
         };
         let mut out = Vec::new();
-        for p in delivery_positions(q, ch.delivery) {
+        for p in deliverable(self.m, self.me, q, ch.delivery) {
             let mut frame = pool::copy(&w.frame);
             let ok = {
                 let en = env(self, st!(w));
@@ -2027,12 +2232,21 @@ impl Run<'_> {
                 pool::give(frame);
                 continue;
             }
-            let mut l = q.as_ref().clone();
-            let msg = l.remove(p);
             let mut changes = pool::copy_changes(&w.changes);
-            put(&mut changes, slot, Value::list(l));
+            let msg = if let Some(o) = offer {
+                o.message.clone()
+            } else {
+                let mut l = q.to_vec();
+                let msg = l.remove(p);
+                put(&mut changes, slot, Value::list(l));
+                msg
+            };
             let mut events = w.events.clone();
-            events.push(Event::Receive { who: self.me, msg });
+            events.push(Event::Receive {
+                who: self.me,
+                msg,
+                receiver: offer.map(|o| o.receiver),
+            });
             out.push(Work {
                 base: w.base,
                 changes,

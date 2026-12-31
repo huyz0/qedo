@@ -1635,6 +1635,15 @@ fn is_progress(c: &Check) -> bool {
 
 /// Writes model `m` as the TLA+ module `name`.
 pub fn export(m: &Model, name: &str) -> R<Export> {
+    if m.channels.iter().any(|c| c.sync)
+        || m.actors.iter().any(|a| !a.deferred.is_empty())
+        || !m.urgent.is_empty()
+    {
+        return Err(Why::new(
+            Span::default(),
+            "TLA+ export does not yet support `sync`, `defer` or `urgent`",
+        ));
+    }
     let mut own;
     let mut m = m;
     if module::mixes_names(m) {

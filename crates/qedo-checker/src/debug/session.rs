@@ -208,8 +208,16 @@ impl Session {
     /// Runs from the start to a breakpoint, to trouble or to the end.
     pub(super) fn begin(&mut self, breakpoints: &[usize]) -> Stop {
         match self.arrive(0) {
-            Stop::Step => self.go(true, breakpoints),
+            Stop::Step => self.pause().unwrap_or_else(|| self.go(true, breakpoints)),
             trouble => trouble,
+        }
+    }
+
+    fn pause(&self) -> Option<Stop> {
+        match crate::explore::paused(&self.m, &self.run[self.at].state) {
+            Ok(true) => Some(Stop::Breakpoint),
+            Ok(false) => None,
+            Err(e) => Some(Stop::Trouble(e)),
         }
     }
 
@@ -233,6 +241,9 @@ impl Session {
                 false => self.back(),
             };
             if stop != Stop::Step {
+                return stop;
+            }
+            if let Some(stop) = self.pause() {
                 return stop;
             }
             if self.breaks(breakpoints) {

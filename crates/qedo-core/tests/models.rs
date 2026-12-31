@@ -283,3 +283,83 @@ fn everything_matches_its_outline() {
     let expected = std::fs::read_to_string(path).unwrap();
     assert_eq!(expected, actual);
 }
+
+#[test]
+fn nested_state_outline_preserves_hook_order_and_positions() {
+    let src = "actor A:
+    state Parent:
+        on enter:
+            k = 1
+        on exit:
+            k = 2
+        action Reset:
+            state = Parent
+        state First:
+            on exit:
+                k = 3
+            urgent on Ping from q:
+                k = 4
+                state = Next
+        state Next:
+            on enter:
+                k = 5
+            action Leave:
+                state = Outside
+    state Outside:
+        action Wait:
+            when false
+pause when A.state == 2
+";
+    let expected = "actor A:
+  var state: 0..3 = 0
+  action EnterInitial:
+    when (== state 0)
+    state = 1
+    k = 1
+  action Reset:
+    when (in state (.. 1 2))
+    if (== state 1):
+      k = 3
+      k = 2
+      state = 1
+      k = 1
+    elif (== state 2):
+      k = 2
+      state = 1
+      k = 1
+  urgent on Ping from q:
+    when (== state 1)
+    k = 4
+    if (== state 1):
+      k = 3
+      state = 2
+      k = 5
+  action Leave:
+    when (== state 2)
+    if (== state 2):
+      k = 2
+      state = 3
+  action Wait:
+    when (== state 3)
+    when false
+pause when (== (. A state) 2)
+";
+    assert_eq!(qedo_core::outline(&parse_ok(src)), expected);
+}
+
+#[test]
+fn only_bare_enter_and_exit_after_on_are_hooks() {
+    let src = "actor A:
+    state Ready:
+        action enter:
+            assert true
+        on exit from q:
+            assert true
+        on Ping from q:
+            assert true
+";
+    let outline = qedo_core::outline(&parse_ok(src));
+    assert!(outline.contains("action enter:"));
+    assert!(outline.contains("on exit from q:"));
+    assert!(outline.contains("on Ping from q:"));
+}

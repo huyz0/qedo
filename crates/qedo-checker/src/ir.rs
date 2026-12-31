@@ -459,6 +459,9 @@ pub struct Actor {
     pub pool: bool,
     /// It `may pause`: none of its steps is ever forced.
     pub pauses: bool,
+    pub deferred: Vec<Sym>,
+    /// Only lowered transitions may assign this actor variable.
+    pub state_position: Option<Sym>,
     pub base: Slot,
     pub stride: u32,
     pub vars: Vec<ActorVar>,
@@ -496,6 +499,7 @@ pub struct Channel {
     pub base: Slot,
     pub msg_ty: Ty,
     pub delivery: Delivery,
+    pub sync: bool,
     pub lossy: bool,
     pub duplicate: bool,
     pub drop_when_full: bool,
@@ -521,9 +525,20 @@ pub enum Event {
         msg: Value,
     },
     Receive {
+        /// The second fairness unit of a rendezvous.
+        receiver: Option<u32>,
         who: Option<(u32, u32)>,
         msg: Value,
     },
+}
+
+impl Event {
+    pub(crate) fn receiver(&self) -> Option<u32> {
+        match self {
+            Event::Receive { receiver, .. } => *receiver,
+            _ => None,
+        }
+    }
 }
 
 /// Who an event pattern is about.
@@ -796,6 +811,8 @@ pub struct Model {
     pub actors: Vec<Actor>,
     pub channels: Vec<Channel>,
     pub programs: Vec<Program>,
+    /// Program and starting instruction of each urgent step.
+    pub urgent: Vec<(u32, usize)>,
     pub defs: Vec<Def>,
     pub units: Vec<Unit>,
     /// The `fair` lines. The actions in them are [`Fairness::Unfair`] units.
@@ -805,6 +822,7 @@ pub struct Model {
     pub in_promises: Vec<PromisedStep>,
     pub narrowed: Vec<Narrowed>,
     pub done_when: Option<E>,
+    pub pauses: Vec<E>,
     pub has_processes: bool,
     pub monitors: Vec<Monitor>,
     pub properties: Vec<Property>,

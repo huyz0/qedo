@@ -183,16 +183,14 @@ Don’t call a variable `me` either. `me` always means [the copy itself](actors.
 
 If you write a `def next(…)`, then `next(x)` calls it. With a space, `next (x == 1)` is about [the next step](../properties.md#next-step).
 
-## What doesn’t work yet {#not-supported-yet}
+## Actor states and breakpoints {#actor-states-and-simulation-breakpoints}
 
-Some words are planned, but Qedo doesn’t know them yet, and gives an error if you use one:
+Use `state Closed:` and `state Open:` blocks inside an actor instead of a process. Put actions or message handlers inside. End a step with `state = Open` to change state. Names must be unique within the actor. Nested states inherit the steps of their parents. The first child is the default on every entry. Exits run inside out and entries outside in, in the same step. A self transition leaves and re-enters the target. The actor variable `state` numbers leaves from 1 in source order. If the initial path has an `on enter:` hook, an `EnterInitial` action runs it from position 0.
 
-| Not yet        | What it is meant for                             | What you can do now                                                         |
-| -------------- | ------------------------------------------------ | --------------------------------------------------------------------------- |
-| `sync` channel | sender and receiver meet in one step             | one action that changes both sides                                          |
-| `defer`        | leave a message for later                        | a [`reorder`](../messaging.md#reorder) channel, or store it in a variable   |
-| `urgent`       | something that has to happen before time goes on | nothing does the same. `when` can hold back other actions, but not the time |
-| `state` blocks | group what an actor does by the state it is in   | a variable with [a few choices](types.md#enum), and `when` lines            |
-| `pause when`   | stop a simulation at a certain moment            | a rule such as `never jar == 1`. Qedo shows how it comes to that.           |
+A top-level `pause when P` stops each simulated run at its first matching state, including the initial state. Studio's debugger also stops there on Continue. Multiple predicates are alternatives. Exhaustive checking still explores successors.
+
+See [messaging](../messaging.md) for rendezvous, deferral and urgent steps.
+
+## Exploration and simulation {#not-supported-yet}
 
 In [the check block](../checking.md#the-check-block), use `memory exact` (the default) or [`memory approximate`](../checking.md#no-effect) for exploration. Simulation supports `strategy random`, `strategy pct` and `strategy coverage`.

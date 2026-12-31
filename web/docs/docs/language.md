@@ -179,6 +179,10 @@ actor Kid count 2:
 
 Words such as `action` and `when` already mean something. [The list](language/modules.md#reserved-words)
 
+## Actor states and simulation breakpoints {#actor-states-and-simulation-breakpoints}
+
+[Group handlers by state and pause at a condition](language/modules.md#actor-states-and-simulation-breakpoints).
+
 ## What doesn’t work yet {#not-supported-yet}
 
 Some parts of the language are planned, but the checker can’t run them. [The list](language/modules.md#not-supported-yet)

@@ -76,6 +76,9 @@ const result = v.object({
       check: v.object({
         states: number,
         steps: number,
+        fired: v.exactOptional(
+          v.array(v.object({ unit: text, count: number })),
+        ),
         all_hold: flag,
         error: v.nullable(text),
         incomplete: strings,

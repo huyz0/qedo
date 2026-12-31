@@ -559,7 +559,10 @@ fn is_read(kind: &Kind) -> bool {
 /// What an item assumes, each by itself.
 fn premises(item: &Item) -> Vec<Item> {
     match &item.kind {
-        ItemKind::Assume(_) | ItemKind::Fair { .. } | ItemKind::DoneWhen(_) => vec![item.clone()],
+        ItemKind::Assume(_)
+        | ItemKind::Fair { .. }
+        | ItemKind::DoneWhen(_)
+        | ItemKind::PauseWhen(_) => vec![item.clone()],
         ItemKind::Check(lines) => {
             let alone = |line: &CheckItem| {
                 let (CheckItem::Sweep { span, .. } | CheckItem::Setting { span, .. }) = line;

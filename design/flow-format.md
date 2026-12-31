@@ -245,6 +245,12 @@ set literals. For example, `when n in {0, limit}` allows either endpoint.
 The tested value and all elements must be whole numbers or all must be
 truth values. Membership in `{}` is always false.
 
+Use `all` or `some` over an inclusive integer range or a set literal.
+For example, `some i, j in {0, n} where i < j: j - i > 1` considers each
+ordered pair. Bounds can depend on the current state. On an empty domain,
+`all` is true and `some` is false. The solver handles the quantifier directly
+and may return an inconclusive result.
+
 For single-state conditions, `always P` and `never P` require `P` and `not P`
 respectively in the initial state and on both sides of a step.
 For `conserved balance + spent`, the prover compares the total before and

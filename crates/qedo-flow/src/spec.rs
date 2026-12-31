@@ -5,7 +5,7 @@
 use crate::program::number;
 use qedo_core::ast::{
     ActorItem, AssignOp, BinaryOp as B, CheckItem, DefDecl, Expr, ExprKind as E, Init, ItemKind,
-    Param, Stmt, StmtKind, TypeExpr, TypeKind, UnaryOp as U, VarDecl,
+    Param, QuantKind as Q, Stmt, StmtKind, TypeExpr, TypeKind, UnaryOp as U, VarDecl,
 };
 use qedo_core::diagnostic::Severity;
 use std::collections::BTreeMap;
@@ -48,6 +48,26 @@ pub struct Step {
     pub post: Terms,
     /// The ranges and invariants the action must keep.
     pub valid: Vec<String>,
+}
+
+enum Domain {
+    Range(String, String),
+    Set(Vec<String>),
+}
+
+impl Domain {
+    fn contains(&self, var: &str) -> String {
+        match self {
+            Self::Range(lo, hi) => format!("(<= {lo} {var} {hi})"),
+            Self::Set(values) => {
+                let mut tests = String::from("(or false");
+                for value in values {
+                    tests.push_str(&format!(" (= {var} {value})"));
+                }
+                format!("{tests})")
+            }
+        }
+    }
 }
 
 struct Scope<'a> {
@@ -475,6 +495,69 @@ impl Scope<'_> {
 
     fn term(&mut self, e: &Expr) -> Result<(Kind, String), String> {
         match &e.kind {
+            E::Quantifier {
+                kind: quant @ (Q::All | Q::Some),
+                names,
+                domain,
+                filter,
+                body,
+            } => {
+                let all = *quant == Q::All;
+                // Evaluate the domain outside all bindings, including for
+                // "all i, j in S", which ranges over the product S x S.
+                let (kind, domain) = match &domain.kind {
+                    E::Binary {
+                        op: B::Range,
+                        lhs,
+                        rhs,
+                    } => (Kind::Int, Domain::Range(self.int(lhs)?, self.int(rhs)?)),
+                    E::EmptyBraces => return Ok((Kind::Bool, all.to_string())),
+                    E::Set(items) => {
+                        // The parser represents {} separately as EmptyBraces.
+                        let (kind, first) = self.term(&items[0])?;
+                        let mut values = vec![first];
+                        for item in &items[1..] {
+                            let (other, value) = self.term(item)?;
+                            if other != kind {
+                                return Err("compares two types".into());
+                            }
+                            values.push(value);
+                        }
+                        (kind, Domain::Set(values))
+                    }
+                    _ => return Err("proofs need a range or set literal for a quantifier".into()),
+                };
+                let sort = match kind {
+                    Kind::Int => "Int",
+                    Kind::Bool => "Bool",
+                };
+                let mut inner = Scope {
+                    locals: self.locals.clone(),
+                    ..*self
+                };
+                let mut bindings = String::new();
+                let mut guard = "true".to_owned();
+                for name in names {
+                    // A definition can receive an outer bound symbol as an argument.
+                    let var = format!("bound_{}_{}", self.depth, inner.locals.len());
+                    bindings.push_str(&format!("({var} {sort})"));
+                    guard = and(&guard, &domain.contains(&var));
+                    inner.locals.push((name.name.clone(), (kind, var)));
+                }
+                if let Some(test) = filter {
+                    guard = and(&guard, &inner.truth(test)?);
+                }
+                let predicate = inner.truth(body)?;
+                let (binder, join) = if all {
+                    ("forall", "=>")
+                } else {
+                    ("exists", "and")
+                };
+                Ok((
+                    Kind::Bool,
+                    format!("({binder} ({bindings}) ({join} {guard} {predicate}))"),
+                ))
+            }
             E::Int(n) => Ok((Kind::Int, number(i128::from(*n)))),
             E::Bool(b) => Ok((Kind::Bool, b.to_string())),
             E::Name(n) => self.name(&n.name),

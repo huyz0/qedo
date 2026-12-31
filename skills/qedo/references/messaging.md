@@ -20,7 +20,7 @@ channel net2: Msg max 2 (lossy, reorder)     # options, comma-separated
 | `duplicate` | a step that copies any message |
 | `drop when full` | `send` on a full channel drops the message instead of waiting |
 
-`sync` (rendezvous) is not supported by the checker yet.
+Use `channel wire: Msg max 0 (sync)` for rendezvous. The maximum is syntactically required and no value is buffered. Each `send` waits for a matching handler or process receive. The receiver sees changes up to the send. The sender resumes after the receiver finishes, all in one step. Use one rendezvous per step, without `broadcast` or other channel options. In these models keep `enabled` in rules.
 
 ## Sending and receiving
 
@@ -38,7 +38,7 @@ Use `_` for a field you do not care about: `on Data(n: _) from net:`. A handler 
 
 Rules (`expect`, `def`, `done when`) and monitors can read a channel as the list of its waiting messages, the next one first: `always len(net) <= 1`, `never Ping in inbox[c]`, `net == [] or net[0] == Ping`. On a `reorder` channel only `in`, `len`, `all`, `some`, `count`, `sum` and set comprehensions work, since the messages have no order.
 
-Unmatched head message on a FIFO channel: nothing can take it, so the channel is stuck. That shows up as a deadlock or a liveness failure. Add a handler, `ignore`, or `reorder`. (`defer` is not supported yet.)
+Unmatched head message on a FIFO channel: nothing can take it, so the channel is stuck. That shows up as a deadlock or a liveness failure. Add a handler, `ignore`, or `reorder`. With `defer Noise, Ping` inside an actor, that actor can also take the first message after a prefix of those variants. The skipped messages stay in order. The head can still be handled.
 
 Events for patterns and monitors: `Client[1] sends Request`, `Server receives Request(from: c)`, `Client[c] receives Reply`.
 
@@ -62,7 +62,7 @@ actor Node:
         start retry for 2          # set to 2; running
 ```
 
-A global "time passes" step lowers every running timer by one. `t expired` is true at 0. A timer's range needs a 0, because it counts down to it. Timers are state, so keep their ranges small. `urgent` is not supported yet.
+A global "time passes" step lowers every running timer by one. `t expired` is true at 0. A timer's range needs a 0, because it counts down to it. Timers are state, so keep their ranges small. An enabled `action Reply (urgent):`, `urgent on Ping from wire:`, `process (urgent):` (first position) or `then reply (urgent)` (next position) prevents a tick. Other steps can still run.
 
 ## Example
 

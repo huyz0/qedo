@@ -571,8 +571,8 @@ pub fn describe_step(m: &Model, unit: Option<u32>, events: &[Event]) -> String {
     let mut named = false;
     for ev in events {
         match ev {
-            Event::Step { who, name, .. } => {
-                if matches!(unit.kind, UnitKind::Process) {
+            Event::Step { who, name, at } => {
+                if *at != ACTION {
                     let who = who
                         .map(|(a, c)| m.actor_copy_name(a, c))
                         .unwrap_or_default();
@@ -582,7 +582,7 @@ pub fn describe_step(m: &Model, unit: Option<u32>, events: &[Event]) -> String {
                 }
                 named = true;
             }
-            Event::Receive { who, msg } => {
+            Event::Receive { who, msg, .. } => {
                 let who = who
                     .map(|(a, c)| m.actor_copy_name(a, c))
                     .unwrap_or_default();

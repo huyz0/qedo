@@ -53,7 +53,13 @@ export async function testSystem(page: Page) {
   await fill("actorName", "Receiver");
   await submit();
   await click("#addChannel");
+  await click("#flag4");
+  await click("#flag0");
   await submit();
+  await page.getByText("Choose sync alone for a rendezvous.").waitFor();
+  await click("#flag0");
+  await submit();
+  assert.match(await text(), /channel net: Msg max 2 \(sync\)/);
   await click("#arrange");
   await drag("Sender", "net");
   await submit();

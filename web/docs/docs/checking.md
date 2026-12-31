@@ -755,7 +755,7 @@ These are the ones that you will meet most often:
 | `no process has a step named bed`                                                 | `Kid is at bed`           | Use a name that stands behind a `then`, or `start`.                          |
 | `Kid has no step named bake`                                                      | `Kid is at bake`          | The step belongs to another actor.                                           |
 | `always possible is about one state, so it cannot use was or last step is`        | `always possible was jar` | Use `always` or `never` for rules about steps.                               |
-| `defer is not supported by the checker yet`                                       | `defer A`                 | See [what doesn’t work yet](language/modules.md#not-supported-yet).          |
+| `unknown message A in defer`                                       | `defer A`                 | Use a declared message name, such as `Order`.          |
 | `jar is declared more than once`                                                  | `var jar: 0..3 = 4`       | Use another name for one of them.                                            |
 | `this case can never match: the value is always one of {red, green}`              | `case Order:`             | The name belongs to another type.                                            |
 | `any needs a type with a small, fixed set of values, but this type is unbounded`  | `int = any`               | Use a range, such as `0..3`.                                                 |

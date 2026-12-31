@@ -1052,3 +1052,378 @@ fn a_list_cannot_fill_the_memory() {
         assert!(fits || found.contains(why), "{value}: {found}");
     }
 }
+
+#[test]
+fn rendezvous_has_no_intermediate_state() {
+    let src = "type M = Data(n: 1..2) | Noise
+channel wire: M max 0 (sync)
+var sent: bool = false
+var got: 0..2 = 0
+actor A:
+    process:
+        sent = false
+        then offer
+        send Data(n: 2) on wire
+        sent = true
+actor B:
+    process:
+        receive Data(n: v) from wire
+        got = v
+expect \"ready\": possible enabled B.start
+expect \"atomic\": always (sent == (got == 2) and len(wire) == 0)
+expect \"finish\": possible got == 2
+";
+    verdicts(src, &["ready", "atomic", "finish", "no deadlock"], &[]);
+    verdicts(
+        &src.replace("send Data(n: 2)", "send Noise"),
+        &["atomic"],
+        &["ready", "no deadlock", "finish"],
+    );
+}
+
+#[test]
+fn deferred_prefix_preserves_fifo_order() {
+    let src = "type M = Wait | First | Last
+channel q: M max 4
+var sent: bool = false
+action Fill:
+    when not sent
+    send Wait on q
+    send Wait on q
+    send First on q
+    send Last on q
+    sent = true
+actor B:
+    defer Wait
+    var phase: 0..2 = 0
+    on First from q:
+        phase = 1
+    on Last from q:
+        assert phase == 1, \"order\"
+        phase = 2
+done when B.phase == 2
+expect \"retained\": always (B.phase != 2 or q == [Wait, Wait])
+expect \"finish\": possible B.phase == 2
+";
+    verdicts(
+        src,
+        &["retained", "finish", "no deadlock", "no runtime errors"],
+        &[],
+    );
+    verdicts(
+        &src.replace("    defer Wait\n", ""),
+        &[],
+        &["finish", "no deadlock"],
+    );
+}
+
+#[test]
+fn urgent_steps_block_only_the_clock_and_only_when_enabled() {
+    let src = "actor A:
+    timer t: 0..1
+    var ready: bool = false
+    var done: bool = false
+    process:
+        start t for 1
+        then work (urgent)
+        when ready
+        done = true
+    action Prepare:
+        when t == 1
+        ready = true
+expect \"time can pass\": possible A.t expired
+expect \"priority\": always (not A.ready or A.done or A.t == 1)
+";
+    verdicts(src, &["time can pass", "priority"], &[]);
+    verdicts(&src.replace(" (urgent)", ""), &[], &["priority"]);
+}
+
+#[test]
+fn state_hooks_cross_only_the_exited_and_entered_paths() {
+    let src = "actor Gate:
+    var n: 0..4 = 0
+    state Closed:
+        action Open:
+            state = Active
+        on exit:
+            n = 1
+    state Active:
+        on enter:
+            n += 1
+        state Green:
+            on enter:
+                n += 1
+            action Finish:
+                state = Red
+            on exit:
+                n += 1
+        state Red:
+            action Remain:
+                when true
+expect \"entered\": possible Gate.n == 3
+expect \"finished\": possible Gate.n == 4
+expect \"atomic\": never (Gate.n == 1 or Gate.n == 2)
+";
+    verdicts(
+        src,
+        &[
+            "entered",
+            "finished",
+            "atomic",
+            "no runtime errors",
+            "no deadlock",
+        ],
+        &[],
+    );
+    assert!(
+        super::compile_errors::first_error(&src.replace("state = Red", "state = Blue"))
+            .contains("unknown target state")
+    );
+}
+
+#[test]
+fn pause_is_a_simulation_breakpoint_only() {
+    let src = "var n: 0..3 = 0
+action Inc:
+    when n < 3
+    n += 1
+done when n == 3
+pause when n == 1
+expect \"later\": possible n == 3
+";
+    verdicts(src, &["later", "no deadlock"], &[]);
+    let sim = format!("{src}check:\n    engine simulate\n    runs 2\n");
+    for sim in [
+        sim.clone(),
+        format!("{sim}    strategy coverage\n"),
+        format!("{sim}    strategy pct\n"),
+    ] {
+        for n in [0, 1, 2] {
+            let r = &reports(&sim.replace("n == 1", &format!("n == {n}")), None)[0];
+            assert_eq!(r.error, None);
+            assert_eq!(r.states, n + 1);
+            assert_eq!(r.limits.runs, Some(2));
+        }
+    }
+    assert!(
+        super::compile_errors::first_error("var b: bool = true\npause when was b\n")
+            .contains("about one state")
+    );
+}
+
+#[test]
+fn rendezvous_counts_for_both_participants() {
+    let src = "type M = Ping | Pong
+channel wire: M max 0 (sync)
+var got: bool = false
+actor A:
+    action Offer (unfair):
+        when not got
+        send Ping on wire
+actor B:
+    on Ping from wire:
+        got = true
+done when got
+expect \"both enabled\": always (got or (enabled A.Offer and enabled (B receives Ping)))
+expect \"both events\": always (not got or ((last step is A sends Ping) and (last step is B receives Ping)))
+expect \"fair receiver\": eventually got
+";
+    verdicts(
+        src,
+        &[
+            "both enabled",
+            "both events",
+            "fair receiver",
+            "no deadlock",
+        ],
+        &[],
+    );
+    verdicts(
+        &src.replace("actor B:", "actor B (may pause):"),
+        &[],
+        &["fair receiver"],
+    );
+}
+
+#[test]
+fn clock_waits_for_urgent_rendezvous() {
+    let src = "type M = Ping | Pong
+channel wire: M max 0 (sync)
+actor A:
+    timer t: 0..1
+    process:
+        start t for 1
+        then offer
+        send Ping on wire
+actor B:
+    var got: bool = false
+    urgent on Ping from wire:
+        got = true
+done when B.got
+expect \"clock\": always (not A.t expired or B.got)
+expect \"eventually ticks\": possible A.t expired
+";
+    verdicts(src, &["clock", "eventually ticks"], &[]);
+    verdicts(
+        &src.replace("urgent on", "on"),
+        &["eventually ticks"],
+        &["clock"],
+    );
+}
+
+#[test]
+fn gate_example_covers_the_synchronous_handler() {
+    let src = include_str!("../../../../examples/messaging/rendezvous.qed");
+    let report = &reports(src, None)[0];
+    assert!(report.all_hold());
+    assert_eq!(report.states, 6);
+    assert!(report
+        .fired
+        .iter()
+        .any(|(name, n)| name == "Gate.on Knock" && *n == 1));
+    assert!(qedo_checker::tla::export(&report.model, "Gate").is_err());
+}
+
+#[test]
+fn urgent_action_needs_a_complete_step() {
+    let src = "channel q: bool max 1
+actor A:
+    timer t: 0..1
+    process:
+        start t for 1
+    action Post (urgent):
+        when t != none
+        send true on q
+expect \"before tick\": always (not A.t expired or len(q) == 1)
+expect \"full queue permits tick\": possible A.t expired
+";
+    verdicts(src, &["before tick", "full queue permits tick"], &[]);
+    verdicts(&src.replace(" (urgent)", ""), &[], &["before tick"]);
+}
+
+#[test]
+fn per_copy_rendezvous_obeys_guards_and_reports_blocked_sends() {
+    let src = "type M = Data(n: 1..2) | Ping
+channel q per B: M max 1 (sync)
+action Post:
+    send Data(n: 2) on q[B[2]]
+actor B count 2:
+    var got: bool = false
+    on Data(n: k) from q[me]:
+        when k == me.id
+        got = true
+expect \"right\": possible B[2].got
+expect \"wrong\": never B[1].got
+";
+    verdicts(src, &["right", "wrong", "no deadlock"], &[]);
+    let stuck = src.replace("n: 2)", "n: 1)");
+    verdicts(&stuck, &["wrong"], &["right", "no deadlock"]);
+}
+
+#[test]
+fn synchronous_send_blocks_before_its_continuation() {
+    let src = "type M = Ping | Pong
+channel wire: M max 0 (sync)
+var n: 0..3 = 0
+action Send:
+    when n == 0
+    n = 1
+    send Ping on wire
+    assert n == 2, \"the receiver has run\"
+    n = 3
+actor Receiver:
+    on Ping from wire:
+        when n == 1
+        n = 2
+done when n == 3
+expect \"atomic\": always (n == 0 or n == 3)
+expect \"finish\": possible n == 3
+";
+    verdicts(
+        src,
+        &["no runtime errors", "atomic", "finish", "no deadlock"],
+        &[],
+    );
+    let blocked = src.replace("on Ping", "on Pong");
+    verdicts(
+        &blocked,
+        &["no runtime errors", "atomic"],
+        &["no deadlock", "finish"],
+    );
+    verdicts(
+        &src.replace("n = 2\n", "fail \"receiver failed\"\n"),
+        &[],
+        &["no runtime errors"],
+    );
+}
+
+#[test]
+fn generated_positions_are_read_only_through_actor_references() {
+    let src = "actor A:
+    var seen: bool = false
+    state First:
+        on exit:
+            seen = true
+        action Go:
+            state = Second
+    state Second:
+        action Stay:
+            seen = true
+expect \"hook\": always (A.state != 2 or A.seen)
+";
+    for invalid in [
+        src.replace("state = Second", "me.state = 2"),
+        src.replace("seen = true", "A.state = 2"),
+        format!("{src}actor B:\n    action Jump:\n        A.state = 2\n"),
+        format!("{src}action Jump:\n    A.state += 1\n"),
+    ] {
+        let error = super::compile_errors::first_error(&invalid);
+        assert!(error.contains("state = Target"), "{invalid}\n{error}");
+    }
+    verdicts(src, &["hook", "no runtime errors"], &[]);
+    let indirect = format!("{src}action Jump:\n    let target = A\n    target.state = 2\n");
+    verdicts(&indirect, &["hook"], &["no runtime errors"]);
+    let ordinary = "actor A:
+    var state: 1..2 = 1
+    action Go:
+        me.state = 2
+expect \"writable\": possible A.state == 2
+";
+    verdicts(ordinary, &["writable", "no runtime errors"], &[]);
+}
+
+#[test]
+fn adopting_a_role_preserves_state_protection() {
+    let opts = Options {
+        load: Some(std::sync::Arc::new(|_| {
+            Ok("actor User:
+    state First:
+        action Go:
+            state = Second
+    state Second:
+        action Stay:
+            when true
+"
+            .to_owned())
+        })),
+        ..Options::default()
+    };
+    let src = "use \"role.qed\" as Role\nactor A is Role.User";
+    for (write, expected) in [
+        ("me.state = 2", "state = Target"),
+        ("state = 2", "inside a state block"),
+    ] {
+        let bad = format!("{src}:\n    action Jump:\n        {write}\n");
+        let errors = check_with(&bad, &opts).expect_err("illegal write");
+        assert!(
+            errors.iter().any(|d| d.message.contains(expected)),
+            "{errors:?}"
+        );
+    }
+    let good = format!("{src}\nexpect \"moved\": possible A.state == 2\n");
+    let r = check_with(&good, &opts).unwrap();
+    assert!(matches!(
+        r[0].result("moved").unwrap().verdict,
+        Verdict::Witnessed(_)
+    ));
+}

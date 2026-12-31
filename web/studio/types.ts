@@ -136,6 +136,7 @@ export interface Model extends Fields {
     error?: string | null;
     incomplete: string[];
     notes: string[];
+    fired?: { unit: string; count: number }[];
     explorer?: { initial: number; index: number };
     graph?: Graph | null;
     results: {

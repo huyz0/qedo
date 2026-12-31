@@ -680,6 +680,7 @@ fn channel(w: &mut W, m: &Model, ci: u32, c: &Channel) {
     w.opt_str(c.per.map(|a| m.actors[a as usize].name.as_str()));
     w.key("delivery");
     w.str(match c.delivery {
+        Delivery::Fifo if c.sync => "sync",
         Delivery::Fifo => "fifo",
         Delivery::Reorder => "reorder",
     });
@@ -973,7 +974,7 @@ fn event(w: &mut W, m: &Model, ev: &Event) {
             w.key("msg");
             value(w, m, msg);
         }
-        Event::Receive { who: x, msg } => {
+        Event::Receive { who: x, msg, .. } => {
             w.key("kind");
             w.str("receive");
             who(w, m, x);
