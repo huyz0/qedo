@@ -258,6 +258,19 @@ ordered pair. Bounds can depend on the current state. On an empty domain,
 `all` is true and `some` is false. The solver handles the quantifier directly
 and may return an inconclusive result.
 
+Map expressions and action-local maps can have up to 32 distinct literal
+integer or Boolean keys and scalar values. A literal such as `{1: n, 2: 7}`
+can omit keys. A repeated key keeps its last value. Build a total map with
+`map i in 1..3: n + i` over the same literal domains as a loop.
+Use `without(m, 2)` to remove a literal key. The original map stays unchanged.
+
+Use `keys(m)`, `len(m)` and `k in m` to inspect a map. A direct lookup
+needs a known present key. For a variable key use
+`m[k] if k in m else 0` or `m[k] if k in keys(m) else 0` with an
+action-local map. The prover rejects an unguarded lookup that could
+miss. Binding a map-valued state variable to an object field and writing
+a map entry in place remain unsupported.
+
 A model action can loop over a literal integer range or a set of literal
 integers or truth values. Each value runs once, in ascending order. For
 example, `for i in {2, 1, 2}:` runs with 1 and then 2. The proof expands

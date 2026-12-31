@@ -733,3 +733,84 @@ fn model_loops_never_silently_truncate() {
         sets("", "for i in 1..14:\n        out = out + out", "r = let 0").contains("too large")
     );
 }
+
+#[test]
+fn maps_keep_values_and_partial_maps_keep_only_present_keys() {
+    for (body, code) in [
+        ("let m = {1: n, 2: 7}\n    out = m[1]", "r = let a"),
+        (
+            "let m = {1: out}\n    out = 0\n    out = m[1]",
+            "r = get i32 self out",
+        ),
+        (
+            "let m = map i in 1..3: n + i\n    out = m[2]",
+            "r = add i32 a 2",
+        ),
+        (
+            "let m = {true: n, false: 4}\n    out = m[true]",
+            "r = let a",
+        ),
+        ("let m = {1: n, 1: 4}\n    out = m[1]", "r = let 4"),
+        (
+            "let m = {1: n, 3: 0}\n    let p = without(m, 3)\n    out = len(p)",
+            "r = let 1",
+        ),
+        (
+            "let m = without({1: n}, 1)\n    out = len(keys(m))",
+            "r = let 0",
+        ),
+        ("let m = without({1: n}, 2)\n    out = m[1]", "r = let a"),
+        (
+            "let m = {1: 1, 3: 3}\n    out = m[n] if n in m else 0",
+            "x = eq a 1\n y = eq a 3\n z = or x y\n r = mul i32 a z",
+        ),
+        ("let m = {}\n    out = m[n] if n in m else 5", "r = let 5"),
+        (
+            "let m = {3: true}\n    out = 1 if n in keys(m) else 0",
+            "r = eq a 3",
+        ),
+        ("out = 1 if n not in {3: 0} else 0", "r = ne a 3"),
+        (
+            "let m = {2: 1}\n    out = m[n] if n in keys(m) else 0",
+            "r = eq a 2",
+        ),
+        ("out = len(map i in 1..32: i)", "r = let 32"),
+    ] {
+        assert_eq!(sets("", body, code), "proved", "{body}");
+    }
+}
+
+#[test]
+fn missing_map_keys_do_not_acquire_default_values() {
+    for (body, why) in [
+        ("out = m[n]", "known key"),
+        ("out = m[2]", "known key"),
+        ("out = m[n] if n in other else 1", "known key"),
+        ("out = m[n] if 1 in m else 1", "known key"),
+        ("out = m[n] if n in {1} else 1", "known key"),
+        ("out = m[n] if lit else 1", "known key"),
+        ("out = m[n] if n in keys(m,m) else 0", "keys needs"),
+        (
+            "out = m[n] if n in values(m) else 0",
+            "proofs need literal sets",
+        ),
+        ("out = m[1] if 1 in m else true", "fallback"),
+        ("out = m[n] if n in m else true", "fallback"),
+        ("out = m[lit]", "different types"),
+        ("out = len({1: 2, true: 0})", "different types"),
+        ("out = len({n: 0})", "literal map keys"),
+        ("out = len(without(m,n))", "literal map keys"),
+        ("out = len(map i in 1..33: i)", "32 keys"),
+        ("out = m", "map needs a key"),
+        ("out = n[0]", "finite map"),
+        ("out = 1 if lit in m else 0", "wrong type"),
+        ("out = len(keys(n))", "finite map"),
+        ("out = len(keys(m,m))", "keys needs"),
+        ("out = len(without(m))", "without needs"),
+        ("out = len(map i,j in 1..2: i)", "one map key"),
+    ] {
+        let action = format!("let m = {{1: 3}}\n    let other = {{2: 4}}\n    {body}");
+        let verdict = sets("", &action, "r = let 0");
+        assert!(verdict.contains(why), "{body}: {verdict}");
+    }
+}
