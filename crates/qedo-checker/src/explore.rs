@@ -1090,8 +1090,8 @@ struct Bufs {
 impl Bufs {
     /// Give each run a disjoint slice of the numbered targets. The coordinator
     /// handles small batches and models requiring large firing-count arrays.
-    fn plan_edges(runs: &mut [(Self, Vec<Expansion>)], units: usize) -> Option<usize> {
-        if runs.len() < 64 || units > 64 {
+    fn plan_edges(runs: &mut [(Self, Vec<Expansion>)], units: usize, joint: bool) -> Option<usize> {
+        if joint || runs.len() < 64 || units > 64 {
             return None;
         }
         let mut offset = 0;
@@ -2365,8 +2365,10 @@ pub fn explore_with(
         // When all targets have numbers and adding this batch cannot hit
         // the state bound, resolve edges in parallel in their original slots.
         // Joint edges count for two units, which requires their interned events.
-        if !serial && !m.channels.iter().any(|c| c.sync) {
-            if let Some(jobs) = Bufs::plan_edges(runs, m.units.len()) {
+        if !serial {
+            if let Some(jobs) =
+                Bufs::plan_edges(runs, m.units.len(), m.channels.iter().any(|c| c.sync))
+            {
                 pool.for_each_with(
                     runs,
                     jobs,
@@ -3330,9 +3332,10 @@ mod engine_tests {
     fn edge_plan_bounds_scratch_space_and_worker_wakeups() {
         let mut runs = Vec::new();
         runs.resize_with(64, Default::default);
-        assert_eq!(Bufs::plan_edges(&mut runs[..63], 1), None);
-        assert_eq!(Bufs::plan_edges(&mut runs, 65), None);
-        assert_eq!(Bufs::plan_edges(&mut runs, 64), Some(0));
+        assert_eq!(Bufs::plan_edges(&mut runs[..63], 1, false), None);
+        assert_eq!(Bufs::plan_edges(&mut runs, 65, false), None);
+        assert_eq!(Bufs::plan_edges(&mut runs, 64, true), None);
+        assert_eq!(Bufs::plan_edges(&mut runs, 64, false), Some(0));
         for (b, _) in &mut runs {
             b.succs.resize(
                 512,
@@ -3348,10 +3351,11 @@ mod engine_tests {
                 hash: 0,
             });
         }
-        assert_eq!(Bufs::plan_edges(&mut runs, 64), Some(2));
+        assert_eq!(Bufs::plan_edges(&mut runs, 64, true), None);
+        assert_eq!(Bufs::plan_edges(&mut runs, 64, false), Some(2));
         assert_eq!(runs[63].0.cursor, 63);
         runs[0].0.succs.pop();
-        assert_eq!(Bufs::plan_edges(&mut runs, 1), Some(1));
+        assert_eq!(Bufs::plan_edges(&mut runs, 1, false), Some(1));
     }
 
     #[test]

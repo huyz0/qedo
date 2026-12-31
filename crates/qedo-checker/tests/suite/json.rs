@@ -330,3 +330,11 @@ expect \"x\": always x == 0
         "var x: 0..99 = 0\naction Up:\n    x = (x + 1) mod 100\nexpect \"few\": always x < 5\n";
     assert!(doc(large).contains("\"graph\":null") && !doc(large).contains("},\"at\":"));
 }
+
+#[test]
+fn diagrams_distinguish_rendezvous_from_fifo() {
+    let src = include_str!("../../../../examples/messaging/rendezvous.qed");
+    let view = doc(src);
+    assert!(view.contains(r#""delivery":"sync""#));
+    assert!(view.contains(r#""delivery":"fifo""#));
+}
