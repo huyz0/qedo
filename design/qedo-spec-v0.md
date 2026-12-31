@@ -7,7 +7,7 @@
 
 > **What is built.** This document describes the v1.0 target. These parts do not exist yet:
 >
-> - **Checker settings:** `engine symbolic` or `engine induct` in a `check` block. They give a note, and the check runs without them. [`qedo induct`](induction.md) is a command of its own: it proves many rules for every size at once, and with `--steps N` it is the bounded symbolic engine, for rules about single states.
+> - **Checker settings:** solver dispatch is native CLI only. Studio and JSON use the explicit checker.
 > - **Checker:** symmetry for liveness (§8.3), the proof attempt for `conserved` before the search (`qedo induct` proves such rules), and estimates such as "violated in 0.3% of runs".
 > - **Explanations in results:** a drawing of the wait-for cycle of a deadlock (a line below the run names it).
 > - **Commands:** `fmt`, `repl`, `graph` and export to ITF. What was planned as `sim` is `qedo check --simulate`, and `qedo check` runs the scenarios that `test` was for.
@@ -584,6 +584,8 @@ check:
 ```
 
 With `engine explore`, `memory approximate` tests two bits per state view in a 64 KiB table in breadth-first order. If both bits were set, the checker evaluates state rules but leaves that state unexpanded. The graph still stores exact identities and parents for reached states. The table limits expansion, and total memory still depends on the graph. The result is always incomplete. Simulation ignores this setting.
+
+Native text checks with `engine induct` use [induction](induction.md) for every size and reject a depth bound. A skipped or unproved rule makes the check incomplete. With `engine symbolic`, the CLI searches for violations of state rules through `max depth` steps (default 10). Use `--max-depth` to specify one bound for all sizes. A bounded pass is incomplete. A symbolic request containing only `possible` rules keeps explicit witness search with a note. Both engines require Z3 and report unsupported models. Use `engine explore` for scenarios and `possible`. JSON, Studio and comparisons against older rules keep explicit semantics. The command line `--simulate` takes precedence.
 
 With `engine simulate`, `strategy pct` uses probabilistic concurrency testing. Each run randomly ranks the checker units, including separate copies of an action. Each step takes the highest-priority enabled unit and chooses among its outcomes using their usual weights. The scheduler samples two distinct boundaries between steps up to `max depth`, or all available boundaries for shorter depths. At each sampled boundary it moves the unit that just ran below every other unit. A run can end before reaching either boundary. The seed reproduces the schedule across worker counts. Like other simulations, PCT cannot prove a property.
 
