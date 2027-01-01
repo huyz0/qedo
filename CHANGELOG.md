@@ -3,6 +3,8 @@
 Notable changes to Qedo, newest first. Versions follow [Semantic Versioning](https://semver.org); before 1.0, a minor version may change the language or the command line.
 
 ## Unreleased (0.0.1)
+Use `qedo prove --action take --init --flow` to verify receiver initialization from arbitrary field values.
+
 Compiler-output proofs can loop over state sets and map keys using membership at loop entry.
 
 Compiler-output proofs track bounded state sets using one Boolean field per element.

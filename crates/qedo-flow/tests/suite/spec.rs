@@ -1060,3 +1060,17 @@ fn a_function_of_a_map_is_not_its_key_set() {
         .unwrap_err()
         .contains("literal set or range"));
 }
+
+#[test]
+fn constructors_establish_initial_values_from_arbitrary_storage() {
+    use crate::support::{fields, program, verdict};
+    let check = |n: i32, ops: &str| {
+        let text=format!("model \"Counter\"\nvar n: 0..10 = {n}\nexpect \"initial\": always n == 3\nexpect \"same\": conserved n\ncheck:\n    deadlock off\n");
+        let code = program(&format!("init(self:ref) other\n -\n {ops}\n return"));
+        verdict(&qedo_flow::plan(&text, "@init", &fields(&[("n", "n")]), &code).unwrap())
+    };
+    assert_eq!(check(3, "put i32 self n 3"), "proved");
+    assert!(check(3, "put i32 self n 2").starts_with("wrong update"));
+    assert!(check(3, "").starts_with("wrong update"));
+    assert!(check(4, "put i32 self n 4").starts_with("wrong initial-domain"));
+}

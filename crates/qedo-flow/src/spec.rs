@@ -32,6 +32,7 @@ pub struct Spec {
     partial: BTreeSet<String>,
     sets: BTreeMap<String, Vec<String>>,
     maps: BTreeMap<String, Vec<String>>,
+    constructor: bool,
     pub vars: Vec<Slot>,
     pub params: Vec<Slot>,
     /// Constants that stand for any whole number.
@@ -171,6 +172,7 @@ impl Spec {
             return Err(format!("invalid model: {}", d.message));
         }
         let mut spec = Spec {
+            constructor: action == "@init",
             vars: vec![],
             partial: BTreeSet::new(),
             sets: BTreeMap::new(),
@@ -248,7 +250,7 @@ impl Spec {
                 _ => {}
             }
         }
-        if !found {
+        if !found && !spec.constructor {
             return Err(format!("the model has no action {action}"));
         }
         let state = spec.state("pre_");
@@ -371,7 +373,10 @@ impl Spec {
     /// What holds in every state the proof considers.
     pub fn domain(&self, state: &Terms) -> Result<Vec<String>, String> {
         let mut terms = self.constants()?;
-        terms.extend(self.valid(state)?.into_iter().map(|(_, term)| term));
+        // A constructor must establish the invariant from arbitrary storage.
+        if !self.constructor {
+            terms.extend(self.valid(state)?.into_iter().map(|(_, term)| term));
+        }
         Ok(terms)
     }
 
@@ -432,6 +437,12 @@ impl Spec {
             reasons: vec![],
             iterations_left: 32,
         };
+        if self.constructor {
+            // The plan checks initial_conditions separately. There is no
+            // transition from the uninitialized receiver to conserve.
+            step.post = self.initial()?;
+            return Ok(step);
+        }
         let mut locals = self.scope(state, true).locals;
         self.block(&self.body, "true", state, &mut post, &mut locals, &mut step)?;
         let mut checks = self.valid(&post)?;
