@@ -26,6 +26,13 @@ export interface UI {
   toast: (text: string) => void;
 }
 export interface CheckResult {
+  solver?: {
+    engine: string;
+    depth: number | null;
+    status: string;
+    swept: string[];
+    results: { name: string; verdict: string; detail: string }[];
+  };
   models: Model[];
   errors?: Diagnostic[];
 }

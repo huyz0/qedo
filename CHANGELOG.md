@@ -3,6 +3,8 @@
 Notable changes to Qedo, newest first. Versions follow [Semantic Versioning](https://semver.org); before 1.0, a minor version may change the language or the command line.
 
 ## Unreleased (0.0.1)
+The `@all` object proof report lists method results, assumptions, ignored bindings and possible unchecked writers.
+
 Use `qedo prove --action @all` with compiler output to check all actions bound to one receiver.
 
 Use `qedo prove --action take --init --flow` to verify receiver initialization from arbitrary field values.
@@ -50,7 +52,7 @@ Studio shows an action table with transition counts, edits action statements as 
 
 Use `strategy coverage` with `engine simulate` to favor states the current run has yet to visit.
 
-Native text checks now run `engine symbolic` and `engine induct` with Z3. The symbolic search defaults to ten steps and reports a bounded result.
+Studio and CLI checks, including JSON, now run `engine symbolic` and `engine induct` with Z3. The symbolic search defaults to ten steps and reports a bounded result.
 
 Induction and bounded search now respect urgent actions, handlers and process steps when deciding whether time can pass.
 

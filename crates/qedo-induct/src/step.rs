@@ -11,7 +11,7 @@ use qedo_core::ast::{
 };
 use qedo_core::Span;
 use std::collections::{BTreeSet, HashMap, HashSet};
-use std::time::Instant;
+use web_time::Instant;
 
 /// The position of a process that has ended.
 const DONE: i64 = -1;

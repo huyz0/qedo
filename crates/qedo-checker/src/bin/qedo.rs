@@ -370,13 +370,18 @@ fn check(rest: &[String]) -> ExitCode {
             opts.made = host_source(&path) || std::path::Path::new(&path).is_dir();
         }
         #[cfg(not(target_family = "wasm"))]
-        if !json && older.is_none() && opts.engine.is_none() {
-            if let Some(code) = induct::from_check(&path, &src, &args) {
+        if older.is_none() && opts.engine.is_none() {
+            if let Some(code) = induct::from_check(&path, &src, &args, &mut docs) {
                 match code {
                     ExitCode::SUCCESS => {}
                     ExitCode::FAILURE => broken = true,
                     code if code == ExitCode::from(3) => unfinished = true,
-                    code => return code,
+                    code => {
+                        if json {
+                            print_documents(&docs, batch);
+                        }
+                        return code;
+                    }
                 }
                 continue;
             }

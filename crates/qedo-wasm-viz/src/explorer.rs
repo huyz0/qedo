@@ -193,6 +193,7 @@ struct Order {
 pub struct Explorer {
     pending: Vec<Model>,
     search: Option<frontier::Search>,
+    solver: Option<(qedo_core::ast::Model, qedo_checker::engines::Engine)>,
     reports: Vec<Report>,
     graphs: Vec<Option<Graph>>,
     order: Option<Order>,
@@ -284,7 +285,56 @@ impl Explorer {
             Ok(m) => m,
             Err(e) => return Some(json::editor_errors(src, &e)),
         };
+        use qedo_checker::engines::{requested, select};
+        let choice = requested(&parsed.model).and_then(|request| match request {
+            Some(symbolic) => select(&parsed.model, &self.pending, symbolic, None),
+            None => Ok(None),
+        });
+        match choice {
+            Ok(Some(engine)) => self.solver = Some((parsed.model, engine)),
+            Ok(None) => {}
+            Err(why) => {
+                return Some(json::editor_errors(
+                    src,
+                    &[qedo_core::Diagnostic::error(qedo_core::Span::at(0), why)],
+                ))
+            }
+        }
         None
+    }
+
+    pub fn needs_solver(&self) -> bool {
+        self.solver.is_some()
+    }
+
+    /// The Studio worker supplies a synchronous SMT-LIB interpreter. It owns
+    /// the timeout for the entire check, including solver initialization.
+    #[cfg(target_arch = "wasm32")]
+    pub fn solve(&self, eval: &js_sys::Function) -> Result<String, JsValue> {
+        let (ast, engine) = self.solver.as_ref().ok_or("No solver requested")?;
+        let program = self.checked.as_ref().ok_or("No model")?;
+        let mut ask = |scripts: &[String], _: std::time::Duration| {
+            scripts
+                .iter()
+                .map(|script| {
+                    let text = eval
+                        .call1(&JsValue::NULL, &JsValue::from_str(script))
+                        .ok()
+                        .and_then(|v| v.as_string())
+                        .ok_or_else(|| std::io::Error::other("Studio could not run Z3"))?;
+                    qedo_induct::Z3::answer(&text)
+                })
+                .collect()
+        };
+        let (_, doc) = qedo_checker::engines::solve(
+            &program.source,
+            ast,
+            &self.pending,
+            *engine,
+            std::time::Duration::from_secs(12),
+            &mut ask,
+        )?;
+        Ok(doc)
     }
 
     /// Whole-run rules share the sweep's effort budget for determining which
@@ -315,6 +365,9 @@ impl Explorer {
     /// A single explicit model can distribute successor generation. Keep
     /// the original pending model for a serial retry on worker failure.
     pub fn begin_search(&mut self) -> bool {
+        if self.needs_solver() {
+            return false;
+        }
         let [model] = self.pending.as_slice() else {
             return false;
         };
@@ -690,6 +743,23 @@ expect "small": always n < 270"#;
             leader.outgoing(0, 200, 0, None),
             helper.outgoing(0, 200, 0, None)
         );
+    }
+
+    #[test]
+    fn dispatch_after_validation() {
+        let mut session = Explorer::new();
+        for (engine, solver) in [("induct", true), ("symbolic", true), ("explore", false)] {
+            let src = format!(
+                "var x: bool = true\nexpect \"ok\": always x\ncheck:\n    engine {engine}\n"
+            );
+            assert_eq!(session.prepare(&src), None);
+            assert_eq!(session.needs_solver(), solver);
+            assert_eq!(session.begin_search(), !solver);
+        }
+        assert!(session
+            .prepare("check:\n    engine induct\n    max depth 2\n")
+            .unwrap()
+            .contains("no max depth"));
     }
 
     #[test]

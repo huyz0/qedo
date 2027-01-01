@@ -301,6 +301,15 @@ fn verify(args: &Args, project: &Project, ty: &str, key: &str, solver: &str, ms:
         }
     }
     println!("{ty} {key} from compiler output, using {solver}");
+    let assumptions = || {
+        for assumption in &plan.assumptions {
+            println!("  assumes {assumption}");
+        }
+    };
+    let grouped = args.value("--action") == Some("@all");
+    if grouped {
+        assumptions();
+    }
     let program = match super::solver::find(solver) {
         Ok(program) => program,
         Err(e) => {
@@ -369,8 +378,8 @@ fn verify(args: &Args, project: &Project, ty: &str, key: &str, solver: &str, ms:
         }
         None => println!("  one call at a time: concurrent calls may interleave"),
     }
-    for assumption in &plan.assumptions {
-        println!("  assumes {assumption}");
+    if !grouped {
+        assumptions();
     }
     ExitCode::SUCCESS
 }
@@ -405,9 +414,9 @@ fn group(args: &Args, path: &str, solver: &str, ms: u32) -> ExitCode {
         if receivers.len() != 1 {
             return Err("group proofs need one receiver".into());
         }
-        Ok(projects)
+        Ok((projects, bindings.ignored))
     };
-    let projects = match load() {
+    let (projects, ignored) = match load() {
         Ok(p) => p,
         Err(e) => {
             eprintln!("UNSUPPORTED @all: {e}");
@@ -415,14 +424,55 @@ fn group(args: &Args, path: &str, solver: &str, ms: u32) -> ExitCode {
         }
     };
     let mut result = ExitCode::SUCCESS;
+    let mut rows = vec![];
+    let mut bound = std::collections::BTreeSet::new();
+    let mut proved = 0;
+    let mut failed = 0;
+    let mut incomplete = 0;
     for (key, project) in &projects {
         let Some(ty) = implementation(args, project) else {
             return usage();
         };
+        let method = project
+            .method(key)
+            .expect("direct project includes its action");
+        bound.insert(method);
         let status = verify(args, project, ty, key, solver, ms);
+        let outcome = if status == ExitCode::SUCCESS {
+            proved += 1;
+            "proved"
+        } else if status == ExitCode::FAILURE {
+            failed += 1;
+            "counterexample"
+        } else {
+            incomplete += 1;
+            "inconclusive"
+        };
+        rows.push(format!("  {ty}.{method} -> {key}  {outcome}"));
         if status != ExitCode::SUCCESS && result != ExitCode::FAILURE {
             result = status;
         }
     }
+    let project = &projects[0].1;
+    let ty = implementation(args, project).unwrap();
+    println!("Object proof for {ty}");
+    for row in rows {
+        println!("{row}");
+    }
+    println!("Bound actions: proved {proved}, counterexamples {failed}, inconclusive {incomplete}");
+    for name in ignored {
+        println!("  ignored by model: {name}");
+    }
+    match project.declared_methods(ty) {
+        Ok(names) => {
+            for name in names {
+                if !bound.contains(name) {
+                    println!("  unchecked method: {ty}.{name} (possible writer)");
+                }
+            }
+        }
+        Err(e) => println!("  method inventory unavailable: {e}"),
+    }
+    println!("  unchecked: initialization, writers outside this file and concurrent interleavings");
     result
 }

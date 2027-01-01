@@ -24,9 +24,10 @@ const bundle = async (entry: string) => {
     await build({
       entryPoints: [entry],
       write: false,
+      external: ["worker_threads", "fs", "path", "crypto", "os"],
       bundle: true,
       minify: true,
-      format: "iife",
+      format: entry === "main.ts" ? "esm" : "iife",
       loader: { ".qed": "text", ".wasm": "binary", ".woff2": "dataurl" },
       plugins: [compressed],
       define: { "import.meta.url": '"file:///unused"' },
@@ -36,11 +37,15 @@ const bundle = async (entry: string) => {
   return result.text;
 };
 
-const page = readFileSync("index.html", "utf8");
+const license = readFileSync("node_modules/z3-solver/LICENSE.txt", "utf8");
+const page = readFileSync("index.html", "utf8").replace(
+  "</head>",
+  () => "<!-- " + license + " -->\n</head>",
+);
 const worker = await bundle("worker.ts");
 const finder = await bundle("sources-worker.ts");
 const css = await bundle("style.css");
-const script = (await bundle("studio.ts"))
+const script = (await bundle("main.ts"))
   .replaceAll("WORKER_SOURCE", () => JSON.stringify(worker))
   .replaceAll("SOURCE_FINDER", () => JSON.stringify(finder));
 mkdirSync("dist", { recursive: true });
@@ -51,8 +56,8 @@ writeFileSync(
     .replace(
       "</body>",
       () =>
-        "<script>" +
+        "<script>(async () => {" +
         script.replaceAll("</script", "<\\/script") +
-        "</script></body>",
+        "})();</script></body>",
     ),
 );

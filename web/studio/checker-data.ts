@@ -63,6 +63,15 @@ const diagnostics = v.array(
 );
 const named = v.object({ name: text });
 const result = v.object({
+  solver: v.exactOptional(
+    v.object({
+      engine: text,
+      depth: v.nullable(number),
+      status: text,
+      swept: strings,
+      results: v.array(v.object({ name: text, verdict: text, detail: text })),
+    }),
+  ),
   errors: v.exactOptional(diagnostics),
   models: v.array(
     v.object({

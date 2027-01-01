@@ -1,3 +1,4 @@
+import { solve } from "./solver.ts";
 import type { SweepRequest } from "./check-pool.ts";
 import { readState, readCheck } from "./checker-data.ts";
 import { atIndex, required } from "./guards.ts";
@@ -123,6 +124,17 @@ function check(source: string, files: Files = {}, sweep?: SweepRequest) {
   const errors = session.prepare(source);
   if (errors !== undefined) {
     postMessage(readCheck(errors));
+    return;
+  }
+  if (session.needs_solver()) {
+    void solve(session).then(
+      (reply) => {
+        postMessage(reply);
+      },
+      (error: unknown) => {
+        postMessage({ models: [], errors: [{ message: String(error) }] });
+      },
+    );
     return;
   }
   const width = Math.min(sweep?.limit ?? 1, session.parallelism());

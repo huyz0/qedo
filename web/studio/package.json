@@ -28,7 +28,8 @@
     "lucide": "^1.96.0",
     "playwright-core": "^1.66.1",
     "prettier": "^3.10.3",
-    "valibot": "^1.6.0"
+    "valibot": "^1.6.0",
+    "z3-solver": "4.16.0"
   },
   "devDependencies": {
     "@types/node": "^24.19.5",
