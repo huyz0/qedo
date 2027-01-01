@@ -1922,6 +1922,7 @@ impl Run<'_> {
 
     /// The part of a variable that a path leads to, to change it. If the last
     /// step is a key that a map lacks, `new` is the key to add, if any.
+    #[allow(clippy::too_many_arguments)]
     fn place<'w>(
         &self,
         w: &'w mut Work,
@@ -1930,6 +1931,7 @@ impl Run<'_> {
         keys: &[Option<Value>],
         new: Option<Value>,
         span: Span,
+        mut target: Option<&mut Vec<Part>>,
     ) -> R<&'w mut Value> {
         let mut place = w.slot_mut(slot);
         for (i, (p, k)) in path.iter().zip(keys).enumerate() {
@@ -1957,6 +1959,10 @@ impl Run<'_> {
                             format!("{} is not a key of this map", self.m.show(k)),
                         ));
                     };
+                    // Record the key used for the write, including actor-to-ID coercion.
+                    if let Some(parts) = &mut target {
+                        parts.push(Part::Index(key.clone()));
+                    }
                     if !m.contains_key(&key) {
                         m.insert(key.clone(), Value::None);
                     }
@@ -1979,9 +1985,15 @@ impl Run<'_> {
                             format!("position {n} is outside a {kind} of length {}", l.len()),
                         ));
                     }
+                    if let Some(parts) = &mut target {
+                        parts.push(Part::Index(k.clone()));
+                    }
                     &mut Arc::make_mut(l)[n as usize]
                 }
                 (PathStep::Field(f), _, Value::Record(fs)) => {
+                    if let Some(parts) = &mut target {
+                        parts.push(Part::Field(*f));
+                    }
                     let fs = Arc::make_mut(fs);
                     match fs.iter_mut().find(|(s, _)| s == f) {
                         Some((_, x)) => x,
@@ -2193,6 +2205,7 @@ impl Run<'_> {
             ty.check(&v, self.reach)
                 .map_err(|e| misfit(&v, e, path.len()))?;
         }
+        let mut update = None;
         if let (Some(writes), Some(notes)) = (&mut w.writes, notes) {
             writes.lines.insert(slot, span.start);
             if matches!(self.m.slots[slot].init, SlotInit::Var(_, Some(_))) {
@@ -2220,23 +2233,26 @@ impl Run<'_> {
                         value,
                     });
                 }
-                let target = path
-                    .iter()
-                    .zip(keys)
-                    .map(|(part, key)| match part {
-                        PathStep::Field(f) => Part::Field(*f),
-                        PathStep::Index(_) => Part::Index(key.clone().expect("evaluated index")),
-                    })
-                    .collect();
-                writes.inputs.entry(slot).or_default().push(Update {
-                    target,
+                update = Some(Update {
+                    target: Vec::new(),
                     inputs,
                     output: v.clone(),
                     direct: matches!(value.k, K::Global(_) | K::Index(..) | K::Field(..)),
                 });
             }
         }
-        *self.place(w, slot, path, keys, new, span)? = v;
+        *self.place(
+            w,
+            slot,
+            path,
+            keys,
+            new,
+            span,
+            update.as_mut().map(|u| &mut u.target),
+        )? = v;
+        if let (Some(writes), Some(update)) = (&mut w.writes, update) {
+            writes.inputs.entry(slot).or_default().push(update);
+        }
         if let Some(n) = whole {
             let (full, all) = (path, keys);
             let (path, keys) = (&path[..n], &keys[..n]);
@@ -2250,11 +2266,11 @@ impl Run<'_> {
                     (_, e) => misfit(&v, e, n),
                 });
             }
-            *self.place(w, slot, path, keys, None, span)? = v;
+            *self.place(w, slot, path, keys, None, span, None)? = v;
         }
         // The map keeps the element of `S` where the key had a copy of an
         // `actor A in S` inside, so nothing would find the key that was given.
-        if given.is_some() && self.place(w, slot, path, keys, None, span).is_err() {
+        if given.is_some() && self.place(w, slot, path, keys, None, span, None).is_err() {
             return Err(lost());
         }
         Ok(())

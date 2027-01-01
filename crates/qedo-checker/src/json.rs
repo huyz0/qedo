@@ -1374,8 +1374,7 @@ expect "stop": always not A.saved[1]"#,
 
     #[test]
     fn whole_snapshots_shrink_after_partial_writes() {
-        let steps = replay(
-            r#"var m: map 1..2 to bool = map i in 1..2: false
+        let src = r#"var m: map 1..2 to bool = map i in 1..2: false
 actor A:
     var saved: map 1..2 to bool = map i in 1..2: false
     process:
@@ -1386,10 +1385,18 @@ actor A:
         m[2] = true
         then finish
         saved[2] = true
-expect "stop": always not A.saved[2]"#,
-        );
+expect "stop": always not A.saved[2]"#;
+        let steps = replay(src);
         assert_eq!(steps[1]["stale"], serde_json::json!({}));
         assert_eq!(steps[2]["stale"], serde_json::json!({"A.saved":["m"]}));
+        assert_eq!(steps[3]["stale"], serde_json::json!({}));
+        let keyed = src
+            .replace("actor A:", "actor A in {1}:")
+            .replace("saved[1] = false", "saved[me] = false")
+            .replace("not A.saved", "not A[1].saved");
+        let steps = replay(&keyed);
+        assert_eq!(steps[1]["stale"], serde_json::json!({}));
+        assert_eq!(steps[2]["stale"], serde_json::json!({"A[1].saved":["m"]}));
         assert_eq!(steps[3]["stale"], serde_json::json!({}));
     }
 
