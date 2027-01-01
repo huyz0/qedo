@@ -1387,7 +1387,7 @@ pub fn eval(env: &Env, e: &E, frame: &mut Vec<Value>) -> R<Value> {
             // An error counts only if no other item decides, so that the
             // result does not depend on the order of the items.
             let mut error = None;
-            let mut notes = env.reads.map(Reads::items);
+            let mut notes = env.reads.filter(|r| !r.replay).map(Reads::items);
             while items.advance(frame) {
                 let key = if *kind == QuantKind::Map {
                     binds.first().map_or(Value::None, |l| get_local(frame, *l))

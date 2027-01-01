@@ -9,6 +9,7 @@ use crate::eval::{
     self, as_bool, as_int, elements, eval, match_event, set_local, Env, EvalError, St, R,
 };
 use crate::ir::*;
+use crate::reads::{Part, Read, Reads};
 use crate::ty::{needs_coercion, stands_for, Beyond, Keys, Misfit, Reach, Ty};
 use crate::value::{Sym, Value};
 use qedo_core::ast::AssignOp;
@@ -164,7 +165,71 @@ macro_rules! st {
 
 // Only allocated for replay. The search does not store source locations on edges.
 #[derive(Default, Clone, Debug)]
-struct Writes(BTreeMap<usize, u32>);
+pub(crate) struct Writes {
+    pub lines: BTreeMap<usize, u32>,
+    pub inputs: BTreeMap<usize, Vec<Update>>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Update {
+    pub target: Vec<Part>,
+    output: Value,
+    direct: bool,
+    pub inputs: Vec<Snapshot>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Snapshot {
+    pub slot: usize,
+    pub path: Vec<Part>,
+    pub value: Value,
+}
+
+impl Update {
+    /// Keep the parts of this assignment that the new target does not cover.
+    /// Split only ancestors of a partial write, so whole copies remain cheap.
+    pub fn keep(self, target: &[Part], out: &mut Vec<Self>) {
+        if self.target.starts_with(target) {
+            return;
+        }
+        if !target.starts_with(&self.target) {
+            out.push(self);
+            return;
+        }
+        let mut child = |part: Part, value: &Value| {
+            let mut branch = self.clone();
+            branch.target.push(part.clone());
+            branch.output = value.clone();
+            if self.direct {
+                if let Some(source) = branch.inputs.first_mut() {
+                    if source.value == self.output {
+                        source.path.push(part);
+                        source.value = value.clone();
+                    }
+                }
+            }
+            branch.keep(target, out);
+        };
+        match &self.output {
+            Value::Map(map) => {
+                for (key, value) in map.iter() {
+                    child(Part::Index(key.clone()), value);
+                }
+            }
+            Value::Record(fields) => {
+                for (name, value) in fields.iter() {
+                    child(Part::Field(*name), value);
+                }
+            }
+            Value::List(items) | Value::Tuple(items) => {
+                for (i, value) in items.iter().enumerate() {
+                    child(Part::Index(Value::Int(i as i64)), value);
+                }
+            }
+            _ => {}
+        }
+    }
+}
 
 struct Work<'s> {
     writes: Option<Box<Writes>>,
@@ -734,7 +799,7 @@ pub(crate) fn writes(
     m: &Model,
     before: &[Value],
     after: &crate::explore::TraceStep,
-) -> Option<BTreeMap<usize, u32>> {
+) -> Option<Writes> {
     let unit = after.unit? as usize;
     let mut steps = Vec::new();
     bounded_steps(
@@ -769,11 +834,29 @@ pub(crate) fn writes(
         {
             return None;
         }
-        Some(events.writes.unwrap_or_default().0)
+        let mut recorded = *events.writes.unwrap_or_default();
+        // Restarts and other implicit writes have no assignment instruction.
+        // Invalidate only the slots actually reset, including equal values.
+        for (slot, _) in changes {
+            recorded.inputs.entry(slot as usize).or_default();
+        }
+        Some(recorded)
     });
     let mut common = matching.next()?;
     for other in matching {
-        common.retain(|slot, offset| other.get(slot) == Some(offset));
+        common
+            .lines
+            .retain(|slot, offset| other.lines.get(slot) == Some(offset));
+        // A possible overwrite invalidates the prior snapshot even if the
+        // trace cannot tell which branch performed it.
+        for (&slot, inputs) in &mut common.inputs {
+            if other.inputs.get(&slot) != Some(inputs) {
+                inputs.clear();
+            }
+        }
+        for slot in other.inputs.into_keys() {
+            common.inputs.entry(slot).or_default();
+        }
     }
     Some(common)
 }
@@ -1839,6 +1922,7 @@ impl Run<'_> {
 
     /// The part of a variable that a path leads to, to change it. If the last
     /// step is a key that a map lacks, `new` is the key to add, if any.
+    #[allow(clippy::too_many_arguments)]
     fn place<'w>(
         &self,
         w: &'w mut Work,
@@ -1847,6 +1931,7 @@ impl Run<'_> {
         keys: &[Option<Value>],
         new: Option<Value>,
         span: Span,
+        mut target: Option<&mut Vec<Part>>,
     ) -> R<&'w mut Value> {
         let mut place = w.slot_mut(slot);
         for (i, (p, k)) in path.iter().zip(keys).enumerate() {
@@ -1874,6 +1959,10 @@ impl Run<'_> {
                             format!("{} is not a key of this map", self.m.show(k)),
                         ));
                     };
+                    // Record the key used for the write, including actor-to-ID coercion.
+                    if let Some(parts) = &mut target {
+                        parts.push(Part::Index(key.clone()));
+                    }
                     if !m.contains_key(&key) {
                         m.insert(key.clone(), Value::None);
                     }
@@ -1896,9 +1985,15 @@ impl Run<'_> {
                             format!("position {n} is outside a {kind} of length {}", l.len()),
                         ));
                     }
+                    if let Some(parts) = &mut target {
+                        parts.push(Part::Index(k.clone()));
+                    }
                     &mut Arc::make_mut(l)[n as usize]
                 }
                 (PathStep::Field(f), _, Value::Record(fs)) => {
+                    if let Some(parts) = &mut target {
+                        parts.push(Part::Field(*f));
+                    }
                     let fs = Arc::make_mut(fs);
                     match fs.iter_mut().find(|(s, _)| s == f) {
                         Some((_, x)) => x,
@@ -1938,7 +2033,17 @@ impl Run<'_> {
                 PathStep::Field(_) => None,
             });
         }
-        let mut v = eval(&env(self, st!(w)), value, &mut w.frame)?;
+        // Only replay collects the reads that actually happen, including
+        // short-circuit decisions and the selected keys of maps.
+        let notes = w.writes.as_ref().map(|_| Reads::replay(value));
+        let (mut v, direct) = {
+            let mut en = env(self, st!(w));
+            en.reads = notes.as_ref();
+            match &notes {
+                Some(reads) => crate::reads::noted(&en, reads, value, &mut w.frame)?,
+                None => (eval(&en, value, &mut w.frame)?, false),
+            }
+        };
         let (mut path, mut keys) = (target.path.as_slice(), keys.as_slice());
         let mut found = match start {
             Start::Slot(slot, name) => Some((slot, name)),
@@ -2103,10 +2208,54 @@ impl Run<'_> {
             ty.check(&v, self.reach)
                 .map_err(|e| misfit(&v, e, path.len()))?;
         }
-        if let Some(writes) = &mut w.writes {
-            writes.0.insert(slot, span.start);
+        let mut update = None;
+        if let (Some(writes), Some(notes)) = (&mut w.writes, notes) {
+            writes.lines.insert(slot, span.start);
+            if matches!(self.m.slots[slot].init, SlotInit::Var(_, Some(_))) {
+                let mut inputs = vec![];
+                let state = st!(w).to_vec();
+                for read in notes.dependencies() {
+                    let Read::Slot(source, path) = read else {
+                        continue;
+                    };
+                    if !self.m.slots[source].is_shared() {
+                        continue;
+                    }
+                    let value = if path.is_empty() {
+                        st!(w)[source].clone()
+                    } else {
+                        let Some(value) = crate::waiting::part(self.m, &state, source, &path)
+                        else {
+                            continue;
+                        };
+                        value
+                    };
+                    inputs.push(Snapshot {
+                        slot: source,
+                        path,
+                        value,
+                    });
+                }
+                update = Some(Update {
+                    target: Vec::new(),
+                    inputs,
+                    output: v.clone(),
+                    direct,
+                });
+            }
         }
-        *self.place(w, slot, path, keys, new, span)? = v;
+        *self.place(
+            w,
+            slot,
+            path,
+            keys,
+            new,
+            span,
+            update.as_mut().map(|u| &mut u.target),
+        )? = v;
+        if let (Some(writes), Some(update)) = (&mut w.writes, update) {
+            writes.inputs.entry(slot).or_default().push(update);
+        }
         if let Some(n) = whole {
             let (full, all) = (path, keys);
             let (path, keys) = (&path[..n], &keys[..n]);
@@ -2120,11 +2269,11 @@ impl Run<'_> {
                     (_, e) => misfit(&v, e, n),
                 });
             }
-            *self.place(w, slot, path, keys, None, span)? = v;
+            *self.place(w, slot, path, keys, None, span, None)? = v;
         }
         // The map keeps the element of `S` where the key had a copy of an
         // `actor A in S` inside, so nothing would find the key that was given.
-        if given.is_some() && self.place(w, slot, path, keys, None, span).is_err() {
+        if given.is_some() && self.place(w, slot, path, keys, None, span, None).is_err() {
             return Err(lost());
         }
         Ok(())
@@ -2205,7 +2354,14 @@ impl Run<'_> {
                     branch.set(slot as usize, v);
                 }
                 if let (Some(sender), Some(receiver)) = (&mut branch.writes, &events.writes) {
-                    sender.0.extend(&receiver.0);
+                    sender.lines.extend(&receiver.lines);
+                    for (&slot, updates) in &receiver.inputs {
+                        sender
+                            .inputs
+                            .entry(slot)
+                            .or_default()
+                            .extend_from_slice(updates);
+                    }
                 }
                 branch.events.extend(events.into_vec());
                 let sender_progress = self.progress;
@@ -2278,7 +2434,7 @@ impl Run<'_> {
                     q.sort();
                 }
                 if let Some(writes) = &mut w.writes {
-                    writes.0.insert(s, span.start);
+                    writes.lines.insert(s, span.start);
                 }
             }
         }
@@ -2333,7 +2489,7 @@ impl Run<'_> {
             let mut writes = w.writes.clone();
             if offer.is_none() {
                 if let Some(notes) = &mut writes {
-                    notes.0.insert(slot, span.start);
+                    notes.lines.insert(slot, span.start);
                 }
             }
             out.push(Work {

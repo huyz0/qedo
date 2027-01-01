@@ -41,6 +41,7 @@ const trace = v.object({
       text,
       unit: v.nullable(number),
       writes: v.exactOptional(v.record(text, number)),
+      stale: v.exactOptional(v.record(text, strings)),
     }),
   ),
 });

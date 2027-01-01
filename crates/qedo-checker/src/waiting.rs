@@ -523,7 +523,7 @@ fn first_false<'e>(env: &Env, e: &'e E, frame: &mut Vec<Value>) -> R<Option<&'e 
 }
 
 /// This part of a variable in a state.
-fn part(m: &Model, state: &[Value], slot: usize, path: &[Part]) -> Option<Value> {
+pub(crate) fn part(m: &Model, state: &[Value], slot: usize, path: &[Part]) -> Option<Value> {
     let env = Env::new(m, state);
     let mut value = state.get(slot)?.clone();
     for part in path {

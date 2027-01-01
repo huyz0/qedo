@@ -1802,7 +1802,9 @@ function render(modelSnapshot = model) {
         esc(b) +
         "</code>" +
         (stale
-          ? '<strong class="warn">Stale copy of ' + esc(stale) + "</strong>"
+          ? '<strong class="warn">Changed since read · ' +
+            esc(stale) +
+            "</strong>"
           : "") +
         (change !== undefined
           ? '<button class="history" data-change="' +
@@ -1889,7 +1891,13 @@ function render(modelSnapshot = model) {
                       styles.field(a.copy + "." + k, value(v)),
                       (s) =>
                         s.actors.find((item) => item.copy === a.copy)?.vars[k],
-                      frame ? staleSnapshot?.(frame.state, a, k) : undefined,
+                      a.done || a.crashed
+                        ? undefined
+                        : frame?.stale
+                          ? frame.stale[a.copy + "." + k]?.join(", ")
+                          : frame
+                            ? staleSnapshot?.(frame.state, a, k)
+                            : undefined,
                       a.copy + "." + k,
                     ),
                   )
