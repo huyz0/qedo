@@ -184,10 +184,7 @@ pub fn detect(m: &Model, init: &[Vec<Value>]) -> Found {
             note: None,
         };
     }
-    let names = describe(m, &sym.groups);
-    // A path through classes can be lifted one edge at a time. For the
-    // lifted path to be fair, each fair unit must keep its identity, even
-    // when the permutation changes at every step.
+    let mut temporal = false;
     let unsupported = m
         .properties
         .iter()
@@ -195,6 +192,7 @@ pub fn detect(m: &Model, init: &[Vec<Value>]) -> Found {
         .any(|i| match &i.check {
             Check::Never(_) | Check::Witness(_) => true,
             Check::Ltl(_) => {
+                temporal = true;
                 let mut step = false;
                 crate::visit::check(&i.check, &mut |e| {
                     step |= explore::step_sensitive(&m.defs, e)
@@ -202,16 +200,21 @@ pub fn detect(m: &Model, init: &[Vec<Value>]) -> Found {
                 step || !m.promises.is_empty()
                     || m.settings.ignores()
                     || m.settings.engine != Engine::Explore
-                    || sym
-                        .groups
-                        .iter()
-                        .flat_map(|g| &g.orbits)
-                        .flatten()
-                        .any(|&u| m.units[u as usize].fairness != Fairness::Unfair)
             }
             _ => false,
         });
-    if unsupported {
+    // A path through classes can be lifted one edge at a time. For the
+    // lifted path to be fair, each fair unit must keep its identity, even
+    // when the permutation changes at every step.
+    let eligible = |g: &Group| {
+        !temporal
+            || g.orbits
+                .iter()
+                .flatten()
+                .all(|&u| m.units[u as usize].fairness == Fairness::Unfair)
+    };
+    if unsupported || !sym.groups.iter().any(eligible) {
+        let names = describe(m, &sym.groups);
         return Found {
             symmetry: None,
             note: Some(format!(
@@ -219,6 +222,8 @@ pub fn detect(m: &Model, init: &[Vec<Value>]) -> Found {
             )),
         };
     }
+    sym.groups.retain(eligible);
+    let names = describe(m, &sym.groups);
     if sym.groups.iter().any(|g| g.ring) {
         return Found {
             note: Some(format!("symmetry: {names} are interchangeable. The checker uses rotational symmetry for rings (`symmetry off` checks every state).")),

@@ -10,6 +10,8 @@ Compiler-output proofs check finite map entry updates and partial map presence f
 Compiler-output proofs can read persistent finite maps stored in nested scalar fields.
 
 
+Per-copy fairness now keeps only the affected actor groups distinct during liveness checks. The checker can still reduce other interchangeable actors and names.
+
 The checker now uses symmetry for state-based liveness rules when renaming leaves every fair action fixed. It reruns failures without symmetry to show a concrete repeating run.
 
 Studio replay links assignments and queue updates to the step and line that wrote them, even when the value stayed the same.

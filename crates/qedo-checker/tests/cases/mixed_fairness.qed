@@ -1,0 +1,14 @@
+model "Fair workers and switches"
+
+actor Worker count 2:
+    var finished: bool = false
+    action Finish:
+        when not finished
+        finished = true
+
+actor Switch count 3:
+    var onFlag: bool = false
+    action Toggle (unfair):
+        onFlag = not onFlag
+
+expect "finish": eventually (all w in Worker: w.finished)
