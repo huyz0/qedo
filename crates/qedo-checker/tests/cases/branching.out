@@ -28,3 +28,4 @@ Checking "Branching"
   ✓ no runtime errors
   ✓ no deadlock
 5 reachable states, 9 steps, longest shortest path 3.
+Note: Proved conservation of "sum" before exploration.

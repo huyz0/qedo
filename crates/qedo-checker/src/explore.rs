@@ -1715,11 +1715,13 @@ pub fn explore(m: &Model, init: Vec<Vec<Value>>) -> (Exploration, Vec<Vec<Early>
 
 /// Whether a check that runs after the search follows the steps between
 /// states. The others were decided on the way, or look only at the states.
-fn needs_steps(m: &Model, init: &[Vec<Value>]) -> bool {
+fn needs_steps(m: &Model, init: &[Vec<Value>], results: &[Vec<Early>]) -> bool {
     m.properties
         .iter()
         .flat_map(|p| &p.instances)
-        .any(|i| match &i.check {
+        .zip(results.iter().flatten())
+        .any(|(i, result)| match &i.check {
+            Check::Conserved(_) if result.is_some() => false,
             Check::Invariant(_) | Check::Start(_) | Check::Possible(_) => false,
             // If every run starts with the same value, it is enough to
             // compare each state with that (see `conserved_from_start`).
@@ -1778,7 +1780,22 @@ impl<'m> Builder<'m> {
         let marks = usize::from(!m.settings.step_limits.is_empty());
         let layout = crate::store::Layout::new(m.slots.len(), marks, m.settings.ignored())
             .with_key(m.settings.view().is_some());
-        let keep_steps = needs_steps(m, &init);
+        let results: Vec<Vec<Early>> = m
+            .properties
+            .iter()
+            .map(|p| {
+                p.instances
+                    .iter()
+                    .map(|inst| match &inst.check {
+                        Check::Conserved(e) if crate::conservation::proved(m, e) => {
+                            Some((Verdict::Holds, String::new()))
+                        }
+                        _ => None,
+                    })
+                    .collect()
+            })
+            .collect();
+        let keep_steps = needs_steps(m, &init, &results);
         let mut b = Builder {
             m,
             keep_steps,
@@ -1804,11 +1821,7 @@ impl<'m> Builder<'m> {
                 claim: None,
             },
             watches,
-            results: m
-                .properties
-                .iter()
-                .map(|p| vec![None; p.instances.len()])
-                .collect(),
+            results,
             conds: StateConds::plan(m),
             limits: Limits::default(),
             runtime_error: None,
@@ -2228,10 +2241,10 @@ impl<'m> Builder<'m> {
         // come first in it as well.
         b.g = g;
         i.len(u32::MAX as u64)?;
-        for r in b.results.iter_mut().flatten() {
-            *r = None;
-        }
+        // Restore only watched results. Conservation proofs do not depend on the graph.
         for w in 0..b.watches.len() {
+            let watch = &b.watches[w];
+            b.results[watch.prop][watch.inst] = None;
             b.watches[w].done = false;
             b.watches[w].settled = None;
             if i.u8()? == 0 {
@@ -2280,6 +2293,14 @@ impl<'m> Builder<'m> {
 
     fn finish(self, workers: usize) -> (Exploration, Vec<Vec<Early>>) {
         let mut notes = Vec::new();
+        for (p, row) in self.m.properties.iter().zip(&self.results) {
+            if let [Some((Verdict::Holds, _))] = row.as_slice() {
+                notes.push(format!(
+                    "Proved conservation of \"{}\" before exploration.",
+                    p.name
+                ));
+            }
+        }
         if let Some(e) = self.g.states.disk_error() {
             notes.push(format!(
                 "some states or steps were kept in memory after writing them to disk failed: {e}"
