@@ -1215,3 +1215,11 @@ fn mutation_inventory_tracks_helpers_and_rejects_unknown_effects() {
             .contains("count")
     );
 }
+
+#[test]
+fn initialization_checks_receiver_fields_without_a_return_contract() {
+    let code = program("init(self:ref) other\n -\n put i32 self n 50\n return");
+    let p = plan(TAKE, "@init", &fields(&[("n", "n")]), &code).unwrap();
+    assert!(p.assumptions.is_empty());
+    assert_eq!(verdict(&p), "proved");
+}

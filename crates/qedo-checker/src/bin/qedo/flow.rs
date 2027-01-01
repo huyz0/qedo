@@ -214,7 +214,11 @@ fn plan(args: &Args, project: &Project, ty: &str, key: &str) -> Result<Plan, Str
     };
     let program = Program::parse(&json)?;
     if args.value("--action") == Some("@all") && args.value("--flow").is_some() {
-        let method = project.method(key)?;
+        let method = if key == "@init" {
+            "Init"
+        } else {
+            project.method(key)?
+        };
         if program.functions[&program.entry].name != method {
             return Err(format!("expected flow entry for {method}"));
         }
@@ -230,6 +234,15 @@ fn plan(args: &Args, project: &Project, ty: &str, key: &str) -> Result<Plan, Str
             .split_whitespace()
             .map(|n| (n.to_owned(), n.to_owned()))
             .collect::<BTreeMap<_, _>>();
+    }
+    if args.flag("--strict")
+        && key != "@init"
+        && !matches!(
+            program.functions[&program.entry].result.as_str(),
+            "bool" | "error" | "int"
+        )
+    {
+        return Err("strict mode requires a checked result".into());
     }
     qedo_flow::plan(&project.model, key, &fields, &program)
 }
@@ -373,6 +386,10 @@ fn verify(args: &Args, project: &Project, ty: &str, key: &str, solver: &str, ms:
             }
         }
     }
+    if args.flag("--strict") && !plan.assumptions.is_empty() {
+        eprintln!("INCOMPLETE {ty} {key} depends on assumptions");
+        return err;
+    }
     println!("PROVED {ty} {key} ({} checks)", plan.queries.len());
     match &plan.atomic {
         Some(why) => {
@@ -458,6 +475,17 @@ fn group(args: &Args, path: &str, solver: &str, ms: u32) -> ExitCode {
     }
     let project = &projects[0].1;
     let ty = implementation(args, project).unwrap();
+    let strict = args.flag("--strict");
+    let mut gap = !ignored.is_empty();
+    if strict {
+        let status = verify(args, project, ty, "@init", solver, ms);
+        if status == ExitCode::FAILURE {
+            result = status;
+        }
+        if status != ExitCode::SUCCESS {
+            gap = true;
+        }
+    }
     println!("Object proof for {ty}");
     for row in rows {
         println!("{row}");
@@ -474,20 +502,37 @@ fn group(args: &Args, path: &str, solver: &str, ms: u32) -> ExitCode {
                         Ok(fields) if fields.is_empty() => {
                             println!("  read-only on mapped state: {ty}.{name}")
                         }
-                        Ok(fields) => println!(
-                            "  unbound writer: {ty}.{name} may write {}",
-                            fields.join(", ")
-                        ),
+                        Ok(fields) => {
+                            gap = true;
+                            println!(
+                                "  unbound writer: {ty}.{name} may write {}",
+                                fields.join(", ")
+                            )
+                        }
                         Err(why) => {
+                            gap = true;
                             println!("  unchecked method: {ty}.{name} (unknown effects: {why})")
                         }
                     }
                 }
             }
         }
-        Err(e) => println!("  method inventory unavailable: {e}"),
+        Err(e) => {
+            gap = true;
+            println!("  method inventory unavailable: {e}")
+        }
     }
-    println!("  unchecked: initialization, writers outside this file and concurrent interleavings");
+    if strict {
+        println!("  scope: sequential calls, receiver file only");
+        if gap && result == ExitCode::SUCCESS {
+            eprintln!("INCOMPLETE strict object coverage");
+            return err;
+        }
+    } else {
+        println!(
+            "  unchecked: initialization, writers outside this file and concurrent interleavings"
+        );
+    }
     result
 }
 

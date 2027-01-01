@@ -439,3 +439,21 @@ choices consistent between fields and results. A mismatch shows
 `expected_result` and `actual_result`. Without a contract the report
 records that it did not check the integer result. Boolean and error
 returns retain their acceptance semantics.
+
+## Strict coverage
+
+Run `qedo prove acc.qed --lower --action @all --strict` to check a Go
+factory and all bound actions for one receiver. With `--flow flows`,
+include `flows/@init.json` with entry name `Init`. Supply a flow for
+each unbound method so the inventory can establish read-only access.
+
+Strict mode requires a checked Boolean, error or modeled integer result
+for each bound method. Ignored actions, skipped proof rules, outstanding
+proof assumptions, missing initialization, unbound writers and unknown
+effects prevent success. A counterexample gives exit code 1. Incomplete
+coverage gives 2. An individual proved method does not establish complete
+coverage. Check the command exit code.
+
+The scope remains sequential calls and methods declared in the receiver
+file. External writers, concurrent calls and model-only reachability
+goals such as `possible` need separate checks.

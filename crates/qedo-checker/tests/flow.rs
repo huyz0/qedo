@@ -870,3 +870,61 @@ fn unbound_methods_have_separate_effects() {
     );
     assert!(run(&mut c, 0).contains("read-only on mapped state: Acc.Other"));
 }
+
+#[test]
+fn strict_requires_checked_results_rules_init_and_writer_coverage() {
+    let dir = Dir::new("strict");
+    let mut c = Command::new(env!("CARGO_BIN_EXE_qedo"));
+    c.current_dir(&dir.0)
+        .args([
+            "prove", "acc.qed", "--action", "@all", "--strict", "--flow", "flows",
+        ])
+        .env("PATH", path(&[]));
+    assert!(run(&mut dir.prove(&["--strict", "--flow", "right.json"]), 2).contains("usage:"));
+    let clean = right().replace(r#"{"op": "assume", "why": "logging changes nothing"},"#, "");
+    dir.write("flows/take.json", &clean);
+    let read = INIT
+        .replace("Init", "Other")
+        .replace(r#"field":"n"#, r#"field":"unmapped"#);
+    dir.write("flows/unbound-Other.json", &read);
+    assert!(run(&mut c, 2).contains("@init.json"));
+    dir.write("flows/@init.json", INIT);
+    let text = run(&mut c, 0);
+    assert!(text.contains("PROVED Acc @init") && text.contains("PROVED Acc take"));
+    dir.write(
+        "flows/unbound-Other.json",
+        &right().replace("Take", "Other"),
+    );
+    assert!(run(&mut c, 2).contains("unbound writer"));
+    dir.write("flows/unbound-Other.json", "{}");
+    assert!(run(&mut c, 2).contains("unknown effects"));
+    dir.write("flows/unbound-Other.json", &read);
+    dir.write("flows/take.json", &right());
+    assert!(run(&mut c, 2).contains("depends on assumptions"));
+    dir.write("flows/take.json", &clean.replace("\"bool\"", "\"other\""));
+    assert!(run(&mut c, 2).contains("checked result"));
+    dir.write("flows/take.json", &clean);
+    dir.write(
+        "acc.qed",
+        &MODEL.replace("check:", "expect \"future\": eventually n == 0\ncheck:"),
+    );
+    assert!(run(&mut c, 2).contains("future"));
+    dir.write(
+        "acc.qed",
+        &MODEL.replace("check:", "@ignore\naction hidden:\n    n = 1\ncheck:"),
+    );
+    assert!(run(&mut c, 2).contains("ignored by model"));
+    dir.write("flows/@init.json", &INIT.replace("30", "31"));
+    assert!(run(&mut c, 1).contains("COUNTEREXAMPLE"));
+}
+
+#[test]
+fn strict_and_init_cannot_fall_back_to_source_proofs() {
+    let dir = Dir::new("strict-fallback");
+    assert!(run(&mut dir.prove(&["--init", "--impl", "Acc"]), 2).contains("usage:"));
+    let mut c = Command::new(env!("CARGO_BIN_EXE_qedo"));
+    c.current_dir(&dir.0).args([
+        "prove", "acc.qed", "--impl", "Acc", "--action", "@all", "--strict",
+    ]);
+    assert!(run(&mut c, 2).contains("usage:"));
+}
