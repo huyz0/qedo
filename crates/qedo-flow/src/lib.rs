@@ -322,7 +322,7 @@ pub fn plan(
                     ("actual_result", actual.clone()),
                 ],
             );
-        } else if matches!(entry.result.as_str(), "other" | "int") {
+        } else if action != "@init" && matches!(entry.result.as_str(), "other" | "int") {
             assumptions.insert("the result is not compared with the model".into());
         }
         if let Some(accepted) = accepted {

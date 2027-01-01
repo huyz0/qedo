@@ -52,7 +52,7 @@ pub(super) fn solve(
 pub(super) fn run(rest: &[String]) -> ExitCode {
     let Some(args) = parse_args(
         rest,
-        &["--compiler", "--lower", "--init"],
+        &["--compiler", "--lower", "--init", "--strict"],
         &[
             "--model",
             "--attach",
@@ -67,10 +67,13 @@ pub(super) fn run(rest: &[String]) -> ExitCode {
     ) else {
         return usage();
     };
+    if args.flag("--strict") && args.value("--action") != Some("@all") {
+        return usage();
+    }
     if args.flag("--lower") || args.value("--flow").is_some() {
         return super::flow::run(&args);
     }
-    if args.flag("--init") {
+    if args.flag("--init") || args.flag("--strict") {
         return usage();
     }
     let ([path], Some(ty), Some(key)) = (
