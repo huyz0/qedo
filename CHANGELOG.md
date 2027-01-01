@@ -26,6 +26,8 @@ The CLI and Studio try an all-size induction proof for `conserved` rules before 
 
 Studio replay links assignments and queue updates to the step and line that wrote them, even when the value stayed the same.
 
+Studio distributes wide breadth-first searches of a single model across up to four browser workers while preserving state order and trace navigation.
+
 Studio’s action table edits actor processes, actions, state handlers and nested branches at their original indentation.
 
 Studio estimates assignments to variables and queues from compiled types for each sweep size.

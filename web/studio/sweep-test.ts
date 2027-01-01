@@ -45,6 +45,34 @@ export async function testSweep(page: Page) {
       .waitFor();
   }
 
+  const single = `var n: 0..300 = any
+var ready: bool = false
+action Start:
+    when not ready
+    ready = true
+action Down:
+    when ready and n > 0
+    n -= 1
+done when ready and n == 0
+expect "small": always not ready or n < 280`;
+  url.hash = new URLSearchParams({ source: single }).toString();
+  await page.goto(url.href);
+  await page
+    .locator("#duration")
+    .filter({ hasText: "3 workers" })
+    .waitFor({ state: "attached" });
+  await page
+    .getByText("602 possible assignments to variables and queues")
+    .waitFor();
+  const parallel = await page.locator("#results").innerText();
+  await page
+    .locator(".checkRow")
+    .filter({ hasText: "small" })
+    .getByText("Replay")
+    .click();
+  await page.click("#next");
+  assert.match(await page.innerText("#controls"), /Trace 1/);
+
   // Refuse a secondary worker after the first has begun its partition.
   // Only a complete, serial result should reach the size picker.
   await page.evaluate(() => {
@@ -56,8 +84,7 @@ export async function testSweep(page: Page) {
         if (
           message &&
           typeof message === "object" &&
-          "slot" in message &&
-          message.slot === 1
+          (("slot" in message && message.slot === 1) || "helper" in message)
         ) {
           document.body.dataset.refused = "yes";
           throw new Error("Worker quota exceeded");
@@ -68,6 +95,16 @@ export async function testSweep(page: Page) {
     };
   });
   await page.click("#validate");
+  await page
+    .locator('body[data-refused="yes"] #duration')
+    .filter({ hasText: /ms$/ })
+    .waitFor({ state: "attached" });
+  assert.equal(await page.locator("#results").innerText(), parallel);
+  await page.evaluate(() => {
+    delete document.body.dataset.refused;
+  });
+  url.hash = new URLSearchParams({ source }).toString();
+  await page.goto(url.href);
   await page
     .locator('body[data-refused="yes"] #duration')
     .filter({ hasText: /ms$/ })
