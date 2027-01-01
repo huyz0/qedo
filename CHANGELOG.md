@@ -3,6 +3,8 @@
 Notable changes to Qedo, newest first. Versions follow [Semantic Versioning](https://semver.org); before 1.0, a minor version may change the language or the command line.
 
 ## Unreleased (0.0.1)
+Go proofs can lower straight-line receiver factories with `--lower --init`.
+
 Go compiler-output proofs can bind fixed int32 arrays and bounded integer map projections to model maps.
 
 Compiler-output proofs check symbolic integer keys in bounded map and set updates and direct total-map reads.

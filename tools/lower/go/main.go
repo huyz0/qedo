@@ -79,6 +79,12 @@ func lower(file, typ, method string) (obj, error) {
 	if n, ok := named.Type().(*types.Named); ok && n.TypeParams().Len() > 0 {
 		return nil, fmt.Errorf("%s is generic", typ)
 	}
+	if method == "@init" {
+		pkg := prog.Package(pkgs[0].Types)
+		factory := pkg.Func("New" + typ)
+		l := &lowering{prog: prog, sizes: pkgs[0].TypesSizes}
+		return l.constructor(factory, typ, named.Type(), shape, fields)
+	}
 	entry := prog.LookupMethod(types.NewPointer(named.Type()), pkgs[0].Types, method)
 	if entry == nil || entry.Synthetic != "" {
 		return nil, fmt.Errorf("%s has no method %s with a pointer receiver", typ, method)
@@ -647,4 +653,62 @@ func (b *body) mapEntry(m, index, value ssa.Value, to string) bool {
 	}
 	b.emit(op)
 	return true
+}
+
+// A straight-line factory may initialize one fresh receiver with constants.
+// Inspect the returned SSA value so a write to a different object cannot
+// discharge a constructor obligation.
+func (l *lowering) constructor(f *ssa.Function, name string, t types.Type, shape *types.Struct, fields []string) (obj, error) {
+	if f == nil || len(f.Params) != 0 || len(f.Blocks) != 1 {
+		return nil, fmt.Errorf("need a straight-line factory New%s() returning one fresh pointer", name)
+	}
+	block := f.Blocks[0]
+	ret, ok := block.Instrs[len(block.Instrs)-1].(*ssa.Return)
+	if !ok || len(ret.Results) != 1 {
+		return nil, fmt.Errorf("factory must return one receiver")
+	}
+	alloc, ok := ret.Results[0].(*ssa.Alloc)
+	if !ok || !types.Identical(alloc.Type(), types.NewPointer(t)) {
+		return nil, fmt.Errorf("factory must return a fresh receiver")
+	}
+	pos := l.prog.Fset.PositionFor(f.Pos(), false)
+	b := &body{lowering: l, fn: f, line: max(pos.Line, 1)}
+	b.emit(obj{"op": "let", "to": alloc.Name(), "value": "receiver"})
+	for i := range shape.NumFields() {
+		field := shape.Field(i)
+		typ := l.typeName(field.Type())
+		var zero any = obj{"int": 0}
+		if typ == "bool" {
+			zero = false
+		} else if !number(typ) {
+			return nil, fmt.Errorf("factory field %s must be an integer or boolean", field.Name())
+		}
+		b.emit(obj{"op": "put", "of": "receiver", "field": field.Name(), "type": typ, "value": zero})
+	}
+	for _, inst := range block.Instrs {
+		switch x := inst.(type) {
+		case *ssa.Alloc:
+			if x != alloc {
+				return nil, fmt.Errorf("factory allocates another object")
+			}
+		case *ssa.FieldAddr:
+			if x.X != alloc {
+				return nil, fmt.Errorf("factory addresses another object")
+			}
+		case *ssa.Store:
+			addr, ok := x.Addr.(*ssa.FieldAddr)
+			_, literal := x.Val.(*ssa.Const)
+			if !ok || addr.X != alloc || !literal {
+				return nil, fmt.Errorf("factory requires constant field writes")
+			}
+			b.line = max(1, l.prog.Fset.PositionFor(x.Pos(), false).Line)
+			b.store(x)
+		case *ssa.Return:
+			b.emit(obj{"op": "return"})
+		default:
+			return nil, fmt.Errorf("unsupported factory instruction %T", inst)
+		}
+	}
+	fn := obj{"name": f.Name(), "file": pos.Filename, "line": max(pos.Line, 1), "result": "other", "params": []any{obj{"name": "receiver", "type": "ref"}}, "blocks": []any{b.ops}}
+	return obj{"qedo_flow": 1, "entry": f.Name(), "fields": fields, "functions": obj{f.Name(): fn}}, nil
 }
