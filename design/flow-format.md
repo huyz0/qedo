@@ -271,8 +271,12 @@ action-local map. The prover rejects an unguarded lookup that could
 miss. A total state map with a literal integer range of 1 to 32 keys
 and scalar values can bind to a nested record. For example, binding
 `m: map 1..2 to int` to `data` checks `data.k1` and `data.k2` independently.
-The prover checks that every entry stays unchanged. Partial state maps,
-native dictionary layouts and entry assignments remain unsupported.
+Known in-range entry writes update just that field. An initially empty
+`partial map 1..2 to int` also uses Boolean fields `data.p1` and `data.p2`.
+Writing `m[1] = x` sets `data.k1` and marks `data.p1` true. Removing with
+`m = without(m, 1)` clears the flag and preserves the backing value.
+Reads require a membership guard. Native dictionary layouts and symbolic
+write keys remain unsupported.
 
 A model action can loop over a literal integer range or a set of literal
 integers or truth values. Each value runs once, in ascending order. For

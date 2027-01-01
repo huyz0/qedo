@@ -5,6 +5,9 @@ Notable changes to Qedo, newest first. Versions follow [Semantic Versioning](htt
 ## Unreleased (0.0.1)
 
 Studio flags changed global inputs to actor assignments across replay steps, including computed expressions and indexed reads.
+
+Compiler-output proofs check finite map entry updates and partial map presence flags.
+
 Compiler-output proofs can read persistent finite maps stored in nested scalar fields.
 
 
