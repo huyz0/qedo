@@ -1308,3 +1308,32 @@ check:
     assert!(broken.contains("changes the value") && !broken.contains(proof));
     std::fs::remove_file(path).unwrap();
 }
+
+#[test]
+fn optional_proof_honors_the_local_solver_override() {
+    let dir = slow_solver(
+        "optional",
+        ": > \"$0.asked\"; echo unknown; exit",
+        "*) true",
+    );
+    let model = "crates/qedo-induct/tests/models/transfers.qed";
+    for (program, path) in [
+        (dir.join("z3"), PathBuf::new()),
+        (PathBuf::new(), dir.clone()),
+    ] {
+        let out = Command::new(env!("CARGO_BIN_EXE_qedo"))
+            .current_dir(root())
+            .args(["check", model])
+            .env("QEDO_CACHE", &dir)
+            .env("QEDO_Z3", program)
+            .env("PATH", path)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        assert!(!String::from_utf8(out.stdout)
+            .unwrap()
+            .contains("for every N"));
+        std::fs::remove_file(dir.join("z3.asked")).expect("asked the selected local solver");
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+}
