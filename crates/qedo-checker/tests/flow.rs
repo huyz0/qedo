@@ -928,3 +928,78 @@ fn strict_and_init_cannot_fall_back_to_source_proofs() {
     ]);
     assert!(run(&mut c, 2).contains("usage:"));
 }
+
+#[test]
+fn object_json_is_one_report_even_for_incomplete_checks() {
+    let dir = Dir::new("object-json");
+    let command = || {
+        let mut c = Command::new(env!("CARGO_BIN_EXE_qedo"));
+        c.current_dir(&dir.0)
+            .args(["prove", "acc.qed", "--object", "--flow", "flows"])
+            .env("PATH", path(&[]));
+        c
+    };
+    let report = |expected: i32, strict: bool| {
+        let mut c = command();
+        if strict {
+            c.arg("--strict");
+        }
+        let out = c.arg("--json").output().unwrap();
+        assert_eq!(out.status.code(), Some(expected), "{out:?}");
+        serde_json::from_slice::<serde_json::Value>(&out.stdout).unwrap()
+    };
+    dir.write("flows/take.json", &right());
+    let incomplete = report(2, false);
+    assert_eq!(incomplete["status"], "inconclusive");
+    assert_eq!(incomplete["unbound"][0]["effect"], "unknown");
+    assert!(incomplete["initialization"]["diagnostic"]
+        .as_str()
+        .unwrap()
+        .contains("@init.json"));
+    dir.write("flows/@init.json", INIT);
+    let other = INIT.replace("Init", "Other");
+    dir.write("flows/unbound-Other.json", &other);
+    let writer = report(2, false);
+    assert_eq!(writer["unbound"][0]["fields"][0], "n");
+    assert_eq!(writer["coverage_gap"], true);
+    dir.write(
+        "flows/unbound-Other.json",
+        &other.replace(r#"field":"n"#, r#"field":"other"#),
+    );
+    let ok = report(0, false);
+    assert_eq!(ok["status"], "proved");
+    assert_eq!(ok["initialization"]["status"], "proved");
+    assert_eq!(ok["methods"][0]["method"], "Take");
+    assert_eq!(
+        ok["methods"][0]["assumptions"][0],
+        "logging changes nothing"
+    );
+    assert_eq!(ok["unbound"][0]["effect"], "read-only");
+    let strict_gap = report(2, true);
+    assert_eq!(strict_gap["methods"][0]["status"], "inconclusive");
+    assert_eq!(strict_gap["coverage_gap"], true);
+    let clean = right().replace(r#"{"op": "assume", "why": "logging changes nothing"},"#, "");
+    dir.write("flows/take.json", &clean);
+    assert_eq!(report(0, true)["strict"], true);
+    let human = run(&mut command(), 0);
+    assert!(human.contains("PROVED Acc @init"));
+    assert!(human.contains("Object result: proved"));
+    dir.write("flows/take.json", &clean.replace("10", "9"));
+    let wrong = report(1, true);
+    assert_eq!(wrong["status"], "counterexample");
+    assert!(wrong["methods"][0]["counterexample"]["witness"]
+        .as_str()
+        .unwrap()
+        .contains("pre_n"));
+    assert!(run(command().args(["--action", "take"]), 2).contains("usage:"));
+    assert!(run(&mut dir.prove(&["--flow", "right.json", "--json"]), 2).contains("usage:"));
+}
+
+#[test]
+fn object_needs_a_compiler_output_source() {
+    let dir = Dir::new("object-usage");
+    let mut c = Command::new(env!("CARGO_BIN_EXE_qedo"));
+    c.current_dir(&dir.0)
+        .args(["prove", "acc.qed", "--impl", "Acc", "--object"]);
+    assert!(run(&mut c, 2).contains("usage:"));
+}

@@ -50,9 +50,16 @@ pub(super) fn solve(
 }
 
 pub(super) fn run(rest: &[String]) -> ExitCode {
-    let Some(args) = parse_args(
+    let Some(mut args) = parse_args(
         rest,
-        &["--compiler", "--lower", "--init", "--strict"],
+        &[
+            "--compiler",
+            "--lower",
+            "--init",
+            "--strict",
+            "--object",
+            "--json",
+        ],
         &[
             "--model",
             "--attach",
@@ -67,13 +74,21 @@ pub(super) fn run(rest: &[String]) -> ExitCode {
     ) else {
         return usage();
     };
+    if args.flag("--object") {
+        if args.value("--action").is_some() {
+            return usage();
+        }
+        args.values.push(("--action".into(), "@all".into()));
+    } else if args.flag("--json") {
+        return usage();
+    }
     if args.flag("--strict") && args.value("--action") != Some("@all") {
         return usage();
     }
     if args.flag("--lower") || args.value("--flow").is_some() {
         return super::flow::run(&args);
     }
-    if args.flag("--init") || args.flag("--strict") {
+    if args.flag("--init") || args.flag("--strict") || args.flag("--object") {
         return usage();
     }
     let ([path], Some(ty), Some(key)) = (

@@ -6,6 +6,7 @@
 use super::{prove::solve, usage, Args, ExitCode};
 use qedo_checker::conform::project::Project;
 use qedo_flow::{program::Program, Meaning, Plan};
+use serde_json::{json, Value};
 use std::{
     collections::BTreeMap,
     env, fs,
@@ -279,7 +280,15 @@ pub(super) fn run(args: &Args) -> ExitCode {
         {
             return usage();
         }
-        return group(args, path, solver, ms);
+        let mut report = json!({"solver":solver,"strict":args.flag("--strict"),"scope":"sequential receiver-file methods"});
+        let status = group(args, path, solver, ms, &mut report);
+        if args.flag("--json") {
+            report["status"] = json!(outcome(status));
+            println!("{report}");
+        } else if args.flag("--object") {
+            println!("Object result: {}", outcome(status));
+        }
+        return status;
     }
     let project = if path.ends_with(".qed") {
         if args.value("--model").is_some() {
@@ -298,28 +307,53 @@ pub(super) fn run(args: &Args) -> ExitCode {
         return usage();
     };
     let key = if args.flag("--init") { "@init" } else { key };
-    verify(args, &project, ty, key, solver, ms)
+    verify(args, &project, ty, key, solver, ms, &mut Value::Null)
 }
 
-fn verify(args: &Args, project: &Project, ty: &str, key: &str, solver: &str, ms: u32) -> ExitCode {
+macro_rules! line {
+    ($args:expr,$($arg:tt)*)=>{{
+        if !$args.flag("--json"){println!($($arg)*);}
+    }}
+}
+
+fn verify(
+    args: &Args,
+    project: &Project,
+    ty: &str,
+    key: &str,
+    solver: &str,
+    ms: u32,
+    report: &mut Value,
+) -> ExitCode {
+    *report = json!({"action":key,"assumptions":[],"violations":[]});
+    macro_rules! diagnostic {
+        ($($arg:tt)*)=>{{
+            let message=format!($($arg)*);
+            report["diagnostic"]=json!(message);
+            if !args.flag("--json"){eprintln!("{message}")}
+        }}
+    }
     let err = ExitCode::from(2);
     let plan = match plan(args, project, ty, key) {
         Ok(plan) => plan,
         Err(e) => {
-            eprintln!("UNSUPPORTED {ty} {key}: {e}");
+            diagnostic!("UNSUPPORTED {ty} {key}: {e}");
             return err;
         }
     };
     if let Some(dir) = args.value("--smt-out") {
         if let Err(e) = export(Path::new(dir), &plan) {
-            eprintln!("ERROR exporting to {dir}: {e}");
+            diagnostic!("ERROR exporting to {dir}: {e}");
             return err;
         }
     }
-    println!("{ty} {key} from compiler output, using {solver}");
+    line!(args, "{ty} {key} from compiler output, using {solver}");
+    report["assumptions"] = json!(plan.assumptions);
+    report["atomic"] = json!(plan.atomic);
+    report["checks"] = json!(plan.queries.len());
     let assumptions = || {
         for assumption in &plan.assumptions {
-            println!("  assumes {assumption}");
+            line!(args, "  assumes {assumption}");
         }
     };
     let grouped = args.value("--action") == Some("@all");
@@ -329,7 +363,7 @@ fn verify(args: &Args, project: &Project, ty: &str, key: &str, solver: &str, ms:
     let program = match super::solver::find(solver) {
         Ok(program) => program,
         Err(e) => {
-            eprintln!("ERROR {solver}: {e}");
+            diagnostic!("ERROR {solver}: {e}");
             return err;
         }
     };
@@ -337,7 +371,7 @@ fn verify(args: &Args, project: &Project, ty: &str, key: &str, solver: &str, ms:
         let (answer, details) = match solve(solver, &program, ms, &query.smt, &query.symbols) {
             Ok(x) => x,
             Err(e) => {
-                eprintln!("ERROR {solver}: {e}");
+                diagnostic!("ERROR {solver}: {e}");
                 return err;
             }
         };
@@ -350,19 +384,21 @@ fn verify(args: &Args, project: &Project, ty: &str, key: &str, solver: &str, ms:
             ("unsat", Meaning::Violation | Meaning::Unsupported(_)) => {}
             ("sat", Meaning::Witness) => {}
             ("unsat", Meaning::Witness) => {
-                eprintln!("UNSUPPORTED {ty} {key}: the model never allows this action");
+                diagnostic!("UNSUPPORTED {ty} {key}: the model never allows this action");
                 return err;
             }
             ("sat", Meaning::Unsupported(why)) => {
-                eprintln!("UNSUPPORTED {ty} {key}: {why}{place}");
+                diagnostic!("UNSUPPORTED {ty} {key}: {why}{place}");
                 return err;
             }
             ("sat", Meaning::Violation) if query.inexact => {
-                eprintln!("UNKNOWN {label}: depends on a value the proof does not track{place}");
+                diagnostic!("UNKNOWN {label}: depends on a value the proof does not track{place}");
                 return err;
             }
             ("sat", Meaning::Violation) => {
-                println!("COUNTEREXAMPLE {label} {details}{place}");
+                report["counterexample"] =
+                    json!({"query":label,"witness":details,"site":query.site});
+                line!(args, "COUNTEREXAMPLE {label} {details}{place}");
                 // get-value returns (symbol value) pairs, possibly across lines.
                 for pair in details.split(['(', ')']) {
                     let mut words = pair.split_whitespace();
@@ -370,33 +406,40 @@ fn verify(args: &Args, project: &Project, ty: &str, key: &str, solver: &str, ms:
                         if let Some((_, reason)) =
                             query.failures.iter().find(|(name, _)| name == flag)
                         {
-                            println!("  violated {reason}");
+                            report["violations"]
+                                .as_array_mut()
+                                .unwrap()
+                                .push(json!(reason));
+                            line!(args, "  violated {reason}");
                         }
                     }
                 }
                 return ExitCode::FAILURE;
             }
             ("unknown", _) => {
-                eprintln!("UNKNOWN {label} {details}{place}");
+                diagnostic!("UNKNOWN {label} {details}{place}");
                 return err;
             }
             _ => {
-                eprintln!("ERROR {solver}: {answer} {details}");
+                diagnostic!("ERROR {solver}: {answer} {details}");
                 return err;
             }
         }
     }
     if args.flag("--strict") && !plan.assumptions.is_empty() {
-        eprintln!("INCOMPLETE {ty} {key} depends on assumptions");
+        diagnostic!("INCOMPLETE {ty} {key} depends on assumptions");
         return err;
     }
-    println!("PROVED {ty} {key} ({} checks)", plan.queries.len());
+    line!(args, "PROVED {ty} {key} ({} checks)", plan.queries.len());
     match &plan.atomic {
         Some(why) => {
-            println!("  calls of this method cannot interleave: {why}");
-            println!("  other code that writes these fields is not checked");
+            line!(args, "  calls of this method cannot interleave: {why}");
+            line!(args, "  other code that writes these fields is not checked");
         }
-        None => println!("  one call at a time: concurrent calls may interleave"),
+        None => line!(
+            args,
+            "  one call at a time: concurrent calls may interleave"
+        ),
     }
     if !grouped {
         assumptions();
@@ -413,10 +456,21 @@ fn export(dir: &Path, plan: &Plan) -> std::io::Result<()> {
     Ok(())
 }
 
-fn group(args: &Args, path: &str, solver: &str, ms: u32) -> ExitCode {
+fn outcome(status: ExitCode) -> &'static str {
+    if status == ExitCode::SUCCESS {
+        "proved"
+    } else if status == ExitCode::FAILURE {
+        "counterexample"
+    } else {
+        "inconclusive"
+    }
+}
+
+fn group(args: &Args, path: &str, solver: &str, ms: u32, report: &mut Value) -> ExitCode {
     use qedo_checker::conform::native;
     let err = ExitCode::from(2);
     let Ok((text, m)) = super::model(path, None) else {
+        report["diagnostic"] = json!("model loading failed");
         return err;
     };
     let whole = super::attach::whole(path, &text);
@@ -439,12 +493,15 @@ fn group(args: &Args, path: &str, solver: &str, ms: u32) -> ExitCode {
     let (projects, ignored) = match load() {
         Ok(p) => p,
         Err(e) => {
+            report["diagnostic"] = json!(e);
             eprintln!("UNSUPPORTED @all: {e}");
             return err;
         }
     };
     let mut result = ExitCode::SUCCESS;
     let mut rows = vec![];
+    let mut methods = vec![];
+    let mut coverage = vec![];
     let mut bound = std::collections::BTreeSet::new();
     let mut proved = 0;
     let mut failed = 0;
@@ -457,7 +514,11 @@ fn group(args: &Args, path: &str, solver: &str, ms: u32) -> ExitCode {
             .method(key)
             .expect("direct project includes its action");
         bound.insert(method);
-        let status = verify(args, project, ty, key, solver, ms);
+        let mut row = Value::Null;
+        let status = verify(args, project, ty, key, solver, ms, &mut row);
+        row["method"] = json!(method);
+        row["status"] = json!(outcome(status));
+        methods.push(row);
         let outcome = if status == ExitCode::SUCCESS {
             proved += 1;
             "proved"
@@ -476,9 +537,16 @@ fn group(args: &Args, path: &str, solver: &str, ms: u32) -> ExitCode {
     let project = &projects[0].1;
     let ty = implementation(args, project).unwrap();
     let strict = args.flag("--strict");
-    let mut gap = !ignored.is_empty();
-    if strict {
-        let status = verify(args, project, ty, "@init", solver, ms);
+    let mut gap = !ignored.is_empty() || incomplete != 0;
+    let with_init = strict || args.flag("--object");
+    report["receiver"] = json!(ty);
+    report["methods"] = json!(methods);
+    report["ignored"] = json!(ignored);
+    if with_init {
+        let mut init = Value::Null;
+        let status = verify(args, project, ty, "@init", solver, ms, &mut init);
+        init["status"] = json!(outcome(status));
+        report["initialization"] = init;
         if status == ExitCode::FAILURE {
             result = status;
         }
@@ -486,13 +554,16 @@ fn group(args: &Args, path: &str, solver: &str, ms: u32) -> ExitCode {
             gap = true;
         }
     }
-    println!("Object proof for {ty}");
+    line!(args, "Object proof for {ty}");
     for row in rows {
-        println!("{row}");
+        line!(args, "{row}");
     }
-    println!("Bound actions: proved {proved}, counterexamples {failed}, inconclusive {incomplete}");
+    line!(
+        args,
+        "Bound actions: proved {proved}, counterexamples {failed}, inconclusive {incomplete}"
+    );
     for name in ignored {
-        println!("  ignored by model: {name}");
+        line!(args, "  ignored by model: {name}");
     }
     match project.declared_methods(ty) {
         Ok(names) => {
@@ -500,18 +571,25 @@ fn group(args: &Args, path: &str, solver: &str, ms: u32) -> ExitCode {
                 if !bound.contains(name) {
                     match unbound_writes(args, project, ty, name) {
                         Ok(fields) if fields.is_empty() => {
-                            println!("  read-only on mapped state: {ty}.{name}")
+                            coverage.push(json!({"method":name,"effect":"read-only"}));
+                            line!(args, "  read-only on mapped state: {ty}.{name}")
                         }
                         Ok(fields) => {
+                            coverage.push(json!({"method":name,"effect":"writer","fields":fields}));
                             gap = true;
-                            println!(
+                            line!(
+                                args,
                                 "  unbound writer: {ty}.{name} may write {}",
                                 fields.join(", ")
                             )
                         }
                         Err(why) => {
                             gap = true;
-                            println!("  unchecked method: {ty}.{name} (unknown effects: {why})")
+                            coverage.push(json!({"method":name,"effect":"unknown","reason":why}));
+                            line!(
+                                args,
+                                "  unchecked method: {ty}.{name} (unknown effects: {why})"
+                            )
                         }
                     }
                 }
@@ -519,17 +597,23 @@ fn group(args: &Args, path: &str, solver: &str, ms: u32) -> ExitCode {
         }
         Err(e) => {
             gap = true;
-            println!("  method inventory unavailable: {e}")
+            report["inventory_error"] = json!(e);
+            line!(args, "  method inventory unavailable: {e}")
         }
     }
-    if strict {
-        println!("  scope: sequential calls, receiver file only");
+    report["unbound"] = json!(coverage);
+    report["coverage_gap"] = json!(gap);
+    if with_init {
+        line!(args, "  scope: sequential calls, receiver file only");
         if gap && result == ExitCode::SUCCESS {
-            eprintln!("INCOMPLETE strict object coverage");
+            if !args.flag("--json") {
+                eprintln!("INCOMPLETE object coverage");
+            }
             return err;
         }
     } else {
-        println!(
+        line!(
+            args,
             "  unchecked: initialization, writers outside this file and concurrent interleavings"
         );
     }
