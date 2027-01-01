@@ -3,6 +3,8 @@
 Notable changes to Qedo, newest first. Versions follow [Semantic Versioning](https://semver.org); before 1.0, a minor version may change the language or the command line.
 
 ## Unreleased (0.0.1)
+Flow access reports now identify the receiver locks common to every conflicting field access.
+
 The flow library inventories shared reads and writes and identifies conflicting receiver calls.
 
 Use `qedo prove --object` to check initialization, methods and writer coverage together. Add `--json` for one machine-readable report.
