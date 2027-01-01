@@ -193,7 +193,13 @@ fn translator(ext: &str, source: &Path) -> Result<Option<Command>, String> {
 
 fn plan(args: &Args, project: &Project, ty: &str, key: &str) -> Result<Plan, String> {
     let json = match args.value("--flow") {
-        Some(path) => fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?,
+        Some(path) => {
+            let mut file = PathBuf::from(path);
+            if args.value("--action") == Some("@all") {
+                file.push(format!("{key}.json"));
+            }
+            fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?
+        }
         None => {
             let method = project.method(key)?;
             let source = project.path.canonicalize().map_err(|e| e.to_string())?;
@@ -204,6 +210,12 @@ fn plan(args: &Args, project: &Project, ty: &str, key: &str) -> Result<Plan, Str
         }
     };
     let program = Program::parse(&json)?;
+    if args.value("--action") == Some("@all") && args.value("--flow").is_some() {
+        let method = project.method(key)?;
+        if program.functions[&program.entry].name != method {
+            return Err(format!("expected flow entry for {method}"));
+        }
+    }
     let mut fields = project.aliases().clone();
     if fields.is_empty() {
         let names = project
@@ -243,6 +255,16 @@ pub(super) fn run(args: &Args) -> ExitCode {
         return usage();
     };
     let err = ExitCode::from(2);
+    if key == "@all" {
+        if args.flag("--init")
+            || ["--smt-out", "--model", "--impl"]
+                .iter()
+                .any(|k| args.value(k).is_some())
+        {
+            return usage();
+        }
+        return group(args, path, solver, ms);
+    }
     let project = if path.ends_with(".qed") {
         if args.value("--model").is_some() {
             return usage();
@@ -260,7 +282,12 @@ pub(super) fn run(args: &Args) -> ExitCode {
         return usage();
     };
     let key = if args.flag("--init") { "@init" } else { key };
-    let plan = match plan(args, &project, ty, key) {
+    verify(args, &project, ty, key, solver, ms)
+}
+
+fn verify(args: &Args, project: &Project, ty: &str, key: &str, solver: &str, ms: u32) -> ExitCode {
+    let err = ExitCode::from(2);
+    let plan = match plan(args, project, ty, key) {
         Ok(plan) => plan,
         Err(e) => {
             eprintln!("UNSUPPORTED {ty} {key}: {e}");
@@ -355,4 +382,47 @@ fn export(dir: &Path, plan: &Plan) -> std::io::Result<()> {
             .write_all(query.smt.as_bytes())?;
     }
     Ok(())
+}
+
+fn group(args: &Args, path: &str, solver: &str, ms: u32) -> ExitCode {
+    use qedo_checker::conform::native;
+    let err = ExitCode::from(2);
+    let Ok((text, m)) = super::model(path, None) else {
+        return err;
+    };
+    let whole = super::attach::whole(path, &text);
+    let load = || -> Result<_, String> {
+        let ast =
+            super::attach::annotated(&text, args)?.ok_or("group proofs need native annotations")?;
+        let bindings = native::bindings(Path::new(path), &ast, Some(&whole))?;
+        let mut projects = vec![];
+        let mut receivers = std::collections::BTreeSet::new();
+        for (key, target) in bindings.actions {
+            let project = native::direct_project(Path::new(path), &text, &ast, &whole, &m, &key)?;
+            receivers.insert((target.host, project.path.clone()));
+            projects.push((key, project));
+        }
+        if receivers.len() != 1 {
+            return Err("group proofs need one receiver".into());
+        }
+        Ok(projects)
+    };
+    let projects = match load() {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("UNSUPPORTED @all: {e}");
+            return err;
+        }
+    };
+    let mut result = ExitCode::SUCCESS;
+    for (key, project) in &projects {
+        let Some(ty) = implementation(args, project) else {
+            return usage();
+        };
+        let status = verify(args, project, ty, key, solver, ms);
+        if status != ExitCode::SUCCESS && result != ExitCode::FAILURE {
+            result = status;
+        }
+    }
+    result
 }

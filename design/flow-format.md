@@ -363,3 +363,17 @@ not relate uninitialized storage to the constructed object.
 
 This covers the supplied receiver initializer. It does not establish that
 all allocation sites call it or that a factory returns this receiver.
+
+## Checking all bound methods
+
+Run `qedo prove acc.qed --lower --action @all` with native annotations
+for a single receiver in one source file. Each bound action uses the same
+model, state bindings and invariants. Alternatively use `--flow flows`
+with one file per action, for example `flows/take.json`. Each supplied
+entry name must match its bound method. The caller is responsible for
+supplying faithful compiler output.
+
+A counterexample in any method gives exit code 1. Otherwise an unsupported
+or inconclusive check gives 2. Only a successful proof for every bound
+action gives 0. This does not cover ignored actions, unbound code,
+initialization or interleaving calls.
