@@ -1189,3 +1189,29 @@ check:
     let right = code.replace("on false", "on true");
     assert_eq!(prove(model, &names, &right), "proved");
 }
+
+#[test]
+fn mutation_inventory_tracks_helpers_and_rejects_unknown_effects() {
+    let inventory =
+        |code: &str| qedo_flow::mapped_writes(TAKE, &fields(&[("n", "count")]), &program(code));
+    let run = |body: &str| {
+        inventory(&format!("go(self:ref) other\n -\n call helper self\n return\nhelper(x:ref) other\n -\n {body}\n return"))
+    };
+    assert_eq!(
+        run("put i32 x count 9")
+            .unwrap()
+            .into_iter()
+            .collect::<Vec<_>>(),
+        ["count"]
+    );
+    assert!(run("put i32 x other 9").unwrap().is_empty());
+    assert!(run("a = get i32 x count").unwrap().is_empty());
+    assert!(run("assume trusted").is_err());
+    assert!(inventory("go(self:ref) other\n -\n unsupported opaque").is_err());
+    assert!(inventory("go(self:ref) other\n -\n unreachable").is_err());
+    assert!(
+        inventory("go(self:ref) other\n -\n a = new\n copy a self\n return")
+            .unwrap()
+            .contains("count")
+    );
+}

@@ -3,6 +3,8 @@
 Notable changes to Qedo, newest first. Versions follow [Semantic Versioning](https://semver.org); before 1.0, a minor version may change the language or the command line.
 
 ## Unreleased (0.0.1)
+Object reports now trace unbound methods through supported helpers and list possible writes to mapped fields.
+
 Compiler-output proofs can compare an integer return with a model definition evaluated after the action.
 
 Go proofs can lower straight-line receiver factories with `--lower --init`.

@@ -848,3 +848,25 @@ fn object_report_distinguishes_bindings_from_possible_writers() {
         assert!(text.contains(line), "{line}: {text}");
     }
 }
+
+#[test]
+fn unbound_methods_have_separate_effects() {
+    let dir = Dir::new("unbound");
+    let mut c = Command::new(env!("CARGO_BIN_EXE_qedo"));
+    c.current_dir(&dir.0)
+        .args(["prove", "acc.qed", "--action", "@all", "--flow", "flows"])
+        .env("PATH", path(&[]));
+    dir.write("flows/take.json", &right());
+    let file = "flows/unbound-Other.json";
+    dir.write(file, &right());
+    assert!(run(&mut c, 0).contains("expected flow entry for Other"));
+    dir.write(file, &right().replace("Take", "Other"));
+    assert!(run(&mut c, 0).contains("unbound writer: Acc.Other may write n"));
+    dir.write(
+        file,
+        &INIT
+            .replace("Init", "Other")
+            .replace(r#"field":"n"#, r#"field":"other"#),
+    );
+    assert!(run(&mut c, 0).contains("read-only on mapped state: Acc.Other"));
+}

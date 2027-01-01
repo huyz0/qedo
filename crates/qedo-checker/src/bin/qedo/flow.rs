@@ -209,11 +209,7 @@ fn plan(args: &Args, project: &Project, ty: &str, key: &str) -> Result<Plan, Str
             } else {
                 project.method(key)?
             };
-            let source = project.path.canonicalize().map_err(|e| e.to_string())?;
-            match translator(project.language(), &source)? {
-                Some(mut tool) => output(tool.arg(source).arg(ty).arg(method))?,
-                None => qedo_lower_rust::lower(&source, ty, method)?,
-            }
+            lower(project, ty, method)?
         }
     };
     let program = Program::parse(&json)?;
@@ -474,7 +470,18 @@ fn group(args: &Args, path: &str, solver: &str, ms: u32) -> ExitCode {
         Ok(names) => {
             for name in names {
                 if !bound.contains(name) {
-                    println!("  unchecked method: {ty}.{name} (possible writer)");
+                    match unbound_writes(args, project, ty, name) {
+                        Ok(fields) if fields.is_empty() => {
+                            println!("  read-only on mapped state: {ty}.{name}")
+                        }
+                        Ok(fields) => println!(
+                            "  unbound writer: {ty}.{name} may write {}",
+                            fields.join(", ")
+                        ),
+                        Err(why) => {
+                            println!("  unchecked method: {ty}.{name} (unknown effects: {why})")
+                        }
+                    }
                 }
             }
         }
@@ -482,4 +489,33 @@ fn group(args: &Args, path: &str, solver: &str, ms: u32) -> ExitCode {
     }
     println!("  unchecked: initialization, writers outside this file and concurrent interleavings");
     result
+}
+
+fn lower(project: &Project, ty: &str, method: &str) -> Result<String, String> {
+    let source = project.path.canonicalize().map_err(|e| e.to_string())?;
+    match translator(project.language(), &source)? {
+        Some(mut tool) => output(tool.arg(source).arg(ty).arg(method)),
+        None => qedo_lower_rust::lower(&source, ty, method),
+    }
+}
+
+fn unbound_writes(
+    args: &Args,
+    project: &Project,
+    ty: &str,
+    method: &str,
+) -> Result<Vec<String>, String> {
+    let json = match args.value("--flow") {
+        Some(dir) => {
+            let file = Path::new(dir).join(format!("unbound-{method}.json"));
+            fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?
+        }
+        None => lower(project, ty, method)?,
+    };
+    let program = Program::parse(&json)?;
+    if program.functions[&program.entry].name != method {
+        return Err(format!("expected flow entry for {method}"));
+    }
+    qedo_flow::mapped_writes(&project.model, project.aliases(), &program)
+        .map(|s| s.into_iter().collect())
 }

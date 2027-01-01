@@ -397,10 +397,17 @@ proved actions, counterexamples and inconclusive checks separately.
 Read the assumptions and solver witnesses above the summary for the
 conditions and field values that led to each result.
 
-The inventory lists ignored names and unbound methods declared in the
-receiver file. Treat each unchecked method as a possible writer, even if
-it may only read state. The list cannot rule out writes through aliases,
-other files or external code. Check receiver initialization separately
+The inventory lists ignored names and analyzes unbound methods declared
+in the receiver file. With `--lower`, Qedo translates each such method.
+With `--flow flows`, supply `flows/unbound-Other.json` for a method named
+`Other`. A missing file or mismatched entry leaves its effects unknown.
+
+The executor follows supported helper calls and whole-object copies.
+It lists mapped field paths written on any explored branch, even when
+the guard may be impossible. It reports read-only access only when
+there are no mapped writes, unsupported paths or outstanding execution
+assumptions. An unknown effect may hide a writer. The inventory cannot
+rule out writes through aliases, other files or external code. Check receiver initialization separately
 with `--init`. A successful group proof covers calls one at a time.
 
 ## Go collection fields
