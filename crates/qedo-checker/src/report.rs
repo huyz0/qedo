@@ -449,6 +449,14 @@ pub(crate) fn conclude(
             verdict: v,
         });
     }
+    for (pi, result) in results.iter().enumerate() {
+        if let (Some(scope), Verdict::Holds) = (m.conservation.get(&pi), &result.verdict) {
+            m.notes.push(format!(
+                "Proved conservation of \"{}\" for every {scope} before exploration (mathematical integers).",
+                result.name
+            ));
+        }
+    }
     m.notes.extend(vacuous.into_iter().chain(unreal));
     let mut fired_n = ex.fired.clone();
     if let Some(sym) = &m.symmetry {

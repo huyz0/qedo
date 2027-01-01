@@ -2,11 +2,12 @@ import { required } from "./guards.ts";
 import type { CheckResult, Model } from "./types.ts";
 import type { Files, Projection } from "./worker.ts";
 
-type Input = { source: string; files: Files };
+type Input = { source: string; files: Files; skipProof?: boolean };
 export type SweepRequest = Input & { slot: number; limit: number };
 type Reply =
   | { tasks: Uint8Array[] }
   | { slice: Uint8Array }
+  | { proving: true }
   | CheckResult
   | Projection
   | { width: number; estimates: string[] };
@@ -14,6 +15,7 @@ type Reply =
 // One pool per validation. Keep the owner of each graph so projection
 // requests use its local index, even after changing the selected size.
 export class CheckPool {
+  private proofTimer?: number;
   private workers: Worker[] = [];
   private owners = new WeakMap<Model, Worker>();
   width = 1;
@@ -37,6 +39,7 @@ export class CheckPool {
   }
 
   terminate() {
+    clearTimeout(this.proofTimer);
     for (const worker of this.workers) worker.terminate();
     this.workers = [];
   }
@@ -97,6 +100,16 @@ export class CheckPool {
             }
             return;
           }
+          // A synchronous solver call can outlast its own timeout. Restart
+          // without the optional proof, within the same validation deadline.
+          if ("proving" in data) {
+            this.proofTimer = window.setTimeout(() => {
+              this.terminate();
+              this.run({ ...input, skipProof: true }, limit);
+            }, 3000);
+            return;
+          }
+          clearTimeout(this.proofTimer);
           if ("query" in data) {
             this.receive(data);
             return;

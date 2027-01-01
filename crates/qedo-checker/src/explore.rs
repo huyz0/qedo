@@ -1790,11 +1790,12 @@ impl Builder {
         let results: Vec<Vec<Early>> = m
             .properties
             .iter()
-            .map(|p| {
+            .enumerate()
+            .map(|(pi, p)| {
                 p.instances
                     .iter()
                     .map(|inst| match &inst.check {
-                        Check::Conserved(e) if crate::conservation::proved(m, e) => {
+                        Check::Conserved(e) if crate::conservation::proved(m, e, pi) => {
                             Some((Verdict::Holds, String::new()))
                         }
                         _ => None,
@@ -2301,7 +2302,10 @@ impl Builder {
 
     fn finish(self, m: &Model, workers: usize) -> (Exploration, Vec<Vec<Early>>) {
         let mut notes = Vec::new();
-        for (p, row) in m.properties.iter().zip(&self.results) {
+        for (pi, (p, row)) in m.properties.iter().zip(&self.results).enumerate() {
+            if m.conservation.contains_key(&pi) {
+                continue;
+            }
             if let [Some((Verdict::Holds, _))] = row.as_slice() {
                 notes.push(format!(
                     "Proved conservation of \"{}\" before exploration.",

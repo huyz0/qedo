@@ -193,6 +193,7 @@ struct Order {
 pub struct Explorer {
     pending: Vec<Model>,
     search: Option<frontier::Search>,
+    family: Option<qedo_core::ast::Model>,
     solver: Option<(qedo_core::ast::Model, qedo_checker::engines::Engine)>,
     reports: Vec<Report>,
     graphs: Vec<Option<Graph>>,
@@ -292,6 +293,9 @@ impl Explorer {
         });
         match choice {
             Ok(Some(engine)) => self.solver = Some((parsed.model, engine)),
+            Ok(None) if qedo_checker::engines::has_family(&self.pending) => {
+                self.family = Some(parsed.model)
+            }
             Ok(None) => {}
             Err(why) => {
                 return Some(json::editor_errors(
@@ -307,11 +311,14 @@ impl Explorer {
         self.solver.is_some()
     }
 
+    pub fn can_prove_conservation(&self) -> bool {
+        self.family.is_some()
+    }
+
     /// The Studio worker supplies a synchronous SMT-LIB interpreter. It owns
     /// the timeout for the entire check, including solver initialization.
     #[cfg(target_arch = "wasm32")]
-    pub fn solve(&self, eval: &js_sys::Function) -> Result<String, JsValue> {
-        let (ast, engine) = self.solver.as_ref().ok_or("No solver requested")?;
+    pub fn solve(&mut self, eval: &js_sys::Function) -> Result<Option<String>, JsValue> {
         let program = self.checked.as_ref().ok_or("No model")?;
         let mut ask = |scripts: &[String], _: std::time::Duration| {
             scripts
@@ -326,6 +333,16 @@ impl Explorer {
                 })
                 .collect()
         };
+        if let Some(family) = self.family.take() {
+            qedo_checker::engines::conservation(
+                &program.source,
+                &family,
+                &mut self.pending,
+                &mut ask,
+            );
+            return Ok(None);
+        }
+        let (ast, engine) = self.solver.as_ref().ok_or("No solver requested")?;
         let (_, doc) = qedo_checker::engines::solve(
             &program.source,
             ast,
@@ -334,7 +351,7 @@ impl Explorer {
             std::time::Duration::from_secs(12),
             &mut ask,
         )?;
-        Ok(doc)
+        Ok(Some(doc))
     }
 
     /// Whole-run rules share the sweep's effort budget for determining which
@@ -743,6 +760,23 @@ expect "small": always n < 270"#;
             leader.outgoing(0, 200, 0, None),
             helper.outgoing(0, 200, 0, None)
         );
+    }
+
+    #[test]
+    fn optional_proof_only_for_swept_conservation() {
+        let mut session = Explorer::new();
+        let src = "const N = 1\nvar x: 0..N = 0\nexpect \"sum\": conserved x\n";
+        for (s, expected) in [
+            (src.to_owned(), false),
+            (format!("{src}check:\n    N in 1..2\n"), true),
+            (
+                format!("{src}check:\n    N in 1..2\n    engine induct\n"),
+                false,
+            ),
+        ] {
+            assert_eq!(session.prepare(&s), None);
+            assert_eq!(session.can_prove_conservation(), expected);
+        }
     }
 
     #[test]

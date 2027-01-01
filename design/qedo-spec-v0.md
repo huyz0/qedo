@@ -7,7 +7,7 @@
 
 > **What is built.** This document describes the v1.0 target. These parts do not exist yet:
 >
-> - **Checker:** interchanging copies with per-copy fairness (§8.3), automatic proofs for `conserved` beyond simple transfers (§4), and estimates such as "violated in 0.3% of runs".
+> - **Checker:** interchanging copies with per-copy fairness (§8.3) and estimates such as "violated in 0.3% of runs".
 > - **Explanations in results:** a drawing of the wait-for cycle of a deadlock (a line below the run names it).
 > - **Commands:** `fmt`, `repl`, `graph` and export to ITF. What was planned as `sim` is `qedo check --simulate`, and `qedo check` runs the scenarios that `test` was for.
 > - **Editors and Studio:** editing single-line branch bodies separately, estimates including process positions and temporary bindings, stale reads through intermediate local bindings, write provenance for indistinguishable choices (Studio links unambiguous writes to their source lines), and hover, rename and formatting in the language server. Studio has its own rename.
@@ -358,7 +358,7 @@ expect "forks are never lost": conserved (count f in 1..N: holder[f] == none) + 
 
 `conserved e` means no step changes the value of `e` (here: free forks plus forks held always equals N, using the model from §7.2). The checker first tries to prove it step by step with symbolic reasoning (valid for every size), then falls back to exhaustive checking.
 
-Today the checker tries this for sums of distinct shared integer variables with finite ranges. It checks the arithmetic of each straight-line action for arbitrary parameter values, separately for each compiled sweep setting. It keeps exploring for deadlocks, runtime errors and other rules. For a single proof across sizes or more general expressions, use [`qedo induct`](induction.md).
+For a sweep, the CLI and Studio first try induction on the original model with the swept constants left symbolic. Each proof covers every admissible size under the model assumptions, including sizes outside the sweep. The attempt uses only conservation rules and has a short time budget. On unsupported models, solver failure or an inconclusive result, the checker still checks each configured size. It can prove simple balanced transfers locally. It keeps exploring for deadlocks, runtime errors and other rules. Induction uses mathematical integers, so the checker keeps concrete evaluations where arithmetic may be undefined.
 
 ---
 

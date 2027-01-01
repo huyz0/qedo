@@ -211,7 +211,35 @@ fn check_model(
     model: &qedo_core::ast::Model,
     opts: &explore::Options,
 ) -> Result<Vec<Report>, Vec<Diagnostic>> {
-    let mut models = compile::compile(src, model)?;
+    let models = compile::compile(src, model)?;
+    check_compiled(src, model, opts, models)
+}
+
+/// Supply a solver for an optional proof without making the default library
+/// checker start processes or do network I/O.
+#[cfg(not(target_family = "wasm"))]
+pub fn check_with_solver(
+    src: &str,
+    opts: &explore::Options,
+    ask: qedo_induct::Ask,
+) -> Result<Vec<Report>, Vec<Diagnostic>> {
+    let parsed = qedo_core::refine::parse(src, opts.load.as_deref().map(|load| load as _));
+    if parsed.has_errors() {
+        return Err(parsed.diagnostics);
+    }
+    let mut models = compile::compile(src, &parsed.model)?;
+    if engines::has_family(&models) {
+        engines::conservation(src, &parsed.model, &mut models, ask);
+    }
+    check_compiled(src, &parsed.model, opts, models)
+}
+
+fn check_compiled(
+    src: &str,
+    model: &qedo_core::ast::Model,
+    opts: &explore::Options,
+    mut models: Vec<ir::Model>,
+) -> Result<Vec<Report>, Vec<Diagnostic>> {
     if opts.made {
         for m in &mut models {
             std::sync::Arc::make_mut(&mut m.sources).made = true;

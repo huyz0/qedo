@@ -12,22 +12,21 @@ export async function solve(session: Explorer) {
   const z3 = await init({
     wasmBinary: await new Response(stream).arrayBuffer(),
   });
-  return readCheck(
-    session.solve((script: string) => {
-      const input = new TextEncoder().encode(script + "\0");
-      const config = z3._Z3_mk_config();
-      const context = z3._Z3_mk_context(config);
-      z3._Z3_del_config(config);
-      // An unsatisfiable query may still ask for model values.
-      z3._set_noop_error_handler(context);
-      const pointer = z3._malloc(input.length);
-      try {
-        z3.HEAPU8.set(input, pointer);
-        return z3.UTF8ToString(z3._Z3_eval_smtlib2_string(context, pointer));
-      } finally {
-        z3._free(pointer);
-        z3._Z3_del_context(context);
-      }
-    }),
-  );
+  const doc = session.solve((script: string) => {
+    const input = new TextEncoder().encode(script + "\0");
+    const config = z3._Z3_mk_config();
+    const context = z3._Z3_mk_context(config);
+    z3._Z3_del_config(config);
+    // An unsatisfiable query may still ask for model values.
+    z3._set_noop_error_handler(context);
+    const pointer = z3._malloc(input.length);
+    try {
+      z3.HEAPU8.set(input, pointer);
+      return z3.UTF8ToString(z3._Z3_eval_smtlib2_string(context, pointer));
+    } finally {
+      z3._free(pointer);
+      z3._Z3_del_context(context);
+    }
+  });
+  return doc === undefined ? undefined : readCheck(doc);
 }

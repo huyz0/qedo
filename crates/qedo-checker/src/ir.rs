@@ -826,6 +826,8 @@ pub struct Model {
     pub has_processes: bool,
     pub monitors: Vec<Monitor>,
     pub properties: Vec<Property>,
+    /// Property indices proved over the symbolic sweep before exploration.
+    pub(crate) conservation: HashMap<usize, String>,
     /// Display predicates evaluated only when serializing a reachable state.
     pub state_colours: Vec<(E, String)>,
     /// `show name = value` lines, evaluated for each written state.
