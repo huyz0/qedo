@@ -277,18 +277,6 @@ impl Spec {
 }
 
 impl Scope<'_> {
-    pub(super) fn entry(&mut self, root: &str, index: &Expr) -> Result<String, String> {
-        let keys = self
-            .spec
-            .maps
-            .get(root)
-            .ok_or("the action assigns to part of a variable")?;
-        let (_, key) = self.term(index)?;
-        if !keys.contains(&key) {
-            return Err("map write needs a known in-range key".into());
-        }
-        Ok(key)
-    }
     pub(super) fn removal(&mut self, root: &str, value: &Expr) -> Result<String, String> {
         let err = "partial state maps support only removal with without";
         let E::Call { callee, args } = &value.kind else {
@@ -302,7 +290,7 @@ impl Scope<'_> {
         {
             return Err(err.into());
         }
-        self.entry(root, &key.value)
+        self.int(&key.value)
     }
 }
 
@@ -341,10 +329,68 @@ impl Scope<'_> {
             E::Name(n) if n.name == "without" => false,
             _ => return Err(err.into()),
         };
-        let (_, key) = self.term(&item.value)?;
-        if !self.spec.sets[root].contains(&key) {
-            return Err("set update needs a known in-range element".into());
+        Ok((self.int(&item.value)?, flag.to_string()))
+    }
+
+    // Direct total-map reads on assignment. The fallback is unreachable
+    // after the separate key obligation has been discharged.
+    pub(super) fn assigned(
+        &mut self,
+        value: &Expr,
+        when: &str,
+        step: &mut Step,
+    ) -> Result<Scalar, String> {
+        if let E::Index { base, index } = &value.kind {
+            if let E::Name(n) = &base.kind {
+                if let Some(keys) = self.spec.maps.get(&n.name) {
+                    if !self.spec.partial.contains(&n.name)
+                        && !self.locals.iter().any(|(name, _)| name == &n.name)
+                    {
+                        let key = self.int(index)?;
+                        let map = self.require_map(base)?;
+                        let fallback = map.entries[&keys[0]].clone();
+                        step.check_key(when, &n.name, keys, &key);
+                        return map.lookup((Kind::Int, key), Some(fallback));
+                    }
+                }
+            }
         }
-        Ok((format!("{root}.s{key}"), flag.to_string()))
+        self.term(value)
+    }
+}
+
+impl Step {
+    pub(super) fn check_key(&mut self, when: &str, root: &str, keys: &[String], key: &str) {
+        if keys.contains(&key.to_owned()) {
+            return;
+        }
+        let valid = Domain::Set(keys.to_vec()).contains(key);
+        self.reasons.push(format!("key in range for {root}"));
+        self.valid.push(format!("(=> {when} {valid})"));
+    }
+}
+
+pub(super) fn update(
+    state: &mut Terms,
+    root: &str,
+    prefix: &str,
+    keys: &[String],
+    key: &str,
+    value: &str,
+) {
+    for k in keys {
+        let slot = format!("{root}.{prefix}{k}");
+        let next = select(keys, key, k, value, &state[&slot]);
+        state.insert(slot, next);
+    }
+}
+
+pub(super) fn select(keys: &[String], key: &str, k: &str, value: &str, old: &str) -> String {
+    if key == k {
+        value.into()
+    } else if keys.contains(&key.to_owned()) {
+        old.into()
+    } else {
+        format!("(ite (= {key} {k}) {value} {old})")
     }
 }

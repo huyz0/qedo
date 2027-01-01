@@ -271,18 +271,21 @@ action-local map. The prover rejects an unguarded lookup that could
 miss. A total state map with a literal integer range of 1 to 32 keys
 and scalar values can bind to a nested record. For example, binding
 `m: map 1..2 to int` to `data` checks `data.k1` and `data.k2` independently.
-Known in-range entry writes update just that field. An initially empty
+Entry writes update just that field. An initially empty
 `partial map 1..2 to int` also uses Boolean fields `data.p1` and `data.p2`.
 Writing `m[1] = x` sets `data.k1` and marks `data.p1` true. Removing with
 `m = without(m, 1)` clears the flag and preserves the backing value.
-Reads require a membership guard. Native dictionary layouts and symbolic
-write keys remain unsupported.
+Partial reads require a membership guard. Native dictionary layouts
+remain unsupported. A direct assignment such as `out = m[i]` for a total
+map, an entry write or a removal can use a symbolic integer key. The
+solver checks its range on each enabled path. Use a membership guard
+for a symbolic read inside a larger expression.
 
 Bind a state set such as `seen: set of 1..2 = {1}` to a record with
 Boolean fields `s1` and `s2`. Use a literal integer range of 1 to 32
 elements and a literal initial set. The proof checks membership and
 cardinality. Assign `seen = with(seen, 2)` or `seen = without(seen, 1)`
-to change a known element. Other membership flags must stay unchanged.
+to change an element. Symbolic elements need the same range proof. Other membership flags must stay unchanged.
 
 A model action can loop over a literal integer range or a set of literal
 integers or truth values. Each value runs once, in ascending order. For
