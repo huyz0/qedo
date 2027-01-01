@@ -1165,6 +1165,13 @@ fn json_dispatch_preserves_the_kind_of_evidence() {
         assert_eq!(out.status.code(), Some(code), "{out:?}");
         serde_json::from_slice::<serde_json::Value>(&out.stdout).unwrap()
     };
+    let witness = check(
+        "symbolic",
+        "possible n == 1",
+        0,
+        &["--no-symmetry", "--workers", "1"],
+    );
+    assert_eq!(witness["models"].as_array().unwrap().len(), 2);
     let proof = check("induct", "always n <= N", 0, &[]);
     assert_eq!(proof["solver"]["swept"][0], "N");
     assert_eq!(proof["solver"]["status"], "proved");
@@ -1212,5 +1219,16 @@ fn json_dispatch_preserves_the_kind_of_evidence() {
     let out = qedo(&["check", "--json", file]);
     assert_eq!(out.status.code(), Some(2));
     assert!(String::from_utf8(out.stdout).unwrap().contains("No rules"));
+    std::fs::write(&path, "const N = 4\nassume N >= 4\nvar n: 0..9 = 0\naction Go:\n    when n < 9\n    n += 1\nexpect \"r\": always n < 5\ncheck:\n    N in 4..5\n    engine induct\n    deadlock off\n").unwrap();
+    let out = qedo(&["check", "--json", file]);
+    let doc: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(
+        doc["solver"]["results"][0]["verdict"], "not proved",
+        "{doc}"
+    );
+    assert!(doc["solver"]["results"][0]["detail"]
+        .as_str()
+        .unwrap()
+        .contains("N = 4"));
     std::fs::remove_file(path).unwrap();
 }

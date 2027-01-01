@@ -110,6 +110,16 @@ fn dispatch(
     let Some(symbolic) = engines::requested(&parsed.model).map_err(reject)? else {
         return Ok(None);
     };
+    let parsed = qedo_core::refine::parse(src, Some(&loader(path)));
+    if parsed.has_errors() {
+        return Err(parsed.diagnostics);
+    }
+    let models = qedo_checker::compile::compile(src, &parsed.model)?;
+    let depth = args.value("--max-depth").and_then(|n| n.parse().ok());
+    let Some(engine) = engines::select(&parsed.model, &models, symbolic, depth).map_err(reject)?
+    else {
+        return Ok(None);
+    };
     if args.flag("--progress") || args.flag("--no-symmetry") || args.flag("--skip-orders") {
         return Err(reject("proof engines do not support exploration flags"));
     }
@@ -126,16 +136,6 @@ fn dispatch(
             }
         }
     }
-    let parsed = qedo_core::refine::parse(src, Some(&loader(path)));
-    if parsed.has_errors() {
-        return Err(parsed.diagnostics);
-    }
-    let models = qedo_checker::compile::compile(src, &parsed.model)?;
-    let depth = args.value("--max-depth").and_then(|n| n.parse().ok());
-    let Some(engine) = engines::select(&parsed.model, &models, symbolic, depth).map_err(reject)?
-    else {
-        return Ok(None);
-    };
     if args.flag("--json") {
         let z3 = Z3 {
             program: super::solver::find("z3").map_err(|e| reject(&e))?,
