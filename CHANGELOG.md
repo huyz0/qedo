@@ -24,6 +24,8 @@ The checker and Studio can prove `conserved` sums for simple transfers before ex
 
 Studio replay links assignments and queue updates to the step and line that wrote them, even when the value stayed the same.
 
+Studio’s action table edits actor processes, actions, state handlers and nested branches at their original indentation.
+
 Studio estimates assignments to variables and queues from compiled types for each sweep size.
 
 Studio flags changed global inputs to actor assignments across replay steps, including computed expressions and indexed reads.
