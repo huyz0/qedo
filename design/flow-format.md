@@ -493,3 +493,11 @@ with itself to include overlapping calls of the same method.
 An infeasible branch can add a potential conflict. Unsupported effects,
 unresolved assumptions and missing terminal paths prevent an independence
 claim. This inventory covers only mapped fields of the same receiver.
+
+### Locksets
+
+`Accesses::protection` intersects the receiver locks held at every
+access to a conflicting field in both calls. It includes nested locks,
+cached reads and struct copies. An empty intersection means protection
+could not be established. A common lock protects individual accesses.
+Releasing it between a read and a write can still allow interference.

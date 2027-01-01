@@ -6,6 +6,7 @@ use super::*;
 pub struct Accesses {
     pub reads: BTreeSet<String>,
     pub writes: BTreeSet<String>,
+    pub locksets: BTreeMap<String, BTreeSet<String>>,
 }
 
 impl Accesses {
@@ -44,5 +45,23 @@ pub fn accesses(
     Ok(Accesses {
         reads: run.reads,
         writes: run.writes,
+        locksets: run.locksets,
     })
+}
+
+impl Accesses {
+    /// Each conflicting field needs at least one common receiver lock.
+    /// An empty set means protection has not been established.
+    pub fn protection(&self, other: &Self) -> BTreeMap<String, BTreeSet<String>> {
+        self.conflicts(other)
+            .into_iter()
+            .map(|field| {
+                let held = self.locksets[&field]
+                    .intersection(&other.locksets[&field])
+                    .cloned()
+                    .collect();
+                (field, held)
+            })
+            .collect()
+    }
 }

@@ -82,6 +82,8 @@ pub struct Run {
     pub writes: BTreeSet<String>,
     /// Reads include cached loads and sources of whole-struct copies.
     pub reads: BTreeSet<String>,
+    /// Intersection across all reads and writes of each field.
+    pub locksets: BTreeMap<String, BTreeSet<String>>,
     /// Declared inputs: whole numbers with their type, or booleans.
     pub symbols: BTreeMap<String, Option<Width>>,
     /// Host types of the model variables the code accessed.
@@ -122,6 +124,15 @@ struct State<'a> {
     sections: usize,
     /// Lock and critical section of each access to the model's state.
     accesses: BTreeSet<Option<(String, usize)>>,
+}
+
+impl Run {
+    fn protection(&mut self, path: &str, held: &[String]) {
+        self.locksets
+            .entry(path.into())
+            .and_modify(|common| common.retain(|lock| held.contains(lock)))
+            .or_insert_with(|| held.iter().cloned().collect());
+    }
 }
 
 impl State<'_> {
@@ -431,6 +442,7 @@ impl<'a> Machine<'a> {
             (Type::Bool, Kind::Bool) => {}
             _ => return Err(format!("the type of {path} does not match the model")),
         }
+        self.run.protection(path, &state.held);
         state.touched();
         Ok(())
     }
@@ -586,6 +598,7 @@ impl<'a> Machine<'a> {
                     for (p, (name, kind)) in self.bound {
                         if let Some(rest) = below(&start, p) {
                             state.touched();
+                            self.run.protection(p, &state.held);
                             self.run.reads.insert(p.clone());
                             let term = format!("pre_{name}");
                             let value = match kind {
@@ -617,6 +630,7 @@ impl<'a> Machine<'a> {
                     continue;
                 }
                 state.touched();
+                self.run.protection(p, &state.held);
                 self.run.writes.insert(p.clone());
                 state.write = Some(site.clone());
                 let value = match (values.remove(p), kind) {

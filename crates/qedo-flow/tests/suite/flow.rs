@@ -1250,3 +1250,37 @@ fn conflicts_follow_receiver_aliases_and_helper_calls() {
     assert!(analyze("put i32 self box.count 2\n unsupported unknown").is_err());
     assert!(analyze("x = unknown ref\n v = get i32 x count\n return").is_err());
 }
+
+fn access(body: &str) -> qedo_flow::concurrency::Accesses {
+    qedo_flow::concurrency::accesses(
+        TAKE,
+        &fields(&[("n", "n")]),
+        &program(&format!(
+            "go(self:ref) other\n -\n m = at self mu\n {body}\n return"
+        )),
+    )
+    .unwrap()
+}
+
+#[test]
+fn protection_requires_a_common_lock_on_every_access() {
+    let nested = access("lock self\n lock m\n put i32 self n 7\n unlock m\n unlock self");
+    let read = access("lock m\n a = get i32 self n\n unlock m");
+    let held = nested.protection(&read);
+    assert_eq!(
+        held["n"],
+        std::collections::BTreeSet::from(["the lock mu".to_string()])
+    );
+    assert_eq!(nested.protection(&nested)["n"].len(), 2);
+    assert!(read.protection(&read).is_empty());
+    let split = access(
+        "lock m\n a = get i32 self n\n unlock m\n lock self\n put i32 self n 2\n unlock self",
+    );
+    assert!(split.protection(&nested)["n"].is_empty());
+    let branch=access("c = either\n branch c 1 2\n -\n lock m\n put i32 self n 2\n unlock m\n return\n -\n put i32 self n 3");
+    assert!(branch.protection(&read)["n"].is_empty());
+    let copy = access("x = new\n lock m\n copy self x\n copy x self\n unlock m");
+    assert_eq!(copy.protection(&copy), held);
+    let cached = access("lock m\n a = get i32 self n\n unlock m\n b = get i32 self n");
+    assert!(cached.protection(&nested)["n"].is_empty());
+}
