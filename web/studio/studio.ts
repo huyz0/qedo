@@ -126,6 +126,7 @@ import { installSplitters } from "./splitters.ts";
 import { displayProblems, fixControl } from "./problem-ui.ts";
 import { createOutline } from "./outline.ts";
 import { installLibrary } from "./library.ts";
+import { classroom } from "./exercises.ts";
 import { lessons } from "./lessons.ts";
 import { createBuilder } from "./builder.ts";
 import { createEditor } from "./editor.ts";
@@ -1156,6 +1157,7 @@ const debug = createDebugger({
   },
 });
 function invalidate() {
+  practice.update(current);
   debug.sync(null);
   checkedFiles = {};
   large = null;
@@ -1196,6 +1198,7 @@ function finish(label: string, kind: string) {
     ) + esc(label);
 }
 function errors(items: T.Diagnostic[]) {
+  practice.update(current, undefined, items[0]?.message);
   finish("Check failed", "bad");
   $("canvas").innerHTML =
     "<small>Resolve diagnostics to view the graph.</small>";
@@ -1560,6 +1563,7 @@ function assignmentLabel(count: string) {
   );
 }
 function showModel(m: T.Model, resume?: Resume) {
+  practice.update(current, m.check);
   model = m;
   const first = m.view.find((h) => h.widget[0] === "group");
   const groups = groupKeys(m);
@@ -2382,6 +2386,26 @@ $("inspect").onclick = () => {
   inspecting = true;
   render();
 };
+const practice = classroom(
+  { $, esc, modal, dialog, toast },
+  (name, source) => {
+    const draft = spec(uniqueName(name), source);
+    files.push(draft);
+    return draft;
+  },
+  (draft) => {
+    open(draft);
+    $("graph").click();
+  },
+  (source) => {
+    editor.apply(source);
+    validate();
+  },
+  (line) => {
+    editor.revealLine(line);
+  },
+  (draft) => files.includes(draft),
+);
 activate(current);
 building(true);
 
@@ -2476,7 +2500,10 @@ function openLinked(name: string, source: string, origin?: Origin) {
 function openLinkedModel() {
   const link = new URLSearchParams(location.hash.slice(1));
   // A newer link wins over a repository that is still loading.
-  if (dialog.open && ["source", "example", "repo"].some((k) => link.has(k)))
+  if (
+    dialog.open &&
+    ["source", "example", "repo", "exercise"].some((k) => link.has(k))
+  )
     dialog.close();
   const source = link.get("source")?.replace(/\r\n?/g, "\n").trimEnd();
   if (source) {
@@ -2486,6 +2513,11 @@ function openLinkedModel() {
   }
   if (link.has("repo")) {
     openRepoLink(link);
+    return;
+  }
+  const task = link.get("exercise");
+  if (task) {
+    practice.link(task);
     return;
   }
   const name = link.get("example");

@@ -958,7 +958,7 @@ Review goals: a generic core built from familiar concepts, and semantics precise
 | **v0.2 Concurrency** | processes, LTL + fairness, `last step is`, `progress`, lassos, symmetry, simulation (strategies, seeds), sequence diagram, provenance, explore mode, vacuity warnings | §7.2 including liveness; ~1M states/min in the browser |
 | **v0.3 Distributed** | channels (broadcast, defer/ignore), faults, pools and `spawn`, timers, event patterns, monitors, scenarios, coverage, POR, `conserved`, exploration controls | §7.3; pattern monitors tested |
 | **v0.4 Pro** | modules, refinement, symbolic + induction (native), configuration search, TLA+ export cross-checked against TLC, LSP, REPL, graph export | a 20-model corpus agrees with TLC |
-| **v0.5 Classroom** | block editor, action table, guided exercises, share links, multicore, disk spill | new users finish five exercises unaided in a usability session |
+| **v0.5 Classroom** | block editor, action table, [five guided exercises](../web/studio/README.md#guided-exercises), share links, multicore, disk spill | new users finish five exercises unaided in a usability session |
 | **v1.0** | stable syntax, docs and tutorial (trace checking and test generation arrived early, §8.5) | |
 
 ## 15. Open questions
