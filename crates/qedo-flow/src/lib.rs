@@ -6,6 +6,7 @@
 //! action from the model ([`spec`]) and writes SMT queries that search for a
 //! difference between the two.
 
+pub mod concurrency;
 pub mod exec;
 pub mod program;
 pub mod spec;

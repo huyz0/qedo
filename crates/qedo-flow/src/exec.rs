@@ -80,6 +80,8 @@ pub struct Run {
     pub paths: Vec<Path>,
     /// Potential mapped writes including those made by callees and copies.
     pub writes: BTreeSet<String>,
+    /// Reads include cached loads and sources of whole-struct copies.
+    pub reads: BTreeSet<String>,
     /// Declared inputs: whole numbers with their type, or booleans.
     pub symbols: BTreeMap<String, Option<Width>>,
     /// Host types of the model variables the code accessed.
@@ -454,6 +456,9 @@ impl<'a> Machine<'a> {
         }
         if object == 0 {
             self.touch(state, &path, ty)?;
+            if self.bound.contains_key(&path) {
+                self.run.reads.insert(path.clone());
+            }
         }
         if let Some(value) = state.memory.get(&(object, path.clone())) {
             return Ok(Some(value.clone()));
@@ -581,6 +586,7 @@ impl<'a> Machine<'a> {
                     for (p, (name, kind)) in self.bound {
                         if let Some(rest) = below(&start, p) {
                             state.touched();
+                            self.run.reads.insert(p.clone());
                             let term = format!("pre_{name}");
                             let value = match kind {
                                 Kind::Int => Val::Int(term),

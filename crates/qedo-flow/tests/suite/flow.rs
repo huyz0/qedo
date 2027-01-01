@@ -1223,3 +1223,30 @@ fn initialization_checks_receiver_fields_without_a_return_contract() {
     assert!(p.assumptions.is_empty());
     assert_eq!(verdict(&p), "proved");
 }
+
+#[test]
+fn conflicts_follow_receiver_aliases_and_helper_calls() {
+    let analyze = |body: &str| {
+        qedo_flow::concurrency::accesses(
+            TAKE,
+            &fields(&[("n", "box.count")]),
+            &program(&format!("go(self:ref) other\n -\n {body}")),
+        )
+    };
+    let read=analyze("b = at self box\n call read b\n return\nread(x:ref) other\n -\n r = get i32 x count\n return").unwrap();
+    let write = analyze("put i32 self box.count 1\n return").unwrap();
+    let other = analyze("put i32 self other 2\n return").unwrap();
+    let copy = analyze("x = new\n copy self x\n return").unwrap();
+    let expected = std::collections::BTreeSet::from(["box.count".to_string()]);
+    assert_eq!(read.reads, expected);
+    assert_eq!(copy.reads, expected);
+    assert_eq!(write.writes, expected);
+    assert!(read.conflicts(&read).is_empty());
+    assert!(other.conflicts(&write).is_empty());
+    assert_eq!(read.conflicts(&write), expected);
+    assert_eq!(write.conflicts(&read), expected);
+    assert_eq!(write.conflicts(&write), expected);
+    assert!(analyze("unreachable").is_err());
+    assert!(analyze("put i32 self box.count 2\n unsupported unknown").is_err());
+    assert!(analyze("x = unknown ref\n v = get i32 x count\n return").is_err());
+}
