@@ -80,33 +80,7 @@ pub fn plan(
     program: &Program,
 ) -> Result<Plan, String> {
     let spec = Spec::read(model, action)?;
-    let mut bound = BTreeMap::new();
-    for var in &spec.vars {
-        let (root, suffix) = var.name.split_once('.').unwrap_or((&var.name, ""));
-        let path = fields
-            .get(root)
-            .ok_or_else(|| format!("unmapped state {}", var.name))?;
-        let nested;
-        let path = if suffix.is_empty() {
-            path
-        } else {
-            nested = format!("{path}.{suffix}");
-            &nested
-        };
-        if let Some(known) = &program.fields {
-            // The list can name a struct, or the fields inside it.
-            let listed = |f: &String| f == path || path.starts_with(&format!("{f}."));
-            if !known.iter().any(listed) {
-                return Err(format!("the type has no field {path}"));
-            }
-        }
-        if bound
-            .insert(path.clone(), (var.name.clone(), var.kind))
-            .is_some()
-        {
-            return Err(format!("two variables use the field {path}"));
-        }
-    }
+    let bound = bindings(&spec, fields, program)?;
     let run = exec::run(program, &bound)?;
     let entry = &program.functions[&program.entry];
     let mut assumptions = run.assumptions.clone();
@@ -419,4 +393,66 @@ fn post(spec: &Spec, path: &Path, pre: &BTreeMap<String, String>) -> BTreeMap<St
             (v.name.clone(), value.clone())
         })
         .collect()
+}
+
+fn bindings(
+    spec: &Spec,
+    fields: &BTreeMap<String, String>,
+    program: &Program,
+) -> Result<BTreeMap<String, (String, Kind)>, String> {
+    let mut bound = BTreeMap::new();
+    for var in &spec.vars {
+        let (root, suffix) = var.name.split_once('.').unwrap_or((&var.name, ""));
+        let path = fields
+            .get(root)
+            .ok_or_else(|| format!("unmapped state {}", var.name))?;
+        let nested;
+        let path = if suffix.is_empty() {
+            path
+        } else {
+            nested = format!("{path}.{suffix}");
+            &nested
+        };
+        if let Some(known) = &program.fields {
+            // The list can name a struct, or the fields inside it.
+            let listed = |f: &String| f == path || path.starts_with(&format!("{f}."));
+            if !known.iter().any(listed) {
+                return Err(format!("the type has no field {path}"));
+            }
+        }
+        if bound
+            .insert(path.clone(), (var.name.clone(), var.kind))
+            .is_some()
+        {
+            return Err(format!("two variables use the field {path}"));
+        }
+    }
+
+    Ok(bound)
+}
+
+/// A conservative inventory, including paths whose guards may be infeasible.
+/// Only classify a method as read-only when every path has known effects.
+pub fn mapped_writes(
+    model: &str,
+    fields: &BTreeMap<String, String>,
+    program: &Program,
+) -> Result<BTreeSet<String>, String> {
+    let spec = Spec::read(model, "@init")?;
+    let bound = bindings(&spec, fields, program)?;
+    let run = exec::run(program, &bound)?;
+    if run.writes.is_empty() {
+        if run.paths.is_empty() {
+            return Err("no completed path".into());
+        }
+        if let Some(why) = run.assumptions.first() {
+            return Err(format!("depends on assumption: {why}"));
+        }
+        for path in run.paths {
+            if let Outcome::Unsupported(why) = path.outcome {
+                return Err(why);
+            }
+        }
+    }
+    Ok(run.writes)
 }

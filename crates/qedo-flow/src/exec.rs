@@ -78,6 +78,8 @@ pub struct Path {
 #[derive(Debug, Default)]
 pub struct Run {
     pub paths: Vec<Path>,
+    /// Potential mapped writes including those made by callees and copies.
+    pub writes: BTreeSet<String>,
     /// Declared inputs: whole numbers with their type, or booleans.
     pub symbols: BTreeMap<String, Option<Width>>,
     /// Host types of the model variables the code accessed.
@@ -514,6 +516,7 @@ impl<'a> Machine<'a> {
                 if object == 0 {
                     self.touch(state, &path, ty)?;
                     if self.bound.contains_key(&path) {
+                        self.run.writes.insert(path.clone());
                         state.write = Some(site.clone());
                     }
                 }
@@ -608,6 +611,7 @@ impl<'a> Machine<'a> {
                     continue;
                 }
                 state.touched();
+                self.run.writes.insert(p.clone());
                 state.write = Some(site.clone());
                 let value = match (values.remove(p), kind) {
                     (Some(v), Kind::Int) => Val::Int(v.integer()?),
