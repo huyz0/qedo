@@ -2,7 +2,7 @@
 use qedo_checker::{
     debug::{Debugger, Host},
     eval::{eval, Env},
-    explore::{Graph, LoadFn, STUTTER},
+    explore::{frontier, Graph, LoadFn, STUTTER},
     ir::{Check, Model, SlotInit},
     json, report,
     ty::{Keys, Ty, ANY_LENGTH},
@@ -192,6 +192,7 @@ struct Order {
 #[cfg_attr(target_arch = "wasm32", wasm_bindgen)]
 pub struct Explorer {
     pending: Vec<Model>,
+    search: Option<frontier::Search>,
     reports: Vec<Report>,
     graphs: Vec<Option<Graph>>,
     order: Option<Order>,
@@ -309,6 +310,56 @@ impl Explorer {
             .iter()
             .map(|m| assignments(m).map(|n| n.to_string()).unwrap_or_default())
             .collect()
+    }
+
+    /// A single explicit model can distribute successor generation. Keep
+    /// the original pending model for a serial retry on worker failure.
+    pub fn begin_search(&mut self) -> bool {
+        let [model] = self.pending.as_slice() else {
+            return false;
+        };
+        self.search = frontier::Search::start(model.clone());
+        self.search.is_some()
+    }
+
+    /// Do not pay for messages on narrow frontiers.
+    pub fn batch(&mut self) -> usize {
+        let search = self.search.as_mut().unwrap();
+        loop {
+            let count = search.available();
+            if count == 0 || count >= 128 {
+                return count.min(2048);
+            }
+            search.local(count);
+        }
+    }
+
+    pub fn frontier_request(&self, offset: usize, count: usize) -> Vec<u8> {
+        self.search
+            .as_ref()
+            .unwrap()
+            .request(offset, count)
+            .unwrap()
+    }
+
+    pub fn local(&mut self, count: usize) {
+        self.search.as_mut().unwrap().local(count);
+    }
+
+    pub fn expand(&self, bytes: &[u8]) -> Vec<u8> {
+        frontier::expand(&self.pending[0], bytes).unwrap()
+    }
+
+    pub fn accept(&mut self, bytes: &[u8]) -> bool {
+        self.search.as_mut().unwrap().accept(bytes).is_ok()
+    }
+
+    pub fn finish_search(&mut self) -> String {
+        let (report, graph) = self.search.take().unwrap().finish();
+        self.pending.clear();
+        self.reports = vec![report];
+        self.graphs = vec![graph];
+        json::editor_document(&self.checked.as_ref().unwrap().source, &self.reports)
     }
 
     /// Worker k owns models k, k + width, ... and keeps their graphs in
@@ -614,6 +665,32 @@ impl Explorer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parallel_graph_and_replay_match_serial() {
+        let src = r#"var n: 0..300 = any
+action Up:
+    when n < 300
+    n += 1
+expect "small": always n < 270"#;
+        let mut leader = Explorer::new();
+        let mut helper = Explorer::new();
+        let expected = helper.check(src);
+        assert_eq!(helper.prepare(src), None);
+        assert_eq!(leader.prepare(src), None);
+        assert!(leader.begin_search());
+        assert_eq!(leader.batch(), 301);
+        let work = leader.frontier_request(100, 201);
+        leader.local(100);
+        assert!(leader.accept(&helper.expand(&work)));
+        assert_eq!(leader.batch(), 0);
+        assert_eq!(leader.finish_search(), expected);
+        assert_eq!(helper.check(src), expected);
+        assert_eq!(
+            leader.outgoing(0, 200, 0, None),
+            helper.outgoing(0, 200, 0, None)
+        );
+    }
 
     #[test]
     fn estimates_include_actor_copies_collections_and_queues() {

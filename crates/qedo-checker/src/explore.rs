@@ -21,6 +21,8 @@ use std::sync::{
     Arc,
 };
 
+pub mod frontier;
+
 pub type State = Arc<[Value]>;
 
 /// The unit number of the stutter step added to states with no successor.
@@ -1342,6 +1344,7 @@ impl StateConds {
 
 /// What a worker needs besides the state.
 struct Ctx<'a> {
+    remote: Option<&'a [Vec<Step>]>,
     watches: &'a [Watch],
     /// Watches still open that look at steps, and those that look only at
     /// states.
@@ -1482,7 +1485,11 @@ fn expand_state(
     for u in 0..m.units.len() {
         // A unit without steps can take long to find that out.
         if !patience.ends() {
-            crate::exec::steps(m, s, u, &patience, outs);
+            if let Some(units) = cx.remote {
+                outs.extend_from_slice(&units[u]);
+            } else {
+                crate::exec::steps(m, s, u, &patience, outs);
+            }
         }
         if patience.gave_up.get() {
             break;
@@ -1735,8 +1742,8 @@ fn needs_steps(m: &Model, init: &[Vec<Value>], results: &[Vec<Early>]) -> bool {
 }
 
 /// The exploration being built: the graph so far and what was found.
-struct Builder<'m> {
-    m: &'m Model,
+struct Builder {
+    max_states: usize,
     batch: crate::store::BatchScratch,
     g: Graph,
     /// Whether to store every step, however large the graph gets.
@@ -1754,9 +1761,9 @@ struct Builder<'m> {
     max_depth: u32,
 }
 
-impl<'m> Builder<'m> {
+impl Builder {
     /// An empty graph with the initial states added.
-    fn new(m: &'m Model, init: Vec<Vec<Value>>) -> Builder<'m> {
+    fn new(m: &Model, init: Vec<Vec<Value>>) -> Builder {
         let mut watches = Vec::new();
         for (pi, p) in m.properties.iter().enumerate() {
             for (ii, inst) in p.instances.iter().enumerate() {
@@ -1797,7 +1804,7 @@ impl<'m> Builder<'m> {
             .collect();
         let keep_steps = needs_steps(m, &init, &results);
         let mut b = Builder {
-            m,
+            max_states: m.settings.max_states,
             keep_steps,
             plan: m.settings.skip_orders.then(|| match keep_steps {
                 true => Err("a rule follows the steps between states"),
@@ -1873,6 +1880,7 @@ impl<'m> Builder<'m> {
                 .collect()
         };
         Ctx {
+            remote: None,
             watches: &self.watches,
             step_watches: open(true),
             state_watches: open(false),
@@ -1897,13 +1905,13 @@ impl<'m> Builder<'m> {
     /// empty during serial insertion.
     fn absorb(
         &mut self,
+        m: &Model,
         i: u32,
         x: Expansion,
         b: &mut Bufs,
         numbered: &mut std::slice::Iter<(u32, bool)>,
     ) -> bool {
         let first_edge = self.g.edges.len();
-        let m = self.m;
         self.conds.record(
             i,
             x.conds
@@ -2043,7 +2051,7 @@ impl<'m> Builder<'m> {
         // Only expanded states append successors. Workers already counted
         // misses, so a batch near the limit needs no candidate allocation.
         let count: usize = runs.iter().map(|(b, _)| b.unresolved.len()).sum();
-        if self.g.states.len() + count >= self.m.settings.max_states {
+        if self.g.states.len() + count >= self.max_states {
             return Vec::new();
         }
         let mut cands = Vec::with_capacity(count);
@@ -2182,12 +2190,12 @@ impl<'m> Builder<'m> {
     /// the builder and how many states were expanded.
     #[cfg_attr(not(unix), allow(dead_code))]
     fn load<R: std::io::Read>(
-        m: &'m Model,
+        m: &Model,
         init: Vec<Vec<Value>>,
         i: &mut In<R>,
         model: u64,
         dir: &std::path::Path,
-    ) -> std::io::Result<(Builder<'m>, usize)> {
+    ) -> std::io::Result<(Builder, usize)> {
         use crate::checkpoint::bad;
         if i.u64()? != u64::from_le_bytes(*crate::checkpoint::MAGIC) {
             return Err(bad("not a checkpoint of this version"));
@@ -2291,9 +2299,9 @@ impl<'m> Builder<'m> {
         Ok((b, done))
     }
 
-    fn finish(self, workers: usize) -> (Exploration, Vec<Vec<Early>>) {
+    fn finish(self, m: &Model, workers: usize) -> (Exploration, Vec<Vec<Early>>) {
         let mut notes = Vec::new();
-        for (p, row) in self.m.properties.iter().zip(&self.results) {
+        for (p, row) in m.properties.iter().zip(&self.results) {
             if let [Some((Verdict::Holds, _))] = row.as_slice() {
                 notes.push(format!(
                     "Proved conservation of \"{}\" before exploration.",
@@ -2472,7 +2480,7 @@ pub fn explore_with(
             }
             for x in xs.drain(..) {
                 let first_edge = b.g.next_step();
-                let expanded = b.absorb(i as u32, x, bufs, &mut numbered);
+                let expanded = b.absorb(m, i as u32, x, bufs, &mut numbered);
                 if b.g.complete {
                     b.g.edge_start.push(first_edge);
                     b.g.expanded.push(expanded);
@@ -2507,7 +2515,7 @@ pub fn explore_with(
         b.g.edge_start.push(b.g.next_step());
     }
     #[cfg_attr(not(unix), allow(unused_mut))]
-    let (mut ex, early) = b.finish(workers);
+    let (mut ex, early) = b.finish(m, workers);
     #[cfg(unix)]
     if let Some(c) = disk {
         ex.notes.splice(0..0, c.notes);
@@ -2544,12 +2552,12 @@ struct Checkpoints<'o> {
 impl<'o> Checkpoints<'o> {
     /// A new run keeping its states in `d.dir`, or one resumed from the
     /// checkpoint there; also returns how many states are expanded.
-    fn start<'m>(
-        m: &'m Model,
+    fn start(
+        m: &Model,
         init: Vec<Vec<Value>>,
         d: &'o DiskOptions,
         all_steps: bool,
-    ) -> Result<(Builder<'m>, usize, Checkpoints<'o>), String> {
+    ) -> Result<(Builder, usize, Checkpoints<'o>), String> {
         let dir = &d.dir;
         let checkpoint = dir.join(crate::checkpoint::FILE);
         let mut c = Checkpoints {
@@ -2867,7 +2875,7 @@ pub fn simulate(
                         // `depth`): evaluated, not a search limit.
                         x.expand = Expand::Stopped;
                     }
-                    if b.absorb(id, x, &mut bufs, &mut [].iter()) {
+                    if b.absorb(m, id, x, &mut bufs, &mut [].iter()) {
                         out.resize(b.g.states.len(), None);
                         // Simulation visits states out of order. Stage each
                         // edge list until the final pass in state order.
@@ -2897,7 +2905,7 @@ pub fn simulate(
     });
     drop(cx);
     for (s, (x, mut bufs)) in todo.into_iter().zip(rest) {
-        b.absorb(s, x, &mut bufs, &mut [].iter());
+        b.absorb(m, s, x, &mut bufs, &mut [].iter());
     }
     for edges in out {
         b.g.edge_start.push(b.g.next_step());
@@ -2907,7 +2915,7 @@ pub fn simulate(
     b.g.edge_start.push(b.g.next_step());
     b.g.cut.sort_unstable();
     b.limits.runs = Some(done);
-    Ok(b.finish(workers))
+    Ok(b.finish(m, workers))
 }
 
 /// `always possible P`: from every explored state some path reaches P.
@@ -3076,7 +3084,7 @@ pub fn conserved(m: &Model, ex: &Exploration, e: &E, frame: usize, workers: usiz
 }
 
 /// A verdict settled during exploration, with its explanation, per instance.
-type Early = Option<(Verdict, String)>;
+pub(crate) type Early = Option<(Verdict, String)>;
 
 /// Whether one step (its events and the state after it) matches an event.
 #[allow(clippy::too_many_arguments)]

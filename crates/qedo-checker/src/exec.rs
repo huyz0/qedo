@@ -46,6 +46,13 @@ pub(crate) struct Events {
 }
 
 impl Events {
+    pub(crate) fn received(all: Vec<Event>) -> Self {
+        Self {
+            all,
+            ..Self::default()
+        }
+    }
+
     pub fn as_slice(&self) -> &[Event] {
         if self.all.is_empty() {
             self.own.as_slice()
@@ -65,7 +72,7 @@ impl Events {
 
 /// [`Outcome`], with the state after the step given as the slots it changed
 /// (each once).
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) enum Step {
     Next {
         changes: Vec<Change>,

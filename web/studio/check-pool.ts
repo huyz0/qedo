@@ -4,7 +4,12 @@ import type { Files, Projection } from "./worker.ts";
 
 type Input = { source: string; files: Files };
 export type SweepRequest = Input & { slot: number; limit: number };
-type Reply = CheckResult | Projection | { width: number; estimates: string[] };
+type Reply =
+  | { tasks: Uint8Array[] }
+  | { slice: Uint8Array }
+  | CheckResult
+  | Projection
+  | { width: number; estimates: string[] };
 
 // One pool per validation. Keep the owner of each graph so projection
 // requests use its local index, even after changing the selected size.
@@ -48,7 +53,9 @@ export class CheckPool {
       if (limit > 1 && remaining > 0) this.run(input, 1);
       else this.failed();
     };
-    const start = (slot: number) => {
+    let replies: Uint8Array[] = [];
+    let pending = 0;
+    const start = (slot: number, helper = false) => {
       try {
         const worker = this.create();
         this.workers.push(worker);
@@ -59,6 +66,37 @@ export class CheckPool {
         };
         worker.onmessage = ({ data }: MessageEvent<Reply>) => {
           if (this.workers[slot] !== worker) return;
+          if ("tasks" in data) {
+            pending = data.tasks.length;
+            this.width = pending + 1;
+            replies = [];
+            try {
+              for (const [i, work] of data.tasks.entries()) {
+                if (!this.workers[i + 1]) start(i + 1, true);
+                if (this.workers[0] !== worker) return;
+                required(this.workers[i + 1], "helper").postMessage({ work }, [
+                  work.buffer,
+                ]);
+              }
+            } catch {
+              fail();
+            }
+            return;
+          }
+          if ("slice" in data) {
+            replies[slot - 1] = data.slice;
+            if (--pending === 0) {
+              try {
+                required(this.workers[0], "graph owner").postMessage(
+                  { replies },
+                  replies.map((b) => b.buffer),
+                );
+              } catch {
+                fail();
+              }
+            }
+            return;
+          }
           if ("query" in data) {
             this.receive(data);
             return;
@@ -76,6 +114,10 @@ export class CheckPool {
             this.receive(data);
             return;
           }
+          if (replies.length) {
+            for (const helper of this.workers.splice(1)) helper.terminate();
+            replies = [];
+          }
           data.models.forEach((model, i) => {
             const index = i * this.width + slot;
             const count = estimates[index];
@@ -85,6 +127,10 @@ export class CheckPool {
           });
           if (--remaining === 0) this.receive({ models });
         };
+        if (helper) {
+          worker.postMessage({ ...input, helper: true });
+          return;
+        }
         worker.postMessage({
           ...input,
           slot,

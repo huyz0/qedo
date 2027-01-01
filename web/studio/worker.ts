@@ -21,6 +21,9 @@ export interface ProjectionQuery {
   cuts: number[] | null;
 }
 type WorkerInput =
+  | { helper: true; source: string; files: Files }
+  | { work: Uint8Array }
+  | { replies: Uint8Array[] }
   | SweepRequest
   | WebAssembly.Module
   | string
@@ -124,9 +127,51 @@ function check(source: string, files: Files = {}, sweep?: SweepRequest) {
   }
   const width = Math.min(sweep?.limit ?? 1, session.parallelism());
   if (sweep?.slot === 0) postMessage({ width, estimates: session.estimates() });
-  const response = readCheck(
+  if (
+    sweep?.slot === 0 &&
+    width === 1 &&
+    sweep.limit > 1 &&
+    session.begin_search()
+  ) {
+    parallelism = sweep.limit;
+    advance();
+    return;
+  }
+  complete(
     required(session.run_part(sweep?.slot ?? 0, width), "sweep partition"),
   );
+}
+
+let parallelism = 1;
+function send(message: object, buffers: Uint8Array[]) {
+  postMessage(message, { transfer: buffers.map((b) => b.buffer) });
+}
+
+// Each round has one outstanding request per helper. Work on the first
+// slice here while the helpers run, then commit their slices in order.
+function advance() {
+  const count = session.batch();
+  if (!count) {
+    complete(session.finish_search());
+    return;
+  }
+  const tasks: Uint8Array[] = [];
+  const chunk = Math.floor(count / parallelism);
+  for (let i = 1; i < parallelism; i++) {
+    const offset = i * chunk;
+    tasks.push(
+      session.frontier_request(
+        offset,
+        i === parallelism - 1 ? count - offset : chunk,
+      ),
+    );
+  }
+  send({ tasks }, tasks);
+  session.local(chunk);
+}
+
+function complete(document: string) {
+  const response = readCheck(document);
   response.models.forEach((model, i) => {
     const initial = session.initial(i);
     if (initial == null) return;
@@ -150,6 +195,17 @@ onmessage = ({ data }: MessageEvent<WorkerInput>) => {
   } else if ("tla" in data) {
     const { root, config, names, texts } = data.tla;
     postMessage({ tla: import_tla(root, config, names, texts) });
+  } else if ("helper" in data) {
+    session = explorer(data.files);
+    if (session.prepare(data.source) !== undefined)
+      throw new Error("Helper compile failed");
+  } else if ("work" in data) {
+    const slice = session.expand(data.work);
+    send({ slice }, [slice]);
+  } else if ("replies" in data) {
+    for (const slice of data.replies)
+      if (!session.accept(slice)) throw new Error("Invalid exploration batch");
+    advance();
   } else if ("slot" in data) {
     check(data.source, data.files, data);
   } else if ("files" in data) {

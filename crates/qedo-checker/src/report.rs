@@ -187,33 +187,10 @@ fn run_inner(
     retained: Option<&mut Option<explore::Graph>>,
 ) -> Report {
     opts.apply(&mut m.settings);
-    let init = match explore::initial_states(&m) {
-        // In a sweep, `assume` may rule out some combinations of constants.
-        Ok(i) if i.is_empty() && m.sweep.is_empty() => {
-            let why = no_start(&m);
-            return Report::failed(m, why);
-        }
-        Ok(i) => i,
-        Err(e) => return Report::failed(m, e.0.message),
+    let (init, original_notes) = match prepare(&mut m) {
+        Ok(start) => start,
+        Err(why) => return Report::failed(m, why),
     };
-    if init.is_empty() {
-        m.notes.push(format!("{}.", no_start(&m)));
-    }
-    let mut init = init;
-    let original_notes = m.notes.len();
-    if m.settings.symmetry {
-        let found = crate::symmetry::detect(&m, &init);
-        m.notes.extend(found.note);
-        if let Some(sym) = found.symmetry {
-            let mut seen = std::collections::HashSet::new();
-            init = init
-                .into_iter()
-                .map(|s| sym.canon(&m, s))
-                .filter(|s| seen.insert(s.clone()))
-                .collect();
-            m.symmetry = Some(std::sync::Arc::new(sym));
-        }
-    }
     // A checkpoint also depends on the settings (after the overrides).
     let with_settings;
     let opts = match &opts.disk {
@@ -237,10 +214,52 @@ fn run_inner(
         }
         None => opts,
     };
-    let (ex, mut found) = match explore::explore_with(&m, init, opts) {
+    let result = match explore::explore_with(&m, init, opts) {
         Ok(r) => r,
         Err(e) => return Report::failed(m, e),
     };
+    conclude(m, opts, left, retained, original_notes, result)
+}
+
+pub(crate) fn prepare(m: &mut Model) -> Result<(Vec<Vec<Value>>, usize), String> {
+    let init = match explore::initial_states(m) {
+        // In a sweep, `assume` may rule out some combinations of constants.
+        Ok(i) if i.is_empty() && m.sweep.is_empty() => {
+            let why = no_start(m);
+            return Err(why);
+        }
+        Ok(i) => i,
+        Err(e) => return Err(e.0.message),
+    };
+    if init.is_empty() {
+        m.notes.push(format!("{}.", no_start(m)));
+    }
+    let mut init = init;
+    let original_notes = m.notes.len();
+    if m.settings.symmetry {
+        let found = crate::symmetry::detect(m, &init);
+        m.notes.extend(found.note);
+        if let Some(sym) = found.symmetry {
+            let mut seen = std::collections::HashSet::new();
+            init = init
+                .into_iter()
+                .map(|s| sym.canon(m, s))
+                .filter(|s| seen.insert(s.clone()))
+                .collect();
+            m.symmetry = Some(std::sync::Arc::new(sym));
+        }
+    }
+    Ok((init, original_notes))
+}
+
+pub(crate) fn conclude(
+    mut m: Model,
+    opts: &explore::Options,
+    left: &mut u64,
+    retained: Option<&mut Option<explore::Graph>>,
+    original_notes: usize,
+    (ex, mut found): (Exploration, Vec<Vec<explore::Early>>),
+) -> Report {
     m.notes.extend(ex.notes.iter().cloned());
     // Properties not settled during exploration are decided now, several at
     // a time, sharing the workers between them.
