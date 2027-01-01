@@ -1,3 +1,4 @@
+import { testExercises } from "./exercises-test.ts";
 import { testSweep } from "./sweep-test.ts";
 import { testActions } from "./action-browser-test.ts";
 import { testDebugger } from "./debugger-test.ts";
@@ -289,6 +290,7 @@ check:
   await page.setViewportSize({ width: 1440, height: 900 });
   await testActions(page);
   await testSweep(page);
+  await testExercises(page);
   assert.deepEqual(pageErrors, [], "Uncaught Studio exceptions");
   console.log("Studio smoke tests passed");
 } finally {

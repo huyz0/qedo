@@ -891,7 +891,8 @@ input {
   }
 }
 
-#examples {
+#examples,
+#exercises {
   margin: 0 10px 6px;
   justify-content: start;
   padding: 8px 10px;
@@ -1814,4 +1815,60 @@ article button.history {
 #content #actionBody button {
   width: auto;
   font-size: 12px;
+}
+
+#exercise {
+  max-height: 50%;
+  overflow: auto;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--layer-1);
+  font-size: 13px;
+  line-height: 1.5;
+}
+#exercise > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+#exercise p {
+  margin: 7px 0;
+}
+#exercise button {
+  height: auto;
+  min-height: 28px;
+  padding: 5px 8px;
+  white-space: normal;
+  text-align: left;
+}
+#exercise .patches button {
+  font:
+    12px/1.5 Jet,
+    monospace;
+  border: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+#exercise .patches [aria-pressed="true"] {
+  background: var(--tint);
+  border-color: var(--accent);
+}
+#exercise summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+#exercise details {
+  flex: 1 1 100px;
+}
+#practiceList button {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  margin-top: 8px;
+  background: var(--layer-2);
+  padding: 12px;
+  height: auto;
+}
+#practiceList button:hover {
+  background: var(--hover);
 }

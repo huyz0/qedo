@@ -6,6 +6,24 @@ Studio shows a model as code and as pictures at the same time, and checks it whi
 
 To start, open **Examples** in the sidebar. It has seven lessons with comments, from a lost update to a simplified two-phase commit. **Lost Update** fails on purpose, so it is a good first one to replay.
 
+## Guided exercises
+
+Open **Exercises** in the sidebar. Each exercise starts with a failing model. Predict what will happen, try a replacement above the editor and read the result in Validation. **Show line** locates the change, **Hint** gives a clue and **Replay** opens an available counterexample. **Next exercise** moves to an unsolved task. The list records which tasks you solved during this page session.
+
+| Link fragment | Task |
+| --- | --- |
+| `#exercise=lost-update` | Keep both increments |
+| `#exercise=buffer` | Fill the buffer |
+| `#exercise=two-phase` | Require both votes |
+| `#exercise=peterson` | Protect the critical section |
+| `#exercise=quorum` | Reach a decision |
+
+Studio marks a guided choice solved only after a complete check passes. You can edit the model freely. Changes outside the offered variants pause guided scoring so deleting a rule cannot earn credit. Undo the changes or use **New copy** to start again in a separate draft. Save any work you want to keep before reloading.
+
+### Classroom usability session
+
+Give a first-time user a fresh page and ask them to find Exercises, repair all five models and explain one counterexample. Let them use the built-in hints. For each task record whether they finished without assistance, whether they used a hint or replay, and where they got stuck. Ask them to reopen a solved task and try another choice without losing their earlier work in a separate draft. Report the number completed without facilitator help and any problems with navigation or feedback.
+
 ## Check and replay
 
 Studio checks the model shortly after each edit. **Validation** lists every rule with its result.
