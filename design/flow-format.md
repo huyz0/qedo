@@ -160,6 +160,7 @@ of a struct, and `state` allows every part. Other parameters match the parameter
 | --- | --- |
 | `bool` | `true` accepts and `false` refuses |
 | `error` | null accepts and an object refuses |
+| `int` | integer result checked when the model defines a result contract |
 | `other` | the result is not compared with the model |
 
 A function may have `atomic`, a sentence that says why calls of the method
@@ -416,3 +417,18 @@ The map must be non-nil, exclusively owned and never replaced during
 the call. The proof lists this assumption. Use direct field access.
 Dynamic array indexing, slicing an array and dynamic map writes are
 unsupported. See the [Go example](../tools/lower/cases/go/slots.go).
+
+## Integer result contracts
+
+For a top-level action `take`, define `def result_take = n` to require
+the method to return the final value of `n`. Use a parameterless integer
+definition over the state. The Go translator emits `int` for a single
+integer return. A supplied flow program can use the same convention.
+
+With a contract, a normal return must correspond to an enabled action.
+The prover checks the returned integer against the observed final state
+and verifies that the same state is a legal model outcome. This keeps
+choices consistent between fields and results. A mismatch shows
+`expected_result` and `actual_result`. Without a contract the report
+records that it did not check the integer result. Boolean and error
+returns retain their acceptance semantics.

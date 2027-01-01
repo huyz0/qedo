@@ -302,6 +302,18 @@ impl Spec {
         Ok(spec)
     }
 
+    pub(crate) fn result(&self, action: &str, post: &Terms) -> Result<Option<String>, String> {
+        let name = format!("result_{action}");
+        if !self.defs.contains_key(&name) {
+            return Ok(None);
+        }
+        let (kind, term) = self.scope(post, false).call(&name, &[])?;
+        if kind != Kind::Int {
+            return Err(format!("{name} must be a whole number"));
+        }
+        Ok(Some(term))
+    }
+
     /// Each variable as a symbol with this prefix.
     pub fn state(&self, prefix: &str) -> Terms {
         self.vars

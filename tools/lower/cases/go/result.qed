@@ -1,0 +1,11 @@
+@location("SOURCE")
+@bind("HOST")
+model "Meter"
+@field("n")
+var n: 0..100 = 0
+def result_take = n
+@bind("METHOD")
+action take:
+    n = 4
+check:
+    deadlock off

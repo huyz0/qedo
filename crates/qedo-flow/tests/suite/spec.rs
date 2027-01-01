@@ -1148,3 +1148,22 @@ fn symbolic_keys_select_one_slot_and_require_a_valid_index() {
         "proved"
     );
 }
+
+#[test]
+fn result_contract_is_tied_to_the_observed_post_state() {
+    let run = |term: &str, body: &str, ret: &str| {
+        prove(
+            &model(&format!("def result_go = {term}"), body),
+            &NAMES,
+            &format!("go(self:ref) int\n -\n put i32 self out 1\n return {ret}"),
+        )
+    };
+    assert_eq!(run("out + 1", "out = 1", "2"), "proved");
+    assert!(run("out", "out = 1", "2").starts_with("wrong result"));
+    assert!(run("out", "when n > 2\n    out = 1", "1").starts_with("wrong guard"));
+    let pick = "pick x from {0,1}\n    out = x";
+    assert_eq!(run("out", pick, "1"), "proved");
+    assert!(run("out", pick, "0").starts_with("wrong result"));
+    assert!(run("lit", pick, "1").contains("must be a whole number"));
+    assert!(run("out", pick, "true").contains("requires an integer"));
+}

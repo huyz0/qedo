@@ -154,6 +154,8 @@ func (l *lowering) function(f *ssa.Function) obj {
 			result = "error"
 		} else if l.typeName(r.At(0).Type()) == "bool" {
 			result = "bool"
+		} else if number(l.typeName(r.At(0).Type())) {
+			result = "int"
 		}
 	}
 	// Edges into a block with phi nodes assign them first.
