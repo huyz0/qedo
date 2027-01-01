@@ -1640,3 +1640,23 @@ fn a_reduced_self_loop_can_take_two_concrete_steps() {
     assert_ne!(t.steps[0].state, t.steps[1].state);
     assert_eq!(t.steps[0].state, t.steps[2].state);
 }
+
+#[test]
+fn only_groups_that_move_fair_units_are_excluded() {
+    let src = include_str!("../cases/mixed_fairness.qed");
+    for finish in ["Finish", "Finish (strongly fair)"] {
+        let src = src.replace("Finish", finish);
+        let reduced = &qedo_checker::check(&src).unwrap()[0];
+        let full = &qedo_checker::check(&format!("{src}\ncheck:\n    symmetry off\n")).unwrap()[0];
+        assert_eq!(full.states, 32);
+        // Four distinct worker assignments times four counts of switches on.
+        assert_eq!(reduced.states, 16);
+        for report in [full, reduced] {
+            assert!(matches!(report.results[0].verdict, Verdict::Holds));
+        }
+    }
+    let all_fair = src.replace(" (unfair)", "");
+    assert!(symmetry_of(&model(&all_fair)).is_none());
+    let safety = src.replace("eventually", "possible");
+    assert_eq!(qedo_checker::check(&safety).unwrap()[0].states, 12);
+}

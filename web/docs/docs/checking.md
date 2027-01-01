@@ -500,7 +500,7 @@ With `symmetry off`, the same model has 35 states. The answers are the same. Swi
 
 If there are several such groups, or one with more than 6 copies, the note says `were not all checked`: Qedo can meet some of these states more than once. Then it can count more steps to the farthest state than there are, and so reach a [`max depth`](#max-depth) sooner.
 
-Qedo finds out by itself when it can do this. For [liveness](properties.md#temporal-liveness-over-fair-runs), a fair action that picks any worker can stay the same when workers swap places. A separate fair action for each worker would move with its worker, so Qedo checks every state in that case.
+Qedo finds out by itself when it can do this. For [liveness](properties.md#temporal-liveness-over-fair-runs), a fair action that picks any worker can stay the same when workers swap places. A separate fair action for each worker would move with its worker, so Qedo keeps those workers distinct. It can still group other copies or names. For example, two workers with separate fair actions have four ways to be finished or unfinished. Three interchangeable switches with unfair actions have four counts of switches on. Together they give 16 states to check out of 32.
 
 Liveness reduction requires exploration with rules about states alone. Qedo skips it for rules that inspect the last step, explicit fairness promises, ignored variables and [event patterns](events.md). If a temporal rule fails, Qedo repeats the search without symmetry so the trace loops back to the exact same state. This second search can take more time and memory.
 
