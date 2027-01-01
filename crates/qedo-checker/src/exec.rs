@@ -173,6 +173,8 @@ pub(crate) struct Writes {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Update {
     pub target: Vec<Part>,
+    output: Value,
+    direct: bool,
     pub inputs: Vec<Snapshot>,
 }
 
@@ -181,6 +183,52 @@ pub(crate) struct Snapshot {
     pub slot: usize,
     pub path: Vec<Part>,
     pub value: Value,
+}
+
+impl Update {
+    /// Keep the parts of this assignment that the new target does not cover.
+    /// Split only ancestors of a partial write, so whole copies remain cheap.
+    pub fn keep(self, target: &[Part], out: &mut Vec<Self>) {
+        if self.target.starts_with(target) {
+            return;
+        }
+        if !target.starts_with(&self.target) {
+            out.push(self);
+            return;
+        }
+        let mut child = |part: Part, value: &Value| {
+            let mut branch = self.clone();
+            branch.target.push(part.clone());
+            branch.output = value.clone();
+            if self.direct {
+                if let Some(source) = branch.inputs.first_mut() {
+                    if source.value == self.output {
+                        source.path.push(part);
+                        source.value = value.clone();
+                    }
+                }
+            }
+            branch.keep(target, out);
+        };
+        match &self.output {
+            Value::Map(map) => {
+                for (key, value) in map.iter() {
+                    child(Part::Index(key.clone()), value);
+                }
+            }
+            Value::Record(fields) => {
+                for (name, value) in fields.iter() {
+                    child(Part::Field(*name), value);
+                }
+            }
+            Value::List(items) | Value::Tuple(items) => {
+                for (i, value) in items.iter().enumerate() {
+                    child(Part::Index(Value::Int(i as i64)), value);
+                }
+            }
+            _ => {}
+        }
+    }
 }
 
 struct Work<'s> {
@@ -2180,11 +2228,12 @@ impl Run<'_> {
                         PathStep::Index(_) => Part::Index(key.clone().expect("evaluated index")),
                     })
                     .collect();
-                writes
-                    .inputs
-                    .entry(slot)
-                    .or_default()
-                    .push(Update { target, inputs });
+                writes.inputs.entry(slot).or_default().push(Update {
+                    target,
+                    inputs,
+                    output: v.clone(),
+                    direct: matches!(value.k, K::Global(_) | K::Index(..) | K::Field(..)),
+                });
             }
         }
         *self.place(w, slot, path, keys, new, span)? = v;

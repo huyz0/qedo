@@ -972,8 +972,12 @@ fn trace(
                     }
                     let prior = saved.entry(slot).or_default();
                     for update in updates {
-                        prior.retain(|old| !old.target.starts_with(&update.target));
-                        prior.push(update);
+                        for old in std::mem::take(prior) {
+                            old.keep(&update.target, prior);
+                        }
+                        if !update.inputs.is_empty() {
+                            prior.push(update);
+                        }
                     }
                 }
             } else {
@@ -1366,6 +1370,27 @@ expect "stop": always not A.saved[1]"#,
         assert_eq!(steps[2]["stale"], serde_json::json!({"A.saved":["x","y"]}));
         assert_eq!(steps[3]["stale"], serde_json::json!({"A.saved":["x"]}));
         assert_eq!(steps[4]["stale"], serde_json::json!({}));
+    }
+
+    #[test]
+    fn whole_snapshots_shrink_after_partial_writes() {
+        let steps = replay(
+            r#"var m: map 1..2 to bool = map i in 1..2: false
+actor A:
+    var saved: map 1..2 to bool = map i in 1..2: false
+    process:
+        saved = m
+        saved[1] = false
+        m[1] = true
+        then change
+        m[2] = true
+        then finish
+        saved[2] = true
+expect "stop": always not A.saved[2]"#,
+        );
+        assert_eq!(steps[1]["stale"], serde_json::json!({}));
+        assert_eq!(steps[2]["stale"], serde_json::json!({"A.saved":["m"]}));
+        assert_eq!(steps[3]["stale"], serde_json::json!({}));
     }
 
     #[test]
