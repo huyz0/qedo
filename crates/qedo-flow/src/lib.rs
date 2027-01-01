@@ -323,12 +323,37 @@ pub fn plan(
             );
         }
         let post = post(&spec, path, &pre);
+        // Check the result on the actual post-state. The update query below
+        // requires that same state to be explained by a single legal choice.
+        let expected = spec.result(action, &post)?;
+        if let Some(expected) = expected {
+            let actual = match (&path.outcome, entry.result.as_str()) {
+                (Outcome::Return(Val::Int(term)), "int") => term,
+                _ => return Err("result contract requires an integer return".into()),
+            };
+            add(
+                "guard",
+                Meaning::Violation,
+                std::slice::from_ref(&disabled),
+                site.clone(),
+                &[],
+            );
+            add(
+                "result",
+                Meaning::Violation,
+                &[enabled.clone(), format!("(distinct {expected} {actual})")],
+                site.clone(),
+                &[
+                    ("expected_result", expected),
+                    ("actual_result", actual.clone()),
+                ],
+            );
+        } else if matches!(entry.result.as_str(), "other" | "int") {
+            assumptions.insert("the result is not compared with the model".into());
+        }
         if let Some(accepted) = accepted {
             let differ = format!("(distinct {accepted} {enabled})");
             add("guard", Meaning::Violation, &[differ], site.clone(), &[]);
-        }
-        if entry.result == "other" {
-            assumptions.insert("the result is not compared with the model".into());
         }
         let mut shown = vec![];
         for var in &spec.vars {
