@@ -123,7 +123,7 @@ function check(source: string, files: Files = {}, sweep?: SweepRequest) {
     return;
   }
   const width = Math.min(sweep?.limit ?? 1, session.parallelism());
-  if (sweep?.slot === 0 && width > 1) postMessage({ width });
+  if (sweep?.slot === 0) postMessage({ width, estimates: session.estimates() });
   const response = readCheck(
     required(session.run_part(sweep?.slot ?? 0, width), "sweep partition"),
   );

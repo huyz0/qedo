@@ -56,24 +56,3 @@ export function actionRows(source: string, model: Pick<Model, "check">) {
     ];
   });
 }
-
-// Only report a product for fully understood, finite global domains.
-export function globalSpace(source: string) {
-  const { clean, top } = parse(source);
-  let size = 1n,
-    found = false;
-  for (const i of top) {
-    const line = atIndex(clean, i);
-    if (!/^var\b/.test(line)) continue;
-    const m = /^var\s+\w+\s*:\s*(?:bool|(-?\d+)\s*\.\.\s*(-?\d+))\s*=/.exec(
-      line,
-    );
-    if (!m) return;
-    const n =
-      m[1] === undefined ? 2n : BigInt(atIndex(m, 2)) - BigInt(m[1]) + 1n;
-    if (n <= 0n) return;
-    size *= n;
-    found = true;
-  }
-  return found ? size : undefined;
-}

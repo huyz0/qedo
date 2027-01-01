@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { actionRows, globalSpace } from "./actions.ts";
+import { actionRows } from "./actions.ts";
 import { lastChange, snapshots } from "./history.ts";
 import type { State } from "./types.ts";
 
@@ -14,10 +14,6 @@ action Add(n: 1..2):
 action Idle:
     when false
     ready = false`;
-assert.equal(globalSpace(source), 8n);
-assert.equal(globalSpace("var n: 2..1 = 1"), undefined);
-assert.equal(globalSpace("var n: 0..MAX = 1"), undefined);
-assert.equal(globalSpace("var n: 0..9007199254740992 = 1"), 9007199254740993n);
 const model = {
   check: {
     states: 3,

@@ -5,6 +5,7 @@ use qedo_checker::{
     explore::{Graph, LoadFn, STUTTER},
     ir::{Check, Model, SlotInit},
     json, report,
+    ty::{Keys, Ty, ANY_LENGTH},
     value::Value,
     Report, Verdict,
 };
@@ -12,6 +13,41 @@ use std::{collections::BTreeMap, path::PathBuf, sync::Arc};
 
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::prelude::*;
+
+// Count without enumerating values. The checker limits enumeration even
+// for small descriptions like a map with 32 Boolean entries.
+fn domain(ty: &Ty) -> Option<u128> {
+    match ty {
+        Ty::Set(t) => 2u128.checked_pow(domain(t)?.try_into().ok()?),
+        Ty::Map(k, v, keys) => {
+            let n = domain(v)?.checked_add(u128::from(*keys == Keys::Some))?;
+            n.checked_pow(domain(k)?.try_into().ok()?)
+        }
+        Ty::List(_, 0) => Some(1),
+        Ty::List(t, max) if *max != ANY_LENGTH => {
+            let n = domain(t)?;
+            if n == 1 {
+                return Some(*max as u128 + 1);
+            }
+            if n == 0 {
+                return Some(1);
+            }
+            // At least doubles per iteration, so overflow bounds the work.
+            (0..*max).try_fold(1u128, |sum, _| sum.checked_mul(n)?.checked_add(1))
+        }
+        _ => ty.cardinality(),
+    }
+}
+
+fn assignments(m: &Model) -> Option<u128> {
+    let mut slots = m
+        .slots
+        .iter()
+        .filter(|s| matches!(s.init, SlotInit::Var(..) | SlotInit::Fixed(Value::List(_))))
+        .peekable();
+    slots.peek()?;
+    slots.try_fold(1u128, |size, slot| size.checked_mul(domain(&slot.ty)?))
+}
 
 enum Key {
     Field(usize),
@@ -264,6 +300,15 @@ impl Explorer {
         } else {
             self.pending.len().max(1)
         }
+    }
+
+    /// One decimal product per compiled size. Empty means unknown or too
+    /// large. Strings keep counts larger than JavaScript's safe integers.
+    pub fn estimates(&self) -> Vec<String> {
+        self.pending
+            .iter()
+            .map(|m| assignments(m).map(|n| n.to_string()).unwrap_or_default())
+            .collect()
     }
 
     /// Worker k owns models k, k + width, ... and keeps their graphs in
@@ -571,6 +616,39 @@ mod tests {
     use super::*;
 
     #[test]
+    fn estimates_include_actor_copies_collections_and_queues() {
+        let mut session = Explorer::new();
+        let src = r#"type Msg = Ping | Pong
+channel net: Msg max 2
+var seen: set of Msg = {}
+var flags: map Msg to bool = map i in Msg: false
+actor A in {1, 2}:
+    var last: Msg = Ping
+    process:
+        send last on net"#;
+        assert_eq!(session.prepare(src), None);
+        // Seven queue contents, four sets, four maps and two copies.
+        assert_eq!(session.estimates(), ["448"]);
+        assert_eq!(session.prepare("var n: 0..9007199254740992 = 1"), None);
+        assert_eq!(session.estimates(), ["9007199254740993"]);
+        assert_eq!(session.prepare("var n: int = 1"), None);
+        assert_eq!(session.estimates(), [""]);
+        assert_eq!(
+            session.prepare("var n: -1..2 = 0\nvar ready: bool = true"),
+            None
+        );
+        assert_eq!(session.estimates(), ["8"]);
+        assert_eq!(domain(&Ty::Set(Box::new(Ty::Range(1, 64)))), Some(1 << 64));
+        assert_eq!(domain(&Ty::List(Box::new(Ty::Bool), 128)), None);
+        assert_eq!(domain(&Ty::List(Box::new(Ty::Bool), ANY_LENGTH)), None);
+        assert_eq!(domain(&Ty::List(Box::new(Ty::Range(1, 1)), 8)), Some(9));
+        assert_eq!(
+            domain(&Ty::Map(Box::new(Ty::Bool), Box::new(Ty::Bool), Keys::Some)),
+            Some(9)
+        );
+    }
+
+    #[test]
     fn workers_match_the_serial_sweep_and_keep_local_graphs() {
         let src = "const N = 1\nvar x: 0..N = 0\naction Up:\n    when x < N\n    x += 1\nexpect \"small\": always x < 2\ncheck:\n    N in 1..5";
         let mut session = Explorer::new();
@@ -578,6 +656,7 @@ mod tests {
         for slot in 0..2 {
             assert_eq!(session.prepare(src), None);
             assert_eq!(session.parallelism(), 5);
+            assert_eq!(session.estimates(), ["2", "3", "4", "5", "6"]);
             assert_eq!(session.run_part(2, 2), None);
             let part: serde_json::Value =
                 serde_json::from_str(&session.run_part(slot, 2).unwrap()).unwrap();
