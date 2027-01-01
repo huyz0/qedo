@@ -3,6 +3,9 @@
 Notable changes to Qedo, newest first. Versions follow [Semantic Versioning](https://semver.org); before 1.0, a minor version may change the language or the command line.
 
 ## Unreleased (0.0.1)
+
+The checker and Studio can prove `conserved` sums for simple transfers before exploring each size.
+
 Compiler-output proofs check finite map entry updates and partial map presence flags.
 
 Compiler-output proofs can read persistent finite maps stored in nested scalar fields.

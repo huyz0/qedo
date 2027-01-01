@@ -12,7 +12,7 @@ Every property is `expect "unique name": formula`. The checker also always check
 | `always (last step is Pass implies …)` | `last step is E`: the step that produced this state was event E |
 | `always (enabled A implies …)` | `enabled A`: a step A can happen in this state, such as `enabled Client[1].start` or `enabled (Server sends _)`. Give values for all parameters or `_` for any: `enabled Take(c, _)`; no brackets means any values (and also a process step of that name). A step can ask about other steps too, before its first change: `when not enabled Enter(1)`; after it (and in handlers) only `was enabled Enter(1)` |
 | `P` alone | P holds in every initial state. It says nothing about later states, so you probably want `always P` |
-| `conserved e` | no step changes the value of e (sums of resources, tokens) |
+| `conserved e` | no step changes the value of e. For simple transfers, Qedo tries to prove the sum stays constant before exploring each size |
 
 ## Reachability
 

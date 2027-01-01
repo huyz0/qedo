@@ -209,6 +209,10 @@ expect "no cookie gets lost": conserved mine + yours
 
 `done when` says where it is [fine to stop](#deadlock-and-termination). `Give` is fine: one goes away here and comes back there. `Drop` breaks the rule. The amount doesn’t have to be the same for every start, but it can’t change on the way.
 
+Remove `Drop` and check again. Qedo can prove the sum stays the same before exploring the states. For every cookie that `Give` takes from `mine`, it adds one to `yours`. This also works when an action parameter says how many to move.
+
+Qedo tries this proof for sums of distinct shared variables with bounded integer ranges. If the calculation could overflow or the action branches, Qedo checks the reachable states and steps as usual. Each size gets its own check. A proof of the sum leaves the other checks running, including the check for deadlocks.
+
 ## What can happen {#reachability}
 
 ### There is a way to it: `possible` {#possible}
