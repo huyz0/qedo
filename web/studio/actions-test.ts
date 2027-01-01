@@ -93,3 +93,59 @@ const written: import("./types.ts").Trace = {
 assert.equal(lastChange(written, 1, "total", read), 1);
 assert.equal(lastChange(written, 2, "total", read), 2);
 assert.equal(lastChange(written, 3, "total", read), 3);
+
+const nested = `actor Gate:
+  state Closed:
+    urgent on Open(from: c) from net:
+      if ready:
+        # preserve this
+        when (
+ready)
+        n += 1
+      elif paused:
+        n = 2
+      else:
+        n = 3
+      state = Opened
+  state Opened:
+    action Reset:
+      state = Closed
+actor Client:
+    process:
+        loop:
+            match msg:
+                case Ping:
+                    for i in ids:
+                        send msg on net
+                case Pong:
+                    n = 0
+expect "safe": always ready`;
+const bodies = actionRows(nested, model);
+assert.deepEqual(
+  bodies.map((b) => b.name.split(" › ").at(-1)),
+  [
+    "urgent on Open(from: c) from net",
+    "if ready",
+    "elif paused",
+    "else",
+    "Reset",
+    "process",
+    "loop",
+    "case Ping",
+    "for i in ids",
+    "case Pong",
+  ],
+);
+assert.equal(bodies[0]?.blocks.length, 2);
+assert.equal(bodies[1]?.prefix, "        ");
+assert.equal(bodies[1].blocks.length, 2);
+assert.equal(bodies[1].guard, "(\nready)");
+assert.equal(bodies[4]?.name, "Gate › state Opened › Reset");
+assert.equal(bodies[6]?.blocks.length, 1);
+for (const b of bodies) {
+  assert.equal(
+    b.blocks.join("\n"),
+    nested.split("\n").slice(b.start, b.end).join("\n"),
+  );
+  assert.equal(b.count, undefined);
+}

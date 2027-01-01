@@ -64,4 +64,42 @@ export async function testActions(page: Page) {
   await stale.waitFor({ state: "hidden" });
   await page.click("#prev");
   await stale.waitFor();
+
+  url.hash = new URLSearchParams({
+    source: `type Msg = Ping | Pong
+channel net: Msg max 1
+var x: 0..2 = 0
+actor Sender:
+    process:
+        if x == 0:
+            x = 1
+        else:
+            x = 0
+        send Ping on net
+actor Receiver:
+    on Ping from net:
+        x = 2`,
+  }).toString();
+  await page.goto(url.href);
+  await table.click();
+  const edit = (name: string) =>
+    page.locator(".actionTable").getByRole("button", { name });
+  await edit("Receiver › on Ping from net").waitFor();
+  await edit("Sender › process › if x == 0").click();
+  await page.getByRole("button", { name: "Add statement" }).click();
+  const last = page.locator("#actionBody textarea").last();
+  assert.equal(await last.inputValue(), "            ");
+  await last.pressSequentially("x = 2");
+  await page.getByRole("button", { name: "Apply and check" }).click();
+  await table.click();
+  await edit("Sender › process › else").click();
+  assert.equal(
+    await page.locator("#actionBody textarea").inputValue(),
+    "            x = 0",
+  );
+  await page.click("#close");
+  await table.click();
+  await edit("Sender › process › if x == 0").click();
+  assert.equal(await last.inputValue(), "            x = 2");
+  await page.click("#close");
 }

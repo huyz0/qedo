@@ -3,6 +3,8 @@
 Notable changes to Qedo, newest first. Versions follow [Semantic Versioning](https://semver.org); before 1.0, a minor version may change the language or the command line.
 
 ## Unreleased (0.0.1)
+Use `qedo prove --action @all` with compiler output to check all actions bound to one receiver.
+
 Use `qedo prove --action take --init --flow` to verify receiver initialization from arbitrary field values.
 
 Compiler-output proofs can loop over state sets and map keys using membership at loop entry.
@@ -21,6 +23,8 @@ The checker now uses symmetry for state-based liveness rules when renaming leave
 The checker and Studio can prove `conserved` sums for simple transfers before exploring each size.
 
 Studio replay links assignments and queue updates to the step and line that wrote them, even when the value stayed the same.
+
+Studio’s action table edits actor processes, actions, state handlers and nested branches at their original indentation.
 
 Studio estimates assignments to variables and queues from compiled types for each sweep size.
 
