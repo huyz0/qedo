@@ -74,49 +74,41 @@ type Input = (String, qedo_core::ParseResult, Vec<qedo_checker::ir::Model>);
 
 /// Use the selected model itself, including embedded sources. Reopening the
 /// path here could prove a different model from the one selected by check.
-pub(super) fn from_check(path: &str, src: &str, args: &super::Args) -> Option<ExitCode> {
+pub(super) fn from_check(
+    path: &str,
+    src: &str,
+    args: &super::Args,
+    docs: &mut Vec<String>,
+) -> Option<ExitCode> {
     if !src.contains("engine") {
         return None;
     }
-    Some(match dispatch(path, src, args) {
+    Some(match dispatch(path, src, args, docs) {
         Ok(result) => result?,
-        Err(code) => code,
+        Err(errors) => {
+            if args.flag("--json") {
+                docs.push(qedo_checker::json::errors(src, &errors));
+            } else {
+                for d in errors {
+                    eprintln!("{path}: {}", d.render(src));
+                }
+            }
+            ExitCode::from(2)
+        }
     })
 }
 
-fn dispatch(path: &str, src: &str, args: &super::Args) -> Result<Option<ExitCode>, ExitCode> {
-    use qedo_core::ast::{CheckItem, ExprKind, ItemKind};
+fn dispatch(
+    path: &str,
+    src: &str,
+    args: &super::Args,
+    docs: &mut Vec<String>,
+) -> Result<Option<ExitCode>, Vec<qedo_core::Diagnostic>> {
+    use qedo_checker::engines;
     let parsed = qedo_core::parse(src);
-    let mut engines = Vec::new();
-    for item in &parsed.model.items {
-        if let ItemKind::Check(items) = &item.kind {
-            for setting in items {
-                if let CheckItem::Setting {
-                    words,
-                    value: Some(v),
-                    ..
-                } = setting
-                {
-                    if let ExprKind::Name(n) = &v.kind {
-                        if words.iter().map(|w| w.name.as_str()).eq(["engine"]) {
-                            engines.push(n.name.as_str());
-                        }
-                    }
-                }
-            }
-        }
-    }
-    let reject = |reason: &str| {
-        eprintln!("{path}: {reason}");
-        ExitCode::from(2)
-    };
-    let symbolic = match engines.as_slice() {
-        ["symbolic"] => true,
-        ["induct"] => false,
-        _ if engines.iter().any(|e| matches!(*e, "symbolic" | "induct")) => {
-            return Err(reject("choose only one engine in a check block"))
-        }
-        _ => return Ok(None),
+    let reject = |reason: &str| vec![qedo_core::Diagnostic::error(qedo_core::Span::at(0), reason)];
+    let Some(symbolic) = engines::requested(&parsed.model).map_err(reject)? else {
+        return Ok(None);
     };
     if args.flag("--progress") || args.flag("--no-symmetry") || args.flag("--skip-orders") {
         return Err(reject("proof engines do not support exploration flags"));
@@ -134,50 +126,39 @@ fn dispatch(path: &str, src: &str, args: &super::Args) -> Result<Option<ExitCode
             }
         }
     }
-    let (parsed, models) = compiled(path, src)?;
-    if parsed
-        .model
-        .items
-        .iter()
-        .any(|item| matches!(item.kind, ItemKind::Scenario { .. }))
-    {
-        return Err(reject(
-            "proof engines do not check scenarios. Use engine explore",
-        ));
+    let parsed = qedo_core::refine::parse(src, Some(&loader(path)));
+    if parsed.has_errors() {
+        return Err(parsed.diagnostics);
     }
-    if symbolic {
-        // Configuration searches such as N queens ask for a witness.
-        // Bounded counterexample search cannot answer these questions.
-        let mut rules = models
-            .iter()
-            .flat_map(|m| &m.properties)
-            .flat_map(|p| &p.instances)
-            .peekable();
-        if rules.peek().is_some()
-            && rules.all(|r| matches!(r.check, qedo_checker::ir::Check::Possible(_)))
-        {
-            return Ok(None);
-        }
-        let depth = match args.value("--max-depth") {
-            Some(n) => n.to_owned(),
-            None => {
-                let depths: BTreeSet<_> = models
-                    .iter()
-                    .map(|m| m.settings.max_depth.unwrap_or(10))
-                    .collect();
-                if depths.len() != 1 {
-                    return Err(reject(
-                        "symbolic search needs one max depth for the sweep. Set --max-depth",
-                    ));
-                }
-                depths.first().unwrap().to_string()
-            }
+    let models = qedo_checker::compile::compile(src, &parsed.model)?;
+    let depth = args.value("--max-depth").and_then(|n| n.parse().ok());
+    let Some(engine) = engines::select(&parsed.model, &models, symbolic, depth).map_err(reject)?
+    else {
+        return Ok(None);
+    };
+    if args.flag("--json") {
+        let z3 = Z3 {
+            program: super::solver::find("z3").map_err(|e| reject(&e))?,
+            timeout: summary::TIMEOUT,
         };
-        command.extend(["--steps".into(), depth]);
-    } else if models.iter().any(|m| m.settings.max_depth.is_some()) {
-        return Err(reject(
-            "induction has no max depth. Use engine symbolic for a bounded search",
-        ));
+        let time = args
+            .value("--time-limit")
+            .and_then(parse_duration)
+            .unwrap_or(Duration::from_secs(summary::TIME));
+        let (code, doc) = engines::solve(
+            src,
+            &parsed.model,
+            &models,
+            engine,
+            time,
+            &mut |scripts, left| z3.ask_within(scripts, left),
+        )
+        .map_err(|e| reject(&e))?;
+        docs.push(doc);
+        return Ok(Some(ExitCode::from(code)));
+    }
+    if let engines::Engine::Symbolic(n) = engine {
+        command.extend(["--steps".into(), n.to_string()]);
     }
     Ok(Some(run_with(
         &command,

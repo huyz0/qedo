@@ -19,7 +19,7 @@ use qedo_core::ast::Expr;
 use qedo_core::Span;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 /// How far to look.
 #[derive(Clone, Debug)]

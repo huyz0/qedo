@@ -1153,3 +1153,51 @@ fn engine_bounds_and_capabilities_are_explicit() {
     );
     std::fs::remove_file(path).unwrap();
 }
+
+#[test]
+fn json_dispatch_preserves_the_kind_of_evidence() {
+    let path = std::env::temp_dir().join(format!("solver-json-{}.qed", std::process::id()));
+    let file = path.to_str().unwrap();
+    let check = |engine: &str, rule: &str, code, extra: &[&str]| {
+        let src = format!("const N = 2\nvar n: 0..N = 0\naction Up:\n    n = (n + 1) mod (N + 1)\nexpect \"safe\": {rule}\ncheck:\n    N in 1..2\n    engine {engine}\n");
+        std::fs::write(&path, src).unwrap();
+        let out = qedo(&[&["check", "--json", file], extra].concat());
+        assert_eq!(out.status.code(), Some(code), "{out:?}");
+        serde_json::from_slice::<serde_json::Value>(&out.stdout).unwrap()
+    };
+    let proof = check("induct", "always n <= N", 0, &[]);
+    assert_eq!(proof["solver"]["swept"][0], "N");
+    assert_eq!(proof["solver"]["status"], "proved");
+    assert_eq!(proof["solver"]["results"][0]["verdict"], "proved");
+    assert_eq!(
+        check("induct", "always n > 0", 1, &[])["solver"]["status"],
+        "failed"
+    );
+    assert_eq!(
+        check("induct", "possible n == 1", 3, &[])["solver"]["results"][0]["verdict"],
+        "skipped"
+    );
+    let short = check("symbolic", "always n < 2", 3, &["--max-depth", "1"]);
+    assert_eq!(short["solver"]["depth"], 1);
+    assert_eq!(short["solver"]["results"][0]["verdict"], "bounded");
+    assert_eq!(short["solver"]["status"], "incomplete");
+    let broken = check("symbolic", "always n < 2", 1, &["--max-depth", "2"]);
+    assert!(broken["solver"]["results"][0]["detail"]
+        .as_str()
+        .unwrap()
+        .contains("Up: n = 2"));
+    for engine in ["induct\n    max depth 1", "induct\n    engine symbolic"] {
+        assert!(check(engine, "always n <= N", 2, &[])["errors"].is_array());
+    }
+    assert!(check("induct", "always unknownName", 2, &[])["errors"].is_array());
+    assert!(check("induct", "always (", 2, &[])["errors"].is_array());
+    assert_eq!(
+        check("symbolic", "eventually n == 1", 3, &[])["solver"]["results"][0]["verdict"],
+        "skipped"
+    );
+    std::fs::write(&path, "var x: bool = true\ncheck:\n    engine symbolic\n").unwrap();
+    let out = qedo(&["check", "--json", file]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(String::from_utf8(out.stdout).unwrap().contains("No rules"));
+    std::fs::remove_file(path).unwrap();
+}

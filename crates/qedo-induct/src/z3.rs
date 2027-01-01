@@ -93,7 +93,12 @@ impl Z3 {
         let _ = child.kill();
         child.wait()?;
         let text = text.unwrap_or(Ok(String::new()))?;
-        let (first, rest) = text.split_once('\n').unwrap_or((&text, ""));
+        Self::answer(&text)
+    }
+
+    /// Parse the same SMT-LIB reply from a native process or a browser context.
+    pub fn answer(text: &str) -> Result<Answer> {
+        let (first, rest) = text.split_once('\n').unwrap_or((text, ""));
         match first.trim() {
             "unsat" => Ok(Answer::Unsat),
             "sat" => Ok(Answer::Sat(rest.trim().into())),

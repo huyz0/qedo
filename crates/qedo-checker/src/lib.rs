@@ -29,6 +29,8 @@ mod conservation;
 pub mod debug;
 #[cfg(unix)]
 pub mod disk;
+#[cfg(any(not(target_family = "wasm"), feature = "debugger"))]
+pub mod engines;
 pub mod eval;
 pub mod exec;
 pub mod explore;
@@ -57,7 +59,7 @@ pub mod value;
 pub mod visit;
 pub mod waiting;
 pub mod walk;
-#[cfg(not(target_family = "wasm"))]
+#[cfg(any(not(target_family = "wasm"), feature = "debugger"))]
 pub mod witness;
 mod workers;
 
