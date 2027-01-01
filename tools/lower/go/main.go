@@ -67,7 +67,14 @@ func lower(file, typ, method string) (obj, error) {
 	}
 	fields := []string{}
 	for i := range shape.NumFields() {
-		fields = append(fields, shape.Field(i).Name())
+		f := shape.Field(i)
+		if count := slots(f.Type()); count > 0 {
+			for j := range count {
+				fields = append(fields, fmt.Sprintf("%s.k%d", f.Name(), j))
+			}
+		} else {
+			fields = append(fields, f.Name())
+		}
 	}
 	if n, ok := named.Type().(*types.Named); ok && n.TypeParams().Len() > 0 {
 		return nil, fmt.Errorf("%s is generic", typ)
@@ -310,7 +317,35 @@ func (b *body) instr(instr ssa.Instruction) {
 		b.emit(obj{"op": "object", "to": x.(ssa.Value).Name()})
 	case *ssa.ChangeInterface:
 		b.emit(obj{"op": "let", "to": x.Name(), "value": b.value(x.X)})
-	case *ssa.Slice, *ssa.IndexAddr, *ssa.Index, *ssa.Lookup, *ssa.Field:
+	case *ssa.IndexAddr:
+		if boundedArray(x.X) {
+			key, valid := fixedIndex(x.Index)
+			if !valid {
+				b.unsupported("array access needs a bounded scalar array and constant index")
+				return
+			}
+			b.emit(obj{"op": "at", "to": x.Name(), "of": b.value(x.X), "field": key})
+			return
+		}
+		b.emit(obj{"op": "assume", "why": "indexes stay in range"})
+		b.opaque(x)
+	case *ssa.Slice:
+		if boundedArray(x.X) {
+			b.unsupported("slice aliases an array")
+			return
+		}
+		b.emit(obj{"op": "assume", "why": "indexes stay in range"})
+		b.opaque(x)
+	case *ssa.MapUpdate:
+		if !b.mapEntry(x.Map, x.Key, x.Value, "") {
+			b.unsupported("uses a map outside the bounded layout")
+		}
+	case *ssa.Lookup:
+		if !x.CommaOk && b.mapEntry(x.X, x.Index, nil, x.Name()) {
+			return
+		}
+		b.opaque(x)
+	case *ssa.Index, *ssa.Field:
 		// Indexing can panic, but never changes state.
 		b.emit(obj{"op": "assume", "why": "indexes stay in range"})
 		b.opaque(x.(ssa.Value))
@@ -391,9 +426,23 @@ func (b *body) unary(x *ssa.UnOp) {
 			b.opaque(x)
 			return
 		}
-		if _, ok := x.X.(*ssa.IndexAddr); ok {
+		if isElement(x.X) {
 			b.opaque(x)
 			return
+		}
+		if _, ok := x.Type().Underlying().(*types.Map); ok && slots(x.Type()) > 0 {
+			if _, ok := x.X.(*ssa.FieldAddr); ok {
+				for _, use := range *x.Referrers() {
+					switch use.(type) {
+					case *ssa.Lookup, *ssa.MapUpdate:
+					default:
+						b.unsupported("bounded map escapes direct access")
+						return
+					}
+				}
+				b.emit(obj{"op": "let", "to": x.Name(), "value": b.value(x.X)})
+				return
+			}
 		}
 		of, f := b.address(x.X)
 		b.emit(obj{"op": "get", "to": x.Name(), "of": of, "field": f, "type": t})
@@ -433,7 +482,7 @@ func (b *body) binary(x *ssa.BinOp) {
 
 func (b *body) store(x *ssa.Store) {
 	t := b.typeName(x.Val.Type())
-	_, element := x.Addr.(*ssa.IndexAddr)
+	element := isElement(x.Addr)
 	_, global := x.Addr.(*ssa.Global)
 	if element || global {
 		// Neither can be a field of the receiver, unless it is a struct.
@@ -536,4 +585,66 @@ func quiet(f *ssa.Function) bool {
 		return !strings.Contains(strings.ToLower(f.Name()), "scan")
 	}
 	return false
+}
+
+// Fixed arrays and Go maps projected onto a finite range of integer keys.
+// A missing Go key reads as zero. Presence is deliberately unobservable.
+func slots(t types.Type) int {
+	switch x := t.Underlying().(type) {
+	case *types.Array:
+		if x.Len() <= 32 && types.Identical(x.Elem(), types.Typ[types.Int32]) {
+			return int(x.Len())
+		}
+	case *types.Map:
+		if types.Identical(x.Key(), types.Typ[types.Int32]) && types.Identical(x.Elem(), types.Typ[types.Int32]) {
+			return 32
+		}
+	}
+	return 0
+}
+func boundedArray(v ssa.Value) bool {
+	p, ok := v.Type().Underlying().(*types.Pointer)
+	return ok && slots(p.Elem()) > 0
+}
+
+func fixedIndex(v ssa.Value) (string, bool) {
+	c, ok := v.(*ssa.Const)
+	if !ok || c.Value == nil || c.Value.Kind() != constant.Int {
+		return "", false
+	}
+	n, ok := constant.Int64Val(c.Value)
+	return fmt.Sprintf("k%d", n), ok && n >= 0 && n < 32
+}
+
+// Slice elements remain opaque. Fixed array addresses name scalar slots.
+func isElement(v ssa.Value) bool {
+	index, ok := v.(*ssa.IndexAddr)
+	if !ok {
+		return false
+	}
+	return !boundedArray(index.X)
+}
+func (b *body) mapEntry(m, index, value ssa.Value, to string) bool {
+	load, ok := m.(*ssa.UnOp)
+	if !ok || load.Op != token.MUL || slots(m.Type()) == 0 {
+		return false
+	}
+	if _, ok := load.X.(*ssa.FieldAddr); !ok {
+		return false
+	}
+	key, ok := fixedIndex(index)
+	if !ok {
+		return false
+	}
+	b.emit(obj{"op": "assume", "why": "the bounded map is non-nil, exclusively owned and never replaced"})
+	op := obj{"of": b.value(m), "field": key, "type": "i32"}
+	if value == nil {
+		op["op"] = "get"
+		op["to"] = to
+	} else {
+		op["op"] = "put"
+		op["value"] = b.value(value)
+	}
+	b.emit(op)
+	return true
 }

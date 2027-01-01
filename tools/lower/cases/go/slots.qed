@@ -1,0 +1,13 @@
+@location("SOURCE")
+@bind("HOST")
+model "Slots"
+@field("amounts")
+var amounts: map 0..1 to int = {0: 0, 1: 0}
+@field("counts")
+var counts: map 0..1 to int = {0: 0, 1: 0}
+@bind("METHOD")
+action take:
+    counts[1] = amounts[0]
+    amounts[1] = counts[0]
+check:
+    deadlock off
