@@ -481,17 +481,30 @@ impl Spec {
                     let [name] = names.as_slice() else {
                         return Err("proofs need one loop variable".into());
                     };
-                    let values = loop_values(domain)?;
+                    let values = scope.iterations(domain)?;
                     // Charge nested loops and both symbolic branches to one
                     // budget. Never prove a prefix of a longer action.
                     step.iterations_left = step
                         .iterations_left
                         .checked_sub(values.len())
                         .ok_or("proofs support 32 model loop iterations per action")?;
-                    for value in values {
+                    for (value, flag) in values {
                         let mut inner = locals.clone();
                         inner.push((name.name.clone(), Binding::Scalar(value)));
-                        self.block(body, when, previous, state, &mut inner, step)?;
+                        if let Some(test) = flag {
+                            let mut end = state.clone();
+                            self.block(
+                                body,
+                                &and(when, &test),
+                                previous,
+                                &mut end,
+                                &mut inner,
+                                step,
+                            )?;
+                            merge(state, &test, end);
+                        } else {
+                            self.block(body, when, previous, state, &mut inner, step)?;
+                        }
                         for term in state.values() {
                             check_expansion(term)?;
                         }
@@ -605,13 +618,7 @@ impl Spec {
                     }
                     let mut merged = ends.pop().unwrap_or_else(|| state.clone());
                     for (test, end) in tests.iter().zip(ends).rev() {
-                        for (name, value) in end {
-                            if merged[&name] != value {
-                                let old = &merged[&name];
-                                let value = format!("(ite {test} {value} {old})");
-                                merged.insert(name, value);
-                            }
-                        }
+                        merge(&mut merged, test, end);
                     }
                     *state = merged;
                 }
@@ -1013,5 +1020,54 @@ impl Scope<'_> {
             (self.truth(lhs)?, self.truth(rhs)?)
         };
         Ok((to, format!("({symbol} {a} {b})")))
+    }
+}
+
+fn merge(state: &mut Terms, test: &str, end: Terms) {
+    for (name, value) in end {
+        let old = &state[&name];
+        if old != &value {
+            state.insert(name, format!("(ite {test} {value} {old})"));
+        }
+    }
+}
+
+// Freeze membership before the first iteration, even if the body changes it.
+type Iteration = (maps::Scalar, Option<String>);
+impl Scope<'_> {
+    fn iterations(&self, domain: &Expr) -> Result<Vec<Iteration>, String> {
+        let (root, keys, flag) = match &domain.kind {
+            E::Name(n) if self.spec.sets.contains_key(&n.name) => {
+                (&n.name, &self.spec.sets[&n.name], Some("s"))
+            }
+            E::Call { callee, args } if matches!(&callee.kind,E::Name(n) if n.name=="keys") => {
+                let [arg] = args.as_slice() else {
+                    return Err("keys needs a map".into());
+                };
+                let E::Name(n) = &arg.value.kind else {
+                    return Err("loop needs a state map".into());
+                };
+                let keys = self
+                    .spec
+                    .maps
+                    .get(&n.name)
+                    .ok_or("loop needs a state map")?;
+                let flag = self.spec.partial.contains(&n.name).then_some("p");
+                (&n.name, keys, flag)
+            }
+            _ => {
+                return Ok(loop_values(domain)?
+                    .into_iter()
+                    .map(|v| (v, None))
+                    .collect())
+            }
+        };
+        Ok(keys
+            .iter()
+            .map(|key| {
+                let test = flag.map(|prefix| self.state[&format!("{root}.{prefix}{key}")].clone());
+                ((Kind::Int, key.clone()), test)
+            })
+            .collect())
     }
 }

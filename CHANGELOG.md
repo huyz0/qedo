@@ -3,6 +3,7 @@
 Notable changes to Qedo, newest first. Versions follow [Semantic Versioning](https://semver.org); before 1.0, a minor version may change the language or the command line.
 
 ## Unreleased (0.0.1)
+Compiler-output proofs can loop over state sets and map keys using membership at loop entry.
 
 Compiler-output proofs track bounded state sets using one Boolean field per element.
 
@@ -10,6 +11,8 @@ Compiler-output proofs check finite map entry updates and partial map presence f
 
 Compiler-output proofs can read persistent finite maps stored in nested scalar fields.
 
+
+Per-copy fairness now keeps only the affected actor groups distinct during liveness checks. The checker can still reduce other interchangeable actors and names.
 
 The checker now uses symmetry for state-based liveness rules when renaming leaves every fair action fixed. It reruns failures without symmetry to show a concrete repeating run.
 
