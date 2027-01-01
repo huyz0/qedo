@@ -123,18 +123,24 @@ function check(source: string, files: Files = {}, sweep?: SweepRequest) {
     postMessage(readCheck(errors));
     return;
   }
-  if (session.needs_solver()) {
+  const attempt = session.can_prove_conservation() && !sweep?.skipProof;
+  if (session.needs_solver() || attempt) {
+    if (attempt) postMessage({ proving: true });
     void solve(session).then(
       (reply) => {
-        postMessage(reply);
+        if (reply) postMessage(reply);
+        else explore(sweep, 1);
       },
       (error: unknown) => {
-        postMessage({ models: [], errors: [{ message: String(error) }] });
+        if (attempt) explore(sweep, 1);
+        else postMessage({ models: [], errors: [{ message: String(error) }] });
       },
     );
     return;
   }
-  const width = Math.min(sweep?.limit ?? 1, session.parallelism());
+  explore(sweep, Math.min(sweep?.limit ?? 1, session.parallelism()));
+}
+function explore(sweep: SweepRequest | undefined, width: number) {
   if (sweep?.slot === 0) postMessage({ width, estimates: session.estimates() });
   const response = readCheck(
     required(session.run_part(sweep?.slot ?? 0, width), "sweep partition"),
