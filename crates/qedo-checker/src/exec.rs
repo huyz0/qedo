@@ -167,7 +167,13 @@ macro_rules! st {
 #[derive(Default, Clone, Debug)]
 pub(crate) struct Writes {
     pub lines: BTreeMap<usize, u32>,
-    pub inputs: BTreeMap<usize, Vec<Snapshot>>,
+    pub inputs: BTreeMap<usize, Vec<Update>>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Update {
+    pub target: Vec<Part>,
+    pub inputs: Vec<Snapshot>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -780,7 +786,13 @@ pub(crate) fn writes(
         {
             return None;
         }
-        Some(*events.writes.unwrap_or_default())
+        let mut recorded = *events.writes.unwrap_or_default();
+        // Restarts and other implicit writes have no assignment instruction.
+        // Invalidate only the slots actually reset, including equal values.
+        for (slot, _) in changes {
+            recorded.inputs.entry(slot as usize).or_default();
+        }
+        Some(recorded)
     });
     let mut common = matching.next()?;
     for other in matching {
@@ -2160,7 +2172,19 @@ impl Run<'_> {
                         value,
                     });
                 }
-                writes.inputs.insert(slot, inputs);
+                let target = path
+                    .iter()
+                    .zip(keys)
+                    .map(|(part, key)| match part {
+                        PathStep::Field(f) => Part::Field(*f),
+                        PathStep::Index(_) => Part::Index(key.clone().expect("evaluated index")),
+                    })
+                    .collect();
+                writes
+                    .inputs
+                    .entry(slot)
+                    .or_default()
+                    .push(Update { target, inputs });
             }
         }
         *self.place(w, slot, path, keys, new, span)? = v;
@@ -2263,7 +2287,13 @@ impl Run<'_> {
                 }
                 if let (Some(sender), Some(receiver)) = (&mut branch.writes, &events.writes) {
                     sender.lines.extend(&receiver.lines);
-                    sender.inputs.extend(receiver.inputs.clone());
+                    for (&slot, updates) in &receiver.inputs {
+                        sender
+                            .inputs
+                            .entry(slot)
+                            .or_default()
+                            .extend_from_slice(updates);
+                    }
                 }
                 branch.events.extend(events.into_vec());
                 let sender_progress = self.progress;

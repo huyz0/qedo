@@ -938,7 +938,7 @@ fn trace(
     }
     w.key("steps");
     w.open('[');
-    let mut saved = std::collections::BTreeMap::new();
+    let mut saved = std::collections::BTreeMap::<usize, Vec<crate::exec::Update>>::new();
     for (i, step) in t.steps.iter().enumerate() {
         w.item();
         w.open('{');
@@ -965,15 +965,25 @@ fn trace(
                     w.num(line(src, lines, offset));
                 }
                 w.close('}');
-                saved.extend(writes.inputs);
+                for (slot, updates) in writes.inputs {
+                    if updates.is_empty() {
+                        saved.remove(&slot);
+                        continue;
+                    }
+                    let prior = saved.entry(slot).or_default();
+                    for update in updates {
+                        prior.retain(|old| !old.target.starts_with(&update.target));
+                        prior.push(update);
+                    }
+                }
             } else {
                 saved.clear();
             }
             w.key("stale");
             w.open('{');
-            for (&slot, inputs) in &saved {
+            for (&slot, updates) in &saved {
                 let mut changed = std::collections::BTreeSet::new();
-                for input in inputs {
+                for input in updates.iter().flat_map(|update| &update.inputs) {
                     let now = crate::waiting::part(m, &step.state, input.slot, &input.path);
                     if now.as_ref() != Some(&input.value) {
                         changed.insert(m.slots[input.slot].name.as_str());
@@ -1332,6 +1342,51 @@ expect "small": always not x"#,
         let steps=replay("var m: map 1..2 to bool = map i in 1..2: false\nactor A:\n    var saved: bool = false\n    process:\n        saved = m[1]\n        then wait\n        m[2] = true\n        then change\n        m[1] = true\nexpect \"small\": always not m[1]");
         assert_eq!(steps[2]["stale"], serde_json::json!({}));
         assert_eq!(steps[3]["stale"], serde_json::json!({"A.saved":["m"]}));
+    }
+
+    #[test]
+    fn replay_keeps_untouched_entries_and_clears_replaced_ones() {
+        let steps = replay(
+            r#"var x: bool = false
+var y: bool = false
+actor A:
+    var saved: map 1..2 to bool = map i in 1..2: false
+    process:
+        saved[1] = x
+        saved[2] = y
+        then change
+        x = true
+        y = true
+        then clear
+        saved[2] = false
+        then finish
+        saved[1] = true
+expect "stop": always not A.saved[1]"#,
+        );
+        assert_eq!(steps[2]["stale"], serde_json::json!({"A.saved":["x","y"]}));
+        assert_eq!(steps[3]["stale"], serde_json::json!({"A.saved":["x"]}));
+        assert_eq!(steps[4]["stale"], serde_json::json!({}));
+    }
+
+    #[test]
+    fn restart_only_forgets_the_reset_fields() {
+        let steps = replay(
+            r#"var x: bool = true
+actor A (may crash, restart resetting saved):
+    var saved: bool = false
+    var kept: bool = false
+    action Save:
+        when x
+        saved = x
+        kept = x
+        x = false
+expect "restart": possible A.kept and not A.saved"#,
+        );
+        assert_eq!(
+            steps[1]["stale"],
+            serde_json::json!({"A.kept":["x"],"A.saved":["x"]})
+        );
+        assert_eq!(steps[3]["stale"], serde_json::json!({"A.kept":["x"]}));
     }
 
     #[test]
