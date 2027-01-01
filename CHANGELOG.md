@@ -16,6 +16,8 @@ Per-copy fairness now keeps only the affected actor groups distinct during liven
 
 The checker now uses symmetry for state-based liveness rules when renaming leaves every fair action fixed. It reruns failures without symmetry to show a concrete repeating run.
 
+The checker and Studio can prove `conserved` sums for simple transfers before exploring each size.
+
 Studio replay links assignments and queue updates to the step and line that wrote them, even when the value stayed the same.
 
 Studio flags changed global inputs to actor assignments across replay steps, including computed expressions and indexed reads.
