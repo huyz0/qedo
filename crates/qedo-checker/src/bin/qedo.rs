@@ -180,24 +180,35 @@ fn native_command(cmd: &str, rest: &[String]) -> ExitCode {
 
 #[cfg(not(target_family = "wasm"))]
 fn format_model(rest: &[String]) -> ExitCode {
-    let Some(args) = parse_args(rest, &["--write"], &[]) else {
+    let Some(args) = parse_args(rest, &["--write", "--check"], &[]) else {
         return usage();
     };
+    if args.flag("--check") {
+        if args.flag("--write")
+            || args.files.is_empty()
+            || args.files.iter().any(|p| !p.ends_with(".qed"))
+        {
+            return usage();
+        }
+        let mut status = ExitCode::SUCCESS;
+        for path in &args.files {
+            let (source, formatted) = match formatted_file(path) {
+                Ok(pair) => pair,
+                Err(code) => return code,
+            };
+            if source != formatted {
+                eprintln!("{path}: needs formatting");
+                status = ExitCode::FAILURE;
+            }
+        }
+        return status;
+    }
     let Some(path) = args.model_path() else {
         return usage();
     };
-    let source = match read(path) {
-        Ok(s) => s,
+    let formatted = match formatted_file(path) {
+        Ok((_, text)) => text,
         Err(code) => return code,
-    };
-    let formatted = match qedo_core::format::format(&source) {
-        Ok(s) => s,
-        Err(diagnostics) => {
-            for d in diagnostics {
-                eprintln!("{path}: {}", d.render(&source));
-            }
-            return ExitCode::from(2);
-        }
     };
     if args.flag("--write") {
         if let Err(e) = std::fs::write(path, formatted) {
@@ -208,6 +219,18 @@ fn format_model(rest: &[String]) -> ExitCode {
         print!("{formatted}");
     }
     ExitCode::SUCCESS
+}
+
+#[cfg(not(target_family = "wasm"))]
+fn formatted_file(path: &str) -> Result<(String, String), ExitCode> {
+    let source = read(path)?;
+    let formatted = qedo_core::format::format(&source).map_err(|diagnostics| {
+        for d in diagnostics {
+            eprintln!("{path}: {}", d.render(&source));
+        }
+        ExitCode::from(2)
+    })?;
+    Ok((source, formatted))
 }
 
 fn read(path: &str) -> Result<String, ExitCode> {

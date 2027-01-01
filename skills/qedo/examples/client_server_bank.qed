@@ -3,7 +3,7 @@
 model "Bank"
 
 const Clients = 2
-type Account = { balance: 0..20, locked: bool }
+type Account = {balance: 0..20, locked: bool}
 type Msg = Withdraw(client: 1..Clients, amount: 1..10)
     | Success(balance: 0..20)
     | Failure(balance: 0..20)
@@ -11,7 +11,7 @@ type Msg = Withdraw(client: 1..Clients, amount: 1..10)
 channel to_server: Msg max Clients
 channel to_client per Client: Msg max 1
 
-var accounts: map 1..Clients to Account = map c in 1..Clients: Account { balance: 15, locked: false }
+var accounts: map 1..Clients to Account = map c in 1..Clients: Account {balance: 15, locked: false}
 
 actor Client count Clients:
     var expected: 0..20 = 15
