@@ -1390,6 +1390,28 @@ expect "stop": always not A.saved[2]"#;
         assert_eq!(steps[1]["stale"], serde_json::json!({}));
         assert_eq!(steps[2]["stale"], serde_json::json!({"A.saved":["m"]}));
         assert_eq!(steps[3]["stale"], serde_json::json!({}));
+        let list = src
+            .replace(
+                "map 1..2 to bool = map i in 1..2: false",
+                "list of bool max 2 = [false, false]",
+            )
+            .replace("[1]", "[0]")
+            .replace("[2]", "[1]");
+        let steps = replay(&list);
+        assert_eq!(steps[1]["stale"], serde_json::json!({}));
+        assert_eq!(steps[2]["stale"], serde_json::json!({"A.saved":["m"]}));
+        assert_eq!(steps[3]["stale"], serde_json::json!({}));
+        let record = src
+            .replace(
+                "map 1..2 to bool = map i in 1..2: false",
+                "Pair = Pair {a: false, b: false}",
+            )
+            .replace("[1]", ".a")
+            .replace("[2]", ".b");
+        let steps = replay(&format!("type Pair = {{a: bool, b: bool}}\n{record}"));
+        assert_eq!(steps[1]["stale"], serde_json::json!({}));
+        assert_eq!(steps[2]["stale"], serde_json::json!({"A.saved":["m"]}));
+        assert_eq!(steps[3]["stale"], serde_json::json!({}));
         let keyed = src
             .replace("actor A:", "actor A in {1}:")
             .replace("saved[1] = false", "saved[me] = false")
