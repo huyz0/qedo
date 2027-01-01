@@ -42,6 +42,8 @@ The CLI and Studio try an all-size induction proof for `conserved` rules before 
 
 Studio replay links assignments and queue updates to the step and line that wrote them, even when the value stayed the same.
 
+Use `qedo fmt model.qed` to print a formatted model. Add `--write` to update the file.
+
 Studio adds five guided repair exercises with hints, checker feedback and progress for the current session.
 
 Studio distributes wide breadth-first searches of a single model across up to four browser workers while preserving state order and trace navigation.

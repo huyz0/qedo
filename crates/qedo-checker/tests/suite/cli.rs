@@ -48,6 +48,7 @@ fn usage_lists_all_commands() {
         commands,
         [
             "check",
+            "fmt",
             "models",
             "schedules",
             "resolve",
@@ -1053,4 +1054,53 @@ fn the_rules_of_an_older_version() {
         assert_eq!((code, err.as_str()), (2, USAGE), "{args:?}");
     }
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn format_only_writes_valid_models_when_requested() {
+    let file = std::env::temp_dir().join(format!("qedo-fmt-{}.qed", std::process::id()));
+    let path = file.to_str().unwrap();
+    for args in [
+        &["fmt"][..],
+        &["fmt", "--unknown"],
+        &["fmt", "file.rs"],
+        &["fmt", "a.qed", "b.qed"],
+    ] {
+        assert_eq!(qedo(args).0, 2);
+    }
+    let src = "var n:0..1=0 # note";
+    std::fs::write(path, src).unwrap();
+    let clean = "var n: 0..1 = 0  # note\n";
+    assert_eq!(qedo(&["fmt", path]), (0, clean.into(), String::new()));
+    assert_eq!(std::fs::read_to_string(path).unwrap(), src);
+    assert_eq!(
+        qedo(&["fmt", "--write", path]),
+        (0, String::new(), String::new())
+    );
+    assert_eq!(std::fs::read_to_string(path).unwrap(), clean);
+    std::fs::write(path, "var =").unwrap();
+    let (code, out, err) = qedo(&["fmt", "--write", path]);
+    assert_eq!(code, 2);
+    assert!(out.is_empty());
+    assert!(err.contains(path));
+    assert_eq!(std::fs::read_to_string(path).unwrap(), "var =");
+    std::fs::remove_file(path).unwrap();
+    assert_eq!(qedo(&["fmt", path]).0, 2);
+}
+
+#[test]
+fn formatting_preserves_reachable_states_and_verdicts() {
+    let source = "var n:0..2=0\naction Up:\n  when n<2\n  n+=1 # step\nexpect \"tiny\": always n<2\nexpect \"goal\": possible n==2\ndone when n==2";
+    let observe = |text: &str| {
+        let report = qedo_checker::check(text).unwrap().remove(0);
+        let verdicts: Vec<_> = report
+            .results
+            .iter()
+            .map(|r| (r.name.clone(), std::mem::discriminant(&r.verdict)))
+            .collect();
+        (report.graph.unwrap().states, report.steps, verdicts)
+    };
+    let formatted = qedo_core::format::format(source).unwrap();
+    assert_ne!(formatted, source);
+    assert_eq!(observe(source), observe(&formatted));
 }

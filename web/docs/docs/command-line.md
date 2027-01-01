@@ -35,6 +35,10 @@ qedo --version
 | prove that a method in my code follows the model    | [`qedo prove`](#check-real-code)                        |
 | start from something that exists                    | [`qedo patterns` and `qedo library`](#ready-made-parts) |
 
+## Format a model
+
+Use `qedo fmt cookie-jar.qed` to preview a formatted copy. It keeps comments and line breaks and uses four spaces per block. To save the result in the original file, run `qedo fmt --write cookie-jar.qed`. If the syntax is invalid, the command reports the error and leaves the file unchanged.
+
 ## Find bugs: `qedo check`
 
 ```sh
