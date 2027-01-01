@@ -500,7 +500,9 @@ With `symmetry off`, the same model has 35 states. The answers are the same. Swi
 
 If there are several such groups, or one with more than 6 copies, the note says `were not all checked`: Qedo can meet some of these states more than once. Then it can count more steps to the farthest state than there are, and so reach a [`max depth`](#max-depth) sooner.
 
-Qedo finds out by itself when it can do this. It can’t, for example, if a rule is about [what must happen in the end](properties.md#temporal-liveness-over-fair-runs) or about [events](events.md).
+Qedo finds out by itself when it can do this. For [liveness](properties.md#temporal-liveness-over-fair-runs), a fair action that picks any worker can stay the same when workers swap places. A separate fair action for each worker would move with its worker, so Qedo checks every state in that case.
+
+Liveness reduction requires exploration with rules about states alone. Qedo skips it for rules that inspect the last step, explicit fairness promises, ignored variables and [event patterns](events.md). If a temporal rule fails, Qedo repeats the search without symmetry so the trace loops back to the exact same state. This second search can take more time and memory.
 
 If each of `N` copies of `Light` reads its next neighbor with `Light[me.id mod N + 1]`, Qedo can rotate the whole ring. Four lights that can each be on or off have 16 arrangements. Rotation leaves six to check. Two adjacent lights and two opposite lights still count as different arrangements. Naming a particular light, such as `Light[1]`, stops this reduction.
 

@@ -504,7 +504,7 @@ fn model(
     w.close(']');
 
     w.key("check");
-    check(w, src, lines, m, &roles, r);
+    check(w, src, lines, m, &roles, r, positions);
     w.close('}');
 }
 
@@ -749,7 +749,15 @@ fn role(roles: &[Role], slot: usize) -> Role {
     roles[slot]
 }
 
-fn check(w: &mut W, src: &str, lines: &LineIndex, m: &Model, roles: &[Role], r: &Report) {
+fn check(
+    w: &mut W,
+    src: &str,
+    lines: &LineIndex,
+    m: &Model,
+    roles: &[Role],
+    r: &Report,
+    editor: bool,
+) {
     w.open('{');
     w.key("states");
     w.num(r.states);
@@ -856,7 +864,14 @@ fn check(w: &mut W, src: &str, lines: &LineIndex, m: &Model, roles: &[Role], r: 
         }
         w.key("trace");
         match trace {
-            Some(t) => self::trace(w, m, roles, t, r.graph.as_ref()),
+            Some(t) => self::trace(
+                w,
+                m,
+                roles,
+                t,
+                r.graph.as_ref(),
+                editor.then_some((src, lines)),
+            ),
             None => w.raw("null"),
         }
         w.close('}');
@@ -901,7 +916,14 @@ fn check(w: &mut W, src: &str, lines: &LineIndex, m: &Model, roles: &[Role], r: 
     w.close('}');
 }
 
-fn trace(w: &mut W, m: &Model, roles: &[Role], t: &Trace, graph: Option<&StateGraph>) {
+fn trace(
+    w: &mut W,
+    m: &Model,
+    roles: &[Role],
+    t: &Trace,
+    graph: Option<&StateGraph>,
+    source: Option<(&str, &LineIndex)>,
+) {
     w.open('{');
     w.key("loop_start");
     match t.loop_start {
@@ -929,6 +951,20 @@ fn trace(w: &mut W, m: &Model, roles: &[Role], t: &Trace, graph: Option<&StateGr
             w.str("initial state");
         } else {
             w.str(&describe_step(m, step.unit, &step.events));
+        }
+        if let Some((src, lines)) = source {
+            if let Some(writes) = i
+                .checked_sub(1)
+                .and_then(|prev| crate::exec::writes(m, &t.steps[prev].state, step))
+            {
+                w.key("writes");
+                w.open('{');
+                for (slot, offset) in writes {
+                    w.key(&m.slots[slot].name);
+                    w.num(line(src, lines, offset));
+                }
+                w.close('}');
+            }
         }
         w.key("events");
         w.open('[');
@@ -1215,6 +1251,31 @@ fn items_of<'a>(w: &mut W, m: &Model, items: impl Iterator<Item = &'a Value>) {
 mod tests {
     use super::*;
     use qedo_core::Span;
+
+    fn replay(src: &str) -> serde_json::Value {
+        let reports = crate::check(src).unwrap();
+        assert!(!document(src, &reports).contains("\"writes\""));
+        let doc: serde_json::Value = serde_json::from_str(&editor_document(src, &reports)).unwrap();
+        doc["models"][0]["check"]["results"][0]["trace"]["steps"].clone()
+    }
+
+    #[test]
+    fn replay_uses_the_last_executed_assignment_even_if_unchanged() {
+        let steps=replay("var x: 0..2 = 0\nvar y: bool = false\naction Move(n: 1..2):\n    x = n\n    if n == 2:\n        x = 2\n    y = false\nexpect \"small\": always x < 2");
+        assert_eq!(steps[1]["writes"], serde_json::json!({"x":6,"y":7}));
+        let steps=replay("var x: bool = false\nvar y: bool = false\naction Move(n: 1..2):\n    if n == 2:\n        x = true\n    else:\n        x = true\n    y = false\nexpect \"small\": always not x");
+        assert_eq!(steps[1]["writes"], serde_json::json!({"y":8}));
+    }
+
+    #[test]
+    fn replay_follows_both_participants_and_queue_updates() {
+        let src="type Msg = Ping | Pong\nchannel net: Msg max 1\nvar sent: bool = false\nactor A:\n    process:\n        send Ping on net\n        sent = true\nactor B:\n    var got: bool = false\n    on Ping from net:\n        got = true\nexpect \"quiet\": always not B.got";
+        let steps = replay(src);
+        assert_eq!(steps[1]["writes"], serde_json::json!({"net":6,"sent":7}));
+        assert_eq!(steps[2]["writes"], serde_json::json!({"net":10,"B.got":11}));
+        let joint = replay(&src.replace("max 1", "max 0 (sync)"));
+        assert_eq!(joint[1]["writes"], serde_json::json!({"B.got":11,"sent":7}));
+    }
 
     #[test]
     fn escapes_every_control_character() {

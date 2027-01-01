@@ -103,7 +103,22 @@ impl Scope<'_> {
                 return Ok(
                     match self.locals.iter().rev().find(|(name, _)| name == &n.name) {
                         Some((_, Binding::Map(m))) => Some(m.clone()),
-                        _ => None,
+                        Some(_) => None,
+                        None => {
+                            let Some(keys) = self.spec.maps.get(&n.name) else {
+                                return Ok(None);
+                            };
+                            for key in keys {
+                                let slot = format!("{}.k{key}", n.name);
+                                let term = self
+                                    .state
+                                    .get(&slot)
+                                    .ok_or("map used before initialization")?;
+                                let var = self.spec.vars.iter().find(|v| v.name == slot).unwrap();
+                                map.insert((Kind::Int, key.clone()), (var.kind, term.clone()))?;
+                            }
+                            Some(map)
+                        }
                     },
                 )
             }
@@ -163,5 +178,41 @@ impl Scope<'_> {
         self.require_map(base)?
             .lookup(key, Some(self.term(otherwise)?))
             .map(Some)
+    }
+}
+
+impl Spec {
+    pub(super) fn add_variable(&mut self, v: &VarDecl) -> Result<(), String> {
+        let TypeKind::Map {
+            key,
+            value,
+            partial: false,
+        } = &v.ty.kind
+        else {
+            self.vars.push(Slot::var(v)?);
+            return Ok(());
+        };
+        let TypeKind::Range { lo, hi } = &key.kind else {
+            return Err("state maps need a literal integer range".into());
+        };
+        let (E::Int(start), E::Int(end)) = (&lo.kind, &hi.kind) else {
+            return Err("state maps need literal endpoints".into());
+        };
+        let keys: Vec<_> = (*start..=*end).take(33).map(|i| i.to_string()).collect();
+        if !(1..=32).contains(&keys.len()) {
+            return Err("state maps need 1 to 32 keys".into());
+        }
+        let Some(Init::Value(init)) = &v.init else {
+            return Err("state maps need an initial value".into());
+        };
+        for k in &keys {
+            self.vars.push(Slot::read(
+                &format!("{}.k{k}", v.name.name),
+                value,
+                Some(init.clone()),
+            )?);
+        }
+        self.maps.insert(v.name.name.clone(), keys);
+        Ok(())
     }
 }

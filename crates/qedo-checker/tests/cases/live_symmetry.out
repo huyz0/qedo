@@ -1,0 +1,7 @@
+Checking "Fair completion"
+  ✓ "finish" holds
+      relies on fairness: Finish happens some day if it stays possible
+  ✓ no runtime errors
+  ✓ no deadlock
+All 3 properties hold in all 5 reachable states.
+Note: symmetry: the copies of `Worker` are interchangeable, so states that differ only in which copy is which were checked once (`symmetry off` checks every one).

@@ -3,6 +3,12 @@
 Notable changes to Qedo, newest first. Versions follow [Semantic Versioning](https://semver.org); before 1.0, a minor version may change the language or the command line.
 
 ## Unreleased (0.0.1)
+Compiler-output proofs can read persistent finite maps stored in nested scalar fields.
+
+
+The checker now uses symmetry for state-based liveness rules when renaming leaves every fair action fixed. It reruns failures without symmetry to show a concrete repeating run.
+
+Studio replay links assignments and queue updates to the step and line that wrote them, even when the value stayed the same.
 
 Studio checks independent sweep sizes on up to four browser workers and shows the worker count beside the check duration.
 

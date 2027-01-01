@@ -4,5 +4,5 @@ Checking "Asynchronous interface"
       relies on fairness: Receive happens some day if it stays possible
   ✓ no runtime errors
   ✓ no deadlock
-All 4 properties hold in all 12 reachable states.
-Note: symmetry: the names `d1`, `d2` and `d3` are interchangeable, but symmetry reduction was not used because the model has properties about runs (liveness or event patterns). `symmetry off` checks the same and drops this note.
+All 4 properties hold in all 4 reachable states.
+Note: symmetry: the names `d1`, `d2` and `d3` are interchangeable, so states that differ only in which name is which were checked once (`symmetry off` checks every one).

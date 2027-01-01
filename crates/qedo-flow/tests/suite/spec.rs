@@ -814,3 +814,74 @@ fn missing_map_keys_do_not_acquire_default_values() {
         assert!(verdict.contains(why), "{body}: {verdict}");
     }
 }
+
+#[test]
+fn persistent_map_entries_are_independent_fields() {
+    let text = model("var m: map 1..2 to 0..9 = map i in 1..2: i", "out = m[2]");
+    let check = |field: &str, extra: &str| {
+        prove(
+            &text,
+            &[NAMES[0], NAMES[1], NAMES[2], ("m", "data")],
+            &format!(
+                "go(self:ref) other
+-
+r = get i32 self data.{field}
+put i32 self out r
+{extra}
+return"
+            ),
+        )
+    };
+    assert_eq!(check("k2", ""), "proved");
+    assert!(check("k1", "").starts_with("wrong update"));
+    assert!(check("k2", "put i32 self data.k1 r").starts_with("wrong update"));
+    assert_eq!(
+        Spec::read(&text, "go").unwrap().initial().unwrap()["m.k2"],
+        "2"
+    );
+}
+
+#[test]
+fn state_map_domains_are_bounded() {
+    let read = |domain: &str| {
+        Spec::read(
+            &model(
+                &format!("var m: map {domain} to bool = map i in {domain}: true"),
+                "out = 0",
+            ),
+            "go",
+        )
+    };
+    for size in [1, 32] {
+        let spec = read(&format!("1..{size}")).unwrap();
+        assert_eq!(spec.vars.len(), size + 3);
+        assert_eq!(spec.initial().unwrap()["m.k1"], "true");
+    }
+    for (domain, msg) in [
+        ("1..33", "1 to 32"),
+        ("1..SIZE", "literal endpoints"),
+        ("bool", "literal integer range"),
+    ] {
+        assert!(read(domain).err().unwrap().contains(msg), "{domain}");
+    }
+}
+
+#[test]
+fn map_entries_keep_their_own_type() {
+    let text = model(
+        "var flags: map 0..1 to bool = {0: true, 1: false}",
+        "lit = flags[0]",
+    );
+    assert_eq!(
+        prove(
+            &text,
+            &[NAMES[0], NAMES[1], NAMES[2], ("flags", "bits")],
+            "go(self:ref) other
+ -
+ r = get bool self bits.k0
+ put bool self lit r
+ return"
+        ),
+        "proved"
+    );
+}

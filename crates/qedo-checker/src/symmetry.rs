@@ -17,8 +17,8 @@
 //!   comprehension goes through a list that is written there (`[a, b]`);
 //! - every copy has the same steps, and the initial states are closed under
 //!   swapping copies or, for a ring, rotating them;
-//! - the model has no properties about runs (liveness or event patterns),
-//!   whose fairness and event bindings are tied to particular copies.
+//! - temporal rules observe only state labels and fairness obligations
+//!   that stay fixed under every permutation. Event patterns are excluded.
 //!
 //! Names form a group when swapping any two of them changes no type, constant
 //! or initial state. So a name that the model writes by itself (`light == red`)
@@ -185,12 +185,33 @@ pub fn detect(m: &Model, init: &[Vec<Value>]) -> Found {
         };
     }
     let names = describe(m, &sym.groups);
-    let about_runs = m.properties.iter().any(|p| {
-        p.instances
-            .iter()
-            .any(|i| matches!(i.check, Check::Ltl(_) | Check::Never(_) | Check::Witness(_)))
-    });
-    if about_runs {
+    // A path through classes can be lifted one edge at a time. For the
+    // lifted path to be fair, each fair unit must keep its identity, even
+    // when the permutation changes at every step.
+    let unsupported = m
+        .properties
+        .iter()
+        .flat_map(|p| &p.instances)
+        .any(|i| match &i.check {
+            Check::Never(_) | Check::Witness(_) => true,
+            Check::Ltl(_) => {
+                let mut step = false;
+                crate::visit::check(&i.check, &mut |e| {
+                    step |= explore::step_sensitive(&m.defs, e)
+                });
+                step || !m.promises.is_empty()
+                    || m.settings.ignores()
+                    || m.settings.engine != Engine::Explore
+                    || sym
+                        .groups
+                        .iter()
+                        .flat_map(|g| &g.orbits)
+                        .flatten()
+                        .any(|&u| m.units[u as usize].fairness != Fairness::Unfair)
+            }
+            _ => false,
+        });
+    if unsupported {
         return Found {
             symmetry: None,
             note: Some(format!(

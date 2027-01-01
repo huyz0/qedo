@@ -90,3 +90,10 @@ for (const step of [0, 1, 2, 3, 2, 0]) {
   assert.equal(lastChange(run, step, "total", read), [0, 1, 1, 3][step]);
 }
 assert.equal(reads, 7);
+
+const written: import("./types.ts").Trace = {
+  steps: steps.map((s, i) => ({ ...s, writes: i === 2 ? { total: 9 } : {} })),
+};
+assert.equal(lastChange(written, 1, "total", read), 1);
+assert.equal(lastChange(written, 2, "total", read), 2);
+assert.equal(lastChange(written, 3, "total", read), 3);
