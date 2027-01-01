@@ -582,7 +582,7 @@ Some rules need all orders, such as those with `was`, `eventually` or [events](e
 
 ### Solver engines {#solver-engines}
 
-In the text output of `qedo check`, use `engine induct` for [proofs for every size](#proofs-for-every-size). Leave out `max depth`. If a rule is skipped or left unproved, the check exits with code 3.
+In Studio or `qedo check`, use `engine induct` for [proofs for every size](#proofs-for-every-size). Leave out `max depth`. If a rule is skipped or left unproved, the check exits with code 3.
 
 Use `engine symbolic` to look for a story that breaks a state rule within `max depth` steps (10 by default). Finding no such story leaves longer runs open, so the command exits with code 3. For a model with only `possible` rules, Qedo still searches explicitly for a witness.
 
@@ -602,7 +602,9 @@ check:
     max depth 1
 ```
 
-Both solver engines use Z3. For scenarios use `engine explore`. Studio, JSON output and `--rules-of` keep the explicit checker. The `--simulate` flag takes precedence over the engine in the model.
+Both solver engines use Z3. For scenarios use `engine explore`. Studio runs its bundled copy of Z3 in a browser worker. A solver check shows the rules and any counterexample text. For a graph, switch to `engine explore`. Comparisons with `--rules-of` keep the explicit checker. The `--simulate` flag takes precedence over the engine in the model.
+
+With `--json`, a solver check returns an empty `models` array and a `solver` object. Its `engine` is `symbolic` or `induct`. The `depth` gives the step bound or is null for induction. The `swept` array names the constants covered by induction. Each entry in `results` has a `name`, a `verdict` and a `detail` string. Read `status` for the overall result. A bounded pass is `incomplete`. Only induction can return `proved`. A confirmed violation gives `failed`.
 
 ### Random stories: `engine simulate` {#simulate}
 
