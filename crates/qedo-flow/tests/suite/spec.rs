@@ -885,3 +885,61 @@ fn map_entries_keep_their_own_type() {
         "proved"
     );
 }
+
+#[test]
+fn map_writes_preserve_other_entries() {
+    let check = |decl: &str, body: &str, ops: &str| {
+        prove(
+            &model(&format!("var m: {decl}"), body),
+            &[NAMES[0], NAMES[1], NAMES[2], ("m", "data")],
+            &format!("go(self:ref) other\n -\n {ops}\n return"),
+        )
+    };
+    let total = "map 1..2 to 0..9 = {1: 0, 2: 1}";
+    assert_eq!(check(total, "m[1] = 4", "put i32 self data.k1 4"), "proved");
+    assert!(check(total, "m[1] = 4", "put i32 self data.k2 4").starts_with("wrong update"));
+    assert!(check(total, "m[n] = 4", "").contains("known in-range"));
+    let partial = "partial map 1..2 to int = {}";
+    let put = "put i32 self data.k1 4\n put bool self data.p1 true";
+    assert_eq!(check(partial, "m[1] = 4", put), "proved");
+    assert!(check(partial, "m[1] = 4", "put i32 self data.k1 4").starts_with("wrong update"));
+    assert_eq!(
+        check(partial, "m = without(m, 1)", "put bool self data.p1 false"),
+        "proved"
+    );
+    assert_eq!(
+        check(
+            partial,
+            "m = without(m, 1)\n    out = m[1] if 1 in m else 3",
+            "put bool self data.p1 false\n put i32 self out 3"
+        ),
+        "proved"
+    );
+    assert_eq!(
+        check(
+            partial,
+            "lit = 1 in m",
+            "r = get bool self data.p1\n put bool self lit r"
+        ),
+        "proved"
+    );
+    assert!(check(partial, "out = m[1]", "").contains("membership guard"));
+    assert!(check(partial, "m[1] += 1", "").contains("direct assignment"));
+    assert!(check(partial, "m = {}", "").contains("only removal"));
+
+    assert!(check(partial, "m = without(other, 1)", "").contains("only removal"));
+    assert!(check(partial, "m = bogus(m, 1)", "").contains("only removal"));
+    assert!(check("partial map 1..2 to bool = {}", "out = 0", "").contains("need int"));
+    assert!(check("partial map 1..2 to int = {1: 2}", "out = 0", "").contains("start empty"));
+    assert_eq!(
+        check(
+            partial,
+            "m[1] = 4\n    m = without(m, 2)\n    out = len(m)",
+            &format!("{put}\n put bool self data.p2 false\n put i32 self out 1")
+        ),
+        "proved"
+    );
+    let spec = Spec::read(&model(&format!("var m: {partial}"), "out = 0"), "go").unwrap();
+    assert_eq!(spec.initial().unwrap()["m.p1"], "false");
+    assert_eq!(spec.initial().unwrap()["m.k1"], "0");
+}

@@ -67,6 +67,125 @@ fn setting(m: &qedo_checker::ir::Model) -> Setting {
 }
 
 pub(super) fn run(rest: &[String]) -> ExitCode {
+    run_with(rest, None)
+}
+
+type Input = (String, qedo_core::ParseResult, Vec<qedo_checker::ir::Model>);
+
+/// Use the selected model itself, including embedded sources. Reopening the
+/// path here could prove a different model from the one selected by check.
+pub(super) fn from_check(path: &str, src: &str, args: &super::Args) -> Option<ExitCode> {
+    if !src.contains("engine") {
+        return None;
+    }
+    Some(match dispatch(path, src, args) {
+        Ok(result) => result?,
+        Err(code) => code,
+    })
+}
+
+fn dispatch(path: &str, src: &str, args: &super::Args) -> Result<Option<ExitCode>, ExitCode> {
+    use qedo_core::ast::{CheckItem, ExprKind, ItemKind};
+    let parsed = qedo_core::parse(src);
+    let mut engines = Vec::new();
+    for item in &parsed.model.items {
+        if let ItemKind::Check(items) = &item.kind {
+            for setting in items {
+                if let CheckItem::Setting {
+                    words,
+                    value: Some(v),
+                    ..
+                } = setting
+                {
+                    if let ExprKind::Name(n) = &v.kind {
+                        if words.iter().map(|w| w.name.as_str()).eq(["engine"]) {
+                            engines.push(n.name.as_str());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let reject = |reason: &str| {
+        eprintln!("{path}: {reason}");
+        ExitCode::from(2)
+    };
+    let symbolic = match engines.as_slice() {
+        ["symbolic"] => true,
+        ["induct"] => false,
+        _ if engines.iter().any(|e| matches!(*e, "symbolic" | "induct")) => {
+            return Err(reject("choose only one engine in a check block"))
+        }
+        _ => return Ok(None),
+    };
+    if args.flag("--progress") || args.flag("--no-symmetry") || args.flag("--skip-orders") {
+        return Err(reject("proof engines do not support exploration flags"));
+    }
+    let mut command = vec![path.to_owned()];
+    for (option, value) in &args.values {
+        match option.as_str() {
+            "--model" | "--exclude-model" => {}
+            "--max-depth" if symbolic => {}
+            "--time-limit" if symbolic => command.extend([option.clone(), value.clone()]),
+            _ => {
+                return Err(reject(&format!(
+                    "{option} is incompatible with the requested proof engine"
+                )))
+            }
+        }
+    }
+    let (parsed, models) = compiled(path, src)?;
+    if parsed
+        .model
+        .items
+        .iter()
+        .any(|item| matches!(item.kind, ItemKind::Scenario { .. }))
+    {
+        return Err(reject(
+            "proof engines do not check scenarios. Use engine explore",
+        ));
+    }
+    if symbolic {
+        // Configuration searches such as N queens ask for a witness.
+        // Bounded counterexample search cannot answer these questions.
+        let mut rules = models
+            .iter()
+            .flat_map(|m| &m.properties)
+            .flat_map(|p| &p.instances)
+            .peekable();
+        if rules.peek().is_some()
+            && rules.all(|r| matches!(r.check, qedo_checker::ir::Check::Possible(_)))
+        {
+            return Ok(None);
+        }
+        let depth = match args.value("--max-depth") {
+            Some(n) => n.to_owned(),
+            None => {
+                let depths: BTreeSet<_> = models
+                    .iter()
+                    .map(|m| m.settings.max_depth.unwrap_or(10))
+                    .collect();
+                if depths.len() != 1 {
+                    return Err(reject(
+                        "symbolic search needs one max depth for the sweep. Set --max-depth",
+                    ));
+                }
+                depths.first().unwrap().to_string()
+            }
+        };
+        command.extend(["--steps".into(), depth]);
+    } else if models.iter().any(|m| m.settings.max_depth.is_some()) {
+        return Err(reject(
+            "induction has no max depth. Use engine symbolic for a bounded search",
+        ));
+    }
+    Ok(Some(run_with(
+        &command,
+        Some((src.to_owned(), parsed, models)),
+    )))
+}
+
+fn run_with(rest: &[String], input: Option<Input>) -> ExitCode {
     let options = [
         "--timeout-ms",
         "--max-size",
@@ -109,15 +228,21 @@ pub(super) fn run(rest: &[String]) -> ExitCode {
     let ([path], Ok(ms @ 1..), Ok(size @ 1..=8)) = (args.files.as_slice(), ms, size) else {
         return usage();
     };
-    let mut src = match read(path) {
-        Ok(src) => src,
-        Err(code) => return code,
-    };
     let err = ExitCode::from(2);
-    // The checker finds mistakes in the model with better messages.
-    let (mut parsed, mut models) = match compiled(path, &src) {
-        Ok(compiled) => compiled,
-        Err(code) => return code,
+    let checking = input.is_some();
+    let (mut src, mut parsed, mut models) = match input {
+        Some(input) => input,
+        None => {
+            let src = match read(path) {
+                Ok(src) => src,
+                Err(code) => return code,
+            };
+            let (parsed, models) = match compiled(path, &src) {
+                Ok(compiled) => compiled,
+                Err(code) => return code,
+            };
+            (src, parsed, models)
+        }
     };
     let tried = match tries.is_empty() {
         true => None,
@@ -149,6 +274,7 @@ pub(super) fn run(rest: &[String]) -> ExitCode {
         suggest: suggest.then_some(time.as_secs()),
         helped: suggest::helped(&models),
         tried: tried.as_ref(),
+        native_check: checking,
         disturbed: false,
     };
     let program = super::solver::find("z3");
@@ -371,6 +497,13 @@ pub(super) fn run(rest: &[String]) -> ExitCode {
     report.rules.retain(|rule| !is_tried(&rule.name));
     if broken {
         ExitCode::FAILURE
+    } else if checking
+        && report
+            .rules
+            .iter()
+            .any(|rule| rule.verdict != Verdict::Proved)
+    {
+        ExitCode::from(3)
     } else if report.proved() {
         ExitCode::SUCCESS
     } else {
@@ -622,6 +755,7 @@ mod tests {
             suggest: None,
             helped: BTreeSet::new(),
             tried: Some(&tried),
+            native_check: false,
             disturbed: false,
         };
         let rule = |name: &str, verdict| Outcome {

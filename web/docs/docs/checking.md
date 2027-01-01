@@ -580,6 +580,30 @@ The answers stay the same, but a story may no longer be the shortest one. It hel
 
 Some rules need all orders, such as those with `was`, `eventually` or [events](events.md). So does an `explore only where` with `was` or `last step is`. Then Qedo tries all of them and says so in a `Note`. The name in books is **partial-order reduction**.
 
+### Solver engines {#solver-engines}
+
+In the text output of `qedo check`, use `engine induct` for [proofs for every size](#proofs-for-every-size). Leave out `max depth`. If a rule is skipped or left unproved, the check exits with code 3.
+
+Use `engine symbolic` to look for a story that breaks a state rule within `max depth` steps (10 by default). Finding no such story leaves longer runs open, so the command exits with code 3. For a model with only `possible` rules, Qedo still searches explicitly for a witness.
+
+Here the jar starts full. After one step it still has a cookie. Change the depth to 2 to see the rule break.
+
+```qedo
+var jar: 0..2 = 2
+
+action Eat:
+    when jar > 0
+    jar -= 1
+
+expect "never empty": never jar == 0
+
+check:
+    engine symbolic
+    max depth 1
+```
+
+Both solver engines use Z3. For scenarios use `engine explore`. Studio, JSON output and `--rules-of` keep the explicit checker. The `--simulate` flag takes precedence over the engine in the model.
+
 ### Random stories: `engine simulate` {#simulate}
 
 If a model is far too big, let Qedo follow some stories by chance:

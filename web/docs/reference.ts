@@ -129,6 +129,7 @@ export const elements: Record<string, Record<string, Record<string, string>>> = 
       "`deadlock off` / `deadlock on`": "checking#deadlock-off",
       "`symmetry auto` / `symmetry off`": "checking#symmetry",
       "`skip orders on` / `skip orders off`": "checking#skip-orders",
+      "`engine symbolic` / `engine induct`": "checking#solver-engines",
       "`engine explore` / `engine simulate`": "checking#simulate",
       "`ignore x`": "checking#ignore",
       "`ignore all but (x, y mod 2)`": "checking#ignore-all-but",

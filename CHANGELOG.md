@@ -3,6 +3,8 @@
 Notable changes to Qedo, newest first. Versions follow [Semantic Versioning](https://semver.org); before 1.0, a minor version may change the language or the command line.
 
 ## Unreleased (0.0.1)
+Compiler-output proofs check finite map entry updates and partial map presence flags.
+
 Compiler-output proofs can read persistent finite maps stored in nested scalar fields.
 
 
@@ -29,6 +31,8 @@ Generated tests now identify both sides of a synchronous exchange. Trace checkin
 Studio shows an action table with transition counts, edits action statements as blocks and estimates possible global assignments. Replay links values to their last change and flags stale direct copies.
 
 Use `strategy coverage` with `engine simulate` to favor states the current run has yet to visit.
+
+Native text checks now run `engine symbolic` and `engine induct` with Z3. The symbolic search defaults to ten steps and reports a bounded result.
 
 Induction and bounded search now respect urgent actions, handlers and process steps when deciding whether time can pass.
 
