@@ -120,6 +120,7 @@ pub(super) struct Asked<'a> {
     pub tried: Option<&'a Tried>,
     /// Whether some rule of the model only has a proof without them.
     pub disturbed: bool,
+    pub native_check: bool,
 }
 
 /// The sweeps of the `check:` block, such as `N in 1..3`.
@@ -239,6 +240,11 @@ impl Asked<'_> {
     /// What `qedo check` does with the model.
     fn check(&self) -> String {
         let command = format!("`qedo check {}`", quoted(self.path));
+        if self.native_check {
+            return format!(
+                "Set `engine explore` before running {command} to check explicit states."
+            );
+        }
         let sizes = match self.sizes.as_slice() {
             [] => "this size".to_owned(),
             sizes => sizes.join(" and "),
@@ -586,6 +592,7 @@ mod tests {
             suggest: None,
             helped: ["a", "b", "c", "d"].map(str::to_owned).into(),
             tried: None,
+            native_check: false,
             disturbed: false,
             within: false,
         }

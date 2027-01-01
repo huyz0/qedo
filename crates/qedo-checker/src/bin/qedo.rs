@@ -369,6 +369,18 @@ fn check(rest: &[String]) -> ExitCode {
         {
             opts.made = host_source(&path) || std::path::Path::new(&path).is_dir();
         }
+        #[cfg(not(target_family = "wasm"))]
+        if !json && older.is_none() && opts.engine.is_none() {
+            if let Some(code) = induct::from_check(&path, &src, &args) {
+                match code {
+                    ExitCode::SUCCESS => {}
+                    ExitCode::FAILURE => broken = true,
+                    code if code == ExitCode::from(3) => unfinished = true,
+                    code => return code,
+                }
+                continue;
+            }
+        }
         let checked = match &older {
             None => qedo_checker::check_with(&src, &opts).map(|reports| (reports, None)),
             Some(older) => match qedo_checker::check_older(&src, &opts, older) {

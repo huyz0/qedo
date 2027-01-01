@@ -1038,3 +1038,118 @@ fn a_rule_may_go_beyond_the_range_of_int() {
     ];
     assert_eq!(lines, want);
 }
+
+#[test]
+fn check_dispatches_proofs_and_bounded_search() {
+    let path = std::env::temp_dir().join(format!("engines-{}.qed", std::process::id()));
+    let file = path.to_str().unwrap();
+    let check = |engine: &str, rule: &str, flags: &[&str], status: i32, expected: &str| {
+        let src = format!("model \"Counter\"\nvar n: 0..2 = 0\naction Up:\n    n = (n + 1) mod 3\nexpect \"safe\": {rule}\ncheck:\n    engine {engine}\n");
+        std::fs::write(&path, src).unwrap();
+        let out = qedo(&[&["check", file], flags].concat());
+        let text = format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert_eq!(out.status.code(), Some(status), "{text}");
+        assert!(text.contains(expected), "{expected} missing in {text}");
+    };
+    let safe = "always n <= 2";
+    let bad = "always n < 2";
+    check("induct", safe, &[], 0, "PROVED safe");
+    check("induct", "always n > 0", &[], 1, "BROKEN safe");
+    check("induct", "possible n == 2", &[], 3, "not covered");
+    check("symbolic", safe, &[], 3, "HOLDS for 10 steps");
+    check("symbolic\n    max depth 1", bad, &[], 3, "HOLDS for 1 step");
+    check(
+        "symbolic\n    max depth 1",
+        bad,
+        &["--max-depth", "2", "--time-limit", "30s"],
+        1,
+        "BROKEN safe",
+    );
+    check(
+        "induct\n    max depth 1",
+        safe,
+        &[],
+        2,
+        "induction has no max depth",
+    );
+    check(
+        "induct\n    engine explore",
+        safe,
+        &[],
+        2,
+        "only one engine",
+    );
+    check("induct", safe, &["--workers", "2"], 2, "incompatible");
+    check("induct", safe, &["--max-depth", "2"], 2, "incompatible");
+    check("induct", safe, &["--time-limit", "1s"], 2, "incompatible");
+    check("induct", safe, &["--exclude-model", "Other"], 0, "PROVED");
+    for flag in ["--progress", "--skip-orders", "--no-symmetry"] {
+        check("induct", safe, &[flag], 2, "exploration flags");
+    }
+    check(
+        "induct",
+        safe,
+        &["--simulate", "--runs", "1"],
+        0,
+        "Simulated",
+    );
+    check("induct", safe, &["--json"], 0, "\"models\"");
+    check("explore", safe, &[], 0, "reachable states");
+    check("symbolic", "possible n == 2", &[], 0, "explicit checker");
+    check(
+        "induct",
+        "always n >= 0\nscenario \"twice\": Up then Up",
+        &[],
+        2,
+        "do not check scenarios",
+    );
+    check("induct", safe, &["--rules-of", file], 0, "");
+
+    // An incomplete first input must not hide a later failure.
+    let second = path.with_extension("second.qed");
+    std::fs::copy(&path, &second).unwrap();
+    check("symbolic", safe, &[], 3, "HOLDS");
+    let both = || qedo(&["check", file, second.to_str().unwrap()]);
+    let out = both();
+    assert_eq!(out.status.code(), Some(3));
+    assert!(String::from_utf8_lossy(&out.stdout).contains("PROVED safe"));
+    std::fs::write(&second, "expect \"broken\": always false\n").unwrap();
+    assert_eq!(both().status.code(), Some(1));
+    std::fs::remove_file(second).unwrap();
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn engine_bounds_and_capabilities_are_explicit() {
+    let path = std::env::temp_dir().join(format!("sweep-engine-{}.qed", std::process::id()));
+    let run = |src: &str, args: &[&str]| {
+        std::fs::write(&path, src).unwrap();
+        let out = qedo(&[&["check", path.to_str().unwrap()], args].concat());
+        (
+            out.status.code(),
+            format!(
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            ),
+        )
+    };
+    let src = "const N = 1\nvar n: 0..3 = 0\naction Up:\n    n = (n + 1) mod 4\nexpect \"limit\": always n < N\ncheck:\n    engine symbolic\n    max depth N\n    N in 1..2\n";
+    let (code, text) = run(src, &[]);
+    assert_eq!(code, Some(2), "{text}");
+    assert!(text.contains("one max depth"), "{text}");
+    assert_eq!(run(src, &["--max-depth", "2"]).0, Some(1));
+    let unsupported =
+        "channel c: bool max 0 (sync)\naction Go:\n    send true on c\ncheck:\n    engine induct\n";
+    let (code, text) = run(unsupported, &[]);
+    assert_eq!(code, Some(2), "{text}");
+    assert!(
+        text.contains("UNSUPPORTED") && text.contains("engine explore"),
+        "{text}"
+    );
+    std::fs::remove_file(path).unwrap();
+}
