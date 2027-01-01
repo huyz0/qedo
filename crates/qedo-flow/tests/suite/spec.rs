@@ -278,11 +278,7 @@ fn unsupported_models_say_what_is_missing() {
             "out = (",
             "invalid model: expected an expression, found the keyword 'check'",
         ),
-        (
-            "var m: set of 0..3 = {}",
-            "out = 1",
-            "m must be a whole number or a truth value",
-        ),
+        ("var m: set of 0..3 = {}", "out = 1", "unmapped state m.s0"),
         (
             "actor A count 2:\n    var x: 0..3 = 0\n    action b:\n        out = 1",
             "out = 1",
@@ -942,4 +938,61 @@ fn map_writes_preserve_other_entries() {
     let spec = Spec::read(&model(&format!("var m: {partial}"), "out = 0"), "go").unwrap();
     assert_eq!(spec.initial().unwrap()["m.p1"], "false");
     assert_eq!(spec.initial().unwrap()["m.k1"], "0");
+}
+
+#[test]
+fn state_sets_preserve_independent_membership() {
+    let check = |body: &str, ops: &str| {
+        prove(
+            &model("var seen: set of 1..2 = {1}", body),
+            &[NAMES[0], NAMES[1], NAMES[2], ("seen", "flags")],
+            &format!("go(self:ref) other\n -\n {ops}\n return"),
+        )
+    };
+    assert_eq!(
+        check(
+            "lit = 2 in seen",
+            "r = get bool self flags.s2\n put bool self lit r"
+        ),
+        "proved"
+    );
+    assert_eq!(
+        check("seen = with(seen, 1)", "put bool self flags.s1 true"),
+        "proved"
+    );
+    assert!(
+        check("seen = with(seen, 1)", "put bool self flags.s2 true").starts_with("wrong update")
+    );
+    assert_eq!(
+        check(
+            "seen = without(seen, 1)\n    seen = with(seen, 2)\n    out = len(seen)",
+            "put bool self flags.s1 false\n put bool self flags.s2 true\n put i32 self out 1"
+        ),
+        "proved"
+    );
+    for body in [
+        "seen = without(other, 1)",
+        "seen = bad(seen, 2)",
+        "seen = with(seen, n)",
+        "seen = {}",
+    ] {
+        assert!(check(body, "").starts_with("error:"), "{body}");
+    }
+    let text = model("var seen: set of 1..2 = {1}", "out = 0");
+    let state = Spec::read(&text, "go").unwrap().initial().unwrap();
+    assert_eq!(state["seen.s1"], "(or false (= 1 1))");
+    assert_eq!(state["seen.s2"], "(or false (= 2 1))");
+}
+
+#[test]
+fn state_set_initial_values_stay_in_range() {
+    let read = |init: &str| {
+        Spec::read(
+            &model(&format!("var seen: set of 1..2 = {init}"), "out = 1"),
+            "go",
+        )
+    };
+    assert!(read("{3}").err().unwrap().contains("outside domain"));
+    assert!(read("any").is_err());
+    assert_eq!(read("{}").unwrap().initial().unwrap()["seen.s1"], "false");
 }

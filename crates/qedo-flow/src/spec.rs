@@ -30,6 +30,7 @@ pub struct Slot {
 
 pub struct Spec {
     partial: BTreeSet<String>,
+    sets: BTreeMap<String, Vec<String>>,
     maps: BTreeMap<String, Vec<String>>,
     pub vars: Vec<Slot>,
     pub params: Vec<Slot>,
@@ -172,6 +173,7 @@ impl Spec {
         let mut spec = Spec {
             vars: vec![],
             partial: BTreeSet::new(),
+            sets: BTreeMap::new(),
             maps: BTreeMap::new(),
             params: vec![],
             swept: vec![],
@@ -336,7 +338,9 @@ impl Spec {
                 .as_ref()
                 .ok_or_else(|| format!("{} needs one initial value", v.name))?;
             let mut scope = self.scope(&terms, false);
-            let term = if v
+            let term = if let Some((_, key)) = v.name.split_once(".s") {
+                scope.set(init, &mut Some(Kind::Int))?.contains(key)
+            } else if v
                 .name
                 .split_once('.')
                 .is_some_and(|(root, _)| self.partial.contains(root))
@@ -522,6 +526,11 @@ impl Spec {
                 StmtKind::Assign { target, op, value } => {
                     let mut presence = None;
                     let target_name = match &target.kind {
+                        E::Name(n) if self.sets.contains_key(&n.name) => {
+                            let (slot, flag) = scope.set_update(&n.name, value)?;
+                            state.insert(slot, flag);
+                            continue;
+                        }
                         E::Name(n) if self.partial.contains(&n.name) => {
                             let key = scope.removal(&n.name, value)?;
                             state.insert(format!("{}.p{key}", n.name), "false".into());
@@ -791,6 +800,20 @@ impl Scope<'_> {
                     return Err("keys needs a map".into());
                 };
                 self.require_map(&arg.value)?.keys(kind)
+            }
+            E::Name(n) if self.spec.sets.contains_key(&n.name) => {
+                check(Kind::Int)?;
+                let mut domain = Domain::Set(vec![]);
+                for key in &self.spec.sets[&n.name] {
+                    let slot = format!("{}.s{key}", n.name);
+                    let flag = self
+                        .state
+                        .get(&slot)
+                        .ok_or("set used before initialization")?;
+                    let part = Domain::Gate(flag.clone(), Box::new(Domain::Set(vec![key.clone()])));
+                    domain = Domain::Combine("or", Box::new(domain), Box::new(part));
+                }
+                Ok(domain)
             }
             E::EmptyBraces => Ok(Domain::Set(vec![])),
             E::Set(items) => {
