@@ -53,6 +53,7 @@ fn usage_lists_all_commands() {
             "resolve",
             "prove",
             "prove",
+            "prove",
             "induct",
             "induct",
             "induct",

@@ -457,3 +457,27 @@ coverage. Check the command exit code.
 The scope remains sequential calls and methods declared in the receiver
 file. External writers, concurrent calls and model-only reachability
 goals such as `possible` need separate checks.
+
+## Object verification
+
+```sh
+qedo prove meter.qed --lower --object --strict --json
+```
+
+Use `--object` in place of `--action`. It checks initialization and every
+bound method, then inventories other declared methods of the receiver.
+Use Go lowering or supply a flow directory as in strict coverage.
+Even without `--strict`, missing initialization, ignored bindings,
+unbound writers or unknown effects make the object proof incomplete.
+Add `--strict` to also require checked method results and reject outstanding
+proof assumptions. The scope is sequential calls in the receiver file.
+
+Without `--json`, the command prints individual results and a final object
+verdict. With it, standard output is one JSON object. Read `status` first.
+It is `proved` (exit 0), `counterexample` (1) or `inconclusive` (2).
+The `initialization` and `methods` entries include status, assumptions
+and any diagnostic or counterexample. The counterexample includes the
+query label, solver witness and source site when available.
+The `unbound` list records read-only methods, potential writers with
+field paths and unknown effects with reasons. Check `ignored` and
+`coverage_gap` alongside the method results. Invalid arguments print usage.
