@@ -1759,6 +1759,11 @@ dialog:has(.actionTable, #actionBody) {
 .actionTable {
   overflow: auto;
 }
+.actionTable button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
 .actionTable table {
   width: 100%;
   border-collapse: collapse;

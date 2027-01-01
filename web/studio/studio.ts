@@ -1452,7 +1452,7 @@ function showActions(m: T.Model) {
   open.onclick = () => {
     modal(
       "Action table",
-      `<section class="actionTable"><small>Counts include distinct choices that reach the same state. A dash means no count is available. Select an action to edit its block.</small><table><thead><tr><th>Action</th><th>Guard</th><th>Effect</th><th>Fired</th></tr></thead><tbody>${rows.map((r, i) => `<tr class="${r.count === 0 ? "unfired" : ""}"><td><button type="button" data-edit="${i}">${esc(r.name)}</button></td><td>${esc(r.guard)}</td><td>${esc(r.effect)}</td><td>${r.count ?? "—"}</td></tr>`).join("")}</tbody></table></section>`,
+      `<section class="actionTable"><small>Counts include distinct choices that reach the same state. A dash means no count is available. Select a step or branch to edit its statements. Branches show their source line.</small><table><thead><tr><th>Step or branch</th><th>Guard</th><th>Effect</th><th>Fired</th></tr></thead><tbody>${rows.map((r, i) => `<tr class="${r.count === 0 ? "unfired" : ""}"><td><button type="button" data-edit="${i}">${esc(r.name)}${r.nested ? " · L" + (r.line + 1) : ""}</button></td><td>${esc(r.guard)}</td><td>${esc(r.effect)}</td><td>${r.count ?? "—"}</td></tr>`).join("")}</tbody></table></section>`,
     );
     $("content")
       .querySelectorAll<HTMLButtonElement>("[data-edit]")
@@ -1509,7 +1509,9 @@ function showActions(m: T.Model) {
           };
           r.blocks.forEach(addBlock);
           $("addBlock").onclick = () => {
-            addBlock("    ").focus();
+            const area = addBlock(r.prefix);
+            area.focus();
+            area.setSelectionRange(r.prefix.length, r.prefix.length);
           };
           $("actionSource").onclick = () => {
             dialog.close();

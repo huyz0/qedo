@@ -18,7 +18,7 @@ Studio checks the model shortly after each edit. **Validation** lists every rule
 
 ### Inspect actions and values
 
-Open **Action table** in Validation to compare top-level actions. **Fired** shows the checker’s firing count, including different parameter choices that reach the same state. Grey rows have zero transitions. A dash means the checker did not return a count or Studio could not match the declaration. Select an action to edit, move, add or remove statement blocks. **Apply and check** updates the source and reruns validation. Undo in the code editor to restore the previous text.
+Open **Action table** in Validation to compare actions, actor processes and handlers. **Fired** shows the checker’s firing count, including different parameter choices that reach the same state. Grey rows have zero transitions. A dash means the checker did not return a count or Studio could not match the declaration. Select a step to edit, move, add or remove statement blocks. A separate row for each multiline branch, loop or match case lets you edit its body in place. The parent keeps a conditional and its alternatives together when moved. Single-line branches stay in the enclosing statement. **Apply and check** updates the source and reruns validation. Undo in the code editor to restore the previous text.
 
 Before exploration, Studio multiplies the compiled domain sizes of variables and queues for the first sweep size. Selecting a size shows its own count. This includes actor copies, enums, bounded collections and queue contents, even combinations that cannot be reached. It excludes process positions and temporary bindings. Studio omits the estimate when a domain is unknown or the product exceeds 128 bits.
 
