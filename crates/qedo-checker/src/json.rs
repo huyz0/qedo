@@ -938,6 +938,7 @@ fn trace(
     }
     w.key("steps");
     w.open('[');
+    let mut saved = std::collections::BTreeMap::new();
     for (i, step) in t.steps.iter().enumerate() {
         w.item();
         w.open('{');
@@ -959,12 +960,31 @@ fn trace(
             {
                 w.key("writes");
                 w.open('{');
-                for (slot, offset) in writes {
+                for (slot, offset) in writes.lines {
                     w.key(&m.slots[slot].name);
                     w.num(line(src, lines, offset));
                 }
                 w.close('}');
+                saved.extend(writes.inputs);
+            } else {
+                saved.clear();
             }
+            w.key("stale");
+            w.open('{');
+            for (&slot, inputs) in &saved {
+                let mut changed = std::collections::BTreeSet::new();
+                for input in inputs {
+                    let now = crate::waiting::part(m, &step.state, input.slot, &input.path);
+                    if now.as_ref() != Some(&input.value) {
+                        changed.insert(m.slots[input.slot].name.as_str());
+                    }
+                }
+                if !changed.is_empty() {
+                    w.key(&m.slots[slot].name);
+                    w.strs(changed);
+                }
+            }
+            w.close('}');
         }
         w.key("events");
         w.open('[');
@@ -1275,6 +1295,43 @@ mod tests {
         assert_eq!(steps[2]["writes"], serde_json::json!({"net":10,"B.got":11}));
         let joint = replay(&src.replace("max 1", "max 0 (sync)"));
         assert_eq!(joint[1]["writes"], serde_json::json!({"B.got":11,"sent":7}));
+    }
+
+    #[test]
+    fn replay_tracks_computed_snapshots_until_refresh() {
+        let src="var x: 0..2 = 0\nvar y: 0..2 = 1\nactor A:\n    var saved: 0..4 = 0\n    process:\n        saved = x + y\n        then wait\n        x = 1\n        y = 0\n        then refresh\n        saved = x + y\n        then finish\n        x = 2\nexpect \"small\": always x < 2";
+        let steps = replay(src);
+        assert_eq!(steps[1]["stale"], serde_json::json!({}));
+        assert_eq!(steps[2]["stale"], serde_json::json!({"A.saved":["x","y"]}));
+        assert_eq!(steps[3]["stale"], serde_json::json!({}));
+    }
+
+    #[test]
+    fn ambiguous_snapshots_only_keep_inputs_that_agree() {
+        let steps = replay(
+            r#"var x: bool = false
+var y: bool = false
+actor A:
+    var saved: bool = false
+    var known: bool = false
+    action Move(n: 1..2):
+        known = x
+        if n == 2:
+            saved = x
+        else:
+            saved = y
+        x = true
+        y = true
+expect "small": always not x"#,
+        );
+        assert_eq!(steps[1]["stale"], serde_json::json!({"A.known":["x"]}));
+    }
+
+    #[test]
+    fn replay_tracks_only_the_part_that_was_read() {
+        let steps=replay("var m: map 1..2 to bool = map i in 1..2: false\nactor A:\n    var saved: bool = false\n    process:\n        saved = m[1]\n        then wait\n        m[2] = true\n        then change\n        m[1] = true\nexpect \"small\": always not m[1]");
+        assert_eq!(steps[2]["stale"], serde_json::json!({}));
+        assert_eq!(steps[3]["stale"], serde_json::json!({"A.saved":["m"]}));
     }
 
     #[test]

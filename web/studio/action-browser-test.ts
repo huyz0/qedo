@@ -34,7 +34,7 @@ export async function testActions(page: Page) {
     .getByText("Replay")
     .click();
   for (let i = 0; i < 3; i++) await page.click("#next");
-  await page.getByText("Stale copy of total").waitFor();
+  await page.getByText("Changed since read · total").waitFor();
   // Saving zero over the initial zero still has a source location.
   await page.locator("#canvas .history[data-change='2'][data-line]").click();
   assert.match(await page.innerText("#controls"), /Trace 2/);
@@ -42,4 +42,23 @@ export async function testActions(page: Page) {
     await page.innerText("#editor .cm-linkedLine"),
     /snapshot = total/,
   );
+
+  url.hash = new URLSearchParams({
+    source:
+      'var x: 0..2 = 0\nvar y: 0..2 = 1\nactor A:\n    var saved: 0..4 = 0\n    process:\n        saved = x + y\n        then wait\n        x = 1\n        y = 0\n        then refresh\n        saved = x + y\n        then finish\n        x = 2\nexpect "small": always x < 2',
+  }).toString();
+  await page.goto(url.href);
+  await page
+    .locator(".checkRow")
+    .filter({ hasText: "small" })
+    .getByText("Replay")
+    .click();
+  const stale = page.getByText("Changed since read · x, y");
+  await page.click("#next");
+  await page.click("#next");
+  await stale.waitFor();
+  await page.click("#next");
+  await stale.waitFor({ state: "hidden" });
+  await page.click("#prev");
+  await stale.waitFor();
 }

@@ -3,6 +3,8 @@
 Notable changes to Qedo, newest first. Versions follow [Semantic Versioning](https://semver.org); before 1.0, a minor version may change the language or the command line.
 
 ## Unreleased (0.0.1)
+
+Studio flags changed global inputs to actor assignments across replay steps, including computed expressions and indexed reads.
 Compiler-output proofs can read persistent finite maps stored in nested scalar fields.
 
 
