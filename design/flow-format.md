@@ -275,7 +275,7 @@ Entry writes update just that field. An initially empty
 `partial map 1..2 to int` also uses Boolean fields `data.p1` and `data.p2`.
 Writing `m[1] = x` sets `data.k1` and marks `data.p1` true. Removing with
 `m = without(m, 1)` clears the flag and preserves the backing value.
-Partial reads require a membership guard. Native dictionary layouts
+Partial reads require a membership guard. Native partial dictionary layouts
 remain unsupported. A direct assignment such as `out = m[i]` for a total
 map, an entry write or a removal can use a symbolic integer key. The
 solver checks its range on each enabled path. Use a membership guard
@@ -393,3 +393,18 @@ receiver file. Treat each unchecked method as a possible writer, even if
 it may only read state. The list cannot rule out writes through aliases,
 other files or external code. Check receiver initialization separately
 with `--init`. A successful group proof covers calls one at a time.
+
+## Go collection fields
+
+Bind a total model map such as `map 0..1 to int` to an `[2]int32`
+field or a `map[int32]int32` field. The Go translator uses the same
+`k0` and `k1` slots for both. It supports constant indexes from 0 to 31
+and arrays of at most 32 entries. The model observes only its declared
+keys. Missing Go keys read as zero. A stored zero and a missing key
+therefore represent the same value. This projection does not track key
+presence, iteration or length.
+
+The map must be non-nil, exclusively owned and never replaced during
+the call. The proof lists this assumption. Use direct field access.
+Dynamic array indexing, slicing an array and dynamic map writes are
+unsupported. See the [Go example](../tools/lower/cases/go/slots.go).
