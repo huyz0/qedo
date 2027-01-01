@@ -945,11 +945,13 @@ fn object_json_is_one_report_even_for_incomplete_checks() {
             c.arg("--strict");
         }
         let out = c.arg("--json").output().unwrap();
+        assert!(out.stderr.is_empty(), "{out:?}");
         assert_eq!(out.status.code(), Some(expected), "{out:?}");
         serde_json::from_slice::<serde_json::Value>(&out.stdout).unwrap()
     };
     dir.write("flows/take.json", &right());
     let incomplete = report(2, false);
+    assert!(run(&mut command(), 2).contains("INCOMPLETE object coverage"));
     assert_eq!(incomplete["status"], "inconclusive");
     assert_eq!(incomplete["unbound"][0]["effect"], "unknown");
     assert!(incomplete["initialization"]["diagnostic"]
