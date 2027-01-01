@@ -207,6 +207,33 @@ impl Scope<'_> {
 
 impl Spec {
     pub(super) fn add_variable(&mut self, v: &VarDecl) -> Result<(), String> {
+        if let TypeKind::Set(elem) = &v.ty.kind {
+            let keys = state_keys(elem)?;
+            let Some(Init::Value(init)) = &v.init else {
+                return Err("state sets need an initial value".into());
+            };
+            match &init.kind {
+                E::EmptyBraces => {}
+                E::Set(items) => {
+                    for item in items {
+                        if !keys.contains(&literal(item)?.1) {
+                            return Err("initial set element outside domain".into());
+                        }
+                    }
+                }
+                _ => return Err("state sets need literal initial elements".into()),
+            }
+            for k in &keys {
+                self.vars.push(Slot {
+                    name: format!("{}.s{k}", v.name.name),
+                    kind: Kind::Bool,
+                    bounds: None,
+                    init: Some(init.clone()),
+                });
+            }
+            self.sets.insert(v.name.name.clone(), keys);
+            return Ok(());
+        }
         let TypeKind::Map {
             key,
             value,
@@ -216,16 +243,7 @@ impl Spec {
             self.vars.push(Slot::var(v)?);
             return Ok(());
         };
-        let TypeKind::Range { lo, hi } = &key.kind else {
-            return Err("state maps need a literal integer range".into());
-        };
-        let (E::Int(start), E::Int(end)) = (&lo.kind, &hi.kind) else {
-            return Err("state maps need literal endpoints".into());
-        };
-        let keys: Vec<_> = (*start..=*end).take(33).map(|i| i.to_string()).collect();
-        if !(1..=32).contains(&keys.len()) {
-            return Err("state maps need 1 to 32 keys".into());
-        }
+        let keys = state_keys(key)?;
         let Some(Init::Value(init)) = &v.init else {
             return Err("state maps need an initial value".into());
         };
@@ -285,5 +303,48 @@ impl Scope<'_> {
             return Err(err.into());
         }
         self.entry(root, &key.value)
+    }
+}
+
+fn state_keys(key: &TypeExpr) -> Result<Vec<String>, String> {
+    let TypeKind::Range { lo, hi } = &key.kind else {
+        return Err("state collections need a literal integer range".into());
+    };
+    let (E::Int(start), E::Int(end)) = (&lo.kind, &hi.kind) else {
+        return Err("state collections need literal endpoints".into());
+    };
+    let keys: Vec<_> = (*start..=*end).take(33).map(|i| i.to_string()).collect();
+    if !(1..=32).contains(&keys.len()) {
+        return Err("state collections need 1 to 32 keys".into());
+    }
+
+    Ok(keys)
+}
+impl Scope<'_> {
+    pub(super) fn set_update(
+        &mut self,
+        root: &str,
+        value: &Expr,
+    ) -> Result<(String, String), String> {
+        let err = "state sets need with or without on the same set";
+        let E::Call { callee, args } = &value.kind else {
+            return Err(err.into());
+        };
+        let [base, item] = args.as_slice() else {
+            return Err(err.into());
+        };
+        if !matches!(&base.value.kind,E::Name(n) if n.name==root) {
+            return Err(err.into());
+        }
+        let flag = match &callee.kind {
+            E::Name(n) if n.name == "with" => true,
+            E::Name(n) if n.name == "without" => false,
+            _ => return Err(err.into()),
+        };
+        let (_, key) = self.term(&item.value)?;
+        if !self.spec.sets[root].contains(&key) {
+            return Err("set update needs a known in-range element".into());
+        }
+        Ok((format!("{root}.s{key}"), flag.to_string()))
     }
 }

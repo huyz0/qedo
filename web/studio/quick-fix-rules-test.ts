@@ -33,6 +33,8 @@ for (const [source, expected] of [
   ["action A # comment\n    when true", "action A: # comment\n    when true"],
   ["check:\n    memory approximate", "check:\n    memory exact"],
   ["check:\n    engine fancy", "check:\n    engine explore"],
+  ["check:\n    engine symbolic", "check:\n    engine explore"],
+  ["check:\n    engine induct", "check:\n    engine explore"],
   ["check:\n    strategy other", "check:\n    strategy random"],
   [
     'var ready: bool = true\nexpect "🚦": always reedy',
