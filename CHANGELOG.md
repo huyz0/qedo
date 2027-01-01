@@ -18,6 +18,8 @@ The checker now uses symmetry for state-based liveness rules when renaming leave
 
 Studio replay links assignments and queue updates to the step and line that wrote them, even when the value stayed the same.
 
+Studio estimates assignments to variables and queues from compiled types for each sweep size.
+
 Studio flags changed global inputs to actor assignments across replay steps, including computed expressions and indexed reads.
 
 Studio checks independent sweep sizes on up to four browser workers and shows the worker count beside the check duration.

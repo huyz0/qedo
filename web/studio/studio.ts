@@ -1,6 +1,6 @@
 import { CheckPool } from "./check-pool.ts";
 import { lastChange, snapshots, writeLine } from "./history.ts";
-import { actionRows, globalSpace } from "./actions.ts";
+import { actionRows } from "./actions.ts";
 import {
   openLocal,
   pickFiles,
@@ -1275,11 +1275,6 @@ function validate({ layout }: { layout?: Resume } = {}) {
     errors([{ message: "Enter a Qedo specification." }]);
     return;
   }
-  const space = globalSpace(current.source);
-  if (space)
-    $("results").textContent =
-      space.toLocaleString() +
-      " possible global assignments before reachability checks";
   const active = new CheckPool(
     createWorker,
     (data) => {
@@ -1341,6 +1336,15 @@ function validate({ layout }: { layout?: Resume } = {}) {
         ]);
     },
   );
+  active.preview = (estimates) => {
+    if (worker !== active) return;
+    const first = estimates[0];
+    if (first)
+      $("results").textContent =
+        assignmentLabel(first) +
+        (estimates.length > 1 ? " (first sweep size)" : "") +
+        " before reachability checks";
+  };
   worker = active;
   const run = (files: Files) => {
     timeout = window.setTimeout(() => {
@@ -1518,6 +1522,12 @@ function showActions(m: T.Model) {
 }
 
 let staleSnapshot: ReturnType<typeof snapshots> | undefined;
+function assignmentLabel(count: string) {
+  return (
+    BigInt(count).toLocaleString() +
+    " possible assignments to variables and queues"
+  );
+}
 function showModel(m: T.Model, resume?: Resume) {
   model = m;
   const first = m.view.find((h) => h.widget[0] === "group");
@@ -1547,10 +1557,11 @@ function showModel(m: T.Model, resume?: Resume) {
     icon("Flag") +
     c.results.length +
     " checks</div>";
-  const space = globalSpace(current.source);
-  if (space) {
+  if (m.assignments) {
     const label = document.createElement("small");
-    label.textContent = space.toLocaleString() + " possible global assignments";
+    label.textContent = assignmentLabel(m.assignments);
+    label.title =
+      "Includes actor copies and unreachable combinations. Excludes process positions and temporary bindings.";
     $("results").append(label);
   }
   staleSnapshot = snapshots(current.source);

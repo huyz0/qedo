@@ -124,6 +124,7 @@ export interface ViewHint {
   show: string | null;
 }
 export interface Model extends Fields {
+  assignments?: string;
   name: string;
   view: ViewHint[];
   properties: { name: string; line: number }[];

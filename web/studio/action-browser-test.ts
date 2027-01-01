@@ -53,6 +53,9 @@ export async function testActions(page: Page) {
     .filter({ hasText: "small" })
     .getByText("Replay")
     .click();
+  await page
+    .getByText("45 possible assignments to variables and queues")
+    .waitFor();
   const stale = page.getByText("Changed since read · x, y");
   await page.click("#next");
   await page.click("#next");

@@ -20,7 +20,7 @@ Studio checks the model shortly after each edit. **Validation** lists every rule
 
 Open **Action table** in Validation to compare top-level actions. **Fired** shows the checker’s firing count, including different parameter choices that reach the same state. Grey rows have zero transitions. A dash means the checker did not return a count or Studio could not match the declaration. Select an action to edit, move, add or remove statement blocks. **Apply and check** updates the source and reruns validation. Undo in the code editor to restore the previous text.
 
-For globals declared with Boolean or literal integer ranges, Studio multiplies their domain sizes before checking. This counts possible global assignments. It includes unreachable combinations and excludes local variables, control positions and channel contents.
+Before exploration, Studio multiplies the compiled domain sizes of variables and queues for the first sweep size. Selecting a size shows its own count. This includes actor copies, enums, bounded collections and queue contents, even combinations that cannot be reached. It excludes process positions and temporary bindings. Studio omits the estimate when a domain is unknown or the product exceeds 128 bits.
 
 In replay, choose the step beside a variable or channel to jump to its last write. A link such as **Step 2 · L9** also selects line 9 in the editor, even if the assignment stored the same value. Studio matches each step by its events and resulting state. If several choices match and disagree on the source line, or a trace has no write information, Studio falls back to the last visible change or **Initial**.
 

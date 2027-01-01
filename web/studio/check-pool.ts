@@ -4,7 +4,7 @@ import type { Files, Projection } from "./worker.ts";
 
 type Input = { source: string; files: Files };
 export type SweepRequest = Input & { slot: number; limit: number };
-type Reply = CheckResult | Projection | { width: number };
+type Reply = CheckResult | Projection | { width: number; estimates: string[] };
 
 // One pool per validation. Keep the owner of each graph so projection
 // requests use its local index, even after changing the selected size.
@@ -12,6 +12,7 @@ export class CheckPool {
   private workers: Worker[] = [];
   private owners = new WeakMap<Model, Worker>();
   width = 1;
+  preview?: (estimates: string[]) => void;
 
   private readonly create: () => Worker;
   private readonly receive: (reply: CheckResult | Projection) => void;
@@ -38,6 +39,7 @@ export class CheckPool {
   run(input: Input, limit = Math.min(4, navigator.hardwareConcurrency || 1)) {
     this.width = 1;
     const models: Model[] = [];
+    let estimates: string[] = [];
     let remaining = 1;
     const fail = () => {
       this.terminate();
@@ -62,6 +64,8 @@ export class CheckPool {
             return;
           }
           if ("width" in data) {
+            estimates = data.estimates;
+            this.preview?.(estimates);
             remaining = this.width = data.width;
             for (let i = 1; i < data.width && this.workers[0] === worker; i++)
               start(i);
@@ -73,7 +77,10 @@ export class CheckPool {
             return;
           }
           data.models.forEach((model, i) => {
-            models[i * this.width + slot] = model;
+            const index = i * this.width + slot;
+            const count = estimates[index];
+            if (count) model.assignments = count;
+            models[index] = model;
             this.owners.set(model, worker);
           });
           if (--remaining === 0) this.receive({ models });

@@ -30,6 +30,9 @@ export async function testSweep(page: Page) {
   for (const index of [4, 2, 0, 3, 1]) {
     await sizes.selectOption(String(index));
     await page
+      .getByText(`${index + 301} possible assignments to variables and queues`)
+      .waitFor();
+    await page
       .locator("#canvas article")
       .getByText(String(index + 300), { exact: true })
       .first()
