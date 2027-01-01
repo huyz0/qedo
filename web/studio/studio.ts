@@ -1,5 +1,5 @@
 import { CheckPool } from "./check-pool.ts";
-import { lastChange, snapshots } from "./history.ts";
+import { lastChange, snapshots, writeLine } from "./history.ts";
 import { actionRows, globalSpace } from "./actions.ts";
 import {
   openLocal,
@@ -1789,6 +1789,10 @@ function render(modelSnapshot = model) {
     ) => {
       const change =
         trace && read ? lastChange(trace, step, field, read) : undefined;
+      const line =
+        trace && change !== undefined
+          ? writeLine(trace, change, field)
+          : undefined;
       return (
         "<p><span>" +
         esc(a) +
@@ -1803,8 +1807,15 @@ function render(modelSnapshot = model) {
         (change !== undefined
           ? '<button class="history" data-change="' +
             change +
-            '" title="Go to last observed change">' +
+            (line
+              ? '" data-line="' +
+                line +
+                '" title="Go to write on line ' +
+                line +
+                '">'
+              : '" title="Go to last observed change">') +
             (change ? "Step " + change : "Initial") +
+            (line ? " · L" + line : "") +
             "</button>"
           : "") +
         "</p>"
@@ -1926,6 +1937,8 @@ function render(modelSnapshot = model) {
           stop();
           step = Number(button.dataset.change);
           render();
+          if (button.dataset.line)
+            editor.revealLine(Number(button.dataset.line));
         };
       });
     if (large && !trace)

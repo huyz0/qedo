@@ -107,6 +107,7 @@ export interface Trace {
     unit?: number | null;
     roles?: string[];
     failed?: boolean;
+    writes?: Record<string, number>;
     expected?: Record<string, unknown> | null;
     branch?: string | number;
   }[];

@@ -9,7 +9,13 @@ const intervals = new WeakMap<
   Map<string, { first: number; last: number }>
 >();
 
-// Trace frames record values, so an assignment of the same value is invisible.
+export function writeLine(trace: Trace, step: number, key: string) {
+  const writes = atIndex(trace.steps, step).writes;
+  const name = key.replace(/^channel:/, "");
+  return writes && Object.hasOwn(writes, name) ? writes[name] : undefined;
+}
+
+// Imported traces and implicit changes can lack instruction metadata.
 export function lastChange(
   trace: Trace,
   step: number,
@@ -28,6 +34,7 @@ export function lastChange(
   let first = step;
   while (
     first > 0 &&
+    writeLine(trace, first, key) === undefined &&
     JSON.stringify(read(atIndex(trace.steps, first - 1).state)) === current
   ) {
     first--;

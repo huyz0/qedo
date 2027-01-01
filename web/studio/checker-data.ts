@@ -35,7 +35,14 @@ const trace = v.object({
   failure: v.nullable(text),
   loop_start: v.nullable(number),
   waiting: v.exactOptional(strings),
-  steps: v.array(v.object({ state, text, unit: v.nullable(number) })),
+  steps: v.array(
+    v.object({
+      state,
+      text,
+      unit: v.nullable(number),
+      writes: v.exactOptional(v.record(text, number)),
+    }),
+  ),
 });
 const graph = v.object({
   states: v.array(state),

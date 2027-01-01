@@ -22,7 +22,7 @@ Open **Action table** in Validation to compare top-level actions. **Fired** show
 
 For globals declared with Boolean or literal integer ranges, Studio multiplies their domain sizes before checking. This counts possible global assignments. It includes unreachable combinations and excludes local variables, control positions and channel contents.
 
-In replay, choose **Initial** or a step beside a variable or channel to see when its value last changed. Assigning the same value again leaves no visible change. A **Stale copy** warning marks a local copied directly from a global immediately before a named `then` when the two values differ at that suspension. Try step 3 of **Lost update**.
+In replay, choose the step beside a variable or channel to jump to its last write. A link such as **Step 2 · L9** also selects line 9 in the editor, even if the assignment stored the same value. Studio matches each step by its events and resulting state. If several choices match and disagree on the source line, or a trace has no write information, Studio falls back to the last visible change or **Initial**. A **Stale copy** warning marks a local copied directly from a global immediately before a named `then` when the two values differ at that suspension. Try step 3 of **Lost update**.
 
 ### Multicore checking
 

@@ -8,6 +8,8 @@ Compiler-output proofs can read persistent finite maps stored in nested scalar f
 
 The checker now uses symmetry for state-based liveness rules when renaming leaves every fair action fixed. It reruns failures without symmetry to show a concrete repeating run.
 
+Studio replay links assignments and queue updates to the step and line that wrote them, even when the value stayed the same.
+
 Studio checks independent sweep sizes on up to four browser workers and shows the worker count beside the check duration.
 
 The explicit checker now supports synchronous message exchange, FIFO deferral, urgent steps, nested actor states and simulation breakpoints. See [the gate example](examples/messaging/rendezvous.qed).
