@@ -1373,6 +1373,48 @@ expect "stop": always not A.saved[1]"#,
     }
 
     #[test]
+    fn replay_keeps_reads_beyond_diagnostic_witnesses() {
+        let steps = replay(
+            r#"var m: map 0..50 to 0..1 = map i in 0..50: 0
+actor A:
+    var saved: 0..51 = 0
+    process:
+        saved = sum i in 0..50: m[i]
+        then change
+        m[50] = 1
+expect "stop": always m[50] == 0"#,
+        );
+        assert_eq!(steps[2]["stale"], serde_json::json!({"A.saved":["m"]}));
+        let steps = replay(
+            r#"var m: map 1..2 to bool = {1: false, 2: true}
+actor A:
+    var saved: bool = false
+    process:
+        saved = some i in 1..2: m[i]
+        then change
+        m[1] = true
+expect "stop": always not m[1]"#,
+        );
+        assert_eq!(steps[2]["stale"], serde_json::json!({"A.saved":["m"]}));
+    }
+
+    #[test]
+    fn computed_collection_is_not_a_direct_copy() {
+        let steps = replay(
+            r#"var m: list of bool max 2 = [false, false]
+actor A:
+    var saved: list of bool max 2 = []
+    process:
+        saved = [append(rest(m), first(m))][0]
+        saved[0] = false
+        then change
+        m[0] = true
+expect "stop": always not m[0]"#,
+        );
+        assert_eq!(steps[2]["stale"], serde_json::json!({"A.saved":["m"]}));
+    }
+
+    #[test]
     fn whole_snapshots_shrink_after_partial_writes() {
         let src = r#"var m: map 1..2 to bool = map i in 1..2: false
 actor A:

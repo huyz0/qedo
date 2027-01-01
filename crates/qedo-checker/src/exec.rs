@@ -2035,11 +2035,14 @@ impl Run<'_> {
         }
         // Only replay collects the reads that actually happen, including
         // short-circuit decisions and the selected keys of maps.
-        let notes = w.writes.as_ref().map(|_| Reads::new(value));
-        let mut v = {
+        let notes = w.writes.as_ref().map(|_| Reads::replay(value));
+        let (mut v, direct) = {
             let mut en = env(self, st!(w));
             en.reads = notes.as_ref();
-            eval(&en, value, &mut w.frame)?
+            match &notes {
+                Some(reads) => crate::reads::noted(&en, reads, value, &mut w.frame)?,
+                None => (eval(&en, value, &mut w.frame)?, false),
+            }
         };
         let (mut path, mut keys) = (target.path.as_slice(), keys.as_slice());
         let mut found = match start {
@@ -2210,7 +2213,8 @@ impl Run<'_> {
             writes.lines.insert(slot, span.start);
             if matches!(self.m.slots[slot].init, SlotInit::Var(_, Some(_))) {
                 let mut inputs = vec![];
-                for read in notes.take().0 {
+                let state = st!(w).to_vec();
+                for read in notes.dependencies() {
                     let Read::Slot(source, path) = read else {
                         continue;
                     };
@@ -2220,8 +2224,7 @@ impl Run<'_> {
                     let value = if path.is_empty() {
                         st!(w)[source].clone()
                     } else {
-                        let Some(value) =
-                            crate::waiting::part(self.m, &st!(w).to_vec(), source, &path)
+                        let Some(value) = crate::waiting::part(self.m, &state, source, &path)
                         else {
                             continue;
                         };
@@ -2237,7 +2240,7 @@ impl Run<'_> {
                     target: Vec::new(),
                     inputs,
                     output: v.clone(),
-                    direct: matches!(value.k, K::Global(_) | K::Index(..) | K::Field(..)),
+                    direct,
                 });
             }
         }

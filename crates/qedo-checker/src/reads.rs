@@ -13,13 +13,13 @@ const MOST: usize = 100_000;
 const DIFFERENT: usize = 50;
 
 /// A variable or a part of one, or a local of the step.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Read {
     Slot(usize, Vec<Part>),
     Local(Local, Value),
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Part {
     Index(Value),
     Field(Sym),
@@ -28,6 +28,8 @@ pub(crate) enum Part {
 /// The notes, in the order of the reads.
 #[derive(Default)]
 pub(crate) struct Reads {
+    /// Replay needs every evaluated dependency, not a short explanation.
+    pub replay: bool,
     notes: RefCell<Vec<Read>>,
     /// Some notes were not kept.
     cut: Cell<bool>,
@@ -52,6 +54,20 @@ impl Reads {
             bound,
             ..Reads::default()
         }
+    }
+
+    pub fn replay(e: &E) -> Self {
+        Self {
+            replay: true,
+            ..Self::new(e)
+        }
+    }
+
+    pub fn dependencies(self) -> Vec<Read> {
+        let mut reads = self.notes.into_inner();
+        let mut seen = std::collections::HashSet::new();
+        reads.retain(|read| seen.insert(read.clone()));
+        reads
     }
 
     /// The locals that `e` names, also those that it binds itself.
@@ -97,7 +113,7 @@ impl Reads {
     fn insert(&self, at: usize, read: Read) {
         let mut all = self.notes.borrow_mut();
         all.insert(at, read);
-        if all.len() > MOST {
+        if !self.replay && all.len() > MOST {
             all.truncate(MOST);
             self.cut.set(true);
         }
@@ -179,7 +195,7 @@ pub(crate) fn value(env: &Env, reads: &Reads, e: &E, frame: &mut Vec<Value>) -> 
 
 /// The value, and whether it is a variable or a part of one. If so, the first
 /// note that `e` made is about it.
-fn noted(env: &Env, reads: &Reads, e: &E, frame: &mut Vec<Value>) -> R<(Value, bool)> {
+pub(crate) fn noted(env: &Env, reads: &Reads, e: &E, frame: &mut Vec<Value>) -> R<(Value, bool)> {
     let first = reads.count();
     let whole = |slot: usize| {
         let v = eval::read(env, slot, e.span)?;
@@ -254,5 +270,33 @@ fn noted(env: &Env, reads: &Reads, e: &E, frame: &mut Vec<Value>) -> R<(Value, b
             Ok((Value::Bool(v), false))
         }
         _ => Ok((eval(env, e, frame)?, false)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn replay_retains_late_reads_and_coalesces_repeats() {
+        for replay in [true, false] {
+            let reads = Reads {
+                replay,
+                ..Reads::default()
+            };
+            for _ in 0..MOST {
+                reads.note(Read::Slot(0, vec![]));
+            }
+            assert!(!reads.cut.get());
+            reads.note(Read::Slot(1, vec![]));
+            if replay {
+                assert_eq!(
+                    reads.dependencies(),
+                    vec![Read::Slot(0, vec![]), Read::Slot(1, vec![])]
+                );
+            } else {
+                assert_eq!(reads.take(), (vec![Read::Slot(0, vec![])], true));
+            }
+        }
     }
 }
