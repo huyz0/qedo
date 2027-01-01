@@ -150,21 +150,30 @@ pub fn solve(
                 sizes: sizes.collect(),
                 time,
             };
+            // Replay time is shared by all rules. Save the trace when it is
+            // confirmed, before another rule can use the remaining budget.
+            let mut traces = std::collections::HashMap::new();
             let rules = unpack(find(src, ast, &bounds, ask, &mut |rule, run| {
-                starts.run(rule, run).is_some()
+                let Some((_, trace)) = starts.run(rule, run) else {
+                    return false;
+                };
+                traces.insert((rule.name.to_owned(), rule.span), trace);
+                true
             }))?;
             for rule in rules {
                 let name = rule.name;
                 let (verdict, detail) = match rule.found {
                     Found::Nothing => ("bounded", format!("No violation through depth {steps}")),
                     Found::Broken { run, .. } => {
-                        let key = qedo_induct::Named {
-                            name: &name,
-                            span: rule.span,
-                        };
-                        let (_, trace) = starts
-                            .run(key, &run)
-                            .ok_or("Could not replay the counterexample")?;
+                        let trace = traces
+                            .remove(&(name.clone(), rule.span))
+                            .ok_or("Missing confirmed trace")?;
+                        let sizes = run
+                            .sizes
+                            .iter()
+                            .map(|(key, value)| format!("{key} = {value}\n"))
+                            .collect::<String>();
+                        let trace = format!("{sizes}{trace}");
                         ("broken", trace)
                     }
                     Found::Skipped(why) => ("skipped", why),

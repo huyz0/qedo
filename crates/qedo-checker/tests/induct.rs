@@ -1186,6 +1186,19 @@ fn json_dispatch_preserves_the_kind_of_evidence() {
         .as_str()
         .unwrap()
         .contains("Up: n = 2"));
+    let both = check(
+        "symbolic",
+        "always n < 1\nexpect \"safe\": always n < 2",
+        1,
+        &[],
+    );
+    let rules = &both["solver"]["results"];
+    assert!(!rules[0]["detail"].as_str().unwrap().contains("Up: n = 2"));
+    let second = rules[1]["detail"].as_str().unwrap();
+    assert!(
+        second.contains("N = 2") && second.contains("Up: n = 2"),
+        "{both}"
+    );
     for engine in ["induct\n    max depth 1", "induct\n    engine symbolic"] {
         assert!(check(engine, "always n <= N", 2, &[])["errors"].is_array());
     }
