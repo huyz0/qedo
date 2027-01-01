@@ -481,3 +481,15 @@ query label, solver witness and source site when available.
 The `unbound` list records read-only methods, potential writers with
 field paths and unknown effects with reasons. Check `ignored` and
 `coverage_gap` alongside the method results. Invalid arguments print usage.
+
+## Shared accesses
+
+The flow library function `concurrency::accesses` records mapped receiver
+fields read or written on explored paths. It resolves field addresses,
+helper calls and struct copies to receiver paths. A pair conflicts on
+a field if both access it and at least one writes it. Compare a method
+with itself to include overlapping calls of the same method.
+
+An infeasible branch can add a potential conflict. Unsupported effects,
+unresolved assumptions and missing terminal paths prevent an independence
+claim. This inventory covers only mapped fields of the same receiver.
