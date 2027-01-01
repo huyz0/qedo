@@ -444,11 +444,12 @@ for (const words of promised)
 mistakes.forEach((model) => expect(shown.has(model), `No page shows this mistake:${model}`));
 
 // The page about checking has each option of qedo check, and no other.
-const usage = help.split("qedo models")[0] ?? "";
 const options = (text: string) =>
   [...new Set([...text.matchAll(/--[a-z][a-z-]*/g)].map(([option]) => option))].sort();
+const usageOf = (command: string) =>
+  options(help.split(`qedo ${command} `)[1]?.split("\n       qedo ")[0] ?? "");
 const section = read("docs/checking.md").split("{#check-options}")[1]?.split("\n### ")[0] ?? "";
-assert.deepEqual(options(section), options(usage), "The options of qedo check in checking.md");
+assert.deepEqual(options(section), usageOf("check"), "The options of qedo check in checking.md");
 
 /** The options that a page explains in the first cells of the tables of some sections. */
 const explainedIn = (page: string, ids: string[]) =>
@@ -458,8 +459,6 @@ const explainedIn = (page: string, ids: string[]) =>
       .map((line) => (line.startsWith("|") ? cells(line)[0] : ""))
       .join(),
   );
-const usageOf = (command: string) =>
-  options(help.split(`qedo ${command} `)[1]?.split("\n       qedo ")[0] ?? "");
 const realCode = read("docs/real-code.md");
 assert.deepEqual(
   explainedIn(realCode, ["verify-options"]),
