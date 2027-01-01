@@ -667,6 +667,15 @@ fn search(
         "{}",
         summary::search(asked, &rules, bounds.steps, bounds.time.as_secs())
     );
+    if asked.native_check {
+        return match qedo_checker::engines::check_status(rules.is_empty(), broken, true) {
+            Ok((_, code)) => ExitCode::from(code),
+            Err(message) => {
+                eprintln!("{message}");
+                err
+            }
+        };
+    }
     match (broken, unknown, held) {
         (true, ..) => ExitCode::FAILURE,
         (_, false, true) => ExitCode::from(3),

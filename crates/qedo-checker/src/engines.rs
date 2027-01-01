@@ -158,7 +158,7 @@ pub fn solve(
             // confirmed, before another rule can use the remaining budget.
             let mut traces = std::collections::HashMap::new();
             let rules = unpack(find(src, ast, &bounds, ask, &mut |rule, run| {
-                let Some((_, trace)) = starts.run(rule, run) else {
+                let Some(trace) = starts.run(rule, run) else {
                     return false;
                 };
                 traces.insert((rule.name.to_owned(), rule.span), trace);
@@ -168,8 +168,8 @@ pub fn solve(
                 let name = rule.name;
                 let (verdict, detail) = match rule.found {
                     Found::Nothing => ("bounded", format!("No violation through depth {steps}")),
-                    Found::Broken { run, .. } => {
-                        let trace = traces
+                    Found::Broken { run, doubt } => {
+                        let (length, trace) = traces
                             .remove(&(name.clone(), rule.span))
                             .ok_or("Missing confirmed trace")?;
                         let sizes = run
@@ -177,26 +177,25 @@ pub fn solve(
                             .iter()
                             .map(|(key, value)| format!("{key} = {value}\n"))
                             .collect::<String>();
-                        let trace = format!("{sizes}{trace}");
+                        let mut trace = format!("{sizes}{trace}");
+                        if let Some(warning) = shorter_warning(length, doubt) {
+                            trace.push_str(&warning);
+                        }
                         ("broken", trace)
                     }
                     Found::Skipped(why) => ("skipped", why),
-                    Found::Unknown { why, .. } => ("unknown", why),
+                    Found::Unknown { why, steps } => ("unknown", unknown_detail(why, steps)),
                 };
                 results.push(json!({"name":name,"verdict":verdict,"detail":detail}));
             }
             ("symbolic", Some(steps))
         }
     };
-    let (status, code) = if results.iter().any(|r| r["verdict"] == "broken") {
-        ("failed", 1)
-    } else if results.iter().any(|r| r["verdict"] != "proved") {
-        ("incomplete", 3)
-    } else if results.is_empty() {
-        return Err("No rules to check".into());
-    } else {
-        ("proved", 0)
-    };
+    let (status, code) = check_status(
+        results.is_empty(),
+        results.iter().any(|r| r["verdict"] == "broken"),
+        results.iter().any(|r| r["verdict"] != "proved"),
+    )?;
     Ok((code,json!({"version":1,"models":[],"solver":{"engine":engine,"depth":depth,"swept":swept,"results":results,"status":status}}).to_string()))
 }
 
@@ -274,10 +273,56 @@ pub fn conservation(src: &str, ast: &ast::Model, models: &mut [Model], ask: Ask)
     }
 }
 
+/// Shared exit policy for text and structured solver checks.
+pub fn check_status(
+    empty: bool,
+    broken: bool,
+    incomplete: bool,
+) -> Result<(&'static str, u8), &'static str> {
+    if broken {
+        Ok(("failed", 1))
+    } else if empty {
+        Err("No rules to check")
+    } else if incomplete {
+        Ok(("incomplete", 3))
+    } else {
+        Ok(("proved", 0))
+    }
+}
+
+fn shorter_warning(length: usize, doubt: Option<(usize, String)>) -> Option<String> {
+    doubt
+        .filter(|(n, _)| *n < length)
+        .map(|(_, why)| format!("\nA shorter run may break it too: {why}"))
+}
+
+fn unknown_detail(why: String, steps: Option<usize>) -> String {
+    match steps {
+        Some(n) => format!("{why}. No violation through depth {n}"),
+        None => why,
+    }
+}
+
 #[cfg(all(test, not(target_family = "wasm")))]
 mod tests {
     use super::*;
     use qedo_induct::Answer;
+
+    #[test]
+    fn search_uncertainty() {
+        let doubt = || Some((2, "timeout".to_owned()));
+        assert_eq!(shorter_warning(2, doubt()), None);
+        assert_eq!(shorter_warning(1, doubt()), None);
+        assert_eq!(
+            shorter_warning(3, doubt()).as_deref(),
+            Some("\nA shorter run may break it too: timeout")
+        );
+        assert_eq!(unknown_detail("timeout".into(), None), "timeout");
+        assert_eq!(
+            unknown_detail("timeout".into(), Some(0)),
+            "timeout. No violation through depth 0"
+        );
+    }
 
     #[test]
     fn only_safe_evaluations_are_elided() {
