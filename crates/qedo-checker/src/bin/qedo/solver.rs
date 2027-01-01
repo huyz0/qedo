@@ -45,6 +45,24 @@ fn version(program: &Path) -> Option<String> {
     version.map(str::to_owned)
 }
 
+/// Ordinary checks may use an installed solver but never download one.
+pub(super) fn local() -> PathBuf {
+    if let Some(path) = env::var_os("QEDO_Z3").filter(|path| !path.is_empty()) {
+        return path.into();
+    }
+    let system = format!("{}-{}", env::consts::OS, env::consts::ARCH);
+    if let (Some(package), Ok(folder)) = (tested(LIST, &system).1, cache()) {
+        let cached = folder
+            .join(package.file.trim_end_matches(".whl"))
+            .join("z3")
+            .with_extension(env::consts::EXE_EXTENSION);
+        if cached.is_file() {
+            return cached;
+        }
+    }
+    "z3".into()
+}
+
 /// The program to start for `z3` or `cvc5`.
 pub(super) fn find(solver: &str) -> Result<PathBuf, String> {
     if solver != "z3" {

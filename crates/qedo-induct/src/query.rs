@@ -166,7 +166,7 @@ pub const NO_FAILURE: &str = "no step fails";
 /// The result about deadlocks.
 pub const NO_DEADLOCK: &str = "a step is always possible";
 
-fn conserved(e: &Expr) -> bool {
+pub fn conserved(e: &Expr) -> bool {
     match &e.kind {
         E::Quantifier {
             kind: QuantKind::ForEach,

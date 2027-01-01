@@ -213,6 +213,10 @@ Remove `Drop` and check again. Qedo can prove the sum stays the same before expl
 
 Qedo tries this proof for sums of distinct shared variables with bounded integer ranges. If the calculation could overflow or the action branches, Qedo checks the reachable states and steps as usual. Each size gets its own check. A proof of the sum leaves the other checks running, including the check for deadlocks.
 
+With a sweep, Studio and the CLI first try a proof for every size. For example, change both ranges above to `0..N`, start `mine` at `N`, change the guard to `when mine > 0 and yours < N`, and leave out `Drop`. Declare `const N = 3` and add `N in 1..4` under `check:`. A note saying “for every N” covers larger jars too.
+
+This proof uses mathematical integers. Qedo still checks for arithmetic errors at the sizes you named. It uses the Z3 bundled with Studio or a locally available copy on the command line. If the solver is missing, runs out of time or cannot prove the rule, Qedo continues the ordinary check. Try [induction](checking.md#proofs-for-every-size) for a proof with helper rules.
+
 ## What can happen {#reachability}
 
 ### There is a way to it: `possible` {#possible}

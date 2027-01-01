@@ -6,10 +6,15 @@ use crate::value::Value;
 use qedo_core::ast::{AssignOp, BinaryOp};
 use std::collections::BTreeSet;
 
-pub(crate) fn proved(m: &Model, e: &E) -> bool {
+pub(crate) fn proved(m: &Model, e: &E, property: usize) -> bool {
     let mut slots = BTreeSet::new();
     if bounds(m, e, &mut slots).is_none() {
         return false;
+    }
+    // Even after an unbounded integer proof, only elide evaluations if
+    // every intermediate value is defined in the concrete checker.
+    if m.conservation.contains_key(&property) {
+        return true;
     }
     m.units.iter().all(|unit| match unit.kind {
         UnitKind::Program { prog, .. } => {

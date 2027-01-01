@@ -1232,3 +1232,108 @@ fn json_dispatch_preserves_the_kind_of_evidence() {
         .contains("N = 4"));
     std::fs::remove_file(path).unwrap();
 }
+
+#[test]
+fn automatic_conservation_is_a_proof_of_the_family() {
+    let transfers = "crates/qedo-induct/tests/models/transfers.qed";
+    let out = qedo(&["check", "--json", transfers]);
+    let doc: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    let models = doc["models"].as_array().unwrap();
+    assert_eq!(models.len(), 8);
+    for model in models {
+        let check = &model["check"];
+        assert!(
+            check["notes"].to_string().contains("for every N and Total"),
+            "{check}"
+        );
+        assert_eq!(check["all_hold"], true);
+    }
+    let path = std::env::temp_dir().join(format!("auto-prove-{}.qed", std::process::id()));
+    let file = path.to_str().unwrap();
+    let run = |src: &str, flags: &[&str], code| {
+        std::fs::write(&path, src).unwrap();
+        let out = qedo(&[&["check", file], flags].concat());
+        let text = String::from_utf8(out.stdout).unwrap();
+        assert_eq!(
+            out.status.code(),
+            Some(code),
+            "{text} {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        text
+    };
+    let src = "const N = 4
+assume N >= 4
+var a: 0..N = N
+var b: 0..N = 0
+action Move:
+    when a > 0
+    a = a - 1
+    b = b + 1
+done when a == 0
+expect \"total\": conserved a + b
+check:
+    N in 4..5
+";
+    let proof = "for every N";
+    assert_eq!(run(src, &[], 0).matches(proof).count(), 2);
+    assert!(!run(src, &["--simulate", "--runs", "1"], 0).contains(proof));
+    assert!(!run(
+        &src.replace("N in 4..5", "N in 4..5\n    engine simulate\n    runs 1"),
+        &[],
+        0
+    )
+    .contains(proof));
+    std::fs::write(&path, src).unwrap();
+    let missing = Command::new(env!("CARGO_BIN_EXE_qedo"))
+        .args(["check", file])
+        .env("QEDO_Z3", path.with_extension("missing"))
+        .output()
+        .unwrap();
+    assert!(missing.status.success());
+    assert!(!String::from_utf8(missing.stdout).unwrap().contains(proof));
+    let mixed = src.replace(
+        "check:",
+        "expect \"total\": conserved b\nexpect \"wrong\": always false\ncheck:",
+    );
+    let out = run(&mixed, &[], 1);
+    assert_eq!(out.matches(proof).count(), 2, "{out}");
+    assert!(out.contains("changes the value") && out.contains("\"wrong\" fails"));
+    let dead = run(&src.replace("done when a == 0", ""), &[], 1);
+    assert!(dead.contains(proof) && dead.contains("no deadlock"));
+    // Correct for all tested sizes but false for larger ones.
+    let larger = src.replace("b = b + 1", "b = b + (1 if N <= 5 else 0)");
+    assert!(!run(&larger, &[], 0).contains(proof));
+    let broken = run(&larger.replace("4..5", "4..6"), &[], 1);
+    assert!(broken.contains("changes the value") && !broken.contains(proof));
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn optional_proof_honors_the_local_solver_override() {
+    let dir = slow_solver(
+        "optional",
+        ": > \"$0.asked\"; echo unknown; exit",
+        "*) true",
+    );
+    let model = "crates/qedo-induct/tests/models/transfers.qed";
+    for (program, path) in [
+        (dir.join("z3"), PathBuf::new()),
+        (PathBuf::new(), dir.clone()),
+    ] {
+        let out = Command::new(env!("CARGO_BIN_EXE_qedo"))
+            .current_dir(root())
+            .args(["check", model])
+            .env("QEDO_CACHE", &dir)
+            .env("QEDO_Z3", program)
+            .env("PATH", path)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        assert!(!String::from_utf8(out.stdout)
+            .unwrap()
+            .contains("for every N"));
+        std::fs::remove_file(dir.join("z3.asked")).expect("asked the selected local solver");
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+}

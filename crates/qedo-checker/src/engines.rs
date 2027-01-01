@@ -94,6 +94,20 @@ fn unpack<T>(result: std::io::Result<Result<T, (String, usize)>>) -> Result<T, S
         .map_err(|(why, line)| format!("Unsupported at line {line}: {why}"))
 }
 
+fn setting(m: &Model) -> Setting {
+    Setting {
+        constants: m
+            .sweep
+            .iter()
+            .filter_map(|(name, value)| match value {
+                Value::Int(n) => Some((name.clone(), *n)),
+                _ => None,
+            })
+            .collect(),
+        int: m.settings.reach.int,
+    }
+}
+
 /// A proof or bounded search does not produce an explicit graph. Only mark a
 /// violation after replaying the solver's example in the checker.
 pub fn solve(
@@ -105,17 +119,7 @@ pub fn solve(
     ask: Ask,
 ) -> Result<(u8, String), String> {
     let mut starts = Starts::new(src, ast);
-    let sizes = models.iter().map(|m| Setting {
-        constants: m
-            .sweep
-            .iter()
-            .filter_map(|(name, value)| match value {
-                Value::Int(n) => Some((name.clone(), *n)),
-                _ => None,
-            })
-            .collect(),
-        int: m.settings.reach.int,
-    });
+    let sizes = models.iter().map(setting);
     let mut results = Vec::new();
     let mut swept = vec![];
     let (engine, depth) = match engine {
@@ -194,4 +198,139 @@ pub fn solve(
         ("proved", 0)
     };
     Ok((code,json!({"version":1,"models":[],"solver":{"engine":engine,"depth":depth,"swept":swept,"results":results,"status":status}}).to_string()))
+}
+
+/// An unswept model has just one size. Its local proof needs no solver.
+pub fn has_family(models: &[Model]) -> bool {
+    models.iter().any(|m| {
+        m.settings.engine == crate::ir::Engine::Explore
+            && !m.sweep.is_empty()
+            && m.properties
+                .iter()
+                .flat_map(|p| &p.instances)
+                .any(|i| matches!(i.check, crate::ir::Check::Conserved(_)))
+    })
+}
+
+/// Try the original symbolic model once, before checking any concrete size.
+/// The only rules in this proof are step obligations. No state invariant,
+/// including one the user is trying to check, can be assumed.
+pub fn conservation(src: &str, ast: &ast::Model, models: &mut [Model], ask: Ask) {
+    let mut family = ast.clone();
+    let mut spans = Vec::new();
+    family.items.retain(|item| match &item.kind {
+        ItemKind::Expect { formula, .. } => {
+            if !qedo_induct::conserved(formula) {
+                return false;
+            }
+            spans.push(ast.locate(item.span).0);
+            true
+        }
+        _ => true,
+    });
+    let budget = Duration::from_secs(2);
+    let start = web_time::Instant::now();
+    let limits = Limits {
+        // Do not enumerate a Cartesian product of example sizes. The start
+        // check has the actual settings; the proof still uses free constants.
+        size: 0,
+        named: models.iter().map(setting).map(|s| s.constants).collect(),
+        together: Some(Default::default()),
+        writing: budget,
+        question: budget,
+        text: Limits::default().text,
+    };
+    let mut run = |scripts: &[String]| {
+        let left = budget.saturating_sub(start.elapsed());
+        if left.is_zero() {
+            return Err(std::io::ErrorKind::TimedOut.into());
+        }
+        ask(scripts, left)
+    };
+    let Ok(Ok(report)) = prove(src, &family, limits, &mut run, &mut |_, _| false) else {
+        return;
+    };
+    // Every swept model constant must have been symbolic in the proof.
+    let Some(first) = models.first() else { return };
+    let expected: BTreeSet<_> = first.sweep.iter().map(|(name, _)| name).collect();
+    if expected != report.swept.iter().collect() {
+        return;
+    }
+    let scope = report.swept.join(" and ");
+    for (span, rule) in spans.into_iter().zip(report.rules) {
+        if rule.verdict != Verdict::Proved {
+            continue;
+        }
+        for m in &mut *models {
+            let mut matches = m
+                .properties
+                .iter()
+                .enumerate()
+                .filter(|(_, p)| p.span == span && p.name == rule.name);
+            if let (Some((index, _)), None) = (matches.next(), matches.next()) {
+                m.conservation.insert(index, scope.clone());
+            }
+        }
+    }
+}
+
+#[cfg(all(test, not(target_family = "wasm")))]
+mod tests {
+    use super::*;
+    use qedo_induct::Answer;
+
+    #[test]
+    fn only_safe_evaluations_are_elided() {
+        let src = "const N = 1\nvar a: 0..N = any\nvar b: 0..N = 0\naction Go:\n    when a > 0\n    a = a - 1\n    b = b + 1\nexpect \"same\": conserved a + b\nexpect \"same\": conserved a\ncheck:\n    N in 1..2\n";
+        let ast = qedo_core::parse(src).model;
+        let mut models = crate::compile::compile(src, &ast).unwrap();
+        let m = &mut models[0];
+        m.conservation.insert(0, "N".into());
+        let init = crate::explore::initial_states(m).unwrap();
+        let (_, early) = crate::explore::explore(m, init);
+        assert!(early[0][0].is_some());
+        assert!(early[1][0].is_none());
+        let report = crate::report::run(m.clone());
+        assert_eq!(report.model.notes.len(), 1);
+        assert!(report.breaks());
+        let mut missing = crate::compile::compile(src, &ast).unwrap();
+        missing[0].sweep.clear();
+        // A mismatched family must reject even a solver claiming success.
+        let mut first = true;
+        conservation(src, &ast, &mut missing, &mut |scripts, _| {
+            let answer = if std::mem::take(&mut first) {
+                Answer::Sat(String::new())
+            } else {
+                Answer::Unsat
+            };
+            Ok(vec![answer; scripts.len()])
+        });
+        assert!(missing[0].conservation.is_empty());
+    }
+
+    #[test]
+    fn no_proof_without_an_answer_or_without_a_sweep() {
+        let base =
+            "const N = 1\nvar x: 0..N = 0\naction Set:\n    x = N\nexpect \"wrong\": conserved x\n";
+        let sweep = format!("{base}check:\n    N in 1..2\n");
+        for (src, attempt) in [
+            (base.to_owned(), false),
+            (sweep.replace("conserved x", "always x >= 0"), false),
+            (sweep, true),
+        ] {
+            let mut asked = false;
+            let reports = crate::check_with_solver(&src, &Default::default(), &mut |scripts, _| {
+                asked = true;
+                Ok(vec![Answer::Unknown("timeout".into()); scripts.len()])
+            })
+            .unwrap();
+            assert_eq!(asked, attempt);
+            for r in reports {
+                assert!(r.model.conservation.is_empty());
+                if attempt {
+                    assert!(r.breaks());
+                }
+            }
+        }
+    }
 }

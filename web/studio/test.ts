@@ -215,6 +215,26 @@ check:
     assert.equal(await page.innerText("#badge"), status);
     assert.equal(await page.locator("#canvas .node").count(), 0);
   }
+  await edit(`const N = 4
+var a: 0..N = N
+var b: 0..N = 0
+action Move:
+    when a > 0
+    a = a - 1
+    b = b + 1
+done when a == 0
+expect "total": conserved a + b
+check:
+    N in 4..5`);
+  await page.click("#validate");
+  await page
+    .locator("#results")
+    .getByText("for every N")
+    .waitFor({ timeout: 16000 });
+  assert.equal(await page.locator("#model option").count(), 2);
+  await page.selectOption("#model", "1");
+  assert.match(await page.innerText("#results"), /for every N/);
+  await page.selectOption("#model", "0");
   await edit("var x: 0..1 = 0\naction Up:\n    when x < 1\n    x += 1");
   await page.click("#saveOptions");
   await page.click("#snapshot");
