@@ -288,7 +288,10 @@ A model action can loop over a literal integer range or a set of literal
 integers or truth values. Each value runs once, in ascending order. For
 example, `for i in {2, 1, 2}:` runs with 1 and then 2. The proof expands
 at most 32 iterations in total across loops, nested bodies and branches.
-It rejects larger expansions, variable domains and tuples. A state term
+For a state set or `keys(m)` of a state map, the proof takes membership
+at loop entry. Changing membership in the body affects later loops.
+Every possible element counts toward the budget, including absent keys.
+It rejects larger expansions, other variable domains and tuples. A state term
 larger than 64 KiB at the end of an iteration also stops the proof.
 
 An unweighted `pick` can draw from a range, a literal set or a combination

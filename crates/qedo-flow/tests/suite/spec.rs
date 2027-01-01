@@ -996,3 +996,54 @@ fn state_set_initial_values_stay_in_range() {
     assert!(read("any").is_err());
     assert_eq!(read("{}").unwrap().initial().unwrap()["seen.s1"], "false");
 }
+
+#[test]
+fn loop_membership_is_a_snapshot() {
+    let check = |decl: &str, body: &str, ops: &str| {
+        prove(
+            &model(&format!("var m: {decl}"), body),
+            &[NAMES[0], NAMES[1], NAMES[2], ("m", "data")],
+            &format!("go(self:ref) other\n -\n {ops}\n return"),
+        )
+    };
+    let set = "set of 1..2 = {}";
+    let body = "for i in m:\n        m = without(m, 2)\n        out = i";
+    let text = model("var m: set of 1..2 = {}", body);
+    let spec = Spec::read(&text, "go").unwrap();
+    let step = spec.step(&spec.state("pre_")).unwrap();
+    assert_eq!(
+        step.post["out"],
+        "(ite pre_m.s2 2 (ite pre_m.s1 1 pre_out))"
+    );
+    assert_eq!(check(set,"lit = false\n    for i in m:\n        lit = true","a = get bool self data.s1\n b = get bool self data.s2\n r = or a b\n put bool self lit r"),"proved");
+    let partial = "partial map 1..1 to int = {}";
+    assert_eq!(
+        check(
+            partial,
+            "lit = false\n    for i in keys(m):\n        lit = true",
+            "a = get bool self data.p1\n put bool self lit a"
+        ),
+        "proved"
+    );
+    assert_eq!(
+        check(
+            "map 1..2 to int = {1: 1, 2: 2}",
+            "for i in keys(m):\n        out = i",
+            "put i32 self out 2"
+        ),
+        "proved"
+    );
+}
+
+#[test]
+fn absent_iterations_do_not_impose_guards() {
+    let text = model("var m: set of 1..1 = {}", "for i in m:\n        when n > i");
+    let spec = Spec::read(&text, "go").unwrap();
+    let step = spec.step(&spec.state("pre_")).unwrap();
+    assert!(
+        step.guard.contains("(=> (and true pre_m.s1)"),
+        "{}",
+        step.guard
+    );
+    assert_eq!(step.post["n"], "pre_n");
+}
