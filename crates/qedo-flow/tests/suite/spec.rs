@@ -1047,3 +1047,16 @@ fn absent_iterations_do_not_impose_guards() {
     );
     assert_eq!(step.post["n"], "pre_n");
 }
+
+#[test]
+fn a_function_of_a_map_is_not_its_key_set() {
+    let text = model(
+        "var m: partial map 1..2 to int = {}",
+        "for i in other(m):\n        out = i",
+    );
+    let spec = Spec::read(&text, "go").unwrap();
+    assert!(spec
+        .step(&spec.state("pre_"))
+        .unwrap_err()
+        .contains("literal set or range"));
+}
