@@ -377,3 +377,16 @@ A counterexample in any method gives exit code 1. Otherwise an unsupported
 or inconclusive check gives 2. Only a successful proof for every bound
 action gives 0. This does not cover ignored actions, unbound code,
 initialization or interleaving calls.
+
+### Reading the object report
+
+The report links each receiver method to its model action. It counts
+proved actions, counterexamples and inconclusive checks separately.
+Read the assumptions and solver witnesses above the summary for the
+conditions and field values that led to each result.
+
+The inventory lists ignored names and unbound methods declared in the
+receiver file. Treat each unchecked method as a possible writer, even if
+it may only read state. The list cannot rule out writes through aliases,
+other files or external code. Check receiver initialization separately
+with `--init`. A successful group proof covers calls one at a time.

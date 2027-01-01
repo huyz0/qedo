@@ -3,6 +3,8 @@
 Notable changes to Qedo, newest first. Versions follow [Semantic Versioning](https://semver.org); before 1.0, a minor version may change the language or the command line.
 
 ## Unreleased (0.0.1)
+The `@all` object proof report lists method results, assumptions, ignored bindings and possible unchecked writers.
+
 Use `qedo prove --action @all` with compiler output to check all actions bound to one receiver.
 
 Use `qedo prove --action take --init --flow` to verify receiver initialization from arbitrary field values.
