@@ -115,6 +115,7 @@ impl Model {
             has_processes: false,
             monitors: vec![],
             properties: vec![],
+            conservation: Default::default(),
             state_colours: vec![],
             view_shows: vec![],
             view_types: vec![],

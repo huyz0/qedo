@@ -387,6 +387,26 @@ fn check(rest: &[String]) -> ExitCode {
             }
         }
         let checked = match &older {
+            #[cfg(not(target_family = "wasm"))]
+            None if opts.engine.is_none() => {
+                let solver = std::cell::OnceCell::new();
+                let mut ask = |scripts: &[String], left: std::time::Duration| {
+                    let z3 = solver.get_or_init(|| qedo_induct::Z3 {
+                        program: solver::local(),
+                        timeout: 500,
+                    });
+                    let left = match args
+                        .value("--time-limit")
+                        .and_then(qedo_checker::cli::parse_duration)
+                    {
+                        Some(limit) => left.min(limit.saturating_sub(start.elapsed())),
+                        None => left,
+                    };
+                    z3.ask_within(scripts, left)
+                };
+                qedo_checker::check_with_solver(&src, &opts, &mut ask)
+                    .map(|reports| (reports, None))
+            }
             None => qedo_checker::check_with(&src, &opts).map(|reports| (reports, None)),
             Some(older) => match qedo_checker::check_older(&src, &opts, older) {
                 Ok((reports, asked)) => Ok((reports, Some(asked))),
