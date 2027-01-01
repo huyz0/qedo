@@ -79,7 +79,7 @@ interface Controls {
   prev: HTMLButtonElement;
 }
 import { keys, renameKeys, renameKey, mac } from "./shortcuts.ts";
-import { initSync, missing } from "./pkg/qedo_wasm_viz.js";
+import initChecker, { missing } from "./pkg/qedo_wasm_viz.js";
 import {
   hostNames,
   linkTo,
@@ -96,8 +96,8 @@ import { installBindings } from "./bindings.ts";
 import { createDebugger, hasRun } from "./debugger.ts";
 import type { Files } from "./worker.ts";
 import bytes from "./pkg/qedo_wasm_viz_bg.wasm?binary";
-const checkerModule = new WebAssembly.Module(bytes);
-initSync({ module: checkerModule });
+const checkerModule = await WebAssembly.compile(bytes);
+await initChecker({ module_or_path: checkerModule });
 function createWorker() {
   const worker = new Worker(workerUrl);
   worker.postMessage(checkerModule);
@@ -1282,6 +1282,35 @@ function validate({ layout }: { layout?: Resume } = {}) {
       if ("query" in data) return large?.receive(data);
       if (data.errors?.length) {
         errors(data.errors);
+        return;
+      }
+      if (data.solver) {
+        const { engine, depth, status, swept, results } = data.solver;
+        if (status === "proved") finish("Proved", "ok");
+        else if (status === "failed") finish("Failed", "bad");
+        else finish("Incomplete", "warn");
+        const scope =
+          depth !== null
+            ? "Through " + depth + " steps"
+            : swept.length
+              ? "For every " + swept.join(", ")
+              : "For this size";
+        $("canvas").textContent =
+          engine +
+          " · " +
+          scope +
+          ". Use engine explore to view the state graph.";
+        for (const { name, verdict, detail } of results) {
+          const row = document.createElement("div");
+          row.textContent = verdict.toUpperCase() + " · " + name;
+          if (detail) {
+            const explanation = document.createElement("pre");
+            explanation.textContent = detail;
+            row.append(explanation);
+          }
+          $("results").append(row);
+        }
+        debug.sync([]);
         return;
       }
       models = data.models;

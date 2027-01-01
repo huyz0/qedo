@@ -71,7 +71,7 @@ export class CheckPool {
               start(i);
             return;
           }
-          if (data.errors?.length) {
+          if (data.errors?.length || data.solver) {
             this.terminate();
             this.receive(data);
             return;

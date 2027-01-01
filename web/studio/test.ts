@@ -195,6 +195,26 @@ try {
     await page.keyboard.press("Control+a");
     await page.keyboard.insertText(text);
   };
+  for (const [engine, bound, status, evidence] of [
+    ["induct", 3, "Proved", "PROVED · limit"],
+    ["symbolic", 2, "Failed", "Up: x = 2"],
+    ["symbolic", 3, "Incomplete", "BOUNDED · limit"],
+  ] as const) {
+    await edit(`var x: 0..2 = 0
+action Up:
+    x = (x + 1) mod 3
+expect "limit": always x < ${bound}
+check:
+    engine ${engine}`);
+    await page.click("#validate");
+    await page
+      .locator("#results")
+      .getByText(evidence)
+      .first()
+      .waitFor({ timeout: 16000 });
+    assert.equal(await page.innerText("#badge"), status);
+    assert.equal(await page.locator("#canvas .node").count(), 0);
+  }
   await edit("var x: 0..1 = 0\naction Up:\n    when x < 1\n    x += 1");
   await page.click("#saveOptions");
   await page.click("#snapshot");
