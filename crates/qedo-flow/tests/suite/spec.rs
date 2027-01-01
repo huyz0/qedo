@@ -894,7 +894,7 @@ fn map_writes_preserve_other_entries() {
     let total = "map 1..2 to 0..9 = {1: 0, 2: 1}";
     assert_eq!(check(total, "m[1] = 4", "put i32 self data.k1 4"), "proved");
     assert!(check(total, "m[1] = 4", "put i32 self data.k2 4").starts_with("wrong update"));
-    assert!(check(total, "m[n] = 4", "").contains("known in-range"));
+    assert!(check(total, "m[n] = 4", "").contains("wrong invariant"));
     let partial = "partial map 1..2 to int = {}";
     let put = "put i32 self data.k1 4\n put bool self data.p1 true";
     assert_eq!(check(partial, "m[1] = 4", put), "proved");
@@ -973,7 +973,6 @@ fn state_sets_preserve_independent_membership() {
     for body in [
         "seen = without(other, 1)",
         "seen = bad(seen, 2)",
-        "seen = with(seen, n)",
         "seen = {}",
     ] {
         assert!(check(body, "").starts_with("error:"), "{body}");
@@ -1073,4 +1072,79 @@ fn constructors_establish_initial_values_from_arbitrary_storage() {
     assert!(check(3, "put i32 self n 2").starts_with("wrong update"));
     assert!(check(3, "").starts_with("wrong update"));
     assert!(check(4, "put i32 self n 4").starts_with("wrong initial-domain"));
+}
+
+#[test]
+fn symbolic_keys_select_one_slot_and_require_a_valid_index() {
+    let check = |decl: &str, body: &str, one: &str, two: &str| {
+        let text = model(&format!("var m: {decl}"), body).replace("0..SIZE = 4", "1..2 = 1");
+        prove(
+            &text,
+            &[NAMES[0], NAMES[1], NAMES[2], ("m", "data")],
+            &format!(
+                "go(self:ref) other
+ -
+ a = get i32 self n
+ c = eq a 1
+ branch c 1 2
+ -
+ {one}
+ return
+ -
+ {two}
+ return"
+            ),
+        )
+    };
+    let map = "map 1..2 to 0..9 = {1: 0, 2: 0}";
+    let first = "r = get i32 self data.k1\n put i32 self out r";
+    let second = "s = get i32 self data.k2\n put i32 self out s";
+    assert_eq!(
+        check(map, "let x = n\n    out = m[x]", first, second),
+        "proved"
+    );
+    assert!(check(map, "out = m[n]", first, first).starts_with("wrong update"));
+    assert!(check(map, "out = m[n+1]", first, second).starts_with("wrong invariant"));
+    assert_eq!(
+        check(
+            map,
+            "m[n] = 4",
+            "put i32 self data.k1 4",
+            "put i32 self data.k2 4"
+        ),
+        "proved"
+    );
+    let partial = "partial map 1..2 to int = {}";
+    assert_eq!(
+        check(
+            partial,
+            "m[n] = 4",
+            "put i32 self data.k1 4\n put bool self data.p1 true",
+            "put i32 self data.k2 4\n put bool self data.p2 true"
+        ),
+        "proved"
+    );
+    assert_eq!(
+        check(
+            partial,
+            "m = without(m,n)",
+            "put bool self data.p1 false",
+            "put bool self data.p2 false"
+        ),
+        "proved"
+    );
+    assert_eq!(
+        check(
+            "set of 1..2 = {}",
+            "m = with(m,n)",
+            "put bool self data.s1 true",
+            "put bool self data.s2 true"
+        ),
+        "proved"
+    );
+    assert!(check("set of 1..2 = {}", "m = without(m,n+2)", "", "").starts_with("wrong invariant"));
+    assert_eq!(
+        check(map, "if n > 2:\n        m[n+1] = 8", "", ""),
+        "proved"
+    );
 }

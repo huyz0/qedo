@@ -548,58 +548,68 @@ impl Spec {
                     locals.push((names[0].name.clone(), value));
                 }
                 StmtKind::Assign { target, op, value } => {
-                    let mut presence = None;
-                    let target_name = match &target.kind {
+                    let mut writes = Terms::new();
+                    match &target.kind {
                         E::Name(n) if self.sets.contains_key(&n.name) => {
-                            let (slot, flag) = scope.set_update(&n.name, value)?;
-                            state.insert(slot, flag);
+                            let (key, flag) = scope.set_update(&n.name, value)?;
+                            let keys = &self.sets[&n.name];
+                            step.check_key(when, &n.name, keys, &key);
+                            maps::update(state, &n.name, "s", keys, &key, &flag);
                             continue;
                         }
                         E::Name(n) if self.partial.contains(&n.name) => {
                             let key = scope.removal(&n.name, value)?;
-                            state.insert(format!("{}.p{key}", n.name), "false".into());
+                            let keys = &self.maps[&n.name];
+                            step.check_key(when, &n.name, keys, &key);
+                            maps::update(state, &n.name, "p", keys, &key, "false");
                             continue;
                         }
-                        E::Name(n) => n.name.clone(),
+                        E::Name(n) => {
+                            let rhs = scope.assigned(value, when, step)?;
+                            let term = scope.assignment(&n.name, *op, rhs)?;
+                            writes.insert(n.name.clone(), term);
+                        }
                         E::Index { base, index } => {
                             let E::Name(n) = &base.kind else {
                                 return Err("nested map update".into());
                             };
-                            let key = scope.entry(&n.name, index)?;
+                            let keys = self
+                                .maps
+                                .get(&n.name)
+                                .ok_or("the action assigns to part of a variable")?;
+                            let key = scope.int(index)?;
+                            step.check_key(when, &n.name, keys, &key);
+                            let rhs = scope.assigned(value, when, step)?;
+                            for k in keys {
+                                let slot = format!("{}.k{k}", n.name);
+                                let term = scope.assignment(&slot, *op, rhs.clone())?;
+                                let next = maps::select(keys, &key, k, &term, &state[&slot]);
+                                writes.insert(slot, next);
+                            }
                             if self.partial.contains(&n.name) {
                                 if !matches!(op, AssignOp::Set) {
                                     return Err("partial entries need direct assignment".into());
                                 }
-                                presence = Some(format!("{}.p{key}", n.name));
+                                for k in keys {
+                                    let slot = format!("{}.p{k}", n.name);
+                                    writes.insert(
+                                        slot.clone(),
+                                        maps::select(keys, &key, k, "true", &state[&slot]),
+                                    );
+                                }
                             }
-                            format!("{}.k{key}", n.name)
                         }
                         _ => return Err("the action assigns to part of a variable".into()),
-                    };
-                    let var = self
-                        .vars
-                        .iter()
-                        .find(|v| v.name == target_name)
-                        .ok_or_else(|| format!("{target_name} is not a variable"))?;
-                    let (kind, value) = scope.term(value)?;
-                    if kind != var.kind {
-                        return Err(format!("{} gets a value of another type", var.name));
                     }
-                    let old = &scope.state[&var.name];
-                    let value = match op {
-                        AssignOp::Set => value,
-                        AssignOp::Add => format!("(+ {old} {value})"),
-                        AssignOp::Sub => format!("(- {old} {value})"),
-                    };
-                    if let Some(range) = scope.range(var, &value)? {
-                        step.reasons
-                            .push(format!("range during assignment to {}", var.name));
-                        step.valid.push(implied(range));
+                    for (name, term) in &writes {
+                        let var = self.vars.iter().find(|v| v.name == *name).unwrap();
+                        if let Some(range) = scope.range(var, term)? {
+                            step.reasons
+                                .push(format!("range during assignment to {name}"));
+                            step.valid.push(implied(range));
+                        }
                     }
-                    state.insert(var.name.clone(), value);
-                    if let Some(flag) = presence {
-                        state.insert(flag, "true".into());
-                    }
+                    state.extend(writes);
                 }
                 StmtKind::If {
                     branches,
@@ -1080,5 +1090,30 @@ impl Scope<'_> {
                 ((Kind::Int, key.clone()), test)
             })
             .collect())
+    }
+}
+
+impl Scope<'_> {
+    fn assignment(
+        &self,
+        name: &str,
+        op: AssignOp,
+        (kind, value): maps::Scalar,
+    ) -> Result<String, String> {
+        let var = self
+            .spec
+            .vars
+            .iter()
+            .find(|v| v.name == name)
+            .ok_or_else(|| format!("{name} is not a variable"))?;
+        if kind != var.kind {
+            return Err(format!("{name} gets a value of another type"));
+        }
+        let old = &self.state[name];
+        Ok(match op {
+            AssignOp::Set => value,
+            AssignOp::Add => format!("(+ {old} {value})"),
+            AssignOp::Sub => format!("(- {old} {value})"),
+        })
     }
 }
