@@ -715,3 +715,33 @@ fn initial_and_intermediate_failures_are_distinct() {
     assert!(text.contains("(post_n 0)"), "{text}");
     assert!(!text.contains("violated range of n"), "{text}");
 }
+
+const INIT: &str = r#"{"qedo_flow":1,"entry":"Init","functions":{"Init":{
+"name":"Init","file":"acc.go","line":1,"result":"other","params":[{"name":"a","type":"ref"}],
+"blocks":[[{"op":"put","of":"a","field":"n","type":"i32","value":{"int":30}},{"op":"return"}]]}}}"#;
+
+#[test]
+fn verify_receiver_initialization() {
+    let dir = Dir::new("init");
+    assert!(run(&mut dir.prove(&["--init", "--lower"]), 2).contains("usage:"));
+    dir.write("init.json", INIT);
+    let mut c = Command::new(env!("CARGO_BIN_EXE_qedo"));
+    c.current_dir(&dir.0)
+        .args([
+            "prove",
+            "acc.qed",
+            "--action",
+            "take",
+            "--init",
+            "--flow",
+            "init.json",
+        ])
+        .env("PATH", path(&[]));
+    assert!(run(&mut c, 0).contains("PROVED Acc @init"));
+    dir.write("init.json", &INIT.replace("30", "31"));
+    let text = run(&mut c, 1);
+    assert!(
+        text.contains("expected_n") && text.contains("actual_n"),
+        "{text}"
+    );
+}

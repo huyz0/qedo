@@ -259,6 +259,7 @@ pub(super) fn run(args: &Args) -> ExitCode {
     let Some(ty) = implementation(args, &project) else {
         return usage();
     };
+    let key = if args.flag("--init") { "@init" } else { key };
     let plan = match plan(args, &project, ty, key) {
         Ok(plan) => plan,
         Err(e) => {

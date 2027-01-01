@@ -321,7 +321,7 @@ A constant that the `check` block sweeps stands for every whole number the
 It does not show
 
 - that other methods keep the invariants. Prove or test each one that writes the fields.
-- that the constructor produces the initial state
+- that the constructor produces the initial state unless checked separately with `--init`
 - that concurrent calls behave as single steps, unless the report says that
   every access holds one lock
 - temporal properties such as `eventually`. The report lists unsupported rules.
@@ -347,3 +347,19 @@ look for `(pick_0 10)`, `(pre_balance 30)` and `(post_balance 20)`.
 Only choices in branches taken by that step matter. A choice in another
 branch can have an arbitrary value. The `failed_*` flags identify which
 checks failed in this particular example.
+
+## Checking initialization
+
+Run `qedo prove acc.qed --flow init.json --action take --init` with a flow
+program for the constructor body. The entry initializes its receiver.
+The action selects the receiver binding. Its transition is ignored for this check.
+Include any language-provided default writes in the supplied flow.
+The proof starts with arbitrary field values of the implementation types.
+It checks the model initial conditions, requires the initializer to succeed
+and compares every mapped field with its model initial value on every path.
+A missing write can fail even if an ordinary action could assume that field
+already satisfied an invariant. Transition rules such as conservation do
+not relate uninitialized storage to the constructed object.
+
+This covers the supplied receiver initializer. It does not establish that
+all allocation sites call it or that a factory returns this receiver.
