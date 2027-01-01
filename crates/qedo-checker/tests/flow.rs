@@ -745,3 +745,51 @@ fn verify_receiver_initialization() {
         "{text}"
     );
 }
+
+#[test]
+fn all_bound_methods_share_the_same_model() {
+    let dir = Dir::new("all");
+    dir.write("acc.qed",&MODEL.replace("check:", "@bind(\"Other\")\naction second:\n    when n >= 10\n    n -= 10\nexpect \"bounded\": always n <= 100\ncheck:"));
+    let mut c = Command::new(env!("CARGO_BIN_EXE_qedo"));
+    c.current_dir(&dir.0)
+        .args(["prove", "acc.qed", "--action", "@all", "--flow", "flows"])
+        .env("PATH", path(&[]));
+    dir.write("flows/second.json", &right().replace("Take", "Other"));
+    assert!(run(&mut c, 2).contains("take.json"));
+    dir.write("flows/take.json", &right());
+    let text = run(&mut c, 0);
+    assert!(
+        text.contains("PROVED Acc take") && text.contains("PROVED Acc second"),
+        "{text}"
+    );
+    dir.write("flows/second.json", &right());
+    assert!(run(&mut c, 2).contains("expected flow entry"));
+    dir.write(
+        "flows/second.json",
+        &right().replace("Take", "Other").replace("10", "9"),
+    );
+    let text = run(&mut c, 1);
+    assert!(
+        text.contains("COUNTEREXAMPLE") && text.contains("PROVED Acc take"),
+        "{text}"
+    );
+}
+
+#[test]
+fn group_uses_each_bound_method_and_requires_one_receiver() {
+    let dir = Dir::new("groups");
+    let command = || {
+        let mut c = Command::new(env!("CARGO_BIN_EXE_qedo"));
+        c.current_dir(&dir.0)
+            .args(["prove", "acc.qed", "--action", "@all"])
+            .env("PATH", path(&[]));
+        c
+    };
+    let tool = dir.script("lower", "test \"$3\" = Take || exit 1\ncat right.json");
+    assert!(run(command().arg("--lower").env("QEDO_LOWER_GO", tool), 0).contains("PROVED Acc take"));
+    for extra in [vec!["--init"], vec!["--impl", "Acc"]] {
+        assert!(run(command().args(["--flow", "flows"]).args(extra), 2).contains("usage:"));
+    }
+    dir.write("acc.qed", &MODEL.replace("@bind(\"Take\")", "@ignore"));
+    assert!(run(command().arg("--lower"), 2).contains("one receiver"));
+}

@@ -16,7 +16,7 @@ use qedo_checker::conform::bind;
 use std::{fs, io::Write, path::Path};
 
 /// The model with the declarations of its modules, once it is known to be right.
-fn whole(path: &str, text: &str) -> qedo_core::ast::Model {
+pub(super) fn whole(path: &str, text: &str) -> qedo_core::ast::Model {
     qedo_core::refine::parse(text, Some(&super::loader(path))).model
 }
 
