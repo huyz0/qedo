@@ -1184,6 +1184,9 @@ fn json_dispatch_preserves_the_kind_of_evidence() {
         check("induct", "possible n == 1", 3, &[])["solver"]["results"][0]["verdict"],
         "skipped"
     );
+    let skipped = check("symbolic", "eventually n == 1", 3, &[]);
+    assert_eq!(skipped["solver"]["results"][0]["verdict"], "skipped");
+    assert_eq!(qedo(&["check", file]).status.code(), Some(3));
     let short = check("symbolic", "always n < 2", 3, &["--max-depth", "1"]);
     assert_eq!(short["solver"]["depth"], 1);
     assert_eq!(short["solver"]["results"][0]["verdict"], "bounded");
@@ -1216,6 +1219,7 @@ fn json_dispatch_preserves_the_kind_of_evidence() {
         "skipped"
     );
     std::fs::write(&path, "var x: bool = true\ncheck:\n    engine symbolic\n").unwrap();
+    assert_eq!(qedo(&["check", file]).status.code(), Some(2));
     let out = qedo(&["check", "--json", file]);
     assert_eq!(out.status.code(), Some(2));
     assert!(String::from_utf8(out.stdout).unwrap().contains("No rules"));

@@ -7,6 +7,8 @@ Flow access reports now identify the receiver locks common to every conflicting 
 
 The flow library inventories shared reads and writes and identifies conflicting receiver calls.
 
+Symbolic checks exit 3 for skipped or unknown rules when nothing fails. JSON and Studio retain known safe depths and warnings about potentially shorter runs.
+
 Use `qedo prove --object` to check initialization, methods and writer coverage together. Add `--json` for one machine-readable report.
 
 Use `--strict` with `--action @all` to require initialization, checked returns and complete receiver-file coverage.
