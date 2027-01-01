@@ -917,3 +917,14 @@ fn strict_requires_checked_results_rules_init_and_writer_coverage() {
     dir.write("flows/@init.json", &INIT.replace("30", "31"));
     assert!(run(&mut c, 1).contains("COUNTEREXAMPLE"));
 }
+
+#[test]
+fn strict_and_init_cannot_fall_back_to_source_proofs() {
+    let dir = Dir::new("strict-fallback");
+    assert!(run(&mut dir.prove(&["--init", "--impl", "Acc"]), 2).contains("usage:"));
+    let mut c = Command::new(env!("CARGO_BIN_EXE_qedo"));
+    c.current_dir(&dir.0).args([
+        "prove", "acc.qed", "--impl", "Acc", "--action", "@all", "--strict",
+    ]);
+    assert!(run(&mut c, 2).contains("usage:"));
+}
