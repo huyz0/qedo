@@ -4,7 +4,7 @@ Notable changes to Qedo, newest first. Versions follow [Semantic Versioning](htt
 
 ## Unreleased (0.0.1)
 
-The checker and Studio can prove `conserved` sums for simple transfers before exploring each size.
+Compiler-output proofs track bounded state sets using one Boolean field per element.
 
 Compiler-output proofs check finite map entry updates and partial map presence flags.
 
@@ -12,6 +12,8 @@ Compiler-output proofs can read persistent finite maps stored in nested scalar f
 
 
 The checker now uses symmetry for state-based liveness rules when renaming leaves every fair action fixed. It reruns failures without symmetry to show a concrete repeating run.
+
+The checker and Studio can prove `conserved` sums for simple transfers before exploring each size.
 
 Studio replay links assignments and queue updates to the step and line that wrote them, even when the value stayed the same.
 
