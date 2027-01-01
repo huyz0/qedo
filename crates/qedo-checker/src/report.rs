@@ -172,12 +172,15 @@ pub fn run_with(m: Model, opts: &explore::Options, left: &mut u64) -> Report {
 /// Batch checks still release their graph immediately after each model.
 pub fn run_interactive(m: Model, left: &mut u64) -> (Report, Option<explore::Graph>) {
     let mut graph = None;
-    let opts = explore::Options {
+    let report = run_inner(m, &interactive_options(), left, Some(&mut graph));
+    (report, graph)
+}
+
+pub(crate) fn interactive_options() -> explore::Options {
+    explore::Options {
         all_steps: true,
         ..Default::default()
-    };
-    let report = run_inner(m, &opts, left, Some(&mut graph));
-    (report, graph)
+    }
 }
 
 fn run_inner(

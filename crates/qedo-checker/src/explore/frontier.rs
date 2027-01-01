@@ -99,10 +99,7 @@ impl Search {
         self.builder.g.edge_start.push(end);
         let result = self.builder.finish(&self.model, 1);
         let mut graph = None;
-        let opts = Options {
-            all_steps: true,
-            ..Default::default()
-        };
+        let opts = report::interactive_options();
         let report = report::conclude(
             self.model,
             &opts,
@@ -239,6 +236,7 @@ mod tests {
         );
         let g = graph.unwrap();
         let s = serial.unwrap();
+        assert!(s.complete && g.complete);
         assert_eq!(g.states.len(), s.states.len());
         for id in 0..g.states.len() as u32 {
             assert_eq!(g.state(id), s.state(id));
@@ -249,6 +247,7 @@ mod tests {
 
     #[test]
     fn preserves_every_edge_and_trace() {
+        compare("var n: 0..100 = 0\naction Up:\n    when n < 100\n    n += 1");
         compare(include_str!("../../tests/cases/step_limits.qed"));
         compare(include_str!("../../tests/cases/step_limits_all_but.qed"));
         compare(include_str!(
