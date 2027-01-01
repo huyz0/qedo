@@ -723,8 +723,14 @@ const INIT: &str = r#"{"qedo_flow":1,"entry":"Init","functions":{"Init":{
 #[test]
 fn verify_receiver_initialization() {
     let dir = Dir::new("init");
-    assert!(run(&mut dir.prove(&["--init", "--lower"]), 2).contains("usage:"));
+    assert!(run(&mut dir.prove(&["--init"]), 2).contains("usage:"));
     dir.write("init.json", INIT);
+    let tool = dir.script("init-tool", "test \"$3\" = @init || exit 1\ncat init.json");
+    assert!(run(
+        dir.prove(&["--init", "--lower"]).env("QEDO_LOWER_GO", tool),
+        0
+    )
+    .contains("PROVED Acc @init"));
     let mut c = Command::new(env!("CARGO_BIN_EXE_qedo"));
     c.current_dir(&dir.0)
         .args([

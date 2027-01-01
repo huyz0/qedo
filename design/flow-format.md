@@ -353,6 +353,14 @@ checks failed in this particular example.
 
 ## Checking initialization
 
+For Go, run `qedo prove acc.qed --lower --action take --init` to check
+`NewAcc()`. The bound action selects the receiver type. The translator
+requires a single basic block returning one fresh pointer, with integer
+and Boolean fields and constant field assignments. It writes Go zero
+values before explicit assignments. A nil return, multiple allocations,
+branches or an unsupported effect stop the proof. The proof covers that
+factory alone. Other ways to create the receiver need separate checks.
+
 Run `qedo prove acc.qed --flow init.json --action take --init` with a flow
 program for the constructor body. The entry initializes its receiver.
 The action selects the receiver binding. Its transition is ignored for this check.

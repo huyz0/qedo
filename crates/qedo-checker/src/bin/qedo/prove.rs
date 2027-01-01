@@ -67,11 +67,11 @@ pub(super) fn run(rest: &[String]) -> ExitCode {
     ) else {
         return usage();
     };
-    if args.flag("--init") && args.value("--flow").is_none() {
-        return usage();
-    }
     if args.flag("--lower") || args.value("--flow").is_some() {
         return super::flow::run(&args);
+    }
+    if args.flag("--init") {
+        return usage();
     }
     let ([path], Some(ty), Some(key)) = (
         args.files.as_slice(),

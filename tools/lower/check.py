@@ -7,6 +7,7 @@ The line above each method says what to expect:
 
     // expect: proved [text of the report]
     // expect: wrong <check>
+    // expect: init <expectation> (verify the receiver factory)
     // expect: unsupported <reason>
 
 A wrong method marks the line the counterexample should name with `// here`.
@@ -43,21 +44,23 @@ def cases(source):
             i += 1
         text = re.sub(r"^\s*func \([^)]*\)", "", lines[i + 1])
         line = None
-        if found[1] == "wrong":
+        if found[1] == "wrong" or found[2].startswith("wrong "):
             marked = [n for n, text in enumerate(lines, 1) if text.endswith("// here")]
             # The mistake may be in a helper above the method.
             line = next((n for n in marked if n > i), marked[-1])
         yield host, METHOD.search(text)[1], found[1], found[2], line
 
 
-def prove(qedo, source, host, method, directory):
+def prove(qedo, source, host, method, directory, init):
     model = source.with_suffix(".qed")
     if not model.exists():
         model = CASES / "model.qed"
     text = model.read_text().replace("METHOD", method).replace("HOST", host)
-    path = pathlib.Path(directory) / f"{source.parent.name}-{source.stem}-{method}.qed"
+    path = pathlib.Path(directory) / f"{source.parent.name}-{source.stem}-{host}-{method}.qed"
     path.write_text(text.replace("SOURCE", str(source)))
     command = [qedo, "prove", path, "--lower", "--action", "take", "--timeout-ms", "20000"]
+    if init:
+        command.append("--init")
     run = subprocess.run(command, capture_output=True, text=True)
     # Several first runs may build the translator, which they say on stderr.
     return run.returncode, run.stderr + run.stdout
@@ -90,14 +93,16 @@ def main():
     with tempfile.TemporaryDirectory() as directory:
 
         def check(item):
-            source, host, method, *_ = item
-            return prove(qedo, source, host, method, directory)
+            source, host, method, kind, *_ = item
+            return prove(qedo, source, host, method, directory, kind == "init")
 
         # The first run may build the translator.
         first = check(work[0])
         with ThreadPoolExecutor() as pool:
             results = [first, *pool.map(check, work[1:])]
     for (source, _, method, kind, detail, line), (code, report) in zip(work, results):
+        if kind == "init":
+            kind, _, detail = detail.partition(" ")
         if not matches(kind, detail, line, code, report):
             failed += 1
             end = "\n".join(line[:300] for line in report.splitlines()[-8:])

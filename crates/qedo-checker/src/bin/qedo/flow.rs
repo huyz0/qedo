@@ -201,7 +201,14 @@ fn plan(args: &Args, project: &Project, ty: &str, key: &str) -> Result<Plan, Str
             fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?
         }
         None => {
-            let method = project.method(key)?;
+            let method = if key == "@init" {
+                if project.language() != "go" {
+                    return Err("automatic initialization requires Go".into());
+                }
+                "@init"
+            } else {
+                project.method(key)?
+            };
             let source = project.path.canonicalize().map_err(|e| e.to_string())?;
             match translator(project.language(), &source)? {
                 Some(mut tool) => output(tool.arg(source).arg(ty).arg(method))?,

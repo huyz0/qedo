@@ -1,0 +1,12 @@
+@location("SOURCE")
+@bind("HOST")
+model "Factory"
+@field("n")
+var n: 0..100 = 30
+@field("frozen")
+var frozen: bool = false
+@bind("METHOD")
+action take:
+    n = 0
+check:
+    deadlock off
