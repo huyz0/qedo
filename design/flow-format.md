@@ -278,6 +278,12 @@ Writing `m[1] = x` sets `data.k1` and marks `data.p1` true. Removing with
 Reads require a membership guard. Native dictionary layouts and symbolic
 write keys remain unsupported.
 
+Bind a state set such as `seen: set of 1..2 = {1}` to a record with
+Boolean fields `s1` and `s2`. Use a literal integer range of 1 to 32
+elements and a literal initial set. The proof checks membership and
+cardinality. Assign `seen = with(seen, 2)` or `seen = without(seen, 1)`
+to change a known element. Other membership flags must stay unchanged.
+
 A model action can loop over a literal integer range or a set of literal
 integers or truth values. Each value runs once, in ascending order. For
 example, `for i in {2, 1, 2}:` runs with 1 and then 2. The proof expands
