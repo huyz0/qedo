@@ -150,6 +150,7 @@ fn run(args: &[String]) -> ExitCode {
 #[cfg(not(target_family = "wasm"))]
 fn native_command(cmd: &str, rest: &[String]) -> ExitCode {
     match cmd {
+        "fmt" => format_model(rest),
         "models" => models::list(rest),
         "resolve" => resolve::run(rest, false),
         "prove" => prove::run(rest),
@@ -175,6 +176,38 @@ fn native_command(cmd: &str, rest: &[String]) -> ExitCode {
         "attach" => attach::discover(rest),
         _ => usage(),
     }
+}
+
+#[cfg(not(target_family = "wasm"))]
+fn format_model(rest: &[String]) -> ExitCode {
+    let Some(args) = parse_args(rest, &["--write"], &[]) else {
+        return usage();
+    };
+    let Some(path) = args.model_path() else {
+        return usage();
+    };
+    let source = match read(path) {
+        Ok(s) => s,
+        Err(code) => return code,
+    };
+    let formatted = match qedo_core::format::format(&source) {
+        Ok(s) => s,
+        Err(diagnostics) => {
+            for d in diagnostics {
+                eprintln!("{path}: {}", d.render(&source));
+            }
+            return ExitCode::from(2);
+        }
+    };
+    if args.flag("--write") {
+        if let Err(e) = std::fs::write(path, formatted) {
+            eprintln!("{path}: {e}");
+            return ExitCode::from(2);
+        }
+    } else {
+        print!("{formatted}");
+    }
+    ExitCode::SUCCESS
 }
 
 fn read(path: &str) -> Result<String, ExitCode> {

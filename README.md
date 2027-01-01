@@ -53,6 +53,8 @@ The checker finds the shortest run that loses money:
   6. Transfer[2] ran step write: bob = 70, Transfer[2] is done
 ```
 
+Run `qedo fmt model.qed` to print a formatted copy or `qedo fmt --write model.qed` to update the file. The formatter checks syntax first and leaves files with syntax errors alone. It normalizes spacing, four-space block indentation and line endings while keeping comments, line breaks and the distinction between `next(x)` and `next (x)`.
+
 `qedo check` exits 0 when every property holds, 1 when one fails, 2 for a
 mistake in the model, and 3 when nothing failed but states or time ran out
 first, or a `possible` goal was not found in the part that was explored.
