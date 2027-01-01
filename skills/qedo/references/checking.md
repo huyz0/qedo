@@ -58,6 +58,8 @@ Checking "Two transfers"
 
 ## Proofs for every size
 
+For a `conserved` rule in a sweep, an ordinary CLI or Studio exploration first tries induction for every size. A note naming the swept constants identifies a proof. Without that note, report only what was checked at each size. This optional attempt uses an available Z3 without downloading it. If the model needs helper rules, try `qedo induct`.
+
 In Studio and the CLI, `engine induct` runs the same solver as `qedo induct`. It has no depth bound. A skipped or unproved rule makes the check incomplete. With `engine symbolic`, set `max depth N` to search for violations through N steps (default 10). The command line `--max-depth` overrides the model for the whole sweep. A bounded pass exits 3 and never proves a rule for longer runs. A confirmed failure exits 1. A solver error or unsupported model exits 2.
 
 With only `possible` rules, a symbolic request keeps explicit witness search with a note. These modes need Z3. They cannot check scenarios. Use `engine explore` for reachability witnesses, scenarios and explicit search options. Comparisons with older rules use the explicit checker and give a note. With `--json`, read `solver.status` and `solver.results` for solver checks. The `models` array is empty because there is no state graph. The command line `--simulate` overrides the model.
