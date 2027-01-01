@@ -12,7 +12,11 @@ pub(crate) fn proved(m: &Model, e: &E) -> bool {
         return false;
     }
     m.units.iter().all(|unit| match unit.kind {
-        UnitKind::Program { prog, .. } => balanced(&m.programs[prog as usize], &slots),
+        UnitKind::Program { prog, .. } => {
+            change(&m.programs[prog as usize], &slots).is_some_and(|(constant, coefficients)| {
+                constant == 0 && coefficients.iter().all(|&c| c == 0)
+            })
+        }
         _ => false,
     })
 }
@@ -40,7 +44,7 @@ fn bounds(m: &Model, e: &E, slots: &mut BTreeSet<Slot>) -> Option<(i64, i64)> {
 // In a straight-line action the change is a constant plus a linear combination
 // of immutable input parameters. Every coefficient must vanish independently.
 // Guards can only remove steps. Failed assignments are still runtime errors.
-fn balanced(p: &Program, slots: &BTreeSet<Slot>) -> bool {
+fn change(p: &Program, slots: &BTreeSet<Slot>) -> Option<(i128, Vec<i64>)> {
     let mut constant = 0i128;
     let mut coefficients = vec![0i64; p.params];
     for ins in &p.code[p.params..] {
@@ -48,7 +52,7 @@ fn balanced(p: &Program, slots: &BTreeSet<Slot>) -> bool {
             I::When(_) | I::End => {}
             I::Assign { target, op, value } => {
                 let Root::Global(slot) = target.root else {
-                    return false;
+                    return None;
                 };
                 if !slots.contains(&slot) {
                     continue;
@@ -56,23 +60,20 @@ fn balanced(p: &Program, slots: &BTreeSet<Slot>) -> bool {
                 let sign = match op {
                     AssignOp::Add => 1,
                     AssignOp::Sub => -1,
-                    AssignOp::Set => return false,
+                    AssignOp::Set => return None,
                 };
                 match value.k {
                     K::Lit(Value::Int(n)) => constant += i128::from(sign) * i128::from(n),
                     K::Local(i) => {
-                        let Some(c) = coefficients.get_mut(i as usize) else {
-                            return false;
-                        };
-                        *c += sign;
+                        *coefficients.get_mut(i as usize)? += sign;
                     }
-                    _ => return false,
+                    _ => return None,
                 }
             }
-            _ => return false,
+            _ => return None,
         }
     }
-    constant == 0 && coefficients.iter().all(|&c| c == 0)
+    Some((constant, coefficients))
 }
 
 #[cfg(test)]
@@ -93,6 +94,17 @@ expect \"total\": conserved a + b
     fn proof(src: &str) -> bool {
         let report = check(src).unwrap().remove(0);
         render(&report).contains("Proved conservation")
+    }
+
+    #[test]
+    fn signed_change_keeps_parameters_separate() {
+        let src = MOVE
+            .replace("k: 1..2", "k: 1..2, j: 1..2")
+            .replace("b += k", "b += j\n    b += j\n    b -= 3");
+        let m = check(&src).unwrap().remove(0).model;
+        let p = &m.programs[0];
+        assert_eq!(change(p, &BTreeSet::from([0, 1])), Some((-3, vec![-1, 2])));
+        assert_eq!(change(p, &BTreeSet::from([0])), Some((0, vec![-1, 0])));
     }
 
     #[test]
