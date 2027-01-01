@@ -29,6 +29,7 @@ pub struct Slot {
 }
 
 pub struct Spec {
+    partial: BTreeSet<String>,
     maps: BTreeMap<String, Vec<String>>,
     pub vars: Vec<Slot>,
     pub params: Vec<Slot>,
@@ -75,6 +76,7 @@ impl Step {
 }
 
 enum Domain {
+    Gate(String, Box<Domain>),
     Range(String, String),
     Set(Vec<String>),
     Combine(&'static str, Box<Domain>, Box<Domain>),
@@ -85,6 +87,7 @@ impl Domain {
     // tests. The simultaneous let keeps nested cardinalities independent.
     fn bind_elements(&mut self, bindings: &mut Vec<String>) -> Result<(), String> {
         match self {
+            Self::Gate(_, d) => d.bind_elements(bindings)?,
             Self::Range(..) => return Err("len needs literal sets when combining sets".into()),
             Self::Combine(_, a, b) => {
                 a.bind_elements(bindings)?;
@@ -129,6 +132,7 @@ impl Domain {
 
     fn contains(&self, var: &str) -> String {
         match self {
+            Self::Gate(flag, d) => and(flag, &d.contains(var)),
             Self::Combine(op, a, b) => format!("({op} {} {})", a.contains(var), b.contains(var)),
             Self::Range(lo, hi) => format!("(<= {lo} {var} {hi})"),
             Self::Set(values) if values.is_empty() => "false".into(),
@@ -167,6 +171,7 @@ impl Spec {
         }
         let mut spec = Spec {
             vars: vec![],
+            partial: BTreeSet::new(),
             maps: BTreeMap::new(),
             params: vec![],
             swept: vec![],
@@ -331,7 +336,16 @@ impl Spec {
                 .as_ref()
                 .ok_or_else(|| format!("{} needs one initial value", v.name))?;
             let mut scope = self.scope(&terms, false);
-            let term = if let Some((_, key)) = v.name.split_once(".k") {
+            let term = if v
+                .name
+                .split_once('.')
+                .is_some_and(|(root, _)| self.partial.contains(root))
+            {
+                match v.kind {
+                    Kind::Bool => "false".into(),
+                    Kind::Int => "0".into(),
+                }
+            } else if let Some((_, key)) = v.name.split_once(".k") {
                 scope
                     .require_map(init)?
                     .lookup((Kind::Int, key.into()), None)?
@@ -506,14 +520,34 @@ impl Spec {
                     locals.push((names[0].name.clone(), value));
                 }
                 StmtKind::Assign { target, op, value } => {
-                    let E::Name(name) = &target.kind else {
-                        return Err("the action assigns to part of a variable".into());
+                    let mut presence = None;
+                    let target_name = match &target.kind {
+                        E::Name(n) if self.partial.contains(&n.name) => {
+                            let key = scope.removal(&n.name, value)?;
+                            state.insert(format!("{}.p{key}", n.name), "false".into());
+                            continue;
+                        }
+                        E::Name(n) => n.name.clone(),
+                        E::Index { base, index } => {
+                            let E::Name(n) = &base.kind else {
+                                return Err("nested map update".into());
+                            };
+                            let key = scope.entry(&n.name, index)?;
+                            if self.partial.contains(&n.name) {
+                                if !matches!(op, AssignOp::Set) {
+                                    return Err("partial entries need direct assignment".into());
+                                }
+                                presence = Some(format!("{}.p{key}", n.name));
+                            }
+                            format!("{}.k{key}", n.name)
+                        }
+                        _ => return Err("the action assigns to part of a variable".into()),
                     };
                     let var = self
                         .vars
                         .iter()
-                        .find(|v| v.name == name.name)
-                        .ok_or_else(|| format!("{} is not a variable", name.name))?;
+                        .find(|v| v.name == target_name)
+                        .ok_or_else(|| format!("{target_name} is not a variable"))?;
                     let (kind, value) = scope.term(value)?;
                     if kind != var.kind {
                         return Err(format!("{} gets a value of another type", var.name));
@@ -530,6 +564,9 @@ impl Spec {
                         step.valid.push(implied(range));
                     }
                     state.insert(var.name.clone(), value);
+                    if let Some(flag) = presence {
+                        state.insert(flag, "true".into());
+                    }
                 }
                 StmtKind::If {
                     branches,
