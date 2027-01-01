@@ -1284,3 +1284,28 @@ fn protection_requires_a_common_lock_on_every_access() {
     let cached = access("lock m\n a = get i32 self n\n unlock m\n b = get i32 self n");
     assert!(cached.protection(&nested)["n"].is_empty());
 }
+
+#[test]
+fn interference_is_directional_and_reacquiring_a_lock_leaves_a_gap() {
+    let writer = access("lock m\n put i32 self n 3\n unlock m");
+    let read = access("lock m\n a = get i32 self n\n unlock m");
+    let split =
+        access("lock m\n a = get i32 self n\n unlock m\n lock m\n put i32 self n 2\n unlock m");
+    assert!(read.interference_from(&writer).is_empty());
+    assert!(writer.interference_from(&split).is_empty());
+    assert!(split.interference_from(&writer).contains("n"));
+    assert!(split.interference_from(&read).is_empty());
+    assert!(split.interference_from(&split).contains("n"));
+    assert!(read
+        .interference_from(&access("put i32 self n 4"))
+        .contains("n"));
+    let nested =
+        access("lock m\n lock m\n a = get i32 self n\n unlock m\n put i32 self n 1\n unlock m");
+    assert!(nested.interference_from(&writer).is_empty());
+    let fork=access("c = either\n branch c 1 2\n -\n lock m\n a = get i32 self n\n unlock m\n return\n -\n lock self\n b = get i32 self n\n unlock self");
+    assert!(fork.spanning.is_empty());
+    let early = access(
+        "c = either\n branch c 1 2\n -\n lock m\n a = get i32 self n\n unlock m\n return\n -",
+    );
+    assert!(early.interference_from(&writer).is_empty());
+}

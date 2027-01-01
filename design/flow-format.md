@@ -501,3 +501,12 @@ access to a conflicting field in both calls. It includes nested locks,
 cached reads and struct copies. An empty intersection means protection
 could not be established. A common lock protects individual accesses.
 Releasing it between a read and a write can still allow interference.
+
+### Cross-method interference
+
+`a.interference_from(b)` lists fields read or written by A that B could
+overwrite. A receiver lock must span A's first through last mapped access
+on every accessing path and protect every access to that field in B to
+exclude that interference. Releasing the lock and acquiring it again
+leaves a gap. The direction matters. A reported field is a potential
+hazard, not a feasible counterexample.
