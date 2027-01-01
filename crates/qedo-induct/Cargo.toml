@@ -9,3 +9,4 @@ description = "Proves the rules of a Qedo model by induction, for every size"
 
 [dependencies]
 qedo-core.workspace = true
+web-time = "1"

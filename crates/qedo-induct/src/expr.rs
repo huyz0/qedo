@@ -9,7 +9,7 @@ use qedo_core::ast::{
 };
 use qedo_core::Span;
 use std::collections::{BTreeMap, BTreeSet};
-use std::time::Instant;
+use web_time::Instant;
 
 pub type R<T> = Result<T, Stop>;
 

@@ -11,7 +11,7 @@ use crate::value::Ty;
 use qedo_core::ast::{BinaryOp, Expr, ExprKind as E, QuantKind, TypeDef, TypeExpr, UnaryOp as U};
 use qedo_core::Span;
 use std::collections::{BTreeMap, BTreeSet};
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 /// What a solver says about one script.
 #[derive(Clone, Debug, PartialEq)]

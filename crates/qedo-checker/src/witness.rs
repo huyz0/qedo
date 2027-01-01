@@ -18,7 +18,7 @@ use qedo_induct::{Choice, Example, Held, Named, Part, Run, Step, Value as Found}
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 /// The most work for an example that does not show everything: the starts that
 /// are tried, times the parts of the state and the checks of the rule.
