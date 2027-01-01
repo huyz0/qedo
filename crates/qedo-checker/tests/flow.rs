@@ -793,3 +793,52 @@ fn group_uses_each_bound_method_and_requires_one_receiver() {
     dir.write("acc.qed", &MODEL.replace("@bind(\"Take\")", "@ignore"));
     assert!(run(command().arg("--lower"), 2).contains("one receiver"));
 }
+
+#[test]
+fn object_report_distinguishes_bindings_from_possible_writers() {
+    let dir = Dir::new("coverage");
+    dir.write(
+        "acc.qed",
+        &MODEL.replace("check:", "@ignore\naction hidden:\n    n = 1\ncheck:"),
+    );
+    dir.write(
+        "acc.go",
+        &GO.replace(
+            "Other() bool { return true }",
+            "Other() bool { a.n = 0; return true }",
+        ),
+    );
+    let mut c = Command::new(env!("CARGO_BIN_EXE_qedo"));
+    c.current_dir(&dir.0)
+        .args(["prove", "acc.qed", "--action", "@all", "--flow", "flows"])
+        .env("PATH", path(&[]));
+    let text = run(&mut c, 2);
+    assert!(
+        text.contains("proved 0, counterexamples 0, inconclusive 1"),
+        "{text}"
+    );
+    dir.write("flows/take.json", &right());
+    let text = run(&mut c, 0);
+    for line in [
+        "Object proof for Acc",
+        "Acc.Take -> take  proved",
+        "proved 1, counterexamples 0, inconclusive 0",
+        "unchecked method: Acc.Other",
+        "ignored by model: hidden",
+        "unchecked: initialization",
+    ] {
+        assert!(text.contains(line), "{line}: {text}");
+    }
+    assert!(!text.contains("unchecked method: Acc.Take"));
+    assert_eq!(text.matches("assumes logging changes nothing").count(), 1);
+    dir.write("flows/take.json", &right().replace("10", "9"));
+    let text = run(&mut c, 1);
+    for line in [
+        "COUNTEREXAMPLE",
+        "Acc.Take -> take  counterexample",
+        "proved 0, counterexamples 1, inconclusive 0",
+        "assumes logging changes nothing",
+    ] {
+        assert!(text.contains(line), "{line}: {text}");
+    }
+}

@@ -55,6 +55,19 @@ impl Project {
     pub fn language(&self) -> &str {
         ext(&self.path)
     }
+    /// Methods declared in the receiver file. Other files and indirect
+    /// writers are outside this inventory.
+    pub fn declared_methods(&self, host: &str) -> Result<Vec<&str>, String> {
+        use super::attach::{declarations, struct_methods};
+        let lang = self.language();
+        let found = match declarations(lang, &self.source, host)? {
+            Some(found) => found,
+            None => struct_methods(lang, &self.source, host)?
+                .ok_or("receiver declaration unavailable")?,
+        };
+        Ok(found.into_keys().collect())
+    }
+
     pub fn method(&self, key: &str) -> Result<&str, String> {
         self.bindings
             .lines()
