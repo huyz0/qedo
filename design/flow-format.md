@@ -593,3 +593,27 @@ This is a flow-level weak-memory model with atomic scalar accesses and
 full fences at the specified boundaries. It excludes compiler reordering,
 language-specific data race semantics and architectures with weaker
 ordering. It cannot be combined with `--triples`.
+
+### Bounded progress
+
+Run `qedo prove acc.qed --object --concurrent --progress-steps 12 --flow flows --json`
+to require both calls in each pair to return within 12 total scheduling
+steps in addition to checking linearizability. Choose a positive step
+bound. Each successful read, write, lock, unlock or return costs one
+step. Local calculations run to the next scheduling point. The scheduler
+must advance an enabled call whenever possible. Waiting attempts and
+idle time do not count. Locks are reentrant within a call.
+
+This mode uses two fully overlapping straight-line calls under sequential
+consistency. It excludes buffered stores and triples. The search checks
+all enabled orderings up to the usual 2,048-state limit. Control flow and
+receiver lock identities are fixed in this fragment, so a blocked prefix
+or overlong execution applies to every valid input. Sequential proofs
+and a nonempty joint input domain remain prerequisites.
+
+The report records `progress_steps`. A `deadlock` counterexample gives
+the executed prefix and each blocked lock request. A `progress-bound`
+counterexample gives a completed schedule exceeding the bound. Either
+fails the proof. A budget overrun remains inconclusive. This guarantee
+excludes idle schedulers, wall-clock deadlines, loops and starvation
+under an unbounded stream of new invocations.

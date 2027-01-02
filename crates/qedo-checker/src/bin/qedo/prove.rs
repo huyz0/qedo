@@ -70,6 +70,7 @@ pub(super) fn run(rest: &[String]) -> ExitCode {
             "--action",
             "--solver",
             "--timeout-ms",
+            "--progress-steps",
             "--smt-out",
             "--studio",
             "--flow",
@@ -77,6 +78,15 @@ pub(super) fn run(rest: &[String]) -> ExitCode {
     ) else {
         return usage();
     };
+    if let Some(limit) = args.value("--progress-steps") {
+        if !args.flag("--concurrent")
+            || args.flag("--store-buffer")
+            || args.flag("--triples")
+            || limit.parse::<std::num::NonZeroUsize>().is_err()
+        {
+            return usage();
+        }
+    }
     if args.flag("--store-buffer") && (!args.flag("--concurrent") || args.flag("--triples")) {
         return usage();
     }

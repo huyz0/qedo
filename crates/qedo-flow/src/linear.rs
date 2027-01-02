@@ -2,7 +2,7 @@
 //! deterministic model action. Then all serial executions are legal
 //! references, with the same inputs and initial state as each schedule.
 use super::*;
-use exec::schedules::{search, Schedule};
+use exec::schedules::{search, Event, Schedule};
 
 #[derive(Debug)]
 pub struct PairPlan {
@@ -23,8 +23,8 @@ fn different<const N: usize>(a: &Schedule<N>, b: &Schedule<N>) -> Result<String,
     Ok(format!("(or {})", parts.join(" ")))
 }
 
-fn trace<const N: usize>(s: &Schedule<N>) -> String {
-    s.events
+fn trace(events: &[Event]) -> String {
+    events
         .iter()
         .map(|e| format!("{}@{}:{}", e.call, e.site.0, e.site.1))
         .collect::<Vec<_>>()
@@ -46,6 +46,26 @@ pub fn pair(
         2048,
         2,
         false,
+        None,
+    )
+}
+
+/// Check completion under a non-idling scheduler as well as linearizability.
+pub fn progress(
+    model: &str,
+    fields: &BTreeMap<String, String>,
+    left: (&str, &Program),
+    right: (&str, &Program),
+    steps: usize,
+) -> Result<PairPlan, String> {
+    history(
+        model,
+        fields,
+        [("left", left), ("right", right)],
+        2048,
+        2,
+        false,
+        Some(steps),
     )
 }
 
@@ -63,6 +83,7 @@ pub fn buffered_pair(
         8192,
         2,
         true,
+        None,
     )
 }
 
@@ -80,6 +101,7 @@ pub fn triple(
         8192,
         6,
         false,
+        None,
     )
 }
 
@@ -90,13 +112,16 @@ fn history<const N: usize>(
     budget: usize,
     orders: usize,
     buffered: bool,
+    steps: Option<usize>,
 ) -> Result<PairPlan, String> {
+    let mut deadlock = None;
     let exploration = search(
         model,
         fields,
         calls.map(|(side, (_, p))| (side, p)),
         budget,
         buffered,
+        steps.map(|_| &mut deadlock),
     )?;
     let (_, (key, _)) = calls[0];
     let mut queries = vec![];
@@ -185,6 +210,28 @@ fn history<const N: usize>(
         inexact: false,
         site: None,
     });
+    if let Some(limit) = steps {
+        // Straight-line programs have no data-dependent control flow.
+        // A blocked prefix or overdue return is feasible on the entire
+        // common domain, whose non-emptiness is checked above.
+        let late = schedules.iter().find(|s| s.events.len() > limit);
+        let failure = match (deadlock, late) {
+            (Some(events), _) => Some(("deadlock", trace(&events))),
+            (None, Some(s)) => Some(("progress-bound", trace(&s.events))),
+            _ => None,
+        };
+        let (label, reason) = failure.unzip();
+        let mut witness = symbols.clone();
+        witness.push("progress_failed".into());
+        queries.push(Query{
+            label:label.unwrap_or("progress").into(),
+            meaning:Meaning::Violation,
+            smt:format!("{declarations}(define-fun progress_failed () Bool {})\n(assert progress_failed)\n(check-sat)\n",reason.is_some()),
+            symbols:witness,
+            failures:reason.into_iter().map(|r|("progress_failed".into(),r)).collect(),
+            inexact:false,site:None,
+        });
+    }
     let mut failures = vec![];
     let mut flags = vec![];
     let mut seen = BTreeSet::new();
@@ -203,7 +250,7 @@ fn history<const N: usize>(
             .checked_sub(declarations.len())
             .ok_or("concurrent query exceeds size limit")?;
         flags.push(flag.clone());
-        failures.push((flag, trace(s)));
+        failures.push((flag, trace(&s.events)));
     }
     declarations.push_str(&format!("(assert (or {}))\n(check-sat)\n", flags.join(" ")));
     symbols.extend(flags);

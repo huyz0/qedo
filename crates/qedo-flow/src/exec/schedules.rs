@@ -77,7 +77,14 @@ pub fn explore(
     a: &Program,
     b: &Program,
 ) -> Result<Exploration, String> {
-    search(model, fields, [("left", a), ("right", b)], 2048, false)
+    search(
+        model,
+        fields,
+        [("left", a), ("right", b)],
+        2048,
+        false,
+        None,
+    )
 }
 
 /// FIFO store buffers with local forwarding and fences at locks and return.
@@ -87,7 +94,7 @@ pub fn explore_buffered(
     a: &Program,
     b: &Program,
 ) -> Result<Exploration, String> {
-    search(model, fields, [("left", a), ("right", b)], 8192, true)
+    search(model, fields, [("left", a), ("right", b)], 8192, true, None)
 }
 
 pub(crate) fn search<const N: usize>(
@@ -96,6 +103,7 @@ pub(crate) fn search<const N: usize>(
     entries: [(&str, &Program); N],
     mut budget: usize,
     buffered: bool,
+    mut deadlock: Option<&mut Option<Vec<Event>>>,
 ) -> Result<Exploration<N>, String> {
     let limit = budget;
     let spec = Spec::read(model, "@init")?;
@@ -143,6 +151,7 @@ pub(crate) fn search<const N: usize>(
             continue;
         }
         let mut blocked = true;
+        let mut waiting = vec![];
         for i in (0..N).rev() {
             if pair.results[i].is_some() {
                 continue;
@@ -215,12 +224,16 @@ pub(crate) fn search<const N: usize>(
                         continue;
                     }
                 }
-                if call.held.iter().any(|l| {
+                if let Some(lock) = call.held.iter().find(|&l| {
                     pair.calls
                         .iter()
                         .enumerate()
                         .any(|(j, c)| j != i && c.held.contains(l))
                 }) {
+                    waiting.push(Event {
+                        call: i,
+                        site: (format!("waiting for {lock} at {}", site.0), site.1),
+                    });
                     break;
                 }
                 if call.memory.keys().any(|(_, p)| !bound.contains_key(p)) {
@@ -249,7 +262,10 @@ pub(crate) fn search<const N: usize>(
             }
         }
         if blocked {
-            return Err("calls blocked on locks".into());
+            let record = deadlock.as_deref_mut().ok_or("calls blocked on locks")?;
+            let mut prefix = pair.events;
+            prefix.extend(waiting);
+            record.get_or_insert(prefix);
         }
     }
     if !machine.run.assumptions.is_empty() {
