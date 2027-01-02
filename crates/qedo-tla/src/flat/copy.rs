@@ -194,6 +194,7 @@ struct Copier<'a> {
     left: usize,
     depth: usize,
     notes: Vec<Problem>,
+    effects: std::collections::BTreeSet<&'static str>,
     // Of the definition that is being copied:
     context: Rc<Context>,
     names: Rc<Scope>,
@@ -242,6 +243,7 @@ pub fn spec(
         left: MAX_TERMS,
         depth: 0,
         notes,
+        effects: Default::default(),
         context,
         names: Rc::default(),
         place: Place {
@@ -271,6 +273,7 @@ pub fn spec(
     spec.defs = defs.map(|def| def.expect("all copies are done")).collect();
     spec.locals = copier.locals;
     spec.notes = copier.notes;
+    spec.effects = copier.effects;
     Ok((spec, replacements))
 }
 
@@ -1205,6 +1208,7 @@ impl<'a> Copier<'a> {
                     if matches!(self.standard_args(&base,"TLCGet"),Some([arg]) if matches!(&*arg.kind,TermKind::String(s) if &**s=="config"))
                         && matches!(&**name, "worker" | "mode")
                     {
+                        self.effects.insert("single_worker");
                         self.note(part.span, "Qedo imports this model for a single BFS worker");
                         let value = if &**name == "worker" {
                             TermKind::Number("1".into())
@@ -1238,6 +1242,7 @@ impl<'a> Copier<'a> {
                     && args.len() == 1
                     && self.standard_args(&args[0], "IOEnv").is_some()
                 {
+                    self.effects.insert("empty_environment");
                     self.note(span, "Qedo uses an empty environment for IOEnv");
                     return Ok(Term::new(TermKind::Word("FALSE"), span));
                 }
@@ -1423,6 +1428,7 @@ impl<'a> Copier<'a> {
         let term = Term::new(kind, span);
         if matches!(self.standard_args(&term,"TLCGet"),Some([arg]) if matches!(&*arg.kind,TermKind::String(s) if &**s=="-Dtlc2.tool.impl.Tool.cdot"))
         {
+            self.effects.insert("composition_enabled");
             return Ok(Term::new(TermKind::String("true".into()), span));
         }
         if self.standard_args(&term, "RandomElement").is_some() {

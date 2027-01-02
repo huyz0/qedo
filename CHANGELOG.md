@@ -21,6 +21,8 @@ Flow access reports now identify the receiver locks common to every conflicting 
 
 The flow library inventories shared reads and writes and identifies conflicting receiver calls.
 
+Use `qedo import --tla --json` for source diagnostics and the assumptions made during translation.
+
 Studio follows shared reads through step-local `let` bindings when marking saved values that have gone stale.
 
 Simulation reports how often sampled runs violate safety rules or reach a goal in the CLI, JSON and Studio.

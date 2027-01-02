@@ -136,6 +136,7 @@ impl Around {
 }
 
 pub struct Writer<'a> {
+    pub effects: std::collections::BTreeSet<&'static str>,
     pub spec: &'a Spec,
     pub find: Find<'a>,
     pub enabled: &'a Enabled,
@@ -169,6 +170,7 @@ impl<'a> Writer<'a> {
         let global = Global::new(spec);
         let locals = Rc::new(Locals::new(&global.taken));
         Writer {
+            effects: Default::default(),
             spec,
             find,
             enabled,

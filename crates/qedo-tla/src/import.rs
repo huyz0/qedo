@@ -13,6 +13,8 @@ use std::collections::HashSet;
 #[derive(Debug)]
 pub struct Imported {
     pub text: String,
+    /// Import decisions, independent of whether a later check completes.
+    pub effects: std::collections::BTreeSet<&'static str>,
     /// Things to know that are no mistakes.
     pub notes: Vec<Problem>,
 }
@@ -103,6 +105,23 @@ fn read(
         text: config.text.clone(),
         diagnostic,
     })?;
+    // Replay folds the configured action constraint into the step.
+    let mut effects = std::collections::BTreeSet::new();
+    if !settings.constraints.is_empty() {
+        effects.insert("state_constraint");
+    }
+    if !settings.action_constraints.is_empty() {
+        effects.insert("action_constraint");
+    }
+    if settings.view.is_some() {
+        effects.insert("view");
+    }
+    if settings.alias.is_some() {
+        effects.insert("ignored_alias");
+    }
+    if settings.symmetry.is_some() {
+        effects.insert("automatic_symmetry");
+    }
     let replay = if settings.postconditions.is_empty() {
         None
     } else {
@@ -149,13 +168,16 @@ fn read(
         None => Vec::new(),
     };
     let enabled = enabled::find(&mut spec, &starts, &all_steps, &time);
-    let mut text = to_qedo::write(&spec, root, &starts, &all_steps, &time, &enabled)?;
+    let (mut text, written_effects) =
+        to_qedo::translation(&spec, root, &starts, &all_steps, &time, &enabled)?;
     if let Some(replay) = &replay {
         let at = text.rfind("\ncheck:").map_or(text.len(), |i| i + 1);
+        effects.insert("one_trace_order");
         text.insert_str(at, &replay.goal);
     }
     let mut notes = spec.notes;
     if driver.is_some() {
+        effects.insert("external_driver");
         text.insert_str(
             0,
             &format!(
@@ -170,7 +192,13 @@ fn read(
         });
     }
     notes.extend(time.notes);
-    Ok(Imported { text, notes })
+    effects.extend(written_effects);
+    effects.extend(spec.effects);
+    Ok(Imported {
+        text,
+        notes,
+        effects,
+    })
 }
 
 /// The modules without a file, in the order in which TLC would look for them. This only reads names, so

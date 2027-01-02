@@ -16,7 +16,7 @@ usage: qedo check [--json] [--workers N] [--time-limit T] [--progress]
        qedo induct --suggest [--time-limit T] [--timeout-ms N] [--smt-out <dir>] <model.qed>
        qedo induct --steps N [--time-limit T] [--timeout-ms N] [--smt-out <dir>] <model.qed>
        qedo export --tla <model.qed> [--out <dir>]
-       qedo import --tla <model.tla> [--config <model.cfg>] [--modules <dir>]... [--out <model.qed>]
+       qedo import --tla <model.tla> [--config <model.cfg>] [--modules <dir>]... [--out <model.qed>] [--json]
        qedo patterns [name]
        qedo library [name]
        qedo extract <source> [--model NAME] [-o <model.qed>]
