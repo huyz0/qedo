@@ -943,7 +943,7 @@ pub fn render(r: &Report) -> String {
 
 /// Whether an error ended the check, so that a rule may not have been checked
 /// everywhere.
-pub(crate) fn stopped(r: &Report) -> bool {
+pub fn stopped(r: &Report) -> bool {
     r.error.is_some() || r.results.iter().any(|p| p.name == NO_ERRORS && p.breaks())
 }
 

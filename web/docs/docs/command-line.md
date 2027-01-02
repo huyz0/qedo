@@ -155,6 +155,24 @@ These commands help you connect a model to code:
 | [`qedo dap`](debug.md)                                        | Steps through a run in your editor. The editor starts it. | none: another program starts it       |
 | [`qedo mcp`](ai.md#give-the-agent-tools)                      | Lets an AI agent use Qedo. The agent starts it.           | none: another program starts it       |
 
+## Export the state graph
+
+Run `qedo graph --dot jar.qed > jar.dot` to draw states and steps with Graphviz.
+DOT is the default. Initial states have a double circle. To make an SVG, run
+`dot -Tsvg jar.dot -o jar.svg`.
+
+Use `qedo graph --json jar.qed` for a script. The `init` array lists initial
+state IDs. Each entry in `states` has an `id` and an array of Qedo display
+strings in `slots` order. Each edge gives `from`, `to`, the numeric `unit`
+and a readable `label`. An action that leaves the state unchanged still has
+an edge. The checker’s implicit stuttering steps are omitted.
+
+The graph follows the model's exploration settings and reductions. A sweep
+uses the first combination. Simulation is unsupported. All edges are kept
+in memory, so start with `--max-states 1000` for large models. A limit marks
+the graph as partial and gives exit 3. A model or command error gives exit 2.
+Exit 0 means graph export succeeded even if a property failed.
+
 ## Export a trace
 
 Run `qedo export --itf jar.qed > trace.itf.json` to check one model and save

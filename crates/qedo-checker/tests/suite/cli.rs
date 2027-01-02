@@ -50,6 +50,7 @@ fn usage_lists_all_commands() {
             "check",
             "fmt",
             "fmt",
+            "graph",
             "models",
             "schedules",
             "resolve",
@@ -1250,5 +1251,73 @@ expect "event": eventually x
     )
     .unwrap();
     assert_eq!(trace(&["export", "--itf", path])["loop"], 0);
+    std::fs::remove_file(file).unwrap();
+}
+
+#[test]
+fn graph_retains_real_edges_and_marks_limits() {
+    use serde_json::{json, Value};
+    let file = std::env::temp_dir().join(format!("qedo-graph-{}.qed", std::process::id()));
+    let path = file.to_str().unwrap();
+    std::fs::write(
+        path,
+        "var n: 0..70 = 0\naction Inc:\n    when n < 70\n    n += 1\naction Stay:\n    n = n\n",
+    )
+    .unwrap();
+    let (code, out, err) = qedo(&["graph", "--json", path]);
+    assert_eq!(code, 0, "{err}");
+    let graph: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(graph["partial"], false);
+    assert_eq!(graph["init"], json!([0]));
+    assert_eq!(graph["slots"], json!(["n"]));
+    assert_eq!(graph["states"][70], json!({"id":70,"values":["70"]}));
+    assert_eq!(graph["edges"].as_array().unwrap().len(), 141);
+    assert_eq!(
+        graph["edges"][0],
+        json!({"from":0,"to":1,"unit":0,"label":"Inc"})
+    );
+    assert_eq!(
+        graph["edges"][140],
+        json!({"from":70,"to":70,"unit":1,"label":"Stay"})
+    );
+    let dot = qedo(&["graph", path]);
+    assert_eq!(dot, qedo(&["graph", "--dot", path]));
+    assert!(dot.1.contains("s69 -> s70 [label=\"Inc\"];"));
+    assert!(dot.1.contains("s0 [shape=doublecircle];"));
+    assert!(!dot.1.contains("Partial"));
+    let (code, out, err) = qedo(&["graph", "--max-states", "2", "--json", path]);
+    assert_eq!(code, 3);
+    assert!(err.contains("Partial"));
+    let graph: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(graph["partial"], true);
+    assert_eq!(graph["states"].as_array().unwrap().len(), 2);
+    assert!(qedo(&["graph", "--max-states", "2", path])
+        .1
+        .contains("Partial"));
+    for args in [
+        &["graph", "--dot", "--json", path][..],
+        &["graph", "--max-states", "0", path],
+        &["graph"],
+        &["graph", path, path],
+        &["graph", "--bad", path],
+    ] {
+        assert_eq!(qedo(args).0, 2);
+    }
+    std::fs::write(path, "var b: bool = any\nexpect \"no\": always b\n").unwrap();
+    let (code, out, _) = qedo(&["graph", "--json", path]);
+    assert_eq!(code, 0);
+    let graph: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(graph["init"], json!([0, 1]));
+    assert_eq!(graph["edges"], json!([]));
+    for src in [
+        "var =",
+        "var x: 0..1 = 2",
+        "var b: bool = true\ncheck:\n    engine simulate\n",
+    ] {
+        std::fs::write(path, src).unwrap();
+        let (code, out, _) = qedo(&["graph", path]);
+        assert_eq!(code, 2, "{src}");
+        assert!(out.is_empty());
+    }
     std::fs::remove_file(file).unwrap();
 }

@@ -73,6 +73,8 @@ The CLI and Studio try an all-size induction proof for `conserved` rules before 
 Rename a resolved identifier within the current document. The server checks for changes in scope before returning edits.
 Studio replay links assignments and queue updates to the step and line that wrote them, even when the value stayed the same.
 
+Save the explored state graph with `qedo graph --dot` or `qedo graph --json`, including graphs larger than the Studio preview.
+
 Use `qedo export --itf model.qed` to write a counterexample or witness as ITF JSON. Select a rule with `--property`.
 
 Editors connected to `qedo lsp` can format an unsaved document with the same rules as `qedo fmt`.

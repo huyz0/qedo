@@ -5,6 +5,7 @@ usage: qedo check [--json] [--workers N] [--time-limit T] [--progress]
                    [--all | --model PATTERN ...] [--exclude-model PATTERN ...]
        qedo fmt [--write] <model.qed>
        qedo fmt --check <model.qed>...
+       qedo graph [--dot | --json] [--max-states N] <model.qed>
        qedo models <source>... [--json] [--model PATTERN ...] [--exclude-model PATTERN ...]
        qedo schedules <model> [--model NAME] --action <Actor.action> [--points N] [--max N] [--sample N --seed S | --replay <ids>]
        qedo resolve <source> [--model NAME] --impl <type> --action <Actor.action>
