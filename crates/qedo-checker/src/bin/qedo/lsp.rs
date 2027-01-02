@@ -196,7 +196,7 @@ fn rename(src: &str, uri: &str, params: &Value, prepare: bool) -> Result<Value, 
             && a.ambiguous == b.ambiguous
             && a.uses.len() == b.uses.len()
             && spans(a).zip(spans(b)).all(|(x, y)| {
-                shift(x.start) == i64::from(y.start) && shift(x.end) == i64::from(y.end)
+                (shift(x.start), shift(x.end)) == (i64::from(y.start), i64::from(y.end))
             })
     };
     if !resolve(&proposed).is_some_and(|after| {

@@ -589,7 +589,22 @@ impl Index {
                         self.bind(cx, n, t.clone(), BindKind::Step);
                     }
                 }
-                S::When(e) | S::Spawn(e) | S::Assert { cond: e, .. } => {
+                S::Spawn(e) => {
+                    if let ExprKind::Call { callee, args } = &e.kind {
+                        if let ExprKind::Name(actor) = &callee.kind {
+                            self.global(actor);
+                            for arg in args {
+                                if let Some(label) = &arg.name {
+                                    self.hit(self.get(&actor.name, label), label);
+                                }
+                                self.expr(cx, &arg.value);
+                            }
+                            continue;
+                        }
+                    }
+                    self.expr(cx, e);
+                }
+                S::When(e) | S::Assert { cond: e, .. } => {
                     self.expr(cx, e);
                 }
                 S::Pick {

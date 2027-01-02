@@ -408,3 +408,31 @@ fn rename_avoids_implicit_names() {
         2
     );
 }
+
+#[test]
+fn rename_spawn_initializers_in_actor_scope() {
+    let uri = "untitled:spawn";
+    let src =
+        "var j: 0..1 = 0\nactor W pool 2:\n    var j: 0..1 = 0\naction Add:\n    spawn W(j: j)\n";
+    let edit = |id, name: &str| {
+        let mut r = request(uri, id, "rename", 4, 12);
+        r["params"]["newName"] = json!(name);
+        r
+    };
+    let replies = session(
+        json!({}),
+        vec![
+            open(uri, src),
+            edit(1, "job"),
+            edit(2, "job "),
+            edit(3, "when"),
+        ],
+    );
+    let edits = replies[1]["result"]["changes"][uri].as_array().unwrap();
+    assert_eq!(edits.len(), 2);
+    assert_eq!(edits[0]["range"]["start"], json!({"line":2,"character":8}));
+    assert_eq!(edits[1]["range"]["start"], json!({"line":4,"character":12}));
+    for reply in &replies[2..4] {
+        assert_eq!(reply["error"]["message"], "Choose a valid Qedo identifier.");
+    }
+}
