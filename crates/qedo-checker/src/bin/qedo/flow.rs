@@ -328,10 +328,10 @@ pub(super) fn run(args: &Args) -> ExitCode {
     let key = if args.flag("--init") { "@init" } else { key };
     verify(
         args,
-        plan(args, &project, ty, key, &mut vec![]),
+        &plan(args, &project, ty, key, &mut vec![]),
         ty,
         key,
-        solver,
+        &Solver::new(solver),
         ms,
         &mut Value::Null,
     )
@@ -343,15 +343,29 @@ macro_rules! line {
     }}
 }
 
+struct Solver<'a> {
+    name: &'a str,
+    path: std::sync::OnceLock<Result<PathBuf, String>>,
+}
+impl<'a> Solver<'a> {
+    fn new(name: &'a str) -> Self {
+        Self {
+            name,
+            path: Default::default(),
+        }
+    }
+}
+
 fn verify(
     args: &Args,
-    prepared: Result<Plan, String>,
+    prepared: &Result<Plan, String>,
     ty: &str,
     key: &str,
-    solver: &str,
+    backend: &Solver<'_>,
     ms: u32,
     report: &mut Value,
 ) -> ExitCode {
+    let solver = backend.name;
     *report = json!({"action":key,"assumptions":[],"violations":[]});
     macro_rules! diagnostic {
         ($($arg:tt)*)=>{{
@@ -369,7 +383,7 @@ fn verify(
         }
     };
     if let Some(dir) = args.value("--smt-out") {
-        if let Err(e) = export(Path::new(dir), &plan) {
+        if let Err(e) = export(Path::new(dir), plan) {
             diagnostic!("ERROR exporting to {dir}: {e}");
             return err;
         }
@@ -387,7 +401,7 @@ fn verify(
     if grouped {
         assumptions();
     }
-    let program = match super::solver::find(solver) {
+    let program = match backend.path.get_or_init(|| super::solver::find(solver)) {
         Ok(program) => program,
         Err(e) => {
             diagnostic!("ERROR {solver}: {e}");
@@ -395,7 +409,7 @@ fn verify(
         }
     };
     for query in &plan.queries {
-        let (answer, details) = match solve(solver, &program, ms, &query.smt, &query.symbols) {
+        let (answer, details) = match solve(solver, program, ms, &query.smt, &query.symbols) {
             Ok(x) => x,
             Err(e) => {
                 diagnostic!("ERROR {solver}: {e}");
@@ -538,24 +552,38 @@ fn group(args: &Args, path: &str, solver: &str, ms: u32, report: &mut Value) -> 
     let mut proved = 0;
     let mut failed = 0;
     let mut incomplete = 0;
-    for (key, project) in &projects {
-        let Some(ty) = implementation(args, project) else {
-            return usage();
-        };
+    let ty = host.as_str();
+    let backend = Solver::new(solver);
+    // Prepare translators serially because the first invocation may install one.
+    let prepared = projects
+        .iter()
+        .map(|(key, p)| (key, plan(args, p, ty, key, &mut calls)))
+        .collect::<Vec<_>>();
+    let run = |(key, proof): &(&String, Result<Plan, String>)| {
+        let mut row = Value::Null;
+        let status = verify(args, proof, ty, key, &backend, ms, &mut row);
+        (status, row)
+    };
+    let workers = if args.flag("--json") {
+        match qedo_checker::verification::Workers::new(std::num::NonZeroUsize::new(2).unwrap()) {
+            Ok(pool) => Some(pool),
+            Err(e) => {
+                report["diagnostic"] = json!(e);
+                return err;
+            }
+        }
+    } else {
+        None
+    };
+    let results = match &workers {
+        Some(pool) => pool.map(&prepared, run),
+        None => prepared.iter().map(run).collect(),
+    };
+    for ((key, project), (status, mut row)) in projects.iter().zip(results) {
         let method = project
             .method(key)
             .expect("direct project includes its action");
         bound.insert(method);
-        let mut row = Value::Null;
-        let status = verify(
-            args,
-            plan(args, project, ty, key, &mut calls),
-            ty,
-            key,
-            solver,
-            ms,
-            &mut row,
-        );
         row["method"] = json!(method);
         row["status"] = json!(outcome(status));
         methods.push(row);
@@ -575,7 +603,6 @@ fn group(args: &Args, path: &str, solver: &str, ms: u32, report: &mut Value) -> 
         }
     }
     let project = &projects[0].1;
-    let ty = host.as_str();
     report["language"] = json!(project.language());
     let strict = args.flag("--strict");
     let mut gap = !ignored.is_empty() || incomplete != 0;
@@ -587,10 +614,10 @@ fn group(args: &Args, path: &str, solver: &str, ms: u32, report: &mut Value) -> 
         let mut init = Value::Null;
         let status = verify(
             args,
-            plan(args, project, ty, "@init", &mut vec![]),
+            &plan(args, project, ty, "@init", &mut vec![]),
             ty,
             "@init",
-            solver,
+            &backend,
             ms,
             &mut init,
         );
@@ -677,7 +704,7 @@ fn group(args: &Args, path: &str, solver: &str, ms: u32, report: &mut Value) -> 
         let mut triples = vec![];
         let mut check = |key: &str, prepared, evidence: Value| {
             let mut row = Value::Null;
-            let status = verify(args, prepared, ty, key, solver, ms, &mut row);
+            let status = verify(args, &prepared, ty, key, &backend, ms, &mut row);
             row["status"] = json!(outcome(status));
             row["analysis"] = evidence;
             if status == ExitCode::FAILURE {
