@@ -540,6 +540,7 @@ PATH, and a few lines of setup.
 | In the editor | What you get |
 | --- | --- |
 | while you type | mistakes in the model, with the place |
+| **Rename symbol** | edits to one resolved identifier and its uses in this buffer. Qedo checks that the edits preserve bindings. Quoted property names and references in other files are outside this operation. |
 | **Hover** on a resolved name | the declaration line with its written type and any consecutive `#` comments immediately above it |
 | **Format document** | the same four-space formatting as `qedo fmt` for the current buffer. Syntax errors leave the text alone. |
 | after `@` | the list of annotations |

@@ -49,6 +49,7 @@ fn session(init: Value, messages: Vec<Value>) -> Vec<Value> {
     assert_eq!(replies.pop().unwrap()["id"], 99);
     let capabilities = replies.remove(0)["result"]["capabilities"].clone();
     assert_eq!(capabilities["definitionProvider"], true);
+    assert_eq!(capabilities["renameProvider"]["prepareProvider"], true);
     assert_eq!(capabilities["hoverProvider"], true);
     assert_eq!(capabilities["documentFormattingProvider"], true);
     assert_eq!(capabilities["textDocumentSync"]["change"], 1);
@@ -332,4 +333,51 @@ fn hover_resolves_uses_and_preserves_plain_documentation() {
     for reply in &replies[3..6] {
         assert_eq!(reply.get("result"), Some(&Value::Null));
     }
+}
+
+#[test]
+fn rename_respects_shadowing_and_checks_capture() {
+    let uri = "untitled:rename";
+    let edit = |id, line, col, name: &str| {
+        let mut r = request(uri, id, "rename", line, col);
+        r["params"]["newName"] = json!(name);
+        r
+    };
+    let replies = session(
+        json!({}),
+        vec![
+            open(
+                uri,
+                "var x: 0..3 = 0\nvar y: 0..3 = 1\ndef f(x: 0..3) = x + y # x\n",
+            ),
+            request(uri, 1, "prepareRename", 2, 17),
+            edit(2, 2, 17, "counted"),
+            edit(3, 2, 6, "y"),
+            edit(4, 1, 4, "x"),
+            edit(5, 0, 4, "action"),
+            edit(6, 0, 4, "a b"),
+            edit(7, 0, 4, "_"),
+            edit(8, 2, 25, "z"),
+            edit(9, 0, 4, "total"),
+        ],
+    );
+    let span =
+        |col: u32| json!({"start":{"line":2,"character":col},"end":{"line":2,"character":col+1}});
+    assert_eq!(replies[1]["result"], span(17));
+    assert_eq!(
+        replies[2]["result"]["changes"][uri],
+        json!([
+        {"range":span(6),"newText":"counted"},{"range":span(17),"newText":"counted"}])
+    );
+    for reply in &replies[3..8] {
+        assert_eq!(reply["error"]["code"], -32803);
+    }
+    assert_eq!(replies[8].get("result"), Some(&Value::Null));
+    assert_eq!(
+        replies[9]["result"]["changes"][uri]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
 }
