@@ -6,3 +6,7 @@ proofs can proceed independently. Each history consumes the proofs for
 its distinct methods. A missing proof blocks only the affected histories.
 Pairs and optional triples include repeated calls. A model without bindings
 has a single model-checking task.
+
+A verification run owns a fixed-size Rayon pool. Each task writes to its
+assigned report slot. A nested batch uses the same pool and can run with
+one worker. This keeps the aggregate number of active workers bounded.
