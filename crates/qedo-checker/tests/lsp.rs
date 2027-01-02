@@ -575,3 +575,107 @@ fn hover_recognizes_loop_items_and_skips_invalid_models() {
     );
     assert_eq!(replies[1]["result"]["contents"]["value"], invalid.trim());
 }
+
+#[test]
+fn workspace_rename_tracks_imports_and_unsaved_documents() {
+    let root = std::env::temp_dir().join(format!("qedo-rename-{}", std::process::id()));
+    fs::create_dir_all(root.join("sub")).unwrap();
+    let url = |name: &str| Url::from_file_path(root.join(name)).unwrap().to_string();
+    let module = url("counter.qed");
+    let client = url("sub/client.qed");
+    let other = url("other.qed");
+    let nested = url("nested.qed");
+    fs::write(
+        root.join("nested.qed"),
+        "use \"other.qed\" as Parent\ndef indirect = Parent.A.n\n",
+    )
+    .unwrap();
+    let src = "const N = 3\nvar n: 0..N = 0\ndef full = n == N\n";
+    fs::write(root.join("counter.qed"), "const N = 1\n").unwrap();
+    fs::write(root.join("sub/client.qed"), "var n: bool = true\n").unwrap();
+    let using =
+        "use \"../counter.qed\" as C with N = 2\nvar n: bool = false\ndef viewN = C.n\n# C.n\n";
+    let closed = "use \"counter.qed\" as A\nuse \"counter.qed\" as B\ndef sum = A.n + B.n\n";
+    fs::write(root.join("other.qed"), closed).unwrap();
+    let edit = |uri: &str, id, line, col, name: &str| {
+        let mut r = request(uri, id, "rename", line, col);
+        r["params"]["newName"] = json!(name);
+        r
+    };
+    let replies = session(
+        json!({"rootUri":url("")}),
+        vec![
+            open(&module, src),
+            open(&client, using),
+            request(&client, 1, "prepareRename", 2, 14),
+            edit(&client, 2, 2, 14, "count"),
+            edit(&module, 3, 1, 4, "count"),
+            edit(&client, 4, 0, 31, "Limit"),
+            edit(&client, 5, 2, 14, "N"),
+        ],
+    );
+    assert_eq!(
+        replies[2]["result"]["start"],
+        json!({"line":2,"character":14}),
+        "{replies:?}"
+    );
+    let changes = &replies[3]["result"]["changes"];
+    assert_eq!(changes, &replies[4]["result"]["changes"]);
+    assert_eq!(changes[&module].as_array().unwrap().len(), 2);
+    assert_eq!(changes[&other].as_array().unwrap().len(), 2);
+    assert_eq!(changes[&nested][0]["newText"], "count");
+    assert_eq!(
+        changes[&client],
+        json!([{"range":{"start":{"line":2,"character":14},"end":{"line":2,"character":15}},"newText":"count"}])
+    );
+    assert_eq!(
+        replies[5]["result"]["changes"][&client][0]["newText"], "Limit",
+        "{:?}",
+        replies[5]
+    );
+    assert_eq!(replies[6]["error"]["code"], -32803);
+    assert_eq!(fs::read_to_string(root.join("other.qed")).unwrap(), closed);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn workspace_rename_limits_disk_access_and_checks_importers() {
+    let dir = std::env::temp_dir().join(format!("qedo-rename-root-{}", std::process::id()));
+    let root = dir.join("inside");
+    fs::create_dir_all(&root).unwrap();
+    let url = |path: &std::path::Path| Url::from_file_path(path).unwrap().to_string();
+    let init = json!({"workspaceFolders":[{"uri":url(&root),"name":"Demo"}]});
+    let client = url(&root.join("use.qed"));
+    let target = url(&root.join("data.qed"));
+    let src = "var n: 0..1 = 0\n";
+    fs::write(dir.join("outside.qed"), src).unwrap();
+    fs::write(root.join("data.qed"), src).unwrap();
+    let using = "use \"data.qed\" as D\ndef get = D.n\n";
+    fs::write(root.join("unrelated.txt"), using).unwrap();
+    for folder in ["src", "target", ".git", "node_modules"] {
+        let sub = root.join(folder);
+        fs::create_dir_all(&sub).unwrap();
+        fs::write(
+            sub.join("consumer.qed"),
+            using.replace("data.qed", "../data.qed"),
+        )
+        .unwrap();
+    }
+    let mut edit = request(&client, 1, "rename", 1, 12);
+    edit["params"]["newName"] = json!("count");
+    let closed = session(init.clone(), vec![open(&client, using), edit.clone()]);
+    let changes = &closed[1]["result"]["changes"];
+    assert_eq!(changes.as_object().unwrap().len(), 3);
+    assert_eq!(
+        changes[url(&root.join("src/consumer.qed"))][0]["newText"],
+        "count"
+    );
+    assert_eq!(changes[&target][0]["newText"], "count");
+    let outside = using.replace("data.qed", "../outside.qed");
+    let denied = session(init.clone(), vec![open(&client, &outside), edit.clone()]);
+    assert_eq!(denied[1].get("result"), Some(&Value::Null));
+    let broken = format!("{using}def invalid = missing + 1\n");
+    let invalid = session(init, vec![open(&client, &broken), edit]);
+    assert_eq!(invalid[1]["error"]["code"], -32803);
+    fs::remove_dir_all(dir).unwrap();
+}

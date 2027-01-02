@@ -208,6 +208,86 @@ pub(crate) fn declares(item: &mut ItemKind) -> Option<(&mut Ident, Kind)> {
     })
 }
 
+/// The declarations visible through a module alias, at their original spans.
+pub fn exports(model: &mut Model) -> Vec<Ident> {
+    let mut result = Vec::new();
+    for item in &mut model.items {
+        if let ItemKind::Type {
+            def: TypeDef::Union(vs),
+            ..
+        } = &item.kind
+        {
+            result.extend(vs.iter().map(|v| v.name.clone()));
+        }
+        if let Some((n, _)) = declares(&mut item.kind) {
+            result.push(n.clone());
+        }
+    }
+    result
+}
+
+/// References to file imports. Walk the same scopes as module
+/// expansion, retaining the member span rather than the entire alias path.
+pub fn imported_names(mut model: Model, load: Load) -> Vec<(String, Ident)> {
+    let mut files = BTreeMap::new();
+    let mut refs = vec![];
+    for item in &model.items {
+        if let ItemKind::Use {
+            path,
+            alias: Some(alias),
+            with,
+        } = &item.kind
+        {
+            let file = join("", &path.value);
+            if built_in(&file).is_some() {
+                continue;
+            }
+            files.insert(alias.name.clone(), file.clone());
+            refs.extend(with.iter().map(|(n, _)| (file.clone(), n.clone())));
+        }
+    }
+    let aliases = files.keys().cloned().collect();
+    let mut walk = Names::new(&aliases, None);
+    walk.imports = Some(vec![]);
+    walk.items(&mut model.items);
+    // Only follow alias chains actually present in this source. A field
+    // such as M.record.x stops at record, which is not an import.
+    let mut children = BTreeMap::new();
+    for (alias, n) in walk.imports.unwrap() {
+        let mut parts = alias.split('.');
+        let mut file = files.get(parts.next().unwrap()).cloned();
+        for part in parts {
+            let Some(parent) = file else {
+                break;
+            };
+            let imports = children.entry(parent.clone()).or_insert_with(|| {
+                let mut paths = BTreeMap::new();
+                if let Ok(src) = load(&parent) {
+                    for item in crate::parse(&src).model.items {
+                        if let ItemKind::Use {
+                            path,
+                            alias: Some(a),
+                            ..
+                        } = item.kind
+                        {
+                            let child = join(&parent, &path.value);
+                            if built_in(&child).is_none() {
+                                paths.insert(a.name, child);
+                            }
+                        }
+                    }
+                }
+                paths
+            });
+            file = imports.get(part).cloned();
+        }
+        if let Some(path) = file {
+            refs.push((path, n));
+        }
+    }
+    refs
+}
+
 /// Every name that a file declares.
 pub(crate) fn kinds(items: &mut [Item]) -> Kinds {
     let mut all = Kinds::new();
@@ -1053,6 +1133,7 @@ struct Names<'n> {
     uses: Option<&'n mut Uses>,
     /// Names of modules in patterns, and whether they are matched.
     dotted: Vec<(Ident, bool)>,
+    imports: Option<Vec<(String, Ident)>>,
     /// The declarations around it that it uses, and `.x` for each `p.x`.
     met: BTreeSet<String>,
     errors: Vec<Diagnostic>,
@@ -1071,6 +1152,7 @@ impl<'n> Names<'n> {
             copy: None,
             uses: None,
             dotted: vec![],
+            imports: None,
             met: BTreeSet::new(),
             errors: vec![],
         }
@@ -1102,6 +1184,19 @@ impl<'n> Names<'n> {
 
     /// The name in the model of what is not an actor's or monitor's own.
     fn outside(&mut self, n: &mut Ident) {
+        if let Some(refs) = &mut self.imports {
+            if let Some((alias, member)) = n.name.rsplit_once('.') {
+                // Dotted type names already have a single span.
+                let end = n.span.end as usize;
+                refs.push((
+                    alias.to_owned(),
+                    Ident {
+                        name: member.to_owned(),
+                        span: Span::new(end.saturating_sub(member.len()), end),
+                    },
+                ));
+            }
+        }
         self.met.insert(n.name.clone());
         self.renamed(n);
     }
@@ -1756,7 +1851,14 @@ impl<'n> Names<'n> {
         let ExprKind::Name(module) = &base.kind else {
             return;
         };
-        if self.aliases.contains(&module.name) && !self.local(module) && !self.owned(module) {
+        let alias = match self.imports {
+            Some(_) => module.name.split('.').next().unwrap(),
+            None => &module.name,
+        };
+        if self.aliases.contains(alias) && !self.local(module) && !self.owned(module) {
+            if let Some(refs) = &mut self.imports {
+                refs.push((module.name.clone(), field.clone()));
+            }
             let name = format!("{}.{}", module.name, field.name);
             e.kind = ExprKind::Name(Ident { name, span: e.span });
         }
@@ -1888,5 +1990,41 @@ impl<'n> Names<'n> {
             | ExprKind::Str(_)
             | ExprKind::EmptyBraces => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod editor_tests {
+    use super::*;
+
+    #[test]
+    fn qualified_references_track_aliases_and_exact_spans() {
+        let src="use \"sub/module.qed\" as M with N = 2\nvar x: M.Size = 0\ndef free = M.child.busy or M.flag\ndef shadow(M: bool) = M.flag\n";
+        let parsed = crate::parse(src);
+        assert!(!parsed.has_errors(), "{:?}", parsed.diagnostics);
+        let names = imported_names(parsed.model, &|p| {
+            assert_eq!(p, "sub/module.qed");
+            Ok("use \"../inner.qed\" as child\n".into())
+        });
+        let pairs = names
+            .iter()
+            .map(|(path, n)| (path.as_str(), &src[n.span.range()]))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            pairs,
+            vec![
+                ("sub/module.qed", "N"),
+                ("sub/module.qed", "Size"),
+                ("sub/module.qed", "child"),
+                ("inner.qed", "busy"),
+                ("sub/module.qed", "flag")
+            ]
+        );
+        let mut module = crate::parse("type T = Green | Red\nvar flag: bool = true\n").model;
+        let names = exports(&mut module)
+            .into_iter()
+            .map(|n| n.name)
+            .collect::<Vec<_>>();
+        assert_eq!(names, ["Green", "Red", "T", "flag"]);
     }
 }

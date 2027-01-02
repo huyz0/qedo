@@ -1,5 +1,7 @@
 //! Full-document LSP over stdio. Diagnostics and highlighting use unsaved
 //! text. Only an explicit definition request reads implementation sources.
+#[path = "lsp/workspace.rs"]
+mod workspace;
 use lsp_server::{Connection, Message, Notification, Response};
 use qedo_checker::compile::references::{is_builtin, resolve, Symbol};
 use qedo_core::{
@@ -60,12 +62,18 @@ fn serve() -> Result<(), Box<dyn std::error::Error>> {
                 let uri = req.params["textDocument"]["uri"]
                     .as_str()
                     .unwrap_or_default();
+                let workspace = workspace::Workspace {
+                    roots: &roots,
+                    docs: &docs,
+                };
                 let result = match (req.method.as_str(), docs.get(uri)) {
                     ("textDocument/semanticTokens/full", Some(src)) => Ok(tokens(src)),
                     ("textDocument/prepareRename", Some(src)) => {
-                        rename(src, uri, &req.params, true)
+                        workspace.request(src, uri, &req.params, true)
                     }
-                    ("textDocument/rename", Some(src)) => rename(src, uri, &req.params, false),
+                    ("textDocument/rename", Some(src)) => {
+                        workspace.request(src, uri, &req.params, false)
+                    }
                     ("textDocument/hover", Some(src)) => {
                         Ok(hover(src, uri, &req.params["position"]).unwrap_or(Value::Null))
                     }
@@ -147,7 +155,13 @@ fn symbol_at<'a>(symbols: &'a [Symbol], src: &str, pos: &Value) -> Option<(&'a S
     })
 }
 
-fn rename(src: &str, uri: &str, params: &Value, prepare: bool) -> Result<Value, String> {
+fn rename(
+    src: &str,
+    uri: &str,
+    params: &Value,
+    prepare: bool,
+    workspace: &workspace::Workspace,
+) -> Result<Value, String> {
     let symbols = resolve(src).unwrap_or_default();
     let Some((symbol, selected)) =
         symbol_at(&symbols, src, &params["position"]).filter(|(s, _)| s.kind != "property")
@@ -221,7 +235,20 @@ fn rename(src: &str, uri: &str, params: &Value, prepare: bool) -> Result<Value, 
         .into_iter()
         .map(|span| json!({"range":range(src,span),"newText":name}))
         .collect::<Vec<_>>();
-    Ok(json!({"changes":{(uri):changes}}))
+    let mut changes = json!({(uri):changes});
+    if qedo_core::modules::exports(&mut qedo_core::parse(src).model)
+        .iter()
+        .any(|n| n.span == symbol.declaration)
+    {
+        workspace.extend(
+            uri,
+            &src[symbol.declaration.range()],
+            name,
+            &proposed,
+            &mut changes,
+        )?;
+    }
+    Ok(json!({"changes":changes}))
 }
 
 // Show the written declaration. The reference index's internal receiver type
