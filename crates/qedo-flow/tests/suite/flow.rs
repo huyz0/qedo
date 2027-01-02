@@ -1481,6 +1481,9 @@ check:
     let p = program(code);
     let pair_for = |m: &str| pair(m, &names, ("write", &p), ("write", &p));
     let bad = pair_for(model).unwrap();
+    assert!(pair_for(&model.replace("def result_write = n\n", ""))
+        .unwrap_err()
+        .contains("integer contract"));
     assert!(bad
         .plan
         .queries
@@ -1494,6 +1497,8 @@ check:
     assert!(bad.plan.queries.last().unwrap().smt.contains("0 pre_n"));
     assert_eq!(verdict(&bad.plan), "wrong linearizability at 0");
     let q = bad.plan.queries.last().unwrap();
+    assert!(q.smt.contains("(let ((arg_x left_x))"));
+    assert!(q.smt.contains("(let ((arg_x right_x))"));
     assert!(q
         .failures
         .iter()
