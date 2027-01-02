@@ -33,6 +33,10 @@ jobs:
       - uses: ./.github/actions/z3
       - name: Test
         run: cargo test --workspace
+      - name: Check formatting of Qedo examples
+        run: |
+          mapfile -d '' models < <(git ls-files -z 'examples/*.qed' 'skills/qedo/examples/*.qed')
+          target/debug/qedo fmt --check "${models[@]}"
       - name: One command runs every generated test of the bank
         run: |
           target/debug/qedo tests --negative crates/qedo-trace/tests/bank.rs -o "$RUNNER_TEMP/bank.json" \

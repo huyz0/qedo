@@ -49,6 +49,7 @@ fn usage_lists_all_commands() {
         [
             "check",
             "fmt",
+            "fmt",
             "models",
             "schedules",
             "resolve",
@@ -1103,4 +1104,43 @@ fn formatting_preserves_reachable_states_and_verdicts() {
     let formatted = qedo_core::format::format(source).unwrap();
     assert_ne!(formatted, source);
     assert_eq!(observe(source), observe(&formatted));
+}
+
+#[test]
+fn format_check_reports_drift_without_writing() {
+    let dir = std::env::temp_dir().join(format!("qedo-check-format-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let paths = ["a.qed", "b.qed", "c.qed"].map(|f| dir.join(f).to_str().unwrap().to_owned());
+    let [a, b, c] = paths.each_ref().map(String::as_str);
+    for args in [
+        &["fmt", "--check"][..],
+        &["fmt", "--check", "--write", a],
+        &["fmt", "--check", a, "x.rs"],
+    ] {
+        assert_eq!(qedo(args).2, USAGE);
+    }
+    for path in [a, c] {
+        std::fs::write(path, "var x:bool=true").unwrap();
+    }
+    std::fs::write(b, "var x: bool = true\n").unwrap();
+    let check = || qedo(&["fmt", "--check", a, b, c]);
+    assert_eq!(
+        check(),
+        (
+            1,
+            String::new(),
+            format!("{a}: needs formatting\n{c}: needs formatting\n")
+        )
+    );
+    assert_eq!(std::fs::read_to_string(a).unwrap(), "var x:bool=true");
+    std::fs::write(c, "var =").unwrap();
+    assert_eq!(check().0, 2);
+    std::fs::remove_file(c).unwrap();
+    assert_eq!(check().0, 2);
+    assert_eq!(qedo(&["fmt", "--write", a]).0, 0);
+    assert_eq!(
+        qedo(&["fmt", "--check", a, b]),
+        (0, String::new(), String::new())
+    );
+    std::fs::remove_dir_all(dir).unwrap();
 }

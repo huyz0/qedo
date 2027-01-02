@@ -40,4 +40,6 @@ The other parts have their own instructions: [`web/`](web/README.md), [`web/stud
 - **For the language, the documents too:** [the skill](skills/qedo/SKILL.md) says what works today (its examples are checked in CI), and [the specification](design/qedo-spec-v0.md) says what is meant to.
 - A line in [`CHANGELOG.md`](CHANGELOG.md) when users would notice it.
 
+CI runs `qedo fmt --check` on tracked `.qed` files under `examples/` and `skills/qedo/examples/`. Run `target/debug/qedo fmt --write path/to/model.qed` to format one file after building the checker.
+
 By contributing you agree that your work is licensed under both [MIT](LICENSE-MIT) and [Apache-2.0](LICENSE-APACHE).

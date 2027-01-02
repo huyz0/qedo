@@ -39,6 +39,8 @@ qedo --version
 
 Use `qedo fmt cookie-jar.qed` to preview a formatted copy. It keeps comments and line breaks and uses four spaces per block. To save the result in the original file, run `qedo fmt --write cookie-jar.qed`. If the syntax is invalid, the command reports the error and leaves the file unchanged.
 
+Run `qedo fmt --check a.qed b.qed` to check one or more files without writing them. It lists the files that need formatting on standard error. Exit code 0 means all files are formatted, 1 means formatting differs and 2 means the command or a file has an error.
+
 ## Find bugs: `qedo check`
 
 ```sh
