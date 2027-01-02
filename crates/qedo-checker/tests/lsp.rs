@@ -381,3 +381,30 @@ fn rename_respects_shadowing_and_checks_capture() {
         1
     );
 }
+
+#[test]
+fn rename_avoids_implicit_names() {
+    let uri = "untitled:implicit";
+    let mut messages=vec![open(uri,"type Count = 0..3\nactor A:\n    var counter: Count = 0\nexpect \"zero\": always A.counter == 0\n")];
+    for (id, line, col, name) in [
+        (1, 2, 9, "id"),
+        (2, 0, 6, "bool"),
+        (3, 0, 6, "int"),
+        (4, 0, 6, "Amount"),
+    ] {
+        let mut r = request(uri, id, "rename", line, col);
+        r["params"]["newName"] = json!(name);
+        messages.push(r);
+    }
+    let replies = session(json!({}), messages);
+    for reply in &replies[1..4] {
+        assert_eq!(reply["error"]["code"], -32803);
+    }
+    assert_eq!(
+        replies[4]["result"]["changes"][uri]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+}

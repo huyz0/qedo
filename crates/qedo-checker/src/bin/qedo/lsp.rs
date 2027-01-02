@@ -154,10 +154,19 @@ fn rename(src: &str, uri: &str, params: &Value, prepare: bool) -> Result<Value, 
     else {
         return Ok(Value::Null);
     };
+    // Built-in actor IDs and primitive types take precedence even when
+    // the reference index finds a declaration with the same spelling.
+    let implicit = |n: &str| matches!(n, "id" | "bool" | "int");
+    if implicit(&src[symbol.declaration.range()]) {
+        return Ok(Value::Null);
+    }
     if prepare {
         return Ok(range(src, selected));
     }
     let name = params["newName"].as_str().unwrap_or_default();
+    if implicit(name) {
+        return Err("Cannot rename to or from an implicit Qedo name.".into());
+    }
     if matches!(name, "me" | "_")
         || !lex(name)
             .0
