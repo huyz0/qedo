@@ -45,6 +45,11 @@ struct Index {
     probe: Option<completion::Probe>,
 }
 
+/// Calls can resolve to these functions independently of a same-named value.
+pub fn is_builtin(name: &str) -> bool {
+    super::expr::BUILTINS.iter().any(|entry| entry.0 == name)
+}
+
 pub fn resolve(src: &str) -> Option<Vec<Symbol>> {
     let parsed = qedo_core::parse(src);
     if parsed.has_errors() {
@@ -415,7 +420,26 @@ impl Index {
                 return self.expr(cx, base);
             }
             E::Call { callee, args } => {
-                let t = self.expr(cx, callee);
+                // Like Compiler::call, look for a callable before treating
+                // this as a reference to a same-named actor variable.
+                let t = match &callee.kind {
+                    E::Name(n) if cx.lookup(&n.name).is_none() => {
+                        self.capture(cx, n, None);
+                        let callable = self
+                            .get(&self.owner, n)
+                            .filter(|&id| self.symbols[id].kind == "def")
+                            .or_else(|| {
+                                self.get("", n)
+                                    .filter(|&id| matches!(self.symbols[id].kind, "def" | "state"))
+                            });
+                        match callable {
+                            Some(id) => self.hit(Some(id), n),
+                            None if is_builtin(&n.name) => None,
+                            None => self.name(cx, n),
+                        }
+                    }
+                    _ => self.expr(cx, callee),
+                };
                 for a in args {
                     self.expr(cx, &a.value);
                 }
@@ -589,7 +613,24 @@ impl Index {
                         self.bind(cx, n, t.clone(), BindKind::Step);
                     }
                 }
-                S::When(e) | S::Spawn(e) | S::Assert { cond: e, .. } => {
+                S::Spawn(e) => {
+                    let (target, args) = match &e.kind {
+                        ExprKind::Call { callee, args } => (&**callee, args.as_slice()),
+                        _ => (e, &[][..]),
+                    };
+                    if let ExprKind::Name(actor) = &target.kind {
+                        self.global(actor);
+                        for arg in args {
+                            if let Some(label) = &arg.name {
+                                self.hit(self.get(&actor.name, label), label);
+                            }
+                            self.expr(cx, &arg.value);
+                        }
+                    } else {
+                        self.expr(cx, e);
+                    }
+                }
+                S::When(e) | S::Assert { cond: e, .. } => {
                     self.expr(cx, e);
                 }
                 S::Pick {
@@ -904,7 +945,22 @@ impl Index {
                             self.global(name);
                             self.expr(cx, domain);
                         }
-                        CheckItem::Setting { value, .. } => {
+                        CheckItem::Setting { words, value, .. } => {
+                            // Options like engine simulate are literal words.
+                            // Only settings evaluated as expressions have uses.
+                            if matches!(
+                                words.first().map(|w| w.name.as_str()),
+                                Some(
+                                    "engine"
+                                        | "deadlock"
+                                        | "strategy"
+                                        | "symmetry"
+                                        | "memory"
+                                        | "skip"
+                                )
+                            ) {
+                                continue;
+                            }
                             if let Some(e) = value {
                                 self.expr(cx, e);
                             }
@@ -975,6 +1031,25 @@ mod tests {
                 vec![6, 7]
             ]
         );
+    }
+    #[test]
+    fn both_spawn_forms_ignore_local_shadowing() {
+        let src="actor W pool 2:\n    var n: 0..1 = 0\naction Add:\n    let W = 0\n    spawn W\n    spawn W(n: W)";
+        assert_eq!(groups(src, "W"), vec![vec![1, 5, 6], vec![4, 6]]);
+    }
+    #[test]
+    fn literal_settings_are_not_references() {
+        let src = "const simulate = 1\ncheck:\n    engine simulate\n    runs simulate\n";
+        assert_eq!(groups(src, "simulate"), [vec![1, 4]]);
+    }
+    #[test]
+    fn callable_precedence() {
+        // In incomplete drafts retain local and non-callable references.
+        let draft = "def f() = 1\ndef testFn(f: bool) = f()\nvar x: bool = true\ndef other() = x()";
+        assert_eq!(groups(draft, "f"), vec![vec![1], vec![2, 2]]);
+        assert_eq!(groups(draft, "x"), [vec![3, 4]]);
+        let src = "var len: 0..3 = 0\nexpect \"length\": always len([1]) == 1";
+        assert_eq!(groups(src, "len"), [vec![1]]);
     }
     #[test]
     fn process_scopes_and_labels() {

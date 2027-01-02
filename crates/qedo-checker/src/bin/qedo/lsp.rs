@@ -1,6 +1,7 @@
 //! Full-document LSP over stdio. Diagnostics and highlighting use unsaved
 //! text. Only an explicit definition request reads implementation sources.
 use lsp_server::{Connection, Message, Notification, Response};
+use qedo_checker::compile::references::{is_builtin, resolve, Symbol};
 use qedo_core::{
     lexer::{lex, TokenKind},
     Severity, Span,
@@ -34,6 +35,7 @@ fn serve() -> Result<(), Box<dyn std::error::Error>> {
         "completionProvider":{"triggerCharacters":["@"]},
         "semanticTokensProvider":{"legend":{"tokenTypes":["decorator","keyword","string","number"],"tokenModifiers":[]},"full":true},
         "definitionProvider":true,
+        "renameProvider":{"prepareProvider":true},
         "hoverProvider":true,
         "documentFormattingProvider":true,
         "documentSymbolProvider":true
@@ -60,6 +62,10 @@ fn serve() -> Result<(), Box<dyn std::error::Error>> {
                     .unwrap_or_default();
                 let result = match (req.method.as_str(), docs.get(uri)) {
                     ("textDocument/semanticTokens/full", Some(src)) => Ok(tokens(src)),
+                    ("textDocument/prepareRename", Some(src)) => {
+                        rename(src, uri, &req.params, true)
+                    }
+                    ("textDocument/rename", Some(src)) => rename(src, uri, &req.params, false),
                     ("textDocument/hover", Some(src)) => {
                         Ok(hover(src, &req.params["position"]).unwrap_or(Value::Null))
                     }
@@ -128,25 +134,101 @@ fn serve() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-fn symbol_at(src: &str, pos: &Value) -> Option<(qedo_checker::compile::references::Symbol, Span)> {
+fn spans(symbol: &Symbol) -> impl Iterator<Item = Span> + '_ {
+    std::iter::once(symbol.declaration).chain(symbol.uses.iter().copied())
+}
+
+fn symbol_at<'a>(symbols: &'a [Symbol], src: &str, pos: &Value) -> Option<(&'a Symbol, Span)> {
     let at = cursor(src, pos)?;
-    qedo_checker::compile::references::resolve(src)?
+    symbols.iter().filter(|s| !s.ambiguous).find_map(|s| {
+        spans(s)
+            .find(|span| span.range().contains(&at))
+            .map(|span| (s, span))
+    })
+}
+
+fn rename(src: &str, uri: &str, params: &Value, prepare: bool) -> Result<Value, String> {
+    let symbols = resolve(src).unwrap_or_default();
+    let Some((symbol, selected)) =
+        symbol_at(&symbols, src, &params["position"]).filter(|(s, _)| s.kind != "property")
+    else {
+        return Ok(Value::Null);
+    };
+    // Built-in actor IDs, process entry and primitive types take precedence even when
+    // the reference index finds a declaration with the same spelling.
+    let implicit = |n: &str| {
+        matches!(
+            (symbol.kind, n),
+            (_, "id" | "bool" | "int") | ("then", "start")
+        ) || (symbol.kind != "then" && is_builtin(n))
+    };
+    if implicit(&src[symbol.declaration.range()]) {
+        return Ok(Value::Null);
+    }
+    if prepare {
+        return Ok(range(src, selected));
+    }
+    let name = params["newName"].as_str().unwrap_or_default();
+    if implicit(name) {
+        return Err("Cannot rename to or from an implicit Qedo name.".into());
+    }
+    if matches!(name, "me" | "_")
+        || !lex(name)
+            .0
+            .first()
+            .is_some_and(|t| t.kind == TokenKind::Ident && t.span.range() == (0..name.len()))
+    {
+        return Err("Choose a valid Qedo identifier.".into());
+    }
+    let mut edits = spans(symbol).collect::<Vec<_>>();
+    edits.sort_by_key(|s| s.start);
+    edits.dedup();
+    let mut proposed = String::new();
+    let mut from = 0;
+    for span in &edits {
+        proposed.push_str(&src[from..span.start as usize]);
+        proposed.push_str(name);
+        from = span.end as usize;
+    }
+    proposed.push_str(&src[from..]);
+
+    // As in Studio, compare every binding, including unedited names that
+    // could be captured by the new declaration.
+    let delta = name.len() as i64 - symbol.declaration.range().len() as i64;
+    let shift = |p: u32| i64::from(p) + delta * edits.partition_point(|e| e.end <= p) as i64;
+    let same = |a: &Symbol, b: &Symbol| {
+        a.kind == b.kind
+            && a.ambiguous == b.ambiguous
+            && a.uses.len() == b.uses.len()
+            && spans(a).zip(spans(b)).all(|(x, y)| {
+                (shift(x.start), shift(x.end)) == (i64::from(y.start), i64::from(y.end))
+            })
+    };
+    if !resolve(&proposed).is_some_and(|after| {
+        after.len() == symbols.len() && symbols.iter().zip(&after).all(|(a, b)| same(a, b))
+    }) {
+        return Err(
+            "This name would change a binding or conflict with another declaration.".into(),
+        );
+    }
+    // The index deliberately skips lowering. Check the actual compiler
+    // too, including references resolved only during module expansion.
+    let invalid = |text: &str| diagnostics(text, uri).iter().any(|d| d["severity"] == 1);
+    if invalid(&proposed) && !invalid(src) {
+        return Err("This rename would introduce a compiler error.".into());
+    }
+    let changes = edits
         .into_iter()
-        .find_map(|symbol| {
-            if symbol.ambiguous {
-                return None;
-            }
-            let span = std::iter::once(symbol.declaration)
-                .chain(symbol.uses.iter().copied())
-                .find(|span| span.range().contains(&at))?;
-            Some((symbol, span))
-        })
+        .map(|span| json!({"range":range(src,span),"newText":name}))
+        .collect::<Vec<_>>();
+    Ok(json!({"changes":{(uri):changes}}))
 }
 
 // Show the written declaration. The reference index's internal receiver type
 // can describe just the element of a collection, not its full declared type.
 fn hover(src: &str, pos: &Value) -> Option<Value> {
-    let (symbol, span) = symbol_at(src, pos)?;
+    let symbols = resolve(src)?;
+    let (symbol, span) = symbol_at(&symbols, src, pos)?;
     let start = src[..symbol.declaration.start as usize]
         .rfind('\n')
         .map_or(0, |i| i + 1);

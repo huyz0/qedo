@@ -49,6 +49,7 @@ fn session(init: Value, messages: Vec<Value>) -> Vec<Value> {
     assert_eq!(replies.pop().unwrap()["id"], 99);
     let capabilities = replies.remove(0)["result"]["capabilities"].clone();
     assert_eq!(capabilities["definitionProvider"], true);
+    assert_eq!(capabilities["renameProvider"]["prepareProvider"], true);
     assert_eq!(capabilities["hoverProvider"], true);
     assert_eq!(capabilities["documentFormattingProvider"], true);
     assert_eq!(capabilities["textDocumentSync"]["change"], 1);
@@ -332,4 +333,188 @@ fn hover_resolves_uses_and_preserves_plain_documentation() {
     for reply in &replies[3..6] {
         assert_eq!(reply.get("result"), Some(&Value::Null));
     }
+}
+
+#[test]
+fn rename_respects_shadowing_and_checks_capture() {
+    let uri = "untitled:rename";
+    let edit = |id, line, col, name: &str| {
+        let mut r = request(uri, id, "rename", line, col);
+        r["params"]["newName"] = json!(name);
+        r
+    };
+    let replies = session(
+        json!({}),
+        vec![
+            open(
+                uri,
+                "var x: 0..3 = 0\nvar y: 0..3 = 1\ndef f(x: 0..3) = x + y # x\n",
+            ),
+            request(uri, 1, "prepareRename", 2, 17),
+            edit(2, 2, 17, "counted"),
+            edit(3, 2, 6, "y"),
+            edit(4, 1, 4, "x"),
+            edit(5, 0, 4, "action"),
+            edit(6, 0, 4, "a b"),
+            edit(7, 0, 4, "_"),
+            edit(8, 2, 25, "z"),
+            edit(9, 0, 4, "total"),
+        ],
+    );
+    let span =
+        |col: u32| json!({"start":{"line":2,"character":col},"end":{"line":2,"character":col+1}});
+    assert_eq!(replies[1]["result"], span(17));
+    assert_eq!(
+        replies[2]["result"]["changes"][uri],
+        json!([
+        {"range":span(6),"newText":"counted"},{"range":span(17),"newText":"counted"}])
+    );
+    for reply in &replies[3..8] {
+        assert_eq!(reply["error"]["code"], -32803);
+    }
+    assert_eq!(replies[8].get("result"), Some(&Value::Null));
+    assert_eq!(
+        replies[9]["result"]["changes"][uri]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+}
+
+#[test]
+fn rename_avoids_implicit_names() {
+    let uri = "untitled:implicit";
+    let mut messages=vec![open(uri,"type Count = 0..3\nactor A:\n    var counter: Count = 0\nexpect \"zero\": always A.counter == 0\n")];
+    for (id, line, col, name) in [
+        (1, 2, 9, "id"),
+        (2, 0, 6, "bool"),
+        (3, 0, 6, "int"),
+        (4, 0, 6, "Amount"),
+    ] {
+        let mut r = request(uri, id, "rename", line, col);
+        r["params"]["newName"] = json!(name);
+        messages.push(r);
+    }
+    let replies = session(json!({}), messages);
+    for reply in &replies[1..4] {
+        assert_eq!(reply["error"]["code"], -32803);
+    }
+    assert_eq!(
+        replies[4]["result"]["changes"][uri]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+}
+
+#[test]
+fn rename_spawn_initializers_in_actor_scope() {
+    let uri = "untitled:spawn";
+    let src =
+        "var j: 0..1 = 0\nactor W pool 2:\n    var j: 0..1 = 0\naction Add:\n    spawn W(j: j)\n";
+    let edit = |id, name: &str| {
+        let mut r = request(uri, id, "rename", 4, 12);
+        r["params"]["newName"] = json!(name);
+        r
+    };
+    let replies = session(
+        json!({}),
+        vec![
+            open(uri, src),
+            edit(1, "job"),
+            edit(2, "job "),
+            edit(3, "when"),
+        ],
+    );
+    let edits = replies[1]["result"]["changes"][uri].as_array().unwrap();
+    assert_eq!(edits.len(), 2);
+    assert_eq!(edits[0]["range"]["start"], json!({"line":2,"character":8}));
+    assert_eq!(edits[1]["range"]["start"], json!({"line":4,"character":12}));
+    for reply in &replies[2..4] {
+        assert_eq!(reply["error"]["message"], "Choose a valid Qedo identifier.");
+    }
+}
+
+#[test]
+fn protect_process_entry_in_both_directions() {
+    let uri = "untitled:entry";
+    let rename = |name: &str| {
+        let mut r = request(uri, 1, "rename", 3, 14);
+        r["params"]["newName"] = json!(name);
+        r
+    };
+    for (old, new) in [("finish", "start"), ("start", "finish"), ("finish", "last")] {
+        let src=format!("actor A:\n    process:\n        assert true\n        then {old}\n        assert true\nexpect \"done\": possible A is at {old}\n");
+        let replies = session(json!({}), vec![open(uri, &src), rename(new)]);
+        match new {
+            "start" => assert_eq!(replies[1]["error"]["code"], -32803),
+            "finish" => assert_eq!(replies[1].get("result"), Some(&Value::Null)),
+            _ => assert_eq!(
+                replies[1]["result"]["changes"][uri]
+                    .as_array()
+                    .unwrap()
+                    .len(),
+                2
+            ),
+        }
+    }
+}
+
+#[test]
+fn avoid_renaming_builtin_calls_as_variables() {
+    let uri = "untitled:builtin";
+    let src = "var len: 0..3 = 0\nvar size: 0..3 = 0\nexpect \"length\": always len([1]) == 1\n";
+    let mut r = request(uri, 2, "rename", 1, 4);
+    r["params"]["newName"] = json!("abs");
+    let replies = session(
+        json!({}),
+        vec![open(uri, src), request(uri, 1, "prepareRename", 0, 4), r],
+    );
+    assert_eq!(replies[1].get("result"), Some(&Value::Null));
+    assert_eq!(replies[2]["error"]["code"], -32803);
+}
+
+#[test]
+fn actor_variable_does_not_own_global_calls() {
+    let uri = "untitled:calls";
+    let src =
+        "def f() = 1\nactor A:\n    var f: 0..3 = 0\n    action Go:\n        assert f() == 1\n";
+    let edit = |id, line, col| {
+        let mut r = request(uri, id, "rename", line, col);
+        r["params"]["newName"] = json!("g");
+        r
+    };
+    let replies = session(
+        json!({}),
+        vec![open(uri, src), edit(1, 2, 8), edit(2, 0, 4)],
+    );
+    assert_eq!(
+        replies[1]["result"]["changes"][uri]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        replies[2]["result"]["changes"][uri]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+}
+
+#[test]
+fn check_view_names_with_the_compiler() {
+    let uri = "untitled:view";
+    let src = "var x: 0..3 = 0\naction Go:\n    x = 1\nview:\n    show total = x\n";
+    let mut r = request(uri, 1, "rename", 0, 4);
+    r["params"]["newName"] = json!("total");
+    let replies = session(json!({}), vec![open(uri, src), r]);
+    assert_eq!(
+        replies[1]["error"]["message"],
+        "This rename would introduce a compiler error."
+    );
 }
