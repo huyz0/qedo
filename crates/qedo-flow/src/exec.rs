@@ -73,6 +73,8 @@ pub struct Path {
     pub site: Option<Site>,
     /// The last write to a field the model describes.
     pub write: Option<Site>,
+    pub first_access: Option<Site>,
+    pub locks_released: bool,
     /// Locks covering the first through last mapped access, if any.
     pub spanning: Option<BTreeSet<String>>,
 }
@@ -122,6 +124,7 @@ struct State<'a> {
     /// The failure a handler caught last.
     caught: Option<(String, Site)>,
     objects: usize,
+    first_access: Option<Site>,
     held: Vec<String>,
     spanning: Option<BTreeSet<String>>,
     released: BTreeSet<String>,
@@ -141,7 +144,8 @@ impl Run {
 
 impl State<'_> {
     /// Record an access to a field the model describes.
-    fn touched(&mut self) {
+    fn touched(&mut self, site: &Site) {
+        self.first_access.get_or_insert_with(|| site.clone());
         let section = self.held.first().map(|l| (l.clone(), self.sections));
         self.accesses.insert(section);
         // Only releases between accesses break the span. An unlock after
@@ -329,6 +333,7 @@ pub fn run(program: &Program, bound: &BTreeMap<String, (String, Kind)>) -> Resul
         mark: None,
         caught: None,
         objects: 0,
+        first_access: None,
         held: vec![],
         spanning: None,
         released: BTreeSet::new(),
@@ -429,11 +434,19 @@ impl<'a> Machine<'a> {
             exact: state.exact,
             site: Some(site),
             write: state.write,
+            first_access: state.first_access,
+            locks_released: state.held.is_empty(),
             spanning: state.spanning,
         });
     }
 
-    fn touch(&mut self, state: &mut State<'a>, path: &str, ty: Type) -> Result<(), String> {
+    fn touch(
+        &mut self,
+        state: &mut State<'a>,
+        path: &str,
+        ty: Type,
+        site: &Site,
+    ) -> Result<(), String> {
         let Some((name, kind)) = self.bound.get(path) else {
             let prefix = format!("{path}.");
             return match self.bound.keys().find(|k| k.starts_with(&prefix)) {
@@ -457,7 +470,7 @@ impl<'a> Machine<'a> {
             _ => return Err(format!("the type of {path} does not match the model")),
         }
         self.run.protection(path, &state.held);
-        state.touched();
+        state.touched(site);
         Ok(())
     }
 
@@ -467,6 +480,7 @@ impl<'a> Machine<'a> {
         of: Val,
         field: &str,
         ty: Type,
+        site: &Site,
     ) -> Result<Option<Val>, String> {
         let (object, path) = match of {
             Val::Ref(object, path) => (object, join(&path, field)),
@@ -481,7 +495,7 @@ impl<'a> Machine<'a> {
             return Ok(Some(self.unknown(ty)));
         }
         if object == 0 {
-            self.touch(state, &path, ty)?;
+            self.touch(state, &path, ty, site)?;
             if self.bound.contains_key(&path) {
                 self.run.reads.insert(path.clone());
             }
@@ -545,7 +559,7 @@ impl<'a> Machine<'a> {
                 }
                 let path = join(&path, field);
                 if object == 0 {
-                    self.touch(state, &path, ty)?;
+                    self.touch(state, &path, ty, site)?;
                     if self.bound.contains_key(&path) {
                         self.run.writes.insert(path.clone());
                         state.write = Some(site.clone());
@@ -611,7 +625,7 @@ impl<'a> Machine<'a> {
                     hidden.insert(path.clone());
                     for (p, (name, kind)) in self.bound {
                         if let Some(rest) = below(&start, p) {
-                            state.touched();
+                            state.touched(site);
                             self.run.protection(p, &state.held);
                             self.run.reads.insert(p.clone());
                             let term = format!("pre_{name}");
@@ -643,7 +657,7 @@ impl<'a> Machine<'a> {
                 if below(&path, p).is_none() {
                     continue;
                 }
-                state.touched();
+                state.touched(site);
                 self.run.protection(p, &state.held);
                 self.run.writes.insert(p.clone());
                 state.write = Some(site.clone());
@@ -757,7 +771,7 @@ impl<'a> Machine<'a> {
             Op::Or(a, b) => Val::Bool(format!("(or {} {})", truth(a)?, truth(b)?)),
             Op::Get(of, field, ty) => {
                 let of = value(of)?;
-                match self.get(state, of, field, *ty)? {
+                match self.get(state, of, field, *ty, site)? {
                     Some(value) => value,
                     None => return null(),
                 }
