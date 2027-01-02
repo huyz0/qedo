@@ -433,7 +433,10 @@ fn verify(
                         if let Some((_, reason)) =
                             query.failures.iter().find(|(name, _)| name == flag)
                         {
-                            if label == "linearizability" {
+                            if matches!(
+                                label.as_str(),
+                                "linearizability" | "deadlock" | "progress-bound"
+                            ) {
                                 report["counterexample"]["schedule"] = json!(reason);
                                 line!(args, "  schedule {reason}");
                                 break;
@@ -656,6 +659,16 @@ fn group(args: &Args, path: &str, solver: &str, ms: u32, report: &mut Value) -> 
     report["unbound"] = json!(coverage);
     if args.flag("--concurrent") {
         let buffered = args.flag("--store-buffer");
+        let steps = args
+            .value("--progress-steps")
+            .map(|n| n.parse::<usize>().expect("validated progress bound"));
+        if let Some(limit) = steps {
+            report["progress_steps"] = json!(limit);
+            line!(
+                args,
+                "  both calls must return within {limit} scheduling steps"
+            );
+        }
         let scope = if buffered {
             "two overlapping bound calls, FIFO store buffers, receiver file only"
         } else if args.flag("--triples") {
@@ -692,6 +705,7 @@ fn group(args: &Args, path: &str, solver: &str, ms: u32, report: &mut Value) -> 
                     right,
                     &mut evidence,
                     buffered,
+                    steps,
                 );
                 let key = format!("{} + {}", left.0, right.0);
                 pairs.push(check(&key, prepared, evidence));
@@ -774,6 +788,7 @@ fn pair(
     right: &(String, Program),
     evidence: &mut Value,
     buffered: bool,
+    steps: Option<usize>,
 ) -> Result<Plan, String> {
     use qedo_flow::concurrency::{accesses, Atomicity};
     let a = accesses(model, fields, &left.1)?;
@@ -790,7 +805,12 @@ fn pair(
     } else {
         qedo_flow::linear::pair
     };
-    let checked = build(model, fields, (&left.0, &left.1), (&right.0, &right.1))?;
+    let a = (left.0.as_str(), &left.1);
+    let b = (right.0.as_str(), &right.1);
+    let checked = match steps {
+        Some(limit) => qedo_flow::linear::progress(model, fields, a, b, limit)?,
+        None => build(model, fields, a, b)?,
+    };
     evidence["schedules"] = json!(checked.count);
     Ok(checked.plan)
 }

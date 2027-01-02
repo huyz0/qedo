@@ -1596,3 +1596,42 @@ check:
     .unwrap();
     assert_eq!(verdict(&local.plan), "proved");
 }
+
+#[test]
+fn completion_checks_every_non_idle_schedule() {
+    use qedo_flow::linear::progress;
+    let model = "model \"Locks\"
+var n: 0..1 = 0
+action setbit:
+    n = 1
+check:
+    deadlock off
+";
+    let names = fields(&[("n", "n")]);
+    let ab="go(self:ref) bool\n -\n m = at self mu\n lock self\n lock m\n put i32 self n 1\n unlock m\n unlock self\n return true";
+    let ba = ab.replace("lock self\n lock m", "lock m\n lock self");
+    let run = |right: &str, steps| {
+        progress(
+            model,
+            &names,
+            ("setbit", &program(ab)),
+            ("setbit", &program(right)),
+            steps,
+        )
+        .unwrap()
+    };
+    assert_eq!(verdict(&run(ab, 12).plan), "proved");
+    assert_eq!(verdict(&run(ab, 11).plan), "wrong progress-bound at 0");
+    let blocked = run(&ba, 12);
+    assert_eq!(verdict(&blocked.plan), "wrong deadlock at 0");
+    let q = blocked
+        .plan
+        .queries
+        .iter()
+        .find(|q| q.label == "deadlock")
+        .unwrap();
+    assert!(q.failures[0].1.contains("waiting for the lock mu"));
+    assert!(q.failures[0]
+        .1
+        .contains("waiting for the lock of the receiver"));
+}
