@@ -21,8 +21,16 @@ pub struct Exploration<const N: usize = 2> {
 }
 
 #[derive(Clone)]
+struct Store {
+    key: (usize, String),
+    value: Val,
+    site: Site,
+}
+
+#[derive(Clone)]
 struct History<'a, const N: usize> {
     calls: [State<'a>; N],
+    queues: [std::collections::VecDeque<Store>; N],
     results: [Option<Val>; N],
     events: Vec<Event>,
 }
@@ -69,7 +77,17 @@ pub fn explore(
     a: &Program,
     b: &Program,
 ) -> Result<Exploration, String> {
-    search(model, fields, [("left", a), ("right", b)], 2048)
+    search(model, fields, [("left", a), ("right", b)], 2048, false)
+}
+
+/// FIFO store buffers with local forwarding and fences at locks and return.
+pub fn explore_buffered(
+    model: &str,
+    fields: &BTreeMap<String, String>,
+    a: &Program,
+    b: &Program,
+) -> Result<Exploration, String> {
+    search(model, fields, [("left", a), ("right", b)], 8192, true)
 }
 
 pub(crate) fn search<const N: usize>(
@@ -77,6 +95,7 @@ pub(crate) fn search<const N: usize>(
     fields: &BTreeMap<String, String>,
     entries: [(&str, &Program); N],
     mut budget: usize,
+    buffered: bool,
 ) -> Result<Exploration<N>, String> {
     let limit = budget;
     let spec = Spec::read(model, "@init")?;
@@ -97,6 +116,7 @@ pub(crate) fn search<const N: usize>(
         entries.map(|(side, p)| start(&mut machine, &p.functions[&p.entry], &format!("{side}_")));
     let mut work = vec![History {
         calls,
+        queues: std::array::from_fn(|_| Default::default()),
         results: [const { None }; N],
         events: vec![],
     }];
@@ -127,6 +147,23 @@ pub(crate) fn search<const N: usize>(
             if pair.results[i].is_some() {
                 continue;
             }
+            // Each call sees global memory overlaid with its own pending writes.
+            // Publish the oldest write wherever no newer local write masks it.
+            if !pair.queues[i].is_empty() {
+                let mut flush = pair.clone();
+                let store = flush.queues[i].pop_front().unwrap();
+                for (c, queue) in flush.calls.iter_mut().zip(&flush.queues) {
+                    if !queue.iter().any(|s| s.key == store.key) {
+                        c.memory.insert(store.key.clone(), store.value.clone());
+                    }
+                }
+                flush.events.push(Event {
+                    call: i,
+                    site: (format!("flush({})", store.site.0), store.site.1),
+                });
+                work.push(flush);
+                blocked = false;
+            }
             let mut next = pair.clone();
             let call = &mut next.calls[i];
             // Local instructions cannot observe the other call. Execute up
@@ -139,6 +176,20 @@ pub(crate) fn search<const N: usize>(
                     frame.function.file.clone(),
                     instr.line.unwrap_or(frame.function.line),
                 );
+                if matches!(instr.op, Op::Lock(_) | Op::Unlock(_) | Op::Return(_))
+                    && !pair.queues[i].is_empty()
+                {
+                    break;
+                }
+                let target = match &instr.op {
+                    Op::Put(Operand::Reg(reg), field, ..) if buffered => {
+                        let Some(Val::Ref(id, path)) = frame.regs.get(reg.as_str()) else {
+                            return Err("expected store receiver".into());
+                        };
+                        Some((*id, join(path, field)))
+                    }
+                    _ => None,
+                };
                 let outcome = machine.step(call, instr, &site, &mut vec![])?;
                 if let Some(outcome) = outcome {
                     let Outcome::Return(value) = outcome else {
@@ -178,10 +229,19 @@ pub(crate) fn search<const N: usize>(
                 if !call.exact.is_empty() {
                     return Err("schedule arithmetic must be exact".into());
                 }
+                if let Some(key) = target {
+                    next.queues[i].push_back(Store {
+                        value: call.memory[&key].clone(),
+                        key,
+                        site: site.clone(),
+                    });
+                }
                 next.events.push(Event { call: i, site });
-                let memory = call.memory.clone();
-                for c in &mut next.calls {
-                    c.memory.clone_from(&memory);
+                if !buffered {
+                    let memory = call.memory.clone();
+                    for c in &mut next.calls {
+                        c.memory.clone_from(&memory);
+                    }
                 }
                 work.push(next);
                 blocked = false;
