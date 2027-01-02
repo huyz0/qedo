@@ -519,7 +519,7 @@ fn outcome(status: ExitCode) -> &'static str {
 }
 
 fn group(args: &Args, path: &str, solver: &str, ms: u32, report: &mut Value) -> ExitCode {
-    use qedo_checker::verification::{discover, Receiver};
+    use qedo_checker::verification::{discover, Receiver, Task};
     let err = ExitCode::from(2);
     let Ok((text, m)) = super::model(path, None) else {
         report["diagnostic"] = json!("model loading failed");
@@ -549,6 +549,7 @@ fn group(args: &Args, path: &str, solver: &str, ms: u32, report: &mut Value) -> 
     let mut coverage = vec![];
     let mut bound = std::collections::BTreeSet::new();
     let mut calls = vec![];
+    let mut passed = std::collections::BTreeSet::new();
     let mut proved = 0;
     let mut failed = 0;
     let mut incomplete = 0;
@@ -588,6 +589,7 @@ fn group(args: &Args, path: &str, solver: &str, ms: u32, report: &mut Value) -> 
         row["status"] = json!(outcome(status));
         methods.push(row);
         let outcome = if status == ExitCode::SUCCESS {
+            passed.insert(Task::Method(key.clone()));
             proved += 1;
             "proved"
         } else if status == ExitCode::FAILURE {
@@ -702,51 +704,72 @@ fn group(args: &Args, path: &str, solver: &str, ms: u32, report: &mut Value) -> 
         let mut pairs = vec![];
         let fields = fields(project);
         let mut triples = vec![];
-        let mut check = |key: &str, prepared, evidence: Value| {
+        let graph = qedo_checker::verification::plan(
+            projects.iter().map(|(k, _)| k.clone()),
+            args.flag("--triples"),
+        );
+        let tasks = graph
+            .into_iter()
+            .filter(|task| matches!(task, Task::Pair(..) | Task::Triple(..)))
+            .collect::<Vec<_>>();
+        let programs = calls
+            .iter()
+            .map(|call| (&call.0, call))
+            .collect::<BTreeMap<_, _>>();
+        let check = |task: &Task| {
+            let names = match task {
+                Task::Pair(a, b) => vec![a.as_str(), b.as_str()],
+                Task::Triple(a, b, c) => vec![a.as_str(), b.as_str(), c.as_str()],
+                _ => unreachable!(),
+            };
+            let key = names.join(" + ");
+            let mut evidence = json!({"calls":names});
+            let prepared = if !task.prerequisites().is_subset(&passed) {
+                Err("prerequisite method proof did not pass".into())
+            } else {
+                match task {
+                    Task::Pair(a, b) => pair(
+                        &project.model,
+                        &fields,
+                        programs[a],
+                        programs[b],
+                        &mut evidence,
+                        buffered,
+                        steps,
+                    ),
+                    Task::Triple(a, b, c) => qedo_flow::linear::triple(
+                        &project.model,
+                        &fields,
+                        [a, b, c].map(|name| (name.as_str(), &programs[name].1)),
+                    )
+                    .map(|checked| {
+                        evidence["schedules"] = json!(checked.count);
+                        checked.plan
+                    }),
+                    _ => unreachable!(),
+                }
+            };
             let mut row = Value::Null;
-            let status = verify(args, &prepared, ty, key, &backend, ms, &mut row);
+            let status = verify(args, &prepared, ty, &key, &backend, ms, &mut row);
             row["status"] = json!(outcome(status));
             row["analysis"] = evidence;
+            (status, row)
+        };
+        let histories = match &workers {
+            Some(pool) => pool.map(&tasks, check),
+            None => tasks.iter().map(check).collect(),
+        };
+        for (task, (status, row)) in tasks.iter().zip(histories) {
             if status == ExitCode::FAILURE {
                 result = status;
             }
             if status == err {
                 gap = true;
             }
-            row
-        };
-        for (i, left) in calls.iter().enumerate() {
-            let rest = &calls[i..];
-            for (j, right) in rest.iter().enumerate() {
-                let mut evidence = json!({});
-                let prepared = pair(
-                    &project.model,
-                    &fields,
-                    left,
-                    right,
-                    &mut evidence,
-                    buffered,
-                    steps,
-                );
-                let key = format!("{} + {}", left.0, right.0);
-                pairs.push(check(&key, prepared, evidence));
-                if args.flag("--triples") {
-                    for third in &rest[j..] {
-                        let group = [left, right, third];
-                        let names = group.map(|c| c.0.as_str());
-                        let mut evidence = json!({"calls":names});
-                        let prepared = qedo_flow::linear::triple(
-                            &project.model,
-                            &fields,
-                            group.map(|c| (c.0.as_str(), &c.1)),
-                        )
-                        .map(|checked| {
-                            evidence["schedules"] = json!(checked.count);
-                            checked.plan
-                        });
-                        triples.push(check(&names.join(" + "), prepared, evidence));
-                    }
-                }
+            match task {
+                Task::Pair(..) => pairs.push(row),
+                Task::Triple(..) => triples.push(row),
+                _ => unreachable!(),
             }
         }
         if args.flag("--triples") {

@@ -20,3 +20,8 @@ Object JSON proofs prepare translator inputs once per action, then run
 method proofs concurrently. One solver executable lookup is shared
 across the run. Queries within a method remain ordered to preserve the
 first failed prerequisite. Streaming text proofs retain serial output.
+
+After method proofs, pair and triple jobs share the same worker budget.
+A history whose method failed or was unsupported has an inconclusive row
+naming the calls. Other histories still run. Each batch publishes results
+in planner order, even if later jobs finish first.

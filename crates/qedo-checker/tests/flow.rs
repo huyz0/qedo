@@ -1124,6 +1124,16 @@ fn concurrent_object_reports_bounded_schedules() {
         2
     )
     .contains("usage:"));
+    dir.write("flows/second.json", "{}");
+    let blocked = report(2);
+    assert_eq!(blocked["pairs"][2]["status"], "proved");
+    for i in [0, 1] {
+        assert!(blocked["pairs"][i]["diagnostic"]
+            .as_str()
+            .unwrap()
+            .contains("prerequisite"));
+    }
+    dir.write("flows/second.json", &locked.replace("Take", "Other"));
     let histories = triples(0);
     assert_eq!(histories["triples"].as_array().unwrap().len(), 4);
     assert_eq!(histories["triples"][2]["status"], "proved");
