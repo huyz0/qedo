@@ -614,19 +614,21 @@ impl Index {
                     }
                 }
                 S::Spawn(e) => {
-                    if let ExprKind::Call { callee, args } = &e.kind {
-                        if let ExprKind::Name(actor) = &callee.kind {
-                            self.global(actor);
-                            for arg in args {
-                                if let Some(label) = &arg.name {
-                                    self.hit(self.get(&actor.name, label), label);
-                                }
-                                self.expr(cx, &arg.value);
+                    let (target, args) = match &e.kind {
+                        ExprKind::Call { callee, args } => (&**callee, args.as_slice()),
+                        _ => (e, &[][..]),
+                    };
+                    if let ExprKind::Name(actor) = &target.kind {
+                        self.global(actor);
+                        for arg in args {
+                            if let Some(label) = &arg.name {
+                                self.hit(self.get(&actor.name, label), label);
                             }
-                            continue;
+                            self.expr(cx, &arg.value);
                         }
+                    } else {
+                        self.expr(cx, e);
                     }
-                    self.expr(cx, e);
                 }
                 S::When(e) | S::Assert { cond: e, .. } => {
                     self.expr(cx, e);
@@ -1029,6 +1031,11 @@ mod tests {
                 vec![6, 7]
             ]
         );
+    }
+    #[test]
+    fn both_spawn_forms_ignore_local_shadowing() {
+        let src="actor W pool 2:\n    var n: 0..1 = 0\naction Add:\n    let W = 0\n    spawn W\n    spawn W(n: W)";
+        assert_eq!(groups(src, "W"), vec![vec![1, 5, 6], vec![4, 6]]);
     }
     #[test]
     fn literal_settings_are_not_references() {
