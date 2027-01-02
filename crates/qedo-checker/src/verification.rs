@@ -95,3 +95,47 @@ mod tests {
         );
     }
 }
+
+/// Owned by one verification run. Nested maps reuse the same workers.
+pub struct Workers(rayon_core::ThreadPool);
+
+impl Workers {
+    pub fn new(jobs: std::num::NonZeroUsize) -> Result<Self, String> {
+        rayon_core::ThreadPoolBuilder::new()
+            .num_threads(jobs.get())
+            .build()
+            .map(Self)
+            .map_err(|e| e.to_string())
+    }
+
+    /// Each task has a unique output slot, independent of completion order.
+    pub fn map<T: Sync, R: Send>(&self, items: &[T], run: impl Fn(&T) -> R + Sync) -> Vec<R> {
+        let mut slots: Vec<_> = items.iter().map(|_| None).collect();
+        let run = &run;
+        self.0.scope(|scope| {
+            for (item, slot) in items.iter().zip(&mut slots) {
+                scope.spawn(move |_| *slot = Some(run(item)));
+            }
+        });
+        slots.into_iter().map(Option::unwrap).collect()
+    }
+}
+
+#[test]
+fn ordered_workers() {
+    use std::sync::Barrier;
+    let pool = Workers::new(2.try_into().unwrap()).unwrap();
+    let barrier = Barrier::new(2);
+    let ids = pool.map(&[1, 2], |i| {
+        barrier.wait();
+        (*i, std::thread::current().id())
+    });
+    assert_eq!((ids[0].0, ids[1].0), (1, 2));
+    assert_ne!(ids[0].1, ids[1].1);
+    let solo = Workers::new(1.try_into().unwrap()).unwrap();
+    let nested = solo.map(&[1, 2], |_| {
+        solo.map(&[0, 1], |_| std::thread::current().id())
+    });
+    assert_eq!(nested, vec![vec![nested[0][0]; 2]; 2]);
+    assert!(solo.map::<u8, _>(&[], |_| ()).is_empty());
+}
