@@ -951,6 +951,8 @@ fn object_json_is_one_report_even_for_incomplete_checks() {
     };
     dir.write("flows/take.json", &right());
     let incomplete = report(2, false);
+    assert!(run(command().args(["--jobs", "1"]), 2).contains("usage:"));
+    assert!(run(command().args(["--json", "--jobs", "0"]), 2).contains("expected --jobs"));
     assert!(run(&mut command(), 2).contains("INCOMPLETE object coverage"));
     assert_eq!(incomplete["status"], "inconclusive");
     assert_eq!(incomplete["unbound"][0]["effect"], "unknown");
@@ -1184,6 +1186,7 @@ cat >/dev/null
         .env("PATH", path(&[dir.path("bin")]))
         .args([
             "prove", "acc.qed", "--object", "--json", "--flow", "flows", "--solver", "cvc5",
+            "--jobs", "2",
         ]);
     let data: serde_json::Value = serde_json::from_str(&run(&mut cmd, 2)).unwrap();
     for (i, name) in ["second", "take"].iter().enumerate() {
