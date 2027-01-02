@@ -58,6 +58,7 @@ pub(super) fn run(rest: &[String]) -> ExitCode {
             "--init",
             "--strict",
             "--object",
+            "--concurrent",
             "--json",
         ],
         &[
@@ -79,7 +80,7 @@ pub(super) fn run(rest: &[String]) -> ExitCode {
             return usage();
         }
         args.values.push(("--action".into(), "@all".into()));
-    } else if args.flag("--json") {
+    } else if args.flag("--json") || args.flag("--concurrent") {
         return usage();
     }
     if args.flag("--strict") && args.value("--action") != Some("@all") {

@@ -1005,3 +1005,80 @@ fn object_needs_a_compiler_output_source() {
         .args(["prove", "acc.qed", "--impl", "Acc", "--object"]);
     assert!(run(&mut c, 2).contains("usage:"));
 }
+
+#[test]
+fn concurrent_object_reports_bounded_schedules() {
+    let dir = Dir::new("concurrent");
+    let command = || {
+        let mut c = Command::new(env!("CARGO_BIN_EXE_qedo"));
+        c.current_dir(&dir.0)
+            .args([
+                "prove",
+                "acc.qed",
+                "--object",
+                "--concurrent",
+                "--flow",
+                "flows",
+            ])
+            .env("PATH", path(&[]));
+        c
+    };
+    let report = |code| {
+        serde_json::from_str::<serde_json::Value>(&run(command().arg("--json"), code)).unwrap()
+    };
+    assert!(run(&mut dir.prove(&["--flow", "right.json", "--concurrent"]), 2).contains("usage:"));
+    dir.write("flows/@init.json", INIT);
+    dir.write(
+        "flows/unbound-Other.json",
+        &INIT
+            .replace("Init", "Other")
+            .replace(r#"field":"n"#, r#"field":"other"#),
+    );
+    dir.write("flows/take.json", &right());
+    assert!(report(2)["pairs"][0]["diagnostic"]
+        .as_str()
+        .unwrap()
+        .contains("depends on assumption"));
+    let model = MODEL.replace("    when n >= 10\n    n -= 10", "    n = 100 - n");
+    dir.write("acc.qed", &model);
+    let flip = r#"{"qedo_flow":1,"entry":"Take","functions":{"Take":{
+"name":"Take","file":"acc.go","line":5,"result":"bool","params":[{"name":"a","type":"ref"}],
+"blocks":[[{"op":"get","of":"a","field":"n","type":"i32","to":"x","line":6},
+{"op":"sub","args":[{"int":100},"x"],"to":"y","type":"i32"},
+{"op":"put","of":"a","field":"n","type":"i32","value":"y","line":7},
+{"op":"return","value":true}]]}}}"#;
+    dir.write("flows/take.json", flip);
+    let bad = report(1);
+    assert_eq!(bad["coverage_gap"], false);
+    let pair = &bad["pairs"][0];
+    assert_eq!(pair["analysis"]["schedules"], 20);
+    assert_eq!(pair["analysis"]["atomicity"], "unverified");
+    assert_eq!(pair["analysis"]["interference"][0][0], "n");
+    assert!(pair["counterexample"]["schedule"]
+        .as_str()
+        .unwrap()
+        .contains("1@acc.go:6"));
+    assert!(run(&mut command(), 1).contains("  schedule "));
+    let locked = flip
+        .replace("[[{", r#"[[{"op":"lock","of":"a"},{"#)
+        .replace(
+            r#"{"op":"return"#,
+            r#"{"op":"unlock","of":"a"},{"op":"return"#,
+        );
+    dir.write("flows/take.json", &locked);
+    dir.write(
+        "acc.qed",
+        &model.replace(
+            "check:",
+            "@bind(\"Other\")\naction second:\n    n = 100 - n\ncheck:",
+        ),
+    );
+    dir.write("flows/second.json", &locked.replace("Take", "Other"));
+    let ok = report(0);
+    assert_eq!(ok["pairs"].as_array().unwrap().len(), 3);
+    let cross = &ok["pairs"][1];
+    assert_eq!(cross["status"], "proved");
+    assert_ne!(cross["analysis"]["calls"][0], cross["analysis"]["calls"][1]);
+    assert!(cross["analysis"]["atomicity"]["candidates"].is_array());
+    assert!(run(command().arg("--strict"), 0).contains("two overlapping bound calls"));
+}

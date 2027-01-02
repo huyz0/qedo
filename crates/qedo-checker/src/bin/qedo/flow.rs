@@ -192,7 +192,7 @@ fn translator(ext: &str, source: &Path) -> Result<Option<Command>, String> {
     }
 }
 
-fn plan(args: &Args, project: &Project, ty: &str, key: &str) -> Result<Plan, String> {
+fn program(args: &Args, project: &Project, ty: &str, key: &str) -> Result<Program, String> {
     let json = match args.value("--flow") {
         Some(path) => {
             let mut file = PathBuf::from(path);
@@ -224,6 +224,19 @@ fn plan(args: &Args, project: &Project, ty: &str, key: &str) -> Result<Plan, Str
             return Err(format!("expected flow entry for {method}"));
         }
     }
+    if args.flag("--strict")
+        && key != "@init"
+        && !matches!(
+            program.functions[&program.entry].result.as_str(),
+            "bool" | "error" | "int"
+        )
+    {
+        return Err("strict mode requires a checked result".into());
+    }
+    Ok(program)
+}
+
+fn fields(project: &Project) -> BTreeMap<String, String> {
     let mut fields = project.aliases().clone();
     if fields.is_empty() {
         let names = project
@@ -236,16 +249,22 @@ fn plan(args: &Args, project: &Project, ty: &str, key: &str) -> Result<Plan, Str
             .map(|n| (n.to_owned(), n.to_owned()))
             .collect::<BTreeMap<_, _>>();
     }
-    if args.flag("--strict")
-        && key != "@init"
-        && !matches!(
-            program.functions[&program.entry].result.as_str(),
-            "bool" | "error" | "int"
-        )
-    {
-        return Err("strict mode requires a checked result".into());
+    fields
+}
+
+fn plan(
+    args: &Args,
+    project: &Project,
+    ty: &str,
+    key: &str,
+    calls: &mut Vec<(String, Program)>,
+) -> Result<Plan, String> {
+    let code = program(args, project, ty, key)?;
+    let plan = qedo_flow::plan(&project.model, key, &fields(project), &code)?;
+    if args.flag("--concurrent") {
+        calls.push((key.into(), code));
     }
-    qedo_flow::plan(&project.model, key, &fields, &program)
+    Ok(plan)
 }
 
 /// The type to prove: the one given, or the one the model is bound to.
@@ -307,7 +326,15 @@ pub(super) fn run(args: &Args) -> ExitCode {
         return usage();
     };
     let key = if args.flag("--init") { "@init" } else { key };
-    verify(args, &project, ty, key, solver, ms, &mut Value::Null)
+    verify(
+        args,
+        plan(args, &project, ty, key, &mut vec![]),
+        ty,
+        key,
+        solver,
+        ms,
+        &mut Value::Null,
+    )
 }
 
 macro_rules! line {
@@ -318,7 +345,7 @@ macro_rules! line {
 
 fn verify(
     args: &Args,
-    project: &Project,
+    prepared: Result<Plan, String>,
     ty: &str,
     key: &str,
     solver: &str,
@@ -334,7 +361,7 @@ fn verify(
         }}
     }
     let err = ExitCode::from(2);
-    let plan = match plan(args, project, ty, key) {
+    let plan = match prepared {
         Ok(plan) => plan,
         Err(e) => {
             diagnostic!("UNSUPPORTED {ty} {key}: {e}");
@@ -406,6 +433,11 @@ fn verify(
                         if let Some((_, reason)) =
                             query.failures.iter().find(|(name, _)| name == flag)
                         {
+                            if label == "linearizability" {
+                                report["counterexample"]["schedule"] = json!(reason);
+                                line!(args, "  schedule {reason}");
+                                break;
+                            }
                             report["violations"]
                                 .as_array_mut()
                                 .unwrap()
@@ -431,6 +463,9 @@ fn verify(
         return err;
     }
     line!(args, "PROVED {ty} {key} ({} checks)", plan.queries.len());
+    if args.flag("--concurrent") {
+        return ExitCode::SUCCESS;
+    }
     match &plan.atomic {
         Some(why) => {
             line!(args, "  calls of this method cannot interleave: {why}");
@@ -503,6 +538,7 @@ fn group(args: &Args, path: &str, solver: &str, ms: u32, report: &mut Value) -> 
     let mut methods = vec![];
     let mut coverage = vec![];
     let mut bound = std::collections::BTreeSet::new();
+    let mut calls = vec![];
     let mut proved = 0;
     let mut failed = 0;
     let mut incomplete = 0;
@@ -515,7 +551,15 @@ fn group(args: &Args, path: &str, solver: &str, ms: u32, report: &mut Value) -> 
             .expect("direct project includes its action");
         bound.insert(method);
         let mut row = Value::Null;
-        let status = verify(args, project, ty, key, solver, ms, &mut row);
+        let status = verify(
+            args,
+            plan(args, project, ty, key, &mut calls),
+            ty,
+            key,
+            solver,
+            ms,
+            &mut row,
+        );
         row["method"] = json!(method);
         row["status"] = json!(outcome(status));
         methods.push(row);
@@ -544,7 +588,15 @@ fn group(args: &Args, path: &str, solver: &str, ms: u32, report: &mut Value) -> 
     report["ignored"] = json!(ignored);
     if with_init {
         let mut init = Value::Null;
-        let status = verify(args, project, ty, "@init", solver, ms, &mut init);
+        let status = verify(
+            args,
+            plan(args, project, ty, "@init", &mut vec![]),
+            ty,
+            "@init",
+            solver,
+            ms,
+            &mut init,
+        );
         init["status"] = json!(outcome(status));
         report["initialization"] = init;
         if status == ExitCode::FAILURE {
@@ -602,9 +654,36 @@ fn group(args: &Args, path: &str, solver: &str, ms: u32, report: &mut Value) -> 
         }
     }
     report["unbound"] = json!(coverage);
+    if args.flag("--concurrent") {
+        let scope = "two overlapping bound calls, sequential consistency, receiver file only";
+        report["scope"] = json!(scope);
+        line!(args, "  scope: {scope}");
+        let mut pairs = vec![];
+        let fields = fields(project);
+        for (i, left) in calls.iter().enumerate() {
+            for right in &calls[i..] {
+                let mut row = Value::Null;
+                let mut evidence = json!({});
+                let prepared = pair(&project.model, &fields, left, right, &mut evidence);
+                let key = format!("{} + {}", left.0, right.0);
+                let status = verify(args, prepared, ty, &key, solver, ms, &mut row);
+                row["status"] = json!(outcome(status));
+                row["analysis"] = evidence;
+                pairs.push(row);
+                if status == ExitCode::FAILURE {
+                    result = status;
+                }
+                if status == err {
+                    gap = true;
+                }
+            }
+        }
+        report["pairs"] = json!(pairs);
+    } else if with_init {
+        line!(args, "  scope: sequential calls, receiver file only");
+    }
     report["coverage_gap"] = json!(gap);
     if with_init {
-        line!(args, "  scope: sequential calls, receiver file only");
         if gap && result == ExitCode::SUCCESS {
             if !args.flag("--json") {
                 eprintln!("INCOMPLETE object coverage");
@@ -647,4 +726,26 @@ fn unbound_writes(
     }
     qedo_flow::mapped_writes(&project.model, project.aliases(), &program)
         .map(|s| s.into_iter().collect())
+}
+
+fn pair(
+    model: &str,
+    fields: &BTreeMap<String, String>,
+    left: &(String, Program),
+    right: &(String, Program),
+    evidence: &mut Value,
+) -> Result<Plan, String> {
+    use qedo_flow::concurrency::{accesses, Atomicity};
+    let a = accesses(model, fields, &left.1)?;
+    let b = accesses(model, fields, &right.1)?;
+    *evidence = json!({"calls":[left.0,right.0],"reads":[a.reads,b.reads],"writes":[a.writes,b.writes],
+    "common_locks":a.protection(&b),"interference":[a.interference_from(&b),b.interference_from(&a)],
+    "atomicity":match a.atomic_with(&b){
+        Atomicity::Independent=>json!("independent"),
+        Atomicity::Unverified=>json!("unverified"),
+        Atomicity::Serialized(lock)=>json!({"lock":lock,"candidates":[a.first_accesses,b.first_accesses]})
+    }});
+    let checked = qedo_flow::linear::pair(model, fields, (&left.0, &left.1), (&right.0, &right.1))?;
+    evidence["schedules"] = json!(checked.count);
+    Ok(checked.plan)
 }
