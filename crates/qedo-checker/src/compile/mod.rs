@@ -7,6 +7,8 @@
 
 mod asks;
 mod expr;
+mod hover;
+pub use hover::inferred_type;
 mod props;
 pub mod references;
 mod stmt;
@@ -570,6 +572,7 @@ pub(crate) struct ActorScope {
 }
 
 pub(crate) struct Compiler<'a> {
+    hover: Option<hover::Query>,
     pub src: &'a str,
     pub ast: &'a ast::Model,
     pub lines: LineIndex,
@@ -602,6 +605,7 @@ pub(crate) struct Compiler<'a> {
 impl<'a> Compiler<'a> {
     fn new(src: &'a str, ast: &'a ast::Model, overrides: HashMap<String, Swept<'a>>) -> Self {
         Compiler {
+            hover: None,
             src,
             ast,
             lines: LineIndex::new(src),
@@ -1957,6 +1961,7 @@ impl<'a> Compiler<'a> {
             cx.know(&[l], ty);
         }
         let body = self.expr(&mut cx, &d.body);
+        self.hover_expression(std::slice::from_ref(&d.name), &cx, &body);
         self.m.defs[id as usize] = Def {
             name: d.name.name.clone(),
             params: d.params.len(),

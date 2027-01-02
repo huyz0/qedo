@@ -541,7 +541,7 @@ PATH, and a few lines of setup.
 | --- | --- |
 | while you type | mistakes in the model, with the place |
 | **Rename symbol** | edits to one resolved identifier and its uses in this buffer. Qedo checks that the edits preserve bindings. Built-in function names, implicit names (`id`, `bool`, `int` and the process label `start`), quoted property names and references in other files are outside this operation. |
-| **Hover** on a resolved name | the declaration line with its written type and any consecutive `#` comments immediately above it |
+| **Hover** on a resolved name | the declaration line with its written type plus an inferred type when available (using default constants), and any consecutive `#` comments immediately above it |
 | **Format document** | the same four-space formatting as `qedo fmt` for the current buffer. Syntax errors leave the text alone. |
 | after `@` | the list of annotations |
 | **Go to definition** on an action or its annotation | the method in your code |

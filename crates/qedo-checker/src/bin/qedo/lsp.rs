@@ -67,7 +67,7 @@ fn serve() -> Result<(), Box<dyn std::error::Error>> {
                     }
                     ("textDocument/rename", Some(src)) => rename(src, uri, &req.params, false),
                     ("textDocument/hover", Some(src)) => {
-                        Ok(hover(src, &req.params["position"]).unwrap_or(Value::Null))
+                        Ok(hover(src, uri, &req.params["position"]).unwrap_or(Value::Null))
                     }
                     ("textDocument/formatting", Some(src)) => Ok(formatting(src)),
                     ("textDocument/documentSymbol", Some(src)) => Ok(symbols(src)),
@@ -226,13 +226,25 @@ fn rename(src: &str, uri: &str, params: &Value, prepare: bool) -> Result<Value, 
 
 // Show the written declaration. The reference index's internal receiver type
 // can describe just the element of a collection, not its full declared type.
-fn hover(src: &str, pos: &Value) -> Option<Value> {
+fn hover(src: &str, uri: &str, pos: &Value) -> Option<Value> {
     let symbols = resolve(src)?;
     let (symbol, span) = symbol_at(&symbols, src, pos)?;
     let start = src[..symbol.declaration.start as usize]
         .rfind('\n')
         .map_or(0, |i| i + 1);
     let mut value = src[start..].lines().next()?.trim().to_owned();
+    if matches!(symbol.kind, "def" | "const" | "local") {
+        let path = local(uri);
+        let load = path.as_ref().and_then(|p| p.to_str()).map(super::loader);
+        let parsed = qedo_core::refine::parse(src, load.as_ref().map(|f| f as _));
+        if !parsed.has_errors() {
+            if let Some(ty) =
+                qedo_checker::compile::inferred_type(src, &parsed.model, symbol.declaration)
+            {
+                value.push_str(&format!("\nInferred type: {ty}"));
+            }
+        }
+    }
     let mut docs = src[..start]
         .lines()
         .rev()

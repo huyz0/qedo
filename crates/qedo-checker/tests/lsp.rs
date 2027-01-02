@@ -518,3 +518,60 @@ fn check_view_names_with_the_compiler() {
         "This rename would introduce a compiler error."
     );
 }
+
+#[test]
+fn hover_infers_constants_definitions_and_scoped_locals() {
+    let uri = "untitled:inference";
+    let src="const limit = 3\n# Ready now?\ndef ready = n < limit\nvar n: 0..3 = 0\naction Go:\n    when ready\n    let nextVal = n + 1\n    let (a, b) = (1, true)\n    pick k from 1..3\n    assert b and k > 0\n    n = nextVal\n";
+    let ask = |id, l, c| request(uri, id, "hover", l, c);
+    let replies = session(
+        json!({}),
+        vec![
+            open(uri, src),
+            ask(1, 2, 17),
+            ask(2, 5, 10),
+            ask(3, 10, 9),
+            ask(4, 9, 11),
+            ask(5, 7, 9),
+            ask(6, 9, 17),
+        ],
+    );
+    let hover = |i: usize| replies[i]["result"]["contents"]["value"].as_str().unwrap();
+    assert_eq!(hover(1), "const limit = 3\nInferred type: int");
+    assert_eq!(
+        hover(2),
+        "def ready = n < limit\nInferred type: bool\n\nReady now?"
+    );
+    assert_eq!(hover(3), "let nextVal = n + 1\nInferred type: int");
+    assert!(hover(4).ends_with("Inferred type: bool"));
+    assert!(hover(5).ends_with("Inferred type: int"));
+    assert!(hover(6).contains("Inferred type:"), "{}", hover(6));
+}
+
+#[test]
+fn hover_recognizes_loop_items_and_skips_invalid_models() {
+    let uri = "untitled:loop";
+    let src = "const flag = true\naction Go:\n    for i in 1..3:\n        assert i > 0\n";
+    let replies = session(
+        json!({}),
+        vec![
+            open(uri, src),
+            request(uri, 1, "hover", 3, 15),
+            request(uri, 2, "hover", 0, 7),
+        ],
+    );
+    assert!(replies[1]["result"]["contents"]["value"]
+        .as_str()
+        .unwrap()
+        .contains("Inferred type:"));
+    assert_eq!(
+        replies[2]["result"]["contents"]["value"],
+        "const flag = true\nInferred type: bool"
+    );
+    let invalid = "def broken = missing > 1\n";
+    let replies = session(
+        json!({}),
+        vec![open(uri, invalid), request(uri, 1, "hover", 0, 5)],
+    );
+    assert_eq!(replies[1]["result"]["contents"]["value"], invalid.trim());
+}
