@@ -45,7 +45,7 @@ export async function testActions(page: Page) {
 
   url.hash = new URLSearchParams({
     source:
-      'var x: 0..2 = 0\nvar y: 0..2 = 1\nactor A:\n    var saved: 0..4 = 0\n    process:\n        saved = x + y\n        then wait\n        x = 1\n        y = 0\n        then refresh\n        saved = x + y\n        then finish\n        x = 2\nexpect "small": always x < 2',
+      'var x: 0..2 = 0\nvar y: 0..2 = 1\nactor A:\n    var saved: 0..4 = 0\n    process:\n        let firstRead = x\n        let combined = firstRead + y\n        saved = combined\n        then wait\n        x = 1\n        y = 0\n        then refresh\n        saved = x + y\n        then finish\n        x = 2\nexpect "small": always x < 2',
   }).toString();
   await page.goto(url.href);
   await page
@@ -58,6 +58,7 @@ export async function testActions(page: Page) {
     .waitFor();
   const stale = page.getByText("Changed since read · x, y");
   await page.click("#next");
+  assert.equal(await stale.count(), 0);
   await page.click("#next");
   await stale.waitFor();
   await page.click("#next");
