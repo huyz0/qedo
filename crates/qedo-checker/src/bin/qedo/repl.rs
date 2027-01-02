@@ -15,20 +15,59 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-const HELP:&str="Enter a Qedo expression or use :state, :steps, :step NAME, :step N, :back, :reset [N], :help, :quit.";
+const HELP:&str="Enter a Qedo expression or use :models, :model N, :state, :steps, :step NAME, :step N, :back, :reset [N], :help, :quit.";
+
+struct Case {
+    label: String,
+    source: Arc<str>,
+    load: LoadFn,
+    index: usize,
+    model: Model,
+}
 
 pub(super) fn run(rest: &[String]) -> ExitCode {
-    let [path] = rest else {
-        return usage();
-    };
-    if path.starts_with('-') {
+    if rest.is_empty() || rest.iter().any(|path| path.starts_with('-')) {
         return usage();
     }
-    let source = match read(path) {
-        Ok(s) => s,
-        Err(e) => return e,
-    };
-    match session(&source, path) {
+    let mut cases = Vec::new();
+    for path in rest {
+        let source = match read(path) {
+            Ok(s) => Arc::<str>::from(s),
+            Err(e) => return e,
+        };
+        let disk = loader(path);
+        let files = Mutex::new(HashMap::new());
+        let load: LoadFn = Arc::new(move |file| {
+            files
+                .lock()
+                .unwrap()
+                .entry(file.to_string())
+                .or_insert_with(|| disk(file))
+                .clone()
+        });
+        let models = match expressions::compile(&source, Some(&load)) {
+            Ok(models) => models,
+            Err(errors) => {
+                eprintln!(
+                    "{path}: {}",
+                    qedo_checker::debug::mistakes(&source, &errors)
+                );
+                return ExitCode::from(2);
+            }
+        };
+        for (index, model) in models.into_iter().enumerate() {
+            let constants = expressions::constants(&model);
+            let label = format!("{path} {constants}");
+            cases.push(Case {
+                label,
+                source: source.clone(),
+                load: load.clone(),
+                index,
+                model,
+            });
+        }
+    }
+    match session(&cases) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("{e}");
@@ -37,27 +76,40 @@ pub(super) fn run(rest: &[String]) -> ExitCode {
     }
 }
 
-fn session(source: &str, path: &str) -> Result<(), String> {
-    let disk = loader(path);
-    let files = Mutex::new(HashMap::new());
-    let load: LoadFn = Arc::new(move |file| {
-        files
-            .lock()
-            .unwrap()
-            .entry(file.to_string())
-            .or_insert_with(|| disk(file))
-            .clone()
-    });
-    let models = expressions::compile(source, Some(&load))
-        .map_err(|errors| qedo_checker::debug::mistakes(source, &errors))?;
-    let [m] = models.as_slice() else {
-        return Err("Choose one combination of constants for the REPL.".into());
-    };
+fn list(cases: &[Case]) {
+    for (number, case) in (1..).zip(cases) {
+        println!("{number}. {}", case.label.trim_end());
+    }
+}
+
+fn start(case: &Case) -> Result<(Vec<Vec<qedo_checker::value::Value>>, Taken), String> {
+    let m = &case.model;
     let starts = initial_states(m).map_err(|e| e.0.message)?;
     let first = starts.first().ok_or_else(|| report::why_no_start(m))?;
-    let mut history = vec![walk::start(first.clone())];
+    let initial = walk::start(first.clone());
+    Ok((starts, initial))
+}
+
+fn session(cases: &[Case]) -> Result<(), String> {
+    if cases.len() > 1 {
+        list(cases);
+    }
+    let mut available = cases.iter().filter_map(|case| match start(case) {
+        Ok(run) => Some((case, run)),
+        Err(e) => {
+            eprintln!("{}: {e}", case.label.trim_end());
+            None
+        }
+    });
+    let Some((mut active, (mut starts, first))) = available.next() else {
+        return Err("No model can start.".into());
+    };
+    let mut history = vec![first];
     println!("{} initial state(s). {HELP}", starts.len());
-    show(m, &history);
+    if cases.len() > 1 {
+        println!("Model {}", active.label.trim_end());
+    }
+    show(&active.model, &history);
     let stdin = io::stdin();
     let mut line = String::new();
     loop {
@@ -72,6 +124,7 @@ fn session(source: &str, path: &str) -> Result<(), String> {
         let (cmd, arg) = text
             .split_once(char::is_whitespace)
             .map_or((text, ""), |(c, a)| (c, a.trim()));
+        let m = &active.model;
         let current = history.last().unwrap();
         match (cmd, arg) {
             ("", "") => continue,
@@ -79,6 +132,38 @@ fn session(source: &str, path: &str) -> Result<(), String> {
             (":help", "") => {
                 println!("{HELP}");
                 continue;
+            }
+            (":models", "") => {
+                list(cases);
+                println!("Model {}", active.label.trim_end());
+                continue;
+            }
+            (":model", n) => {
+                let Some(case) = n
+                    .parse::<usize>()
+                    .ok()
+                    .and_then(|i| i.checked_sub(1))
+                    .and_then(|i| cases.get(i))
+                else {
+                    eprintln!("No such model. Use :models.");
+                    continue;
+                };
+                match start(case) {
+                    Ok((states, first)) => {
+                        active = case;
+                        starts = states;
+                        history = vec![first];
+                        println!(
+                            "Model {} ({} initial state(s))",
+                            active.label.trim_end(),
+                            starts.len()
+                        );
+                    }
+                    Err(e) => {
+                        eprintln!("{e}");
+                        continue;
+                    }
+                }
             }
             (":state", "") => {}
             (":steps", "") => {
@@ -147,14 +232,14 @@ fn session(source: &str, path: &str) -> Result<(), String> {
                 continue;
             }
             _ => {
-                match evaluate(source, &load, m, &history, text) {
+                match evaluate(active, &history, text) {
                     Ok(value) => println!("{value}"),
                     Err(e) => eprintln!("{e}"),
                 }
                 continue;
             }
         }
-        show(m, &history);
+        show(&active.model, &history);
     }
 }
 
@@ -166,18 +251,13 @@ fn show(m: &Model, history: &[Taken]) {
     }
 }
 
-fn evaluate(
-    source: &str,
-    load: &LoadFn,
-    m: &Model,
-    history: &[Taken],
-    text: &str,
-) -> Result<String, String> {
-    let (expr, models) = Expressions::add(source, Some(load), &[text.into()], None)?;
-    let [compiled] = models.as_slice() else {
-        return Err("Expected one model.".into());
+fn evaluate(active: &Case, history: &[Taken], text: &str) -> Result<String, String> {
+    let (expr, models) =
+        Expressions::add(&active.source, Some(&active.load), &[text.into()], None)?;
+    let Some(compiled) = models.get(active.index) else {
+        return Err("The selected combination is unavailable.".into());
     };
-    if !compiled.syms.names().starts_with(m.syms.names()) {
+    if !compiled.syms.names().starts_with(active.model.syms.names()) {
         return Err("Cannot evaluate this expression in this state.".into());
     }
     let (current, before) = history.split_last().unwrap();

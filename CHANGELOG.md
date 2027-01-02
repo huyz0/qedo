@@ -93,6 +93,8 @@ The CLI and Studio try an all-size induction proof for `conserved` rules before 
 Rename a resolved identifier within the current document. The server checks for changes in scope before returning edits.
 Studio replay links assignments and queue updates to the step and line that wrote them, even when the value stayed the same.
 
+Switch between files and sweep combinations with `:models` and `:model N` in `qedo repl`.
+
 Use `qedo repl model.qed` to evaluate expressions, choose a step by name or number and go back to try another path.
 
 Save the explored state graph with `qedo graph --dot` or `qedo graph --json`, including graphs larger than the Studio preview.
