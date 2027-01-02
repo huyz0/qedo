@@ -1552,6 +1552,87 @@ expect "restart": possible A.kept and not A.saved"#,
     }
 
     #[test]
+    fn replay_captures_local_reads_at_binding_time() {
+        let src = r#"var x: 0..2 = 0
+var y: 0..2 = 1
+actor A:
+    var saved: 0..4 = 0
+    process:
+        let before = x
+        x = 1
+        let sum = before + y
+        saved = sum
+        then wait
+        y = 0
+        then refresh
+        let current = x + y
+        saved = current
+        then finish
+        x = 2
+expect "small": always x < 2"#;
+        let steps = replay(src);
+        assert_eq!(steps[1]["stale"], serde_json::json!({"A.saved":["x"]}));
+        assert_eq!(steps[2]["stale"], serde_json::json!({"A.saved":["x","y"]}));
+        assert_eq!(steps[3]["stale"], serde_json::json!({}));
+        assert_eq!(steps[4]["stale"], serde_json::json!({"A.saved":["x"]}));
+    }
+
+    #[test]
+    fn replay_narrows_aliases_and_keeps_the_local_key() {
+        let src = r#"var m: map 1..2 to bool = map i in 1..2: false
+var k: 1..2 = 1
+actor A:
+    var saved: bool = false
+    process:
+        let copy = m
+        let key = k
+        let selected = copy[key]
+        saved = selected
+        then other
+        m[2] = true
+        then move
+        k = 2
+        then change
+        m[1] = true
+expect "stop": always not m[1]"#;
+        let steps = replay(src);
+        assert_eq!(steps[2]["stale"], serde_json::json!({}));
+        assert_eq!(steps[3]["stale"], serde_json::json!({"A.saved":["k"]}));
+        assert_eq!(steps[4]["stale"], serde_json::json!({"A.saved":["k","m"]}));
+    }
+
+    #[test]
+    fn replay_keeps_tuple_components_and_short_circuiting_separate() {
+        let src = r#"var x: bool = false
+var y: bool = false
+actor A:
+    var saved: bool = false
+    process:
+        let (left, right) = (x, y)
+        saved = left and right
+        then other
+        y = true
+        then change
+        x = true
+expect "stop": always not x"#;
+        let steps = replay(src);
+        assert_eq!(steps[2]["stale"], serde_json::json!({}));
+        assert_eq!(steps[3]["stale"], serde_json::json!({"A.saved":["x"]}));
+        let tuple = src
+            .replace(
+                "var x: bool = false\nvar y: bool = false",
+                "var pair: (bool, bool) = (false, false)",
+            )
+            .replace("= (x, y)", "= pair")
+            .replace("y = true", "pair = (false, true)")
+            .replace("x = true", "pair = (true, true)")
+            .replace("not x", "not pair[0]");
+        let steps = replay(&tuple);
+        assert_eq!(steps[2]["stale"], serde_json::json!({}));
+        assert_eq!(steps[3]["stale"], serde_json::json!({"A.saved":["pair"]}));
+    }
+
+    #[test]
     fn escapes_every_control_character() {
         let mut w = W::default();
         w.str("a\"b\\c\nd\te\rf\u{1}g\u{1f}h é");
