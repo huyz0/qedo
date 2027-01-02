@@ -951,6 +951,8 @@ fn object_json_is_one_report_even_for_incomplete_checks() {
     };
     dir.write("flows/take.json", &right());
     let incomplete = report(2, false);
+    assert!(run(command().args(["--jobs", "1"]), 2).contains("usage:"));
+    assert!(run(command().args(["--json", "--jobs", "0"]), 2).contains("expected --jobs"));
     assert!(run(&mut command(), 2).contains("INCOMPLETE object coverage"));
     assert_eq!(incomplete["status"], "inconclusive");
     assert_eq!(incomplete["unbound"][0]["effect"], "unknown");
@@ -1166,24 +1168,24 @@ fn independent_methods_share_the_solver_budget() {
 while read -r line; do
   if test "$line" = "(check-sat)"; then break; fi
 done
-if mkdir first 2>/dev/null; then
-  for i in $(seq 1 300); do
-    if test -f second; then break; fi
-    sleep 0.05
-  done
-  test -f second || exit 1
-else
-  touch second
-fi
+touch "$READY/solver-$$"
+for i in $(seq 1 200); do
+  set -- "$READY"/solver-*
+  if test "$#" -ge 2; then break; fi
+  sleep 0.05
+done
+test "$#" -ge 2 || exit 3
 echo unknown
 cat >/dev/null
 "#,
     );
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_qedo"));
     cmd.current_dir(&dir.0)
+        .env("READY", &dir.0)
         .env("PATH", path(&[dir.path("bin")]))
         .args([
             "prove", "acc.qed", "--object", "--json", "--flow", "flows", "--solver", "cvc5",
+            "--jobs", "2",
         ]);
     let data: serde_json::Value = serde_json::from_str(&run(&mut cmd, 2)).unwrap();
     for (i, name) in ["second", "take"].iter().enumerate() {

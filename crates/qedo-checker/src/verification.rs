@@ -174,3 +174,61 @@ pub fn discover(
         host,
     })
 }
+
+use std::num::NonZeroUsize;
+
+fn capacity(cpus: usize, meminfo: &str, limit: &str, current: &str) -> NonZeroUsize {
+    let host = meminfo.lines().find_map(|line| {
+        line.strip_prefix("MemAvailable:")?
+            .split_whitespace()
+            .next()?
+            .parse::<u64>()
+            .ok()
+    });
+    let remaining = limit
+        .trim()
+        .parse::<u64>()
+        .ok()
+        .zip(current.trim().parse::<u64>().ok())
+        .map(|(max, used)| max.saturating_sub(used) / 1024);
+    let slots = host
+        .into_iter()
+        .chain(remaining)
+        .min()
+        .map_or(2, |kb| (kb / 1_048_576).min(8) as usize);
+    NonZeroUsize::new(cpus.min(slots)).unwrap_or(NonZeroUsize::MIN)
+}
+
+/// Estimate one GiB per active job. This is a concurrency limit, not a
+/// hard memory quota on a solver or translator.
+pub fn jobs(requested: Option<&str>) -> Result<NonZeroUsize, String> {
+    if let Some(n) = requested {
+        return n
+            .parse::<NonZeroUsize>()
+            .ok()
+            .filter(|v| v.get() <= 64)
+            .ok_or_else(|| "expected --jobs 1..64".into());
+    }
+    let read = |file| std::fs::read_to_string(file).unwrap_or_default();
+    Ok(capacity(
+        std::thread::available_parallelism().map_or(1, NonZeroUsize::get),
+        &read("/proc/meminfo"),
+        &read("/sys/fs/cgroup/memory.max"),
+        &read("/sys/fs/cgroup/memory.current"),
+    ))
+}
+
+#[test]
+fn resource_limits() {
+    let host = "Other: 45\nMemAvailable: 3145728 kB";
+    assert_eq!(capacity(12, host, "max", "").get(), 3);
+    assert_eq!(capacity(8, host, "3221225472", "1073741824").get(), 2);
+    assert_eq!(capacity(8, host, "100", "102").get(), 1);
+    assert_eq!(capacity(1, host, "", "").get(), 1);
+    assert_eq!(capacity(10, "", "", "").get(), 2);
+    assert_eq!(capacity(16, "MemAvailable: 31000000 kB", "", "").get(), 8);
+    for input in ["0", "65", "abc"] {
+        assert!(jobs(Some(input)).is_err());
+    }
+    assert_eq!(jobs(Some("64")).unwrap().get(), 64);
+}

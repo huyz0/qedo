@@ -71,6 +71,7 @@ pub(super) fn run(rest: &[String]) -> ExitCode {
             "--solver",
             "--timeout-ms",
             "--progress-steps",
+            "--jobs",
             "--smt-out",
             "--studio",
             "--flow",
@@ -78,6 +79,9 @@ pub(super) fn run(rest: &[String]) -> ExitCode {
     ) else {
         return usage();
     };
+    if args.value("--jobs").is_some() && !args.flag("--json") {
+        return usage();
+    }
     if let Some(limit) = args.value("--progress-steps") {
         if !args.flag("--concurrent")
             || args.flag("--store-buffer")

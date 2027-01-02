@@ -25,3 +25,10 @@ After method proofs, pair and triple jobs share the same worker budget.
 A history whose method failed or was unsupported has an inconclusive row
 naming the calls. Other histories still run. Each batch publishes results
 in planner order, even if later jobs finish first.
+
+Automatic concurrency uses available CPUs and estimates one GiB per
+active job from Linux MemAvailable and the root cgroup v2 memory files
+where readable. The estimate allows one to eight workers, with a ceiling
+of two when memory is unknown. Object JSON proofs accept `--jobs N`
+(1 through 64) to override the estimate. This controls parallel tasks.
+It cannot enforce the memory use of an individual solver.

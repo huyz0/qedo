@@ -566,7 +566,9 @@ fn group(args: &Args, path: &str, solver: &str, ms: u32, report: &mut Value) -> 
         (status, row)
     };
     let workers = if args.flag("--json") {
-        match qedo_checker::verification::Workers::new(std::num::NonZeroUsize::new(2).unwrap()) {
+        match qedo_checker::verification::jobs(args.value("--jobs"))
+            .and_then(qedo_checker::verification::Workers::new)
+        {
             Ok(pool) => Some(pool),
             Err(e) => {
                 report["diagnostic"] = json!(e);
