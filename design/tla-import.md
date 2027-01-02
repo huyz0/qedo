@@ -260,4 +260,25 @@ python3 tools/check-tla-imports.py /path/to/Examples --expect 188 --qedo target/
   --compiler target/debug/examples/compile --report /tmp/tla-imports.json
 ```
 
+### Comparing verdicts
+
+The separate `tla-verdicts` CI artifact records a row for every configuration.
+[The reviewed list](../tools/tla_verdicts.py) runs 12 small models with TLC
+1.7.4 and Qedo. Ten must pass, including the live hour clock. DieHard
+must violate `NotSolved` and the bad refinement must violate `Refinement`.
+For the latter TLC gives the source range of the action in `abstract.tla`.
+The comparison checks the configured verdict and these expected failures.
+It does not compare state counts, trace order or every individual proof obligation.
+
+The other 176 configurations are excluded. The report lists translation
+effects where present. A model outside the list may still be tractable.
+A mismatch, tool error, incomplete exploration or timeout fails CI.
+Each command gets 45 seconds and Qedo has a 50,000-state limit.
+To reproduce after the corpus check, use Java and the TLC jar pinned in CI.
+
+```sh
+python3 tools/tla_verdicts.py /path/to/Examples /tmp/tla-imports.json \
+  tla2tools.jar target/debug/qedo /tmp/tla-verdicts.json
+```
+
 To go the other way, see [Export to TLA+](tla-export.md).

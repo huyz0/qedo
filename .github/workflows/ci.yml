@@ -325,6 +325,15 @@ jobs:
         with:
           name: tla-imports
           path: tla-imports.json
+      - name: Compare TLC and Qedo on reviewed imports
+        run: |
+          python3 tools/test-tla-verdicts.py
+          python3 tools/tla_verdicts.py tla-imports tla-imports.json tla2tools.jar target/release/qedo tla-verdicts.json
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: tla-verdicts
+          path: tla-verdicts.json
       - name: Compare with TLC
         run: python3 crates/qedo-checker/tests/tlc/cross_check.py tla2tools.jar target/release/qedo
       - name: Fetch the official TLA+ examples
