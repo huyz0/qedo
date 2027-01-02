@@ -655,28 +655,57 @@ fn group(args: &Args, path: &str, solver: &str, ms: u32, report: &mut Value) -> 
     }
     report["unbound"] = json!(coverage);
     if args.flag("--concurrent") {
-        let scope = "two overlapping bound calls, sequential consistency, receiver file only";
+        let scope = if args.flag("--triples") {
+            "two and three overlapping bound calls, sequential consistency, receiver file only"
+        } else {
+            "two overlapping bound calls, sequential consistency, receiver file only"
+        };
         report["scope"] = json!(scope);
         line!(args, "  scope: {scope}");
         let mut pairs = vec![];
         let fields = fields(project);
+        let mut triples = vec![];
+        let mut check = |key: &str, prepared, evidence: Value| {
+            let mut row = Value::Null;
+            let status = verify(args, prepared, ty, key, solver, ms, &mut row);
+            row["status"] = json!(outcome(status));
+            row["analysis"] = evidence;
+            if status == ExitCode::FAILURE {
+                result = status;
+            }
+            if status == err {
+                gap = true;
+            }
+            row
+        };
         for (i, left) in calls.iter().enumerate() {
-            for right in &calls[i..] {
-                let mut row = Value::Null;
+            let rest = &calls[i..];
+            for (j, right) in rest.iter().enumerate() {
                 let mut evidence = json!({});
                 let prepared = pair(&project.model, &fields, left, right, &mut evidence);
                 let key = format!("{} + {}", left.0, right.0);
-                let status = verify(args, prepared, ty, &key, solver, ms, &mut row);
-                row["status"] = json!(outcome(status));
-                row["analysis"] = evidence;
-                pairs.push(row);
-                if status == ExitCode::FAILURE {
-                    result = status;
-                }
-                if status == err {
-                    gap = true;
+                pairs.push(check(&key, prepared, evidence));
+                if args.flag("--triples") {
+                    for third in &rest[j..] {
+                        let group = [left, right, third];
+                        let names = group.map(|c| c.0.as_str());
+                        let mut evidence = json!({"calls":names});
+                        let prepared = qedo_flow::linear::triple(
+                            &project.model,
+                            &fields,
+                            group.map(|c| (c.0.as_str(), &c.1)),
+                        )
+                        .map(|checked| {
+                            evidence["schedules"] = json!(checked.count);
+                            checked.plan
+                        });
+                        triples.push(check(&names.join(" + "), prepared, evidence));
+                    }
                 }
             }
+        }
+        if args.flag("--triples") {
+            report["triples"] = json!(triples);
         }
         report["pairs"] = json!(pairs);
     } else if with_init {

@@ -10,7 +10,7 @@ usage: qedo check [--json] [--workers N] [--time-limit T] [--progress]
        qedo resolve <source> [--model NAME] --impl <type> --action <Actor.action>
        qedo prove <source|model.qed> [--compiler] [--model NAME|--attach file.attach.yaml] --impl <type> --action <Actor.action> [--solver z3|cvc5] [--timeout-ms N] [--smt-out <dir>] [--studio <file>]
        qedo prove <source|model.qed> --lower|--flow <file> [--model NAME|--attach file.attach.yaml] [--impl <type>] --action <Actor.action> [--solver z3|cvc5] [--timeout-ms N] [--smt-out <dir>]
-       qedo prove <model.qed> --lower|--flow <dir> --object [--concurrent] [--strict] [--json] [--solver z3|cvc5] [--timeout-ms N]
+       qedo prove <model.qed> --lower|--flow <dir> --object [--concurrent [--triples]] [--strict] [--json] [--solver z3|cvc5] [--timeout-ms N]
        qedo induct <model.qed> [--timeout-ms N] [--max-size N] [--smt-out <dir>]
        qedo induct --try 'expect "name": …' ... [--timeout-ms N] [--max-size N] [--smt-out <dir>] <model.qed>
        qedo induct --suggest [--time-limit T] [--timeout-ms N] [--smt-out <dir>] <model.qed>

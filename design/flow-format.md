@@ -567,3 +567,14 @@ race-freedom guarantee. A `counterexample.schedule` lists events in order
 as `call@file:line`, indexed into `analysis.calls`. The witness includes
 the initial state and arguments. Exit 1 indicates a counterexample,
 2 an incomplete check and 0 a proof within these bounds.
+
+### Three overlapping calls
+
+Add `--triples` to `--object --concurrent` to check all unordered triples
+with repetition as well as all pairs. Each triple has three independent
+argument sets and compares final fields and caller results with all six
+serial orders. All three invocations precede every return. This excludes
+partially overlapping histories with real-time ordering constraints.
+Triple searches allow 8,192 states and use the same query size limit as
+pairs. JSON `triples` rows index events by call 0, 1 or 2. Exceeding a
+bound yields an inconclusive row.

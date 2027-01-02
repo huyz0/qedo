@@ -1,4 +1,4 @@
-//! Two overlapping entry calls, independent registers and one receiver.
+//! Overlapping entry calls, independent registers and one receiver.
 use super::*;
 use crate::{bindings, spec::Spec};
 
@@ -8,22 +8,22 @@ pub struct Event {
     pub site: Site,
 }
 #[derive(Debug)]
-pub struct Schedule {
+pub struct Schedule<const N: usize = 2> {
     pub events: Vec<Event>,
     pub post: BTreeMap<String, String>,
-    pub results: [Val; 2],
+    pub results: [Val; N],
 }
 #[derive(Debug)]
-pub struct Exploration {
-    pub schedules: Vec<Schedule>,
+pub struct Exploration<const N: usize = 2> {
+    pub schedules: Vec<Schedule<N>>,
     pub inputs: BTreeMap<String, Option<Width>>,
     pub widths: BTreeMap<String, Width>,
 }
 
 #[derive(Clone)]
-struct Pair<'a> {
-    calls: [State<'a>; 2],
-    results: [Option<Val>; 2],
+struct History<'a, const N: usize> {
+    calls: [State<'a>; N],
+    results: [Option<Val>; N],
     events: Vec<Event>,
 }
 
@@ -69,15 +69,23 @@ pub fn explore(
     a: &Program,
     b: &Program,
 ) -> Result<Exploration, String> {
+    search(model, fields, [("left", a), ("right", b)], 2048)
+}
+
+pub(crate) fn search<const N: usize>(
+    model: &str,
+    fields: &BTreeMap<String, String>,
+    entries: [(&str, &Program); N],
+    mut budget: usize,
+) -> Result<Exploration<N>, String> {
+    let limit = budget;
     let spec = Spec::read(model, "@init")?;
+    let a = entries[0].1;
     let bound = bindings(&spec, fields, a)?;
-    bindings(&spec, fields, b)?;
-    let left = &a.functions[&a.entry];
-    let right = &b.functions[&b.entry];
-    supported(left)?;
-    supported(right)?;
-    // Calls cannot invoke other functions, so both use the same execution
-    // engine and field-width table without sharing argument symbols.
+    for (_, p) in entries {
+        bindings(&spec, fields, p)?;
+        supported(&p.functions[&p.entry])?;
+    }
     let mut machine = Machine {
         program: a,
         bound: &bound,
@@ -85,22 +93,19 @@ pub fn explore(
         accesses: BTreeSet::new(),
         single: true,
     };
-    let calls = [
-        start(&mut machine, left, "left_"),
-        start(&mut machine, right, "right_"),
-    ];
-    let mut work = vec![Pair {
+    let calls =
+        entries.map(|(side, p)| start(&mut machine, &p.functions[&p.entry], &format!("{side}_")));
+    let mut work = vec![History {
         calls,
-        results: [None, None],
+        results: [const { None }; N],
         events: vec![],
     }];
     let mut schedules = vec![];
-    let mut budget = 2048usize;
     while let Some(pair) = work.pop() {
         budget = budget
             .checked_sub(1)
-            .ok_or("schedule search exceeded 2048 states")?;
-        if let [Some(first), Some(second)] = pair.results {
+            .ok_or_else(|| format!("schedule search exceeded {limit} states"))?;
+        if pair.results.iter().all(Option::is_some) {
             let mut post = spec.state("pre_");
             for ((_, path), value) in &pair.calls[0].memory {
                 let name = &bound[path].0;
@@ -113,12 +118,12 @@ pub fn explore(
             schedules.push(Schedule {
                 events: pair.events,
                 post,
-                results: [first, second],
+                results: pair.results.map(Option::unwrap),
             });
             continue;
         }
         let mut blocked = true;
-        for (i, j) in [(1, 0), (0, 1)] {
+        for i in (0..N).rev() {
             if pair.results[i].is_some() {
                 continue;
             }
@@ -159,7 +164,12 @@ pub fn explore(
                         continue;
                     }
                 }
-                if call.held.iter().any(|l| pair.calls[j].held.contains(l)) {
+                if call.held.iter().any(|l| {
+                    pair.calls
+                        .iter()
+                        .enumerate()
+                        .any(|(j, c)| j != i && c.held.contains(l))
+                }) {
                     break;
                 }
                 if call.memory.keys().any(|(_, p)| !bound.contains_key(p)) {
@@ -169,14 +179,17 @@ pub fn explore(
                     return Err("schedule arithmetic must be exact".into());
                 }
                 next.events.push(Event { call: i, site });
-                next.calls[j].memory = call.memory.clone();
+                let memory = call.memory.clone();
+                for c in &mut next.calls {
+                    c.memory.clone_from(&memory);
+                }
                 work.push(next);
                 blocked = false;
                 break;
             }
         }
         if blocked {
-            return Err("both calls blocked on locks".into());
+            return Err("calls blocked on locks".into());
         }
     }
     if !machine.run.assumptions.is_empty() {

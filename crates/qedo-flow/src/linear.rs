@@ -1,8 +1,8 @@
-//! Two overlapping calls. First prove each implementation against a
-//! deterministic model action. Then both serial executions are legal
+//! Overlapping calls. First prove each implementation against a
+//! deterministic model action. Then all serial executions are legal
 //! references, with the same inputs and initial state as each schedule.
 use super::*;
-use exec::schedules::{explore, Schedule};
+use exec::schedules::{search, Schedule};
 
 #[derive(Debug)]
 pub struct PairPlan {
@@ -10,7 +10,7 @@ pub struct PairPlan {
     pub count: usize,
 }
 
-fn different(a: &Schedule, b: &Schedule) -> Result<String, String> {
+fn different<const N: usize>(a: &Schedule<N>, b: &Schedule<N>) -> Result<String, String> {
     let mut parts = vec![differs(&a.post, &b.post)];
     for (x, y) in a.results.iter().zip(&b.results) {
         match (x, y) {
@@ -23,7 +23,7 @@ fn different(a: &Schedule, b: &Schedule) -> Result<String, String> {
     Ok(format!("(or {})", parts.join(" ")))
 }
 
-fn trace(s: &Schedule) -> String {
+fn trace<const N: usize>(s: &Schedule<N>) -> String {
     s.events
         .iter()
         .map(|e| format!("{}@{}:{}", e.call, e.site.0, e.site.1))
@@ -31,7 +31,7 @@ fn trace(s: &Schedule) -> String {
         .join(" ")
 }
 
-/// Every query in the returned plan must pass, including both sequential
+/// Every query in the returned plan must pass, including all sequential
 /// proofs. Only deterministic, fully modeled return outcomes are eligible.
 pub fn pair(
     model: &str,
@@ -39,7 +39,34 @@ pub fn pair(
     left: (&str, &Program),
     right: (&str, &Program),
 ) -> Result<PairPlan, String> {
-    let exploration = explore(model, fields, left.1, right.1)?;
+    history(model, fields, [("left", left), ("right", right)], 2048, 2)
+}
+
+/// All three invocations overlap, so each of the six orders is eligible.
+pub fn triple(
+    model: &str,
+    fields: &BTreeMap<String, String>,
+    calls: [(&str, &Program); 3],
+) -> Result<PairPlan, String> {
+    let [a, b, c] = calls;
+    history(
+        model,
+        fields,
+        [("left", a), ("right", b), ("third", c)],
+        8192,
+        6,
+    )
+}
+
+fn history<const N: usize>(
+    model: &str,
+    fields: &BTreeMap<String, String>,
+    calls: [(&str, (&str, &Program)); N],
+    budget: usize,
+    orders: usize,
+) -> Result<PairPlan, String> {
+    let exploration = search(model, fields, calls.map(|(side, (_, p))| (side, p)), budget)?;
+    let (_, (key, _)) = calls[0];
     let mut queries = vec![];
     let mut assumptions = BTreeSet::new();
     let mut declarations = String::from("(set-logic ALL)\n(set-option :produce-models true)\n");
@@ -49,7 +76,7 @@ pub fn pair(
         declarations.push_str(&format!("(declare-const {name} {sort})\n"));
         symbols.push(name);
     };
-    let root = Spec::read(model, left.0)?;
+    let root = Spec::read(model, key)?;
     let pre = root.state("pre_");
     let mut domain = root.domain(&pre)?;
     for name in &root.swept {
@@ -68,20 +95,20 @@ pub fn pair(
             domain.push(w.contains(name));
         }
     }
-    for (side, (key, program)) in [("left", left), ("right", right)] {
+    for (side, (key, program)) in calls {
         let spec = Spec::read(model, key)?;
         if key == "@init" {
             return Err("constructors cannot overlap actions".into());
         }
         if !spec.step(&pre)?.picks.is_empty() {
-            return Err("two-call proofs require deterministic actions".into());
+            return Err("concurrent proofs require deterministic actions".into());
         }
         match program.functions[&program.entry].result.as_str() {
             "bool" => {}
             "int" if spec.result(key, &pre)?.is_some() => {}
             _ => {
                 return Err(
-                    "two-call proofs require Boolean acceptance or an integer contract".into(),
+                    "concurrent proofs require Boolean acceptance or an integer contract".into(),
                 )
             }
         }
@@ -106,19 +133,16 @@ pub fn pair(
     }
     declarations.push_str(&format!("(assert {})\n", all(&domain)));
     let schedules = &exploration.schedules;
-    // Depth-first traversal always explores call 0 first and call 1 last.
-    // Check that both endpoints really are serial before using them.
-    let first = schedules.first().ok_or("no completed schedules")?;
-    let last = schedules.last().unwrap();
-    for serial in [first, last] {
-        let mut switches = serial.events.iter().map(|e| e.call).collect::<Vec<_>>();
-        switches.dedup();
-        if switches.len() != 2 {
-            return Err("missing serial schedules".into());
+    let mut serial = BTreeMap::new();
+    for s in schedules {
+        let mut order = s.events.iter().map(|e| e.call).collect::<Vec<_>>();
+        order.dedup();
+        if order.len() == N {
+            serial.insert(order, s);
         }
     }
-    if first.events[0].call == last.events[0].call {
-        return Err("missing reverse schedule".into());
+    if serial.len() != orders {
+        return Err("missing serial schedules".into());
     }
     queries.push(Query {
         label: "pair-domain".into(),
@@ -131,16 +155,21 @@ pub fn pair(
     });
     let mut failures = vec![];
     let mut flags = vec![];
+    let mut seen = BTreeSet::new();
     for (i, s) in schedules.iter().enumerate() {
         let flag = format!("schedule_{i}");
-        declarations.push_str(&format!(
-            "(define-fun {flag} () Bool (and {} {}))\n",
-            different(s, first)?,
-            different(s, last)?
-        ));
+        // Identical predicates share the first representative trace.
+        let violation = all(&serial
+            .values()
+            .map(|reference| different(s, reference))
+            .collect::<Result<Vec<_>, _>>()?);
+        if !seen.insert(violation.clone()) {
+            continue;
+        }
+        declarations.push_str(&format!("(define-fun {flag} () Bool {violation})\n"));
         2_000_000usize
             .checked_sub(declarations.len())
-            .ok_or("two-call query exceeds size limit")?;
+            .ok_or("concurrent query exceeds size limit")?;
         flags.push(flag.clone());
         failures.push((flag, trace(s)));
     }
