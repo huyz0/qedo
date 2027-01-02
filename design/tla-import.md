@@ -263,15 +263,37 @@ python3 tools/check-tla-imports.py /path/to/Examples --expect 188 --qedo target/
 ### Comparing verdicts
 
 The separate `tla-verdicts` CI artifact records a row for every configuration.
-[The reviewed list](../tools/tla_verdicts.py) runs 12 small models with TLC
-1.7.4 and Qedo. Ten must pass, including the live hour clock. DieHard
-must violate `NotSolved` and the bad refinement must violate `Refinement`.
-For the latter TLC gives the source range of the action in `abstract.tla`.
-The comparison checks the configured verdict and these expected failures.
-It does not compare state counts, trace order or every individual proof obligation.
+[The reviewed list](../tools/tla_cases.py) runs 68 configurations with
+TLC 1.7.4 and Qedo. Both must pass 55 and reproduce 13 known failures.
+Each configuration pins the module, required checks and expected outcome.
+This matters when several configurations share a module, or different
+models use the same filename such as `MC.cfg`.
 
-The other 176 configurations are excluded. The report lists translation
-effects where present. A model outside the list may still be tractable.
+For example, DieHard must fail `NotSolved`. For the bad refinement TLC
+reports the source range of an action in `abstract.tla`. For the real-time
+hour clock TLC reports a temporal violation without naming the property.
+That configuration enables only `ErrorTemporal`, which Qedo must identify.
+The comparison checks verdicts, not state counts or trace order.
+
+The remaining 120 rows are exclusions. The report gives translation effects
+for 18 constrained, 40 abstracted and two sampled configurations.
+The other 60 record the following screening results. These are historical
+reasons for exclusion, not results of the current CI run.
+
+| Reason | Configurations |
+| --- | ---: |
+| TLC needs modules outside the pinned jar and sibling files, including TLAPS | 23 |
+| Qedo state limit | 15 |
+| Qedo or TLC screening timeout | 16 |
+| Agreed on a slower retry | 2 |
+| No configured property or deadlock check | 2 |
+| Qedo powerset limit or screening memory cap | 2 |
+
+Screening tried Qedo for 12 seconds with a 1.3 GB address space and TLC
+for 15 seconds on candidates with results to compare. Slower retries of
+the single-lane bridge and live flash protocol agreed but took over
+25 seconds in TLC. The routine comparison leaves extra time for CI.
+
 A mismatch, tool error, incomplete exploration or timeout fails CI.
 Each command gets 45 seconds and Qedo has a 50,000-state limit.
 To reproduce after the corpus check, use Java and the TLC jar pinned in CI.

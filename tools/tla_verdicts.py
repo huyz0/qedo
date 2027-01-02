@@ -8,41 +8,7 @@ import tempfile
 from collections import Counter
 from pathlib import Path
 
-# Paths relative to specifications, with matching .cfg and .tla stems.
-# Failures name the expected Qedo property and the TLC diagnostic prefix.
-CASES = {
-    "DieHard/DieHard": ("NotSolved", "Invariant NotSolved is violated"),
-    "DiningPhilosophers/DiningPhilosophers": None,
-    "SpecificationRefinement/bad": (
-        "Refinement", "Action property line 28, col 17 to line 28, col 29 of module abstract is violated"
-    ),
-    "SpecificationRefinement/good": None,
-    "SpecifyingSystems/AsynchronousInterface/AsynchInterface": None,
-    "SpecifyingSystems/AsynchronousInterface/Channel": None,
-    "SpecifyingSystems/HourClock/HourClock": None,
-    "SpecifyingSystems/HourClock/HourClock2": None,
-    "SpecifyingSystems/Liveness/LiveHourClock": None,
-    "SpecifyingSystems/SimpleMath/SimpleMath": None,
-    "transaction_commit/TCommit": None,
-    "transaction_commit/TwoPhase": None,
-}
-
-
-# A passing verdict is uninformative if translation dropped the configured checks.
-REQUIRED = {
-    "DieHard": {"TypeOK", "NotSolved"},
-    "DiningPhilosophers": {"TypeOK", "NoDeadlock", "NoLivelock", "NoStarvation"},
-    "bad": {"Refinement"},
-    "good": {"Refinement", "RefinesBad"},
-    "AsynchInterface": {"TypeInvariant"},
-    "Channel": {"TypeInvariant"},
-    "HourClock": {"HCini"},
-    "HourClock2": {"HCini", "HC2"},
-    "LiveHourClock": {"AlwaysTick", "AllTimes", "TypeInvariance"},
-    "SimpleMath": {"assumption"} | {f"assumption {i}" for i in range(2, 9)},
-    "TCommit": {"TCTypeOK", "TCConsistent"},
-    "TwoPhase": {"TPTypeOK"},
-}
+from tla_cases import CASES, EXCLUSIONS
 
 
 def tlc_verdict(run):
@@ -50,6 +16,8 @@ def tlc_verdict(run):
         return "holds"
     for line in run.stdout.splitlines():
         if line.startswith("Error: "):
+            if run.returncode == 13 and line == "Error: Temporal properties were violated.":
+                return "Temporal properties were violated."
             if run.returncode in (12, 13) and "is violated" in line:
                 return line.removeprefix("Error: ")
             if run.returncode == 11 and "Deadlock reached" in line:
@@ -81,7 +49,7 @@ def agrees(tlc, failed, expected):
     if expected is None:
         return tlc == "holds" and not failed
     name, diagnostic = expected
-    return tlc.startswith(diagnostic) and failed == [name]
+    return tlc.rstrip(".") == diagnostic.rstrip(".") and failed == [name]
 
 
 def compare(args, item, work):
@@ -89,12 +57,21 @@ def compare(args, item, work):
     row = {"config": config}
     key = config.removeprefix("specifications/").removesuffix(".cfg")
     if key not in CASES or config != f"specifications/{key}.cfg":
-        reason = item.get("effects") or ["outside reviewed subset"]
+        reason = item.get("effects") or [EXCLUSIONS.get(key, "outside reviewed subset")]
         return dict(row, status="excluded", reason=reason)
+    case = CASES[key]
+    module = Path(key).with_name(case.module or Path(key).name)
+    row.update(module=item.get("module"), fidelity=item.get("fidelity"))
+
+    def check_scope(report):
+        if report["fidelity"] != "exact" or report["effects"] != []:
+            raise ValueError("expected exact translation with no recorded effects")
+
     stage = "import"
     try:
-        if item["module"] != f"specifications/{key}.tla" or item["fidelity"] != "exact" or "error" in item:
-            raise ValueError("unexpected source or translation scope")
+        if item["module"] != f"specifications/{module.as_posix()}.tla" or "error" in item:
+            raise ValueError("unexpected source or failed corpus import")
+        check_scope(item)
         source = args.examples / item["module"]
         for file in source.parent.glob("*.tla"):
             shutil.copyfile(file, work / file.name)
@@ -106,16 +83,17 @@ def compare(args, item, work):
 
         imported = run([args.qedo, "import", "--tla", source.name, "--config", cfg,
                         "--out", "model.qed", "--json"])
-        if imported.returncode or json.loads(imported.stdout)["fidelity"] != "exact":
+        if imported.returncode:
             raise ValueError(f"unexpected import: {imported.stdout[:500]} {imported.stderr[:200]}")
+        check_scope(json.loads(imported.stdout))
         stage = "tlc"
         row["tlc"] = tlc_verdict(run([
             "java", "-Xmx512m", "-XX:+UseParallelGC", f"-Djava.io.tmpdir={work}",
             "-cp", args.jar, "tlc2.TLC", "-workers", "1", "-config", cfg, source.name]))
         stage = "qedo"
         row["qedo_failures"] = qedo_verdict(run([
-            args.qedo, "check", "--json", "--max-states", "50000", "model.qed"]), REQUIRED[source.stem])
-        match = agrees(row["tlc"], row["qedo_failures"], CASES[key])
+            args.qedo, "check", "--json", "--max-states", "50000", "model.qed"]), set(case.required))
+        match = agrees(row["tlc"], row["qedo_failures"], case.failure)
         return dict(row, status="match" if match else "mismatch")
     except subprocess.TimeoutExpired:
         return dict(row, status="timeout", stage=stage, seconds=args.timeout)
