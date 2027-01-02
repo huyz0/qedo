@@ -94,7 +94,7 @@ The checker now uses symmetry for state-based liveness rules when renaming leave
 
 The CLI and Studio try an all-size induction proof for `conserved` rules before exploring a sweep. Simple transfers can also be proved at each size without a solver.
 
-Rename a resolved identifier within the current document. The server checks for changes in scope before returning edits.
+Rename a top-level identifier across workspace files that import it with `use`. The server checks affected importers before returning edits.
 Studio replay links assignments and queue updates to the step and line that wrote them, even when the value stayed the same.
 
 Switch between files and sweep combinations with `:models` and `:model N` in `qedo repl`.
