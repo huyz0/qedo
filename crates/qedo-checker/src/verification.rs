@@ -1,6 +1,7 @@
 //! Verification tasks in deterministic report order. Dependencies are
 //! structural: only history checks consume other tasks' proof results.
 use std::collections::BTreeSet;
+pub mod summary;
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Task {
