@@ -663,7 +663,7 @@ impl Spec {
 }
 
 // Repeated substitutions such as x = x + x can grow exponentially.
-fn check_expansion(term: &str) -> Result<(), String> {
+pub(crate) fn check_expansion(term: &str) -> Result<(), String> {
     if term.len() > 65536 {
         return Err("the expanded loop expression is too large".into());
     }

@@ -4,6 +4,7 @@
 //! Object 0 is the receiver. Every other numbered object was allocated during
 //! the call and nothing outside can refer to it. References of unknown origin
 //! are [`Val::Unknown`] and may point anywhere, including to the receiver.
+pub mod schedules;
 use crate::program::{number, Function, Instr, Math, Op, Operand, Program, Test, Type, Width};
 use crate::spec::Kind;
 use std::collections::{BTreeMap, BTreeSet};
@@ -302,44 +303,7 @@ pub fn run(program: &Program, bound: &BTreeMap<String, (String, Kind)>) -> Resul
         accesses: BTreeSet::new(),
         single: true,
     };
-    let mut regs = BTreeMap::new();
-    for (i, (name, ty)) in entry.params.iter().enumerate() {
-        let value = if i == 0 {
-            Val::Ref(0, String::new())
-        } else {
-            machine.input(format!("arg_{name}"), *ty)
-        };
-        regs.insert(name.as_str(), value);
-        if matches!(ty, Type::Int(w) if w.float) {
-            let text = format!("{name} is a whole number within 2^53");
-            machine.run.assumptions.insert(text);
-        }
-    }
-    let mut work = vec![State {
-        frames: vec![Frame {
-            function: entry,
-            block: 0,
-            next: 0,
-            regs,
-            visits: BTreeMap::new(),
-            result: None,
-        }],
-        memory: BTreeMap::new(),
-        opaque: BTreeSet::new(),
-        escaped: BTreeSet::new(),
-        cond: vec![],
-        exact: vec![],
-        write: None,
-        mark: None,
-        caught: None,
-        objects: 0,
-        first_access: None,
-        held: vec![],
-        spanning: None,
-        released: BTreeSet::new(),
-        sections: 0,
-        accesses: BTreeSet::new(),
-    }];
+    let mut work = vec![start(&mut machine, entry, "arg_")];
     let mut steps = MAX_STEPS;
     while let Some(mut state) = work.pop() {
         loop {
@@ -941,4 +905,45 @@ fn unwind(state: &mut State) -> Result<bool, String> {
         state.frames.pop();
     }
     Ok(false)
+}
+
+fn start<'a>(machine: &mut Machine<'a>, entry: &'a Function, prefix: &str) -> State<'a> {
+    let mut regs = BTreeMap::new();
+    for (i, (name, ty)) in entry.params.iter().enumerate() {
+        let value = if i == 0 {
+            Val::Ref(0, String::new())
+        } else {
+            machine.input(format!("{prefix}{name}"), *ty)
+        };
+        regs.insert(name.as_str(), value);
+        if matches!(ty, Type::Int(w) if w.float) {
+            let text = format!("{name} is a whole number within 2^53");
+            machine.run.assumptions.insert(text);
+        }
+    }
+    State {
+        frames: vec![Frame {
+            function: entry,
+            block: 0,
+            next: 0,
+            regs,
+            visits: BTreeMap::new(),
+            result: None,
+        }],
+        memory: BTreeMap::new(),
+        opaque: BTreeSet::new(),
+        escaped: BTreeSet::new(),
+        cond: vec![],
+        exact: vec![],
+        write: None,
+        mark: None,
+        caught: None,
+        objects: 0,
+        first_access: None,
+        held: vec![],
+        spanning: None,
+        released: BTreeSet::new(),
+        sections: 0,
+        accesses: BTreeSet::new(),
+    }
 }

@@ -1335,3 +1335,91 @@ fn atomic_pairs_have_one_spanning_lock_and_a_point_on_each_accessing_path() {
     assert_eq!(leak.atomic_with(&branch), Unverified);
     assert_eq!(branch.atomic_with(&leak), Unverified);
 }
+
+#[test]
+fn overlapping_calls_have_independent_registers_and_shared_memory() {
+    use qedo_flow::exec::{schedules::explore, Val};
+    let run = |a: &str, b: &str| explore(TAKE, &fields(&[("n", "n")]), &program(a), &program(b));
+    let swap = "go(self:ref x:i32) int\n -\n old = get i32 self n\n put i32 self n x\n return old";
+    let histories = run(swap, swap).unwrap();
+    assert_eq!(histories.schedules.len(), 20);
+    assert_eq!(histories.inputs.len(), 2);
+    assert!(histories.widths.contains_key("n"));
+    let both = histories
+        .schedules
+        .iter()
+        .find(|s| s.events.iter().map(|e| e.call).collect::<Vec<_>>() == [0, 1, 0, 1, 0, 1])
+        .unwrap();
+    assert_eq!(
+        both.results,
+        [Val::Int("pre_n".into()), Val::Int("pre_n".into())]
+    );
+    assert_eq!(both.post["n"], "right_x");
+    assert_eq!(both.events[2].site, ("go.src".into(), 4));
+    let locked = swap
+        .replace("old =", "lock self\n old =")
+        .replace("return", "unlock self\n return");
+    let histories = run(&locked, &locked).unwrap();
+    assert_eq!(histories.schedules.len(), 12);
+    for s in histories.schedules {
+        assert!(s.results.contains(&Val::Int("pre_n".into())));
+        assert!(
+            s.results.contains(&Val::Int("left_x".into()))
+                || s.results.contains(&Val::Int("right_x".into()))
+        );
+    }
+    let noop = "go(self:ref) other\n -\n return";
+    assert_eq!(run(noop, noop).unwrap().schedules[0].post["n"], "pre_n");
+    for bad in [
+        "x = get i32 self other",
+        "lock self",
+        "x = either",
+        "v = get i32 null n",
+        "jump 1\n -",
+    ] {
+        let code = format!("go(self:ref) other\n -\n {bad}\n return");
+        assert!(run(noop, &code).is_err(), "{bad}");
+    }
+    let ab="go(self:ref) other\n -\n m = at self mu\n lock self\n lock m\n unlock m\n unlock self\n return";
+    let ba = ab.replace("lock self\n lock m", "lock m\n lock self");
+    assert!(run(ab, &ba).unwrap_err().contains("both calls blocked"));
+    assert!(run(noop, &noop.replace("self:ref", "self:ref other:ref")).is_err());
+    let many = |n| {
+        format!(
+            "go(self:ref) other\n -\n {}return",
+            "put i32 self n 1\n ".repeat(n)
+        )
+    };
+    assert!(run(&many(6), &many(6)).unwrap_err().contains("2048"));
+    assert!(run(&many(31), noop).is_ok());
+    assert!(run(&many(32), noop)
+        .unwrap_err()
+        .contains("32 instructions"));
+}
+
+#[test]
+fn schedules_require_exact_effects_and_bounded_terms() {
+    use qedo_flow::exec::schedules::explore;
+    let run = |code: &str| {
+        let p = program(code);
+        explore(
+            TAKE,
+            &fields(&[("n", "n")]),
+            &p,
+            &program("go(self:ref) other\n -\n return"),
+        )
+    };
+    assert!(run("go(self:ref k:num) other\n -\n return")
+        .unwrap_err()
+        .contains("assumptions"));
+    assert!(
+        run("go(self:ref k:i32) other\n -\n a = add num k 1\n return")
+            .unwrap_err()
+            .contains("exact")
+    );
+    let big = format!(
+        "go(self:ref x:i32) other\n -\n {}return",
+        "x = add i32 x x\n ".repeat(16)
+    );
+    assert!(run(&big).unwrap_err().contains("too large"));
+}

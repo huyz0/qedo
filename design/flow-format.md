@@ -521,3 +521,17 @@ held or splitting conflicting accesses across sections prevents this
 certificate. The analysis assumes that receiver locks are exclusive and
 that the mapped fields capture the shared state. It checks neither
 progress nor the action contract, which requires a separate proof.
+
+### Two-call schedules
+
+`exec::schedules::explore` enumerates two overlapping calls on one
+receiver under sequential consistency. Every mapped scalar load, store,
+lock, unlock and return is a scheduling point. Local calculations run
+until the next point. Each call has separate symbolic arguments and
+registers. Locks exclude the other call until released.
+
+Both entries must have one block, scalar inputs and at most 32
+instructions each. Calls to helpers, exceptions, unknown effects and
+accesses outside the field bindings are unsupported. The search rejects
+blocked pairs, locks held at return, terms over 64 KiB and searches
+exceeding 2,048 explored states. No partial result counts as a proof.
