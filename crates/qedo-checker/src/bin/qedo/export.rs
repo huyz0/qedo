@@ -46,12 +46,20 @@ fn module_name(path: &str) -> String {
 }
 
 pub(super) fn run(rest: &[String]) -> ExitCode {
-    let Some(args) = parse_args(rest, &["--tla"], &["--out"]) else {
+    let Some(args) = parse_args(rest, &["--tla", "--itf"], &["--out", "--property"]) else {
         return usage();
     };
-    let ([path], true) = (args.files.as_slice(), args.flag("--tla")) else {
+    let [path] = args.files.as_slice() else {
         return usage();
     };
+    let itf = args.flag("--itf");
+    if itf == args.flag("--tla")
+        || args
+            .value(if itf { "--out" } else { "--property" })
+            .is_some()
+    {
+        return usage();
+    }
     let src = match read(path) {
         Ok(src) => src,
         Err(code) => return code,
@@ -71,6 +79,9 @@ pub(super) fn run(rest: &[String]) -> ExitCode {
             return err;
         }
     };
+    if itf {
+        return super::itf::run(models, args.value("--property"));
+    }
     let dir = Path::new(args.value("--out").unwrap_or("."));
     let write = |name: String, text: &str| {
         let file = dir.join(name);

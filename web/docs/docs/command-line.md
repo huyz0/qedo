@@ -155,6 +155,23 @@ These commands help you connect a model to code:
 | [`qedo dap`](debug.md)                                        | Steps through a run in your editor. The editor starts it. | none: another program starts it       |
 | [`qedo mcp`](ai.md#give-the-agent-tools)                      | Lets an AI agent use Qedo. The agent starts it.           | none: another program starts it       |
 
+## Export a trace
+
+Run `qedo export --itf jar.qed > trace.itf.json` to check one model and save
+one trace in the Informal Trace Format. Qedo prefers the first counterexample,
+then the first witness. To select a rule by its exact name, use
+`qedo export --itf jar.qed --property "jar is empty"`.
+Exit 0 means a trace was written, even for a failed rule. A missing trace,
+a sweep with several combinations or a model error gives exit 2.
+
+The `vars` list names the stored slots, including actor and process state.
+Each entry in `states` gives all values. The top-level `#meta` includes the
+rule, trace kind, failure and zero-based loop start when present.
+Integers use `#bigint`, tuples use `#tup`, sets use `#set` and maps use `#map`.
+Lists are arrays and records are objects. Enum names are strings.
+Qedo represents an actor copy with an `actor` field, `none` with a `tag` of
+`none`, and a variant with fields by its `tag` and positional `args`.
+
 ## Exit codes
 
 A script can tell from the exit code how it went:
