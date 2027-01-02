@@ -58,3 +58,19 @@ Triples and FIFO buffering remain explicit additional analyses under
 `qedo prove`. The automatic check makes no hardware memory-model or
 unbounded progress claim. Supplying logs to `qedo verify` selects the
 existing log replay command.
+
+## Benchmark and regression test
+
+On Unix with Z3 installed, run:
+
+```sh
+QEDO_VERIFY_REPEATS=5 cargo test -p qedo-checker --test flow verification_benchmark -- --nocapture
+```
+
+The fixture uses fixed translator output so it measures the verification
+pipeline without compiler build time. It checks two methods, initialization
+and three pairs, comparing full JSON evidence with one and four jobs.
+Success requires identical results. Each repetition reverses the run order.
+Use an odd repeat count for median timings. The default single comparison
+runs in the normal test suite. Timing has no pass threshold because host
+load and solver startup costs vary.

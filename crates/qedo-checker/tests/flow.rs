@@ -1256,6 +1256,7 @@ fn automatic_verification_preserves_scope_and_evidence() {
     assert_eq!(ok["implementation"]["evidence"]["progress_steps"], 64);
     dir.write("Take.json", &take.replace("30", "31"));
     assert_eq!(report("2", 1)["status"], "counterexample");
+    assert_eq!(report("1", 1), report("4", 1));
     dir.write("acc.qed", &MODEL.replace("acc.go", "absent.go"));
     assert_eq!(report("1", 2)["status"], "incomplete");
     dir.write(
@@ -1268,4 +1269,67 @@ fn automatic_verification_preserves_scope_and_evidence() {
     assert!(run(missing.args(["verify", "missing.qed"]), 2).contains("missing.qed"));
     let mut other = Command::new(env!("CARGO_BIN_EXE_qedo"));
     assert!(run(other.args(["verify", "x.log"]), 2).contains("usage:"));
+}
+
+/// Compare identical pre-lowered inputs, including solver startup, model
+/// exploration, scheduling and JSON output. Timing is observational.
+#[test]
+fn verification_benchmark() {
+    use std::time::Instant;
+    let dir = Dir::new("verification-bench");
+    let translator = dir.script("translate", r#"cat "$3.json""#);
+    let model = MODEL
+        .replace("    when n >= 10\n    n -= 10", "    n = 30")
+        .replace(
+            "check:",
+            "@bind(\"Other\")\naction second:\n    n = 30\ncheck:",
+        );
+    dir.write("acc.qed", &model);
+    dir.write("@init.json", INIT);
+    for name in ["Take", "Other"] {
+        dir.write(
+            &format!("{name}.json"),
+            &INIT
+                .replace("Init", name)
+                .replace("other", "bool")
+                .replace(r#""op":"return""#, r#""op":"return","value":true"#),
+        );
+    }
+    let measure = |jobs: &str| {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_qedo"));
+        cmd.current_dir(&dir.0)
+            .env("QEDO_LOWER_GO", &translator)
+            .env("PATH", path(&[]))
+            .args(["verify", "acc.qed", "--jobs", jobs, "--json"]);
+        let start = Instant::now();
+        let output = run(&mut cmd, 0);
+        let elapsed = start.elapsed();
+        let report: serde_json::Value = serde_json::from_str(&output).unwrap();
+        let evidence = &report["implementation"]["evidence"];
+        assert_eq!(evidence["methods"].as_array().unwrap().len(), 2);
+        assert_eq!(evidence["pairs"].as_array().unwrap().len(), 3);
+        assert_eq!(report["status"], "proved");
+        (report, elapsed)
+    };
+    let repeats = std::env::var("QEDO_VERIFY_REPEATS")
+        .map_or(1, |s| s.parse::<std::num::NonZeroUsize>().unwrap().get());
+    let mut times = [Vec::new(), Vec::new()];
+    for i in 0..repeats {
+        let order = if i % 2 == 0 { [0, 1] } else { [1, 0] };
+        let mut baseline = None;
+        for j in order {
+            let (report, duration) = measure(["1", "4"][j]);
+            if let Some(previous) = baseline.replace(report.clone()) {
+                assert_eq!(previous, report);
+            }
+            times[j].push(duration);
+        }
+    }
+    for (jobs, mut samples) in [1, 4].into_iter().zip(times) {
+        samples.sort();
+        println!(
+            "jobs={jobs} runs={repeats} median={:?}",
+            samples[repeats / 2]
+        );
+    }
 }
