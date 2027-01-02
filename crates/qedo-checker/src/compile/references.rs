@@ -943,7 +943,22 @@ impl Index {
                             self.global(name);
                             self.expr(cx, domain);
                         }
-                        CheckItem::Setting { value, .. } => {
+                        CheckItem::Setting { words, value, .. } => {
+                            // Options like engine simulate are literal words.
+                            // Only settings evaluated as expressions have uses.
+                            if matches!(
+                                words.first().map(|w| w.name.as_str()),
+                                Some(
+                                    "engine"
+                                        | "deadlock"
+                                        | "strategy"
+                                        | "symmetry"
+                                        | "memory"
+                                        | "skip"
+                                )
+                            ) {
+                                continue;
+                            }
                             if let Some(e) = value {
                                 self.expr(cx, e);
                             }
@@ -1016,7 +1031,16 @@ mod tests {
         );
     }
     #[test]
+    fn literal_settings_are_not_references() {
+        let src = "const simulate = 1\ncheck:\n    engine simulate\n    runs simulate\n";
+        assert_eq!(groups(src, "simulate"), [vec![1, 4]]);
+    }
+    #[test]
     fn callable_precedence() {
+        // In incomplete drafts retain local and non-callable references.
+        let draft = "def f() = 1\ndef testFn(f: bool) = f()\nvar x: bool = true\ndef other() = x()";
+        assert_eq!(groups(draft, "f"), vec![vec![1], vec![2, 2]]);
+        assert_eq!(groups(draft, "x"), [vec![3, 4]]);
         let src = "var len: 0..3 = 0\nexpect \"length\": always len([1]) == 1";
         assert_eq!(groups(src, "len"), [vec![1]]);
     }
