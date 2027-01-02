@@ -81,6 +81,7 @@ fn usage_lists_all_commands() {
             "links",
             "service",
             "verify",
+            "verify",
             "tests",
             "--version",
         ]
@@ -608,7 +609,7 @@ fn verify_errors() {
     let broken = TempFile::new("broken.log", "x\n{\"qedo\": 3}\n");
     for args in [
         &["verify"][..],
-        &["verify", "../../examples/bank.qed"][..],
+        &["verify", "--complete", "../../examples/bank.qed"][..],
         &["verify", "--gap"][..],
         &["verify", "--gap", "x", "../../examples/bank.qed", "a.log"][..],
         &["verify", "--fast", "../../examples/bank.qed", "a.log"][..],

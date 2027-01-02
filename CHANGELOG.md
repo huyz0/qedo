@@ -3,6 +3,8 @@
 Notable changes to Qedo, newest first. Versions follow [Semantic Versioning](https://semver.org); before 1.0, a minor version may change the language or the command line.
 
 ## Unreleased (0.0.1)
+Run qedo verify model.qed for model checking and automatic strict concurrent proofs of native bindings.
+
 The checker library combines model and implementation results in a stable verification report.
 
 Object JSON proofs select worker counts from CPU and memory availability and accept --jobs N.

@@ -1199,3 +1199,73 @@ cat >/dev/null
         );
     }
 }
+
+#[test]
+fn automatic_verification_preserves_scope_and_evidence() {
+    let dir = Dir::new("automatic");
+    let tool = dir.script("translate", r#"cat "$3.json""#);
+    let command = || {
+        let mut c = Command::new(env!("CARGO_BIN_EXE_qedo"));
+        c.current_dir(&dir.0)
+            .env("QEDO_LOWER_GO", &tool)
+            .env("PATH", path(&[]))
+            .args(["verify", "acc.qed"]);
+        c
+    };
+    let report = |jobs: &str, code| {
+        serde_json::from_str::<serde_json::Value>(&run(
+            command().args(["--jobs", jobs, "--json"]),
+            code,
+        ))
+        .unwrap()
+    };
+    assert!(run(command().args(["--jobs", "0"]), 2).contains("usage:"));
+    dir.write(
+        "acc.qed",
+        &MODEL
+            .lines()
+            .filter(|s| !s.starts_with('@'))
+            .collect::<Vec<_>>()
+            .join("\n"),
+    );
+    assert!(report("1", 0)["implementation"].is_null());
+    assert!(run(&mut command(), 0).contains("no bindings"));
+    dir.write(
+        "acc.qed",
+        &MODEL.replace("    when n >= 10\n    n -= 10", "    n = 30"),
+    );
+    dir.write("@init.json", INIT);
+    dir.write(
+        "Other.json",
+        &INIT
+            .replace("Init", "Other")
+            .replace(r#"field":"n"#, r#"field":"other"#),
+    );
+    let take = INIT
+        .replace("Init", "Take")
+        .replace("other", "bool")
+        .replace(r#""op":"return""#, r#""op":"return","value":true"#);
+    dir.write("Take.json", &take);
+    let ok = report("2", 0);
+    assert_eq!(ok, report("1", 0));
+    assert_eq!(ok["status"], "proved");
+    assert_eq!(
+        ok["implementation"]["evidence"]["pairs"][0]["status"],
+        "proved"
+    );
+    assert_eq!(ok["implementation"]["evidence"]["progress_steps"], 64);
+    dir.write("Take.json", &take.replace("30", "31"));
+    assert_eq!(report("2", 1)["status"], "counterexample");
+    dir.write("acc.qed", &MODEL.replace("acc.go", "absent.go"));
+    assert_eq!(report("1", 2)["status"], "incomplete");
+    dir.write(
+        "acc.qed",
+        "# @qedo.attach\n# @qedo.end\nvar n: 0..1 = 0\naction flip:\n    n = 1 - n\n",
+    );
+    assert_eq!(report("1", 2)["implementation"]["status"], "incomplete");
+    let mut missing = Command::new(env!("CARGO_BIN_EXE_qedo"));
+    missing.current_dir(&dir.0);
+    assert!(run(missing.args(["verify", "missing.qed"]), 2).contains("missing.qed"));
+    let mut other = Command::new(env!("CARGO_BIN_EXE_qedo"));
+    assert!(run(other.args(["verify", "x.log"]), 2).contains("usage:"));
+}

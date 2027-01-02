@@ -58,6 +58,9 @@ use args::{binding_inputs, host_source, parse_args, usage, Args};
 #[path = "qedo/attach.rs"]
 mod attach;
 #[cfg(not(target_family = "wasm"))]
+#[path = "qedo/automatic.rs"]
+mod automatic;
+#[cfg(not(target_family = "wasm"))]
 #[path = "qedo/dap.rs"]
 mod dap;
 #[cfg(not(target_family = "wasm"))]
@@ -595,6 +598,12 @@ fn compile_source(path: &str, src: String) -> Result<(String, qedo_checker::ir::
 }
 
 fn verify_cmd(rest: &[String]) -> ExitCode {
+    #[cfg(not(target_family = "wasm"))]
+    if let Some(args) = parse_args(rest, &["--json"], &["--jobs"]) {
+        if let [path] = args.files.as_slice() {
+            return automatic::run(path, &args);
+        }
+    }
     let Some(args) = parse_args(
         rest,
         &["--json", "--complete"],
