@@ -100,7 +100,12 @@ impl Expressions {
         let mut env = Env::new(m, state);
         env.prev = prev;
         env.me = me;
-        eval(&env, &self.levels(m, i)[0], &mut vec![]).map_err(|e| e.message)
+        self.value_in(&env, i)
+    }
+
+    /// Evaluate in a full step context, including events and progress.
+    pub fn value_in(&self, env: &Env, i: usize) -> Result<Value, String> {
+        eval(env, &self.levels(env.m, i)[0], &mut vec![]).map_err(|e| e.message)
     }
 }
 

@@ -91,6 +91,8 @@ mod models;
 #[cfg(not(target_family = "wasm"))]
 #[path = "qedo/prove.rs"]
 mod prove;
+#[path = "qedo/repl.rs"]
+mod repl;
 #[cfg(not(target_family = "wasm"))]
 #[path = "qedo/resolve.rs"]
 mod resolve;
@@ -155,6 +157,7 @@ fn run(args: &[String]) -> ExitCode {
 fn native_command(cmd: &str, rest: &[String]) -> ExitCode {
     match cmd {
         "graph" => graph::run(rest),
+        "repl" => repl::run(rest),
         "fmt" => format_model(rest),
         "models" => models::list(rest),
         "resolve" => resolve::run(rest, false),
