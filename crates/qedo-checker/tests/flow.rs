@@ -1153,8 +1153,11 @@ fn independent_methods_share_the_solver_budget() {
     dir.script(
         "bin/cvc5",
         r#"
+while read -r line; do
+  if test "$line" = "(check-sat)"; then break; fi
+done
 if mkdir first 2>/dev/null; then
-  for i in $(seq 1 100); do
+  for i in $(seq 1 300); do
     if test -f second; then break; fi
     sleep 0.05
   done
@@ -1175,9 +1178,12 @@ cat >/dev/null
     let data: serde_json::Value = serde_json::from_str(&run(&mut cmd, 2)).unwrap();
     for (i, name) in ["second", "take"].iter().enumerate() {
         assert_eq!(data["methods"][i]["action"], *name);
-        assert!(data["methods"][i]["diagnostic"]
-            .as_str()
-            .unwrap()
-            .contains("UNKNOWN"));
+        assert!(
+            data["methods"][i]["diagnostic"]
+                .as_str()
+                .unwrap()
+                .contains("UNKNOWN"),
+            "{data}"
+        );
     }
 }
