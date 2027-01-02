@@ -1358,6 +1358,9 @@ action Set:
     n = k
 expect "zero": always n == 0
 "#,"\n:help\n:steps\n:step Inc\nn + 3\nwas n\n:back\n:step Set\n:step 3\n:step Inc\n:step 0\n:step 9\nn\n:reset\n:back\n:invalid\n:quit\n12345\n");
+    assert_eq!(out.matches("Enter a Qedo expression").count(), 2);
+    assert_eq!(err.matches("Enter a Qedo expression").count(), 1);
+    assert_eq!(err.lines().count(), 6);
     assert!(out.contains("1. Inc  n = 1\n2. Set  n = 1\n3. Set  n = 2"));
     assert!(out.contains("State 1: n = 1\nBroken: \"zero\"\n4\n0\nState 0: n = 0\nState 1: n = 2"));
     assert!(out.ends_with("\n2\nState 0: n = 0\n"));
@@ -1372,6 +1375,12 @@ expect "zero": always n == 0
     assert!(out.contains("State 0: b = false\nState 0: b = true\nNo enabled steps.\ntrue\n"));
     assert_eq!(err.matches("No such initial state").count(), 3);
     assert!(err.contains("unknown_value"));
+    let (out,err)=run("var x: 0..2 = 0\naction Up (progress):\n    when x < 2\n    x += 1\ndef just_up = last step is Up\n","just_up\n:step Up\njust_up\n:back\njust_up\n");
+    assert!(err.is_empty(), "{err}");
+    assert!(
+        out.ends_with("false\nState 1: x = 1\ntrue\nState 0: x = 0\nfalse\n"),
+        "{out}"
+    );
     let (out, err) = run(
         "var n: 0..1 = 0\naction Oops:\n    assert false\n",
         ":steps\n:step Oops\n:state\n",

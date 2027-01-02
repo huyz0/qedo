@@ -160,6 +160,9 @@ These commands help you connect a model to code:
 Run `qedo repl jar.qed` to try one run by hand. Start with a model that has
 one combination of constants. Qedo loads it once. Enter a one-line Qedo
 expression such as `1 + 2` or a variable name to inspect the current state.
+Expressions use the debugger’s model-level scope. To inspect a step event,
+define `def just_up = last step is Up` in a model with an action `Up`, then
+enter `just_up` after `:step Up`.
 
 | Command | What happens |
 | --- | --- |

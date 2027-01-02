@@ -182,6 +182,10 @@ fn evaluate(
     }
     let (current, before) = history.split_last().unwrap();
     let prev = before.last().unwrap_or(current);
-    let value = expr.value(compiled, 0, &prev.state, &current.state, None)?;
+    let mut env = qedo_checker::eval::Env::new(compiled, &current.state);
+    env.prev = &prev.state;
+    env.events = &current.events;
+    env.progress = current.progress;
+    let value = expr.value_in(&env, 0)?;
     Ok(compiled.show(&value))
 }
