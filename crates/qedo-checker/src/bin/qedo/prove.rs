@@ -60,6 +60,7 @@ pub(super) fn run(rest: &[String]) -> ExitCode {
             "--object",
             "--concurrent",
             "--triples",
+            "--store-buffer",
             "--json",
         ],
         &[
@@ -76,6 +77,9 @@ pub(super) fn run(rest: &[String]) -> ExitCode {
     ) else {
         return usage();
     };
+    if args.flag("--store-buffer") && (!args.flag("--concurrent") || args.flag("--triples")) {
+        return usage();
+    }
     if args.flag("--triples") && !args.flag("--concurrent") {
         return usage();
     }

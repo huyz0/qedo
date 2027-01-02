@@ -655,7 +655,10 @@ fn group(args: &Args, path: &str, solver: &str, ms: u32, report: &mut Value) -> 
     }
     report["unbound"] = json!(coverage);
     if args.flag("--concurrent") {
-        let scope = if args.flag("--triples") {
+        let buffered = args.flag("--store-buffer");
+        let scope = if buffered {
+            "two overlapping bound calls, FIFO store buffers, receiver file only"
+        } else if args.flag("--triples") {
             "two and three overlapping bound calls, sequential consistency, receiver file only"
         } else {
             "two overlapping bound calls, sequential consistency, receiver file only"
@@ -682,7 +685,14 @@ fn group(args: &Args, path: &str, solver: &str, ms: u32, report: &mut Value) -> 
             let rest = &calls[i..];
             for (j, right) in rest.iter().enumerate() {
                 let mut evidence = json!({});
-                let prepared = pair(&project.model, &fields, left, right, &mut evidence);
+                let prepared = pair(
+                    &project.model,
+                    &fields,
+                    left,
+                    right,
+                    &mut evidence,
+                    buffered,
+                );
                 let key = format!("{} + {}", left.0, right.0);
                 pairs.push(check(&key, prepared, evidence));
                 if args.flag("--triples") {
@@ -763,6 +773,7 @@ fn pair(
     left: &(String, Program),
     right: &(String, Program),
     evidence: &mut Value,
+    buffered: bool,
 ) -> Result<Plan, String> {
     use qedo_flow::concurrency::{accesses, Atomicity};
     let a = accesses(model, fields, &left.1)?;
@@ -774,7 +785,12 @@ fn pair(
         Atomicity::Unverified=>json!("unverified"),
         Atomicity::Serialized(lock)=>json!({"lock":lock,"candidates":[a.first_accesses,b.first_accesses]})
     }});
-    let checked = qedo_flow::linear::pair(model, fields, (&left.0, &left.1), (&right.0, &right.1))?;
+    let build = if buffered {
+        qedo_flow::linear::buffered_pair
+    } else {
+        qedo_flow::linear::pair
+    };
+    let checked = build(model, fields, (&left.0, &left.1), (&right.0, &right.1))?;
     evidence["schedules"] = json!(checked.count);
     Ok(checked.plan)
 }

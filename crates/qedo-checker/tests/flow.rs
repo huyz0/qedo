@@ -1055,6 +1055,19 @@ fn concurrent_object_reports_bounded_schedules() {
         ))
         .unwrap()
     };
+    let weak: serde_json::Value =
+        serde_json::from_str(&run(command().args(["--store-buffer", "--json"]), 1)).unwrap();
+    assert!(weak["scope"].as_str().unwrap().contains("FIFO"));
+    assert!(weak["pairs"][0]["counterexample"]["schedule"]
+        .as_str()
+        .unwrap()
+        .contains("flush("));
+    assert!(run(command().args(["--store-buffer", "--triples"]), 2).contains("usage:"));
+    assert!(run(
+        &mut dir.prove(&["--flow", "right.json", "--store-buffer"]),
+        2
+    )
+    .contains("usage:"));
     let lost = triples(1);
     assert_eq!(lost["triples"][0]["analysis"]["schedules"], 1680);
     assert_eq!(lost["triples"][0]["status"], "counterexample");

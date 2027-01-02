@@ -39,7 +39,31 @@ pub fn pair(
     left: (&str, &Program),
     right: (&str, &Program),
 ) -> Result<PairPlan, String> {
-    history(model, fields, [("left", left), ("right", right)], 2048, 2)
+    history(
+        model,
+        fields,
+        [("left", left), ("right", right)],
+        2048,
+        2,
+        false,
+    )
+}
+
+/// FIFO store buffers with full fences at lock operations and return.
+pub fn buffered_pair(
+    model: &str,
+    fields: &BTreeMap<String, String>,
+    left: (&str, &Program),
+    right: (&str, &Program),
+) -> Result<PairPlan, String> {
+    history(
+        model,
+        fields,
+        [("left", left), ("right", right)],
+        8192,
+        2,
+        true,
+    )
 }
 
 /// All three invocations overlap, so each of the six orders is eligible.
@@ -55,6 +79,7 @@ pub fn triple(
         [("left", a), ("right", b), ("third", c)],
         8192,
         6,
+        false,
     )
 }
 
@@ -64,8 +89,15 @@ fn history<const N: usize>(
     calls: [(&str, (&str, &Program)); N],
     budget: usize,
     orders: usize,
+    buffered: bool,
 ) -> Result<PairPlan, String> {
-    let exploration = search(model, fields, calls.map(|(side, (_, p))| (side, p)), budget)?;
+    let exploration = search(
+        model,
+        fields,
+        calls.map(|(side, (_, p))| (side, p)),
+        budget,
+        buffered,
+    )?;
     let (_, (key, _)) = calls[0];
     let mut queries = vec![];
     let mut assumptions = BTreeSet::new();

@@ -3,6 +3,8 @@
 Notable changes to Qedo, newest first. Versions follow [Semantic Versioning](https://semver.org); before 1.0, a minor version may change the language or the command line.
 
 ## Unreleased (0.0.1)
+Use `--store-buffer` for two-call weak-memory checks with FIFO stores and explicit flush events.
+
 Concurrent object proofs can check three overlapping calls with `--triples`.
 
 Use `qedo prove --object --concurrent` to check overlapping bound action pairs and report counterexample schedules in text or JSON.

@@ -1530,3 +1530,69 @@ check:
     let unknown = program("write(self:ref x:i32) int\n -\n return null");
     assert!(pair(model, &names, ("write", &unknown), ("write", &unknown)).is_err());
 }
+
+#[test]
+fn delayed_stores_allow_two_stale_reads() {
+    use qedo_flow::{
+        exec::{
+            schedules::{explore, explore_buffered},
+            Val,
+        },
+        linear::buffered_pair,
+    };
+    let model = "model \"Buffers\"
+var x: 0..1 = 0
+var y: 0..1 = 0
+def result_a = y
+def result_b = x
+action a:
+    x = 1
+action b:
+    y = 1
+check:
+    deadlock off
+";
+    let fields = fields(&[("x", "x"), ("y", "y")]);
+    let a = program("a(self:ref) int\n -\n put i32 self x 1\n r = get i32 self y\n return r");
+    let b = program("b(self:ref) int\n -\n put i32 self y 1\n r = get i32 self x\n return r");
+    let stale = |s: &qedo_flow::exec::schedules::Schedule| {
+        s.results == [Val::Int("pre_y".into()), Val::Int("pre_x".into())]
+    };
+    assert!(!explore(model, &fields, &a, &b)
+        .unwrap()
+        .schedules
+        .iter()
+        .any(stale));
+    assert!(explore_buffered(model, &fields, &a, &b)
+        .unwrap()
+        .schedules
+        .iter()
+        .any(stale));
+    let fenced=program("a(self:ref) int\n -\n put i32 self x 1\n lock self\n unlock self\n r = get i32 self y\n return r");
+    let other=program("b(self:ref) int\n -\n lock self\n put i32 self y 1\n unlock self\n r = get i32 self x\n return r");
+    assert!(!explore_buffered(model, &fields, &fenced, &other)
+        .unwrap()
+        .schedules
+        .iter()
+        .any(stale));
+    let weak = buffered_pair(model, &fields, ("a", &a), ("b", &b)).unwrap();
+    assert_eq!(weak.count, 280);
+    assert_eq!(verdict(&weak.plan), "wrong linearizability at 0");
+    assert!(weak.plan.queries.last().unwrap().failures[0]
+        .1
+        .contains("flush("));
+    let own = program(
+        "a(self:ref) int\n -\n put i32 self x 0\n put i32 self x 1\n r = get i32 self x\n return r",
+    );
+    let noop = program("b(self:ref) int\n -\n put i32 self y 1\n return 1");
+    let local = buffered_pair(
+        &model
+            .replace("result_a = y", "result_a = x")
+            .replace("result_b = x", "result_b = y"),
+        &fields,
+        ("a", &own),
+        ("b", &noop),
+    )
+    .unwrap();
+    assert_eq!(verdict(&local.plan), "proved");
+}
