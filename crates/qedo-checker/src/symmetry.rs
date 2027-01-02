@@ -1638,6 +1638,7 @@ pub fn real_run(m: &Model, sym: &Symmetry, t: &Trace, rule: Option<&Instance>) -
         steps,
         loop_start: t.loop_start,
         failure,
+        wait_cycle: vec![],
         waiting: vec![],
     }
 }

@@ -15,6 +15,8 @@ Flow access reports now identify the receiver locks common to every conflicting 
 
 The flow library inventories shared reads and writes and identifies conflicting receiver calls.
 
+Studio draws a wait-for cycle at the deadlock step when the checker identifies one. JSON traces expose the ordered copies in `wait_cycle`.
+
 Studio can replay confirmed symbolic counterexamples. Solver JSON includes the concrete model and trace for each such failure.
 
 JSON and Studio now distinguish conservation proofs for all sizes, local proofs and checks without a proof on each rule.

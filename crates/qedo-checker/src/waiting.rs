@@ -37,8 +37,12 @@ struct Line {
 /// A line for each action, handler and process that cannot take a step in the
 /// last state of `run`, and one for those that wait in a circle.
 pub fn waiting(m: &Model, run: &[TraceStep]) -> Vec<String> {
+    explain(m, run).0
+}
+
+pub(crate) fn explain(m: &Model, run: &[TraceStep]) -> (Vec<String>, Vec<String>) {
     let Some(last) = run.last() else {
-        return vec![];
+        return Default::default();
     };
     let state = &last.state;
     let mut lines: Vec<Line> = Vec::new();
@@ -88,10 +92,14 @@ pub fn waiting(m: &Model, run: &[TraceStep]) -> Vec<String> {
     if more > 1 {
         out.push(format!("and {more} more"));
     }
-    if !circle.is_empty() {
-        out.push(in_a_circle(m, &circle));
+    let names: Vec<_> = circle
+        .iter()
+        .map(|&(a, c)| m.actor_copy_name(a, c))
+        .collect();
+    if !names.is_empty() {
+        out.push(in_a_circle(&names));
     }
-    out
+    (out, names)
 }
 
 /// Copies that wait for each other, or none. A copy only counts if all its
@@ -114,11 +122,7 @@ fn circle(lines: &[Line]) -> Vec<Copy> {
 
 /// `In a circle, each waits on something about the next: Ana, Bob, then Ana
 /// again`
-fn in_a_circle(m: &Model, circle: &[Copy]) -> String {
-    let names: Vec<String> = circle
-        .iter()
-        .map(|&(a, c)| m.actor_copy_name(a, c))
-        .collect();
+fn in_a_circle(names: &[String]) -> String {
     let mut shown = names.iter().take(LINES).cloned().collect::<Vec<_>>();
     if names.len() > LINES {
         shown.push(format!("{} more", names.len() - LINES));

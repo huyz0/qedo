@@ -270,6 +270,20 @@ check:
     await page.innerText('#canvas ul[aria-label="What each one waits for"]'),
     /^Up waits for `x < 1` \(line 3\), but x = 1 since step 1 \(Up\)$/,
   );
+  const cycle = page.locator("#canvas .waitCycle");
+  assert.equal(await cycle.count(), 0);
+  await edit(`actor R count 3:
+    var ready: bool = false
+    process:
+        when R[me.id mod 3 + 1].ready`);
+  await page.click("#validate");
+  await page.click("#results .bad");
+  assert.deepEqual(await cycle.locator("li").allTextContents(), [
+    "R[1]",
+    "R[2]",
+    "R[3]",
+  ]);
+  await visibleBox(cycle);
   // A run stays in the graph, whose states can have the other name.
   await edit(
     'type Lamp = left | right\nvar lit: set of Lamp = {}\nvar last: Lamp or none = none\naction Light(l: Lamp):\n    when l not in lit\n    lit = lit | {l}\n    last = l\nexpect "one": always len(lit) < 2',

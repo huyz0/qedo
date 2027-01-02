@@ -543,6 +543,7 @@ impl Session {
             steps: self.run.iter().map(|t| t.step.clone()).collect(),
             loop_start: self.loop_start,
             failure: self.failure.clone(),
+            wait_cycle: vec![],
             waiting: vec![],
         };
         let report = Report {

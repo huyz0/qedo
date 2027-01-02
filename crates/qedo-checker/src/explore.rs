@@ -305,6 +305,8 @@ pub struct Trace {
     /// What each part of the model waits for at the end, in a deadlock. For a
     /// lasso: what could happen in the cycle, but nothing forces it.
     pub waiting: Vec<String>,
+    /// Copies in dependency order. The last waits for the first.
+    pub wait_cycle: Vec<String>,
 }
 
 impl Trace {
@@ -323,6 +325,7 @@ impl Trace {
                 .collect(),
             loop_start: None,
             failure: None,
+            wait_cycle: vec![],
             waiting: vec![],
         }
     }

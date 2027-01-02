@@ -453,7 +453,7 @@ pub(crate) fn conclude(
                 t.failure =
                     Some("no step is possible here, and this is not a finished state".into());
                 let mut t = real_run(t, "no deadlock", None);
-                t.waiting = crate::waiting::waiting(&m, &t.steps);
+                (t.waiting, t.wait_cycle) = crate::waiting::explain(&m, &t.steps);
                 Verdict::Fails(t)
             }
             None => Verdict::Holds,
@@ -544,6 +544,7 @@ fn decide(
                 Some(why) => format!("{what}: {why}"),
                 None => what.into(),
             }),
+            wait_cycle: vec![],
             waiting: vec![],
         }),
     };

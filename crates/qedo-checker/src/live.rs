@@ -1275,6 +1275,7 @@ pub fn check_ltl(
                 steps: path.iter().map(|&(x, ei)| step(x, ei)).collect(),
                 loop_start: None,
                 failure: Some(BROKEN.into()),
+                wait_cycle: vec![],
                 waiting: vec![],
             }),
         };
@@ -1398,6 +1399,7 @@ pub fn check_ltl(
         loop_start: Some(loop_start),
         failure: None,
         waiting,
+        wait_cycle: vec![],
     })
 }
 
