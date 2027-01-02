@@ -551,3 +551,19 @@ integer returns, and the two-call schedule bounds above. It limits the
 combined schedule query to approximately 2 MB. A failing schedule names
 the call index (0 or 1), file and line of each scheduling point. The
 result does not extend to three calls, weak memory or progress.
+
+Run `qedo prove acc.qed --object --concurrent --flow flows --strict --json`
+or replace `--flow flows` with `--lower`. Omit `--json` for text output.
+Initialization remains sequential. The checker tests each unordered pair
+of bound actions, including each action paired with itself. Unbound readers
+are inventoried but excluded from the histories.
+
+Each JSON `pairs` row includes a status and, when available, an `analysis`
+with calls, reads, writes, common locks by conflicting field, possible
+interference into each call, structural atomicity and schedule count.
+An empty lock set indicates no proven common protection. The schedule
+proof runs independently of that evidence. Success makes no general
+race-freedom guarantee. A `counterexample.schedule` lists events in order
+as `call@file:line`, indexed into `analysis.calls`. The witness includes
+the initial state and arguments. Exit 1 indicates a counterexample,
+2 an incomplete check and 0 a proof within these bounds.
