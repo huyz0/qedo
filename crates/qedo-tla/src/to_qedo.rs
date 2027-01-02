@@ -39,6 +39,17 @@ pub fn write(
     time: &Time,
     enabled: &Enabled,
 ) -> std::result::Result<String, Problem> {
+    translation(spec, name, starts, steps, time, enabled).map(|(text, _)| text)
+}
+
+pub(crate) fn translation(
+    spec: &Spec,
+    name: &str,
+    starts: &[Plain],
+    steps: &[Plain],
+    time: &Time,
+    enabled: &Enabled,
+) -> std::result::Result<(String, std::collections::BTreeSet<&'static str>), Problem> {
     let whole = |all: &[Plain]| all.iter().map(|one| one.whole.clone()).collect::<Vec<_>>();
     let (first, next) = (whole(starts), whole(steps));
     let mut find = Find::new(spec);
@@ -48,7 +59,8 @@ pub fn write(
     let mut writer = Writer::new(spec, find, enabled);
     let written = written(&mut writer, name, starts, steps, time);
     let find = &writer.find;
-    written.map_err(|problem| find.in_model(with_source(spec, find, *problem)))
+    let text = written.map_err(|problem| find.in_model(with_source(spec, find, *problem)))?;
+    Ok((text, writer.effects))
 }
 
 /// The same problem with the operator that it may come from, if the problem is a value that Qedo has

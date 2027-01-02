@@ -50,6 +50,8 @@ pub struct Spec {
     pub check_deadlock: bool,
     /// Things to know that are no mistakes.
     pub notes: Vec<Problem>,
+    /// Assumptions made when replacing TLC calls.
+    pub effects: std::collections::BTreeSet<&'static str>,
 }
 
 /// Which behaviours the model has.

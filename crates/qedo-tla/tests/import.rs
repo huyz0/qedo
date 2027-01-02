@@ -24,6 +24,7 @@ Spec == Init /\\ [][Next]_x\nSmall == x < 2\nAgain == []<>(x = 0)\nView == x\nFi
 fn a_model_is_written() {
     for config in ["INIT Init\nNEXT Next\n", "SPECIFICATION Spec\n"] {
         let found = read(&[("Bank", BANK)], &format!("{config}INVARIANT Small\n")).unwrap();
+        assert!(found.effects.is_empty());
         assert!(found.notes.is_empty(), "{:?}", found.notes);
         let report = &qedo_checker::check(&found.text).unwrap()[0];
         assert_eq!(report.states, 2, "{}", found.text);
@@ -284,6 +285,10 @@ Double == LET t == x * 2 IN x' = t /\ y' = x
 Next == Add(2) \cdot Double
 Good == (x = 1 /\ y = 0) \/ (x = 6 /\ y = 3)"#;
     let cfg = "INIT Init NEXT Next INVARIANT Good CHECK_DEADLOCK FALSE";
+    assert!(read(&[("Bank", model)], cfg)
+        .unwrap()
+        .effects
+        .contains("composition_enabled"));
     assert_eq!(states(&[("Bank", model)], cfg), 2);
     let ambiguous = model.replace("x + n", "y' + n");
     assert!(read(&[("Bank", &ambiguous)], cfg).is_err());
@@ -315,6 +320,8 @@ ASSUME TLCGet("config").worker = 1 /\ TLCGet("config").mode = "bfs"
 N == IF "K" \in DOMAIN IOEnv THEN IOEnv.K ELSE 3
 ASSUME N = 3"#;
     let found = read(&[("Bank", bank)], "").unwrap();
+    assert!(found.effects.contains("empty_environment"));
+    assert!(found.effects.contains("single_worker"));
     assert!(found
         .notes
         .iter()
@@ -348,6 +355,7 @@ ASSUME \A i \in 1..3 : i = 3 \/
 fn a_driver_enumerates_inputs_and_statuses_without_running_commands() {
     let bank = DRIVER;
     let found = read(&[("Bank", bank)], "").unwrap();
+    assert!(found.effects.contains("external_driver"));
     assert!(found.text.contains("simulated exit codes"));
     assert_eq!(states(&[("Bank", bank)], ""), 8);
     let changed = bank.replace("PrintT(r)", "FALSE");
@@ -378,6 +386,8 @@ fn a_trace_must_match_the_last_event_too() {
 {"vc":{"0":1},"node":0,"number":1}"#;
     let check = |data: &str| {
         let model = replay(data).unwrap_or_else(|e| panic!("{}", e.problem.render()));
+        assert!(model.effects.contains("view"));
+        assert!(model.effects.contains("action_constraint"));
         qedo_checker::check(&model.text).unwrap()[0].all_hold()
     };
     assert!(check(data));
@@ -498,4 +508,10 @@ R == [worker |-> 7, mode |-> "custom"]
 ASSUME R.worker = 7 /\ R.mode = "custom""#;
     let imported = read(&[("Bank", bank)], "").unwrap();
     assert!(qedo_checker::check(&imported.text).unwrap()[0].all_hold());
+}
+
+#[test]
+fn only_configured_constraints_are_reported() {
+    let found = read(&[("Bank", BANK)], "SPECIFICATION Spec CONSTRAINT Small").unwrap();
+    assert_eq!(found.effects, ["state_constraint"].into());
 }

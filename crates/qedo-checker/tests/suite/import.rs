@@ -229,6 +229,12 @@ fn replay_reads_only_its_own_data_file() {
     let data = r#"{"N":1}
 {"vc":{"0":1},"node":0,"number":1}"#;
     folder.write("Bank.ndjson", data);
+    let report = folder.report("", 0);
+    assert_eq!(report["fidelity"], "abstracted");
+    assert_eq!(
+        report["effects"],
+        serde_json::json!(["action_constraint", "one_trace_order"])
+    );
     let (code, model, messages) = folder.run("import --tla Bank.tla");
     assert_eq!(code, 0, "{messages}");
     assert!(model.contains(r#"expect "Accepted": possible"#));
@@ -241,4 +247,97 @@ fn replay_reads_only_its_own_data_file() {
         std::os::unix::fs::symlink("Other.ndjson", folder.0.join("Bank.ndjson")).unwrap();
         folder.fails("Bank.tla");
     }
+}
+
+impl Folder {
+    fn report(&self, args: &str, code: i32) -> serde_json::Value {
+        let done = Command::new(env!("CARGO_BIN_EXE_qedo"))
+            .args(["import", "--tla", "Bank.tla", "--json"])
+            .args(args.split_whitespace())
+            .current_dir(&self.0)
+            .output()
+            .unwrap();
+        assert_eq!(done.status.code(), Some(code), "{done:?}");
+        assert!(done.stderr.is_empty(), "{done:?}");
+        serde_json::from_slice(&done.stdout).unwrap()
+    }
+}
+
+#[test]
+fn translation_scope_and_effects() {
+    use serde_json::json;
+    let f = Folder::new("scope");
+    let args = "--modules shared";
+    let r = f.report(args, 0);
+    assert_eq!(r["version"], 1);
+    assert_eq!(r["status"], "imported");
+    assert_eq!(r["effects"], json!([]));
+    assert_eq!(r["fidelity"], "exact");
+    assert!(r["model"].as_str().unwrap().starts_with("model"));
+    assert!(r["scope"].as_str().unwrap().contains("Translation only"));
+    f.write("Bank.cfg", format!("{CONFIG}CONSTRAINT Small\n"));
+    let r = f.report("--modules shared --out bank.qed", 0);
+    assert_eq!(r["output"], "bank.qed");
+    assert!(r["model"].is_null());
+    assert!(f.read("bank.qed").starts_with("model"));
+    assert_eq!(r["effects"], json!(["state_constraint"]));
+    assert_eq!(r["fidelity"], "bounded");
+    let print = BANK
+        .replace("EXTENDS Money", "EXTENDS Money, TLC")
+        .replace("Other(x)", "Print(x,Other(x))");
+    f.write("Bank.tla", &print);
+    let r = f.report(args, 0);
+    assert_eq!(r["effects"], json!(["ignored_output", "state_constraint"]));
+    assert_eq!(r["fidelity"], "abstracted");
+    f.write(
+        "Bank.tla",
+        print.replace("Other(x)", "RandomElement({0,1})"),
+    );
+    let r = f.report(args, 0);
+    assert_eq!(r["fidelity"], "sampled");
+    assert_eq!(
+        r["effects"],
+        json!(["ignored_output", "random_element", "state_constraint"])
+    );
+    let warning = &r["diagnostics"][0];
+    assert_eq!(warning["severity"], "warning");
+    assert_eq!(warning["file"], "Bank.tla");
+    assert_eq!(warning["line"], 5);
+    assert!(warning["column"].as_u64().unwrap() > 0);
+}
+
+#[test]
+fn import_errors_are_machine_readable() {
+    let f = Folder::new("json-errors");
+    let r = f.report("", 2);
+    assert_eq!(r["status"], "error");
+    assert_eq!(r["fidelity"], "unsupported");
+    assert_eq!(r["missing"], serde_json::json!(["Money"]));
+    assert_eq!(r["diagnostics"][0]["severity"], "error");
+    assert_eq!(r["diagnostics"][0]["file"], "Bank.tla");
+    let r = f.report("--out Bank.tla", 2);
+    assert_eq!(r["fidelity"], "input_error");
+    assert!(r["diagnostics"][0]["message"]
+        .as_str()
+        .unwrap()
+        .contains(".qed"));
+}
+
+#[test]
+fn report_records_tlc_display_and_symmetry_settings() {
+    let f = Folder::new("display");
+    f.write(
+        "Bank.tla",
+        BANK.replace("EXTENDS Money", "EXTENDS Money, TLC").replace(
+            "====",
+            "Show == [value |-> x]\nPerms == Permutations({1,2})\n====",
+        ),
+    );
+    f.write("Bank.cfg", format!("{CONFIG}ALIAS Show\nSYMMETRY Perms\n"));
+    let r = f.report("--modules shared", 0);
+    assert_eq!(
+        r["effects"],
+        serde_json::json!(["automatic_symmetry", "ignored_alias"])
+    );
+    assert_eq!(r["fidelity"], "abstracted");
 }

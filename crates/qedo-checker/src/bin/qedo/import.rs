@@ -3,6 +3,7 @@
 use super::{parse_args, usage};
 use qedo_tla::import::import_with_data;
 use qedo_tla::names::{File, Problem};
+use serde_json::{json, Value};
 use std::cell::RefCell;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -18,18 +19,44 @@ fn read(path: &Path) -> Result<String, String> {
     Ok(text.replace("\r\n", "\n"))
 }
 
-fn fail(message: &str) -> ExitCode {
-    eprintln!("ERROR {message}");
+fn diagnostic(problem: &Problem) -> Value {
+    let d = &problem.diagnostic;
+    let (line, column) =
+        qedo_core::LineIndex::new(&problem.text).line_col(&problem.text, d.span.start);
+    let severity = match d.severity {
+        qedo_core::diagnostic::Severity::Error => "error",
+        qedo_core::diagnostic::Severity::Warning => "warning",
+    };
+    json!({"severity":severity,"file":problem.file,"line":line,"column":column,"message":d.message,"help":d.help})
+}
+
+fn failure(kind: &str, diagnostic: Value, missing: &[String]) -> ExitCode {
+    println!(
+        "{}",
+        json!({"version":1,"status":"error","fidelity":kind,"diagnostics":[diagnostic],"missing":missing})
+    );
     ExitCode::from(2)
 }
 
 pub(super) fn run(rest: &[String]) -> ExitCode {
     let options = ["--config", "--modules", "--out"];
-    let Some(args) = parse_args(rest, &["--tla"], &options) else {
+    let Some(args) = parse_args(rest, &["--tla", "--json"], &options) else {
         return usage();
     };
     let ([path], true) = (args.files.as_slice(), args.flag("--tla")) else {
         return usage();
+    };
+    let structured = args.flag("--json");
+    let fail = |message: &str| {
+        if structured {
+            return failure(
+                "input_error",
+                json!({"severity":"error","message":message}),
+                &[],
+            );
+        }
+        eprintln!("ERROR {message}");
+        ExitCode::from(2)
     };
     let path = Path::new(path);
     let is = |path: &Path, ending: &str| path.extension().is_some_and(|own| own == ending);
@@ -98,17 +125,21 @@ pub(super) fn run(rest: &[String]) -> ExitCode {
         return fail(why);
     }
     // With the folder, as there can be several.
-    let render = |mut problem: Problem| {
+    let locate = |mut problem: Problem| {
         let name = problem.file.strip_suffix(".tla");
         if let Some(file) = name.and_then(place) {
             problem.file = file.display().to_string();
         }
-        problem.render()
+        problem
     };
     let model = match found {
         Ok(model) => model,
         Err(failed) => {
-            eprintln!("{}", render(failed.problem));
+            let problem = locate(failed.problem);
+            if structured {
+                return failure("unsupported", diagnostic(&problem), &failed.missing);
+            }
+            eprintln!("{}", problem.render());
             if !failed.missing.is_empty() {
                 let names = failed.missing.join(".tla, ");
                 eprintln!("Missing: {names}.tla. Name their folder with `--modules`");
@@ -116,18 +147,40 @@ pub(super) fn run(rest: &[String]) -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    for note in model.notes {
-        eprintln!("{}", render(note));
-    }
-    let Some(out) = out else {
-        print!("{}", model.text);
-        return ExitCode::SUCCESS;
-    };
-    match fs::write(out, &model.text) {
-        Ok(()) => {
-            println!("{}", out.display());
-            ExitCode::SUCCESS
+    let notes = model.notes.into_iter().map(locate).collect::<Vec<_>>();
+    if !structured {
+        for note in &notes {
+            eprintln!("{}", note.render());
         }
-        Err(e) => fail(&format!("cannot write {}: {e}", out.display())),
     }
+    if let Some(out) = out {
+        if let Err(e) = fs::write(out, &model.text) {
+            return fail(&format!("cannot write {}: {e}", out.display()));
+        }
+    }
+    if structured {
+        let fidelity = model
+            .effects
+            .iter()
+            .map(|&effect| match effect {
+                "random_element" => (3, "sampled"),
+                "state_constraint" | "action_constraint" => (1, "bounded"),
+                _ => (2, "abstracted"),
+            })
+            .max()
+            .unwrap_or((0, "exact"))
+            .1;
+        let diagnostics = notes.iter().map(diagnostic).collect::<Vec<_>>();
+        println!(
+            "{}",
+            json!({"version":1,"status":"imported","fidelity":fidelity,"effects":model.effects,
+            "diagnostics":diagnostics,"output":out,"model":out.is_none().then_some(model.text),
+            "scope":"Translation only. Qedo checks integer states within 32-bit bounds. TLC verdict equivalence has not been established."})
+        );
+    } else if let Some(out) = out {
+        println!("{}", out.display());
+    } else {
+        print!("{}", model.text);
+    }
+    ExitCode::SUCCESS
 }

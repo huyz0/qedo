@@ -11,6 +11,31 @@ You can also open the files in [Studio](../web/studio/README.md#open-a-tla-model
 You need no Java and no other tool. The new model is ordinary Qedo: you can
 read it, change it and check it. The TLA+ files stay as they are.
 
+## Reading an import report
+
+Run `qedo import --tla Jar.tla --json` to receive one version 1 JSON object.
+On success, `status` is `imported` and `model` holds the generated text.
+With `--out jar.qed`, `output` holds the path and `model` is null.
+Read all `effects` even when several apply. The first applicable row gives
+the summary `fidelity`.
+
+| Fidelity | Effects |
+| --- | --- |
+| `sampled` | `random_element` selects a reproducible value |
+| `abstracted` | `external_driver`, `one_trace_order`, `ignored_output`, `empty_environment`, `single_worker`, `composition_enabled`, `view`, `automatic_symmetry` or `ignored_alias` |
+| `bounded` | `state_constraint` or `action_constraint` restricts exploration |
+| `exact` | none of the above were recorded |
+
+These labels describe translation only. Even `exact` leaves the differences
+below, including integer limits and choice order. It gives no guarantee
+that checking completes or that TLC agrees.
+
+Import failures exit with code 2 and `status` set to `error`. Look for
+`input_error` for file handling or `unsupported` for rejected input,
+including invalid syntax and missing modules (listed in `missing`).
+Each entry in `diagnostics` has a severity and message. Source diagnostics
+also give a file, one-based line and column, and optional help.
+
 ## What it reads
 
 | Option | What it does |

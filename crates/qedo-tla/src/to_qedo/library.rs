@@ -507,9 +507,16 @@ impl<'a> Writer<'a> {
             "Nat" | "Int" | "Real" | "Seq" => return Err(self.endless(term, env)),
             // What is printed or kept may be a text that Qedo has no value for.
             "PrintT" | "TLCSet" | "JsonSerialize" | "ndJsonSerialize" | "IOSerialize"
-            | "CBORSerialize" | "CSVWrite" | "CSVWriteRecord" => return Ok(self.truth(truth(true))),
-            "Print" => return self.value(args.remove(1), env),
+            | "CBORSerialize" | "CSVWrite" | "CSVWriteRecord" => {
+                self.effects.insert("ignored_output");
+                return Ok(self.truth(truth(true)));
+            }
+            "Print" => {
+                self.effects.insert("ignored_output");
+                return self.value(args.remove(1), env);
+            }
             "RandomElement" => {
+                self.effects.insert("random_element");
                 let set = self.value(args.remove(0), env)?;
                 let of = self.find.kinds.member(set.of);
                 let name = self.locals.fresh("sample", &[&set.code]);
