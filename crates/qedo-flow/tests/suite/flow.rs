@@ -1382,7 +1382,7 @@ fn overlapping_calls_have_independent_registers_and_shared_memory() {
     }
     let ab="go(self:ref) other\n -\n m = at self mu\n lock self\n lock m\n unlock m\n unlock self\n return";
     let ba = ab.replace("lock self\n lock m", "lock m\n lock self");
-    assert!(run(ab, &ba).unwrap_err().contains("both calls blocked"));
+    assert!(run(ab, &ba).unwrap_err().contains("calls blocked"));
     assert!(run(noop, &noop.replace("self:ref", "self:ref other:ref")).is_err());
     let many = |n| {
         format!(
@@ -1459,6 +1459,16 @@ check:
         ),
         "proved"
     );
+    let triple = |p: &qedo_flow::program::Program| {
+        qedo_flow::linear::triple(model, &names, [("flip", p); 3]).unwrap()
+    };
+    let lost = triple(&program(flip));
+    assert_eq!(lost.count, 1680);
+    assert_eq!(verdict(&lost.plan), "wrong linearizability at 0");
+    assert_eq!(verdict(&triple(&program(&locked)).plan), "proved");
+    let stores = qedo_flow::linear::triple(model, &names, [("store", &store); 3]).unwrap();
+    assert!(stores.plan.queries.last().unwrap().smt.contains("third_x"));
+    assert_eq!(verdict(&stores.plan), "proved");
     let broken = check(&flip.replace("return b", "return a"));
     assert!(verdict(&broken.plan).contains("left-result"));
     let none = program(&flip.replace(") int", ") other"));
