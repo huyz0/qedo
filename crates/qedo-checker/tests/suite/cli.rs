@@ -81,6 +81,7 @@ fn usage_lists_all_commands() {
             "links",
             "service",
             "verify",
+            "verify",
             "tests",
             "--version",
         ]
