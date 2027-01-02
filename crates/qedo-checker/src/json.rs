@@ -1584,7 +1584,8 @@ var k: 1..2 = 1
 actor A:
     var saved: bool = false
     process:
-        let copy = m
+        let original = m
+        let copy = original
         let key = k
         let selected = copy[key]
         saved = selected
@@ -1599,6 +1600,22 @@ expect "stop": always not m[1]"#;
         assert_eq!(steps[2]["stale"], serde_json::json!({}));
         assert_eq!(steps[3]["stale"], serde_json::json!({"A.saved":["k"]}));
         assert_eq!(steps[4]["stale"], serde_json::json!({"A.saved":["k","m"]}));
+    }
+
+    #[test]
+    fn replay_does_not_mark_private_inputs_as_stale() {
+        let steps = replay(
+            r#"actor A:
+    var own: bool = false
+    var saved: bool = false
+    process:
+        let before = own
+        saved = before
+        then change
+        own = true
+expect "stop": always not A.own"#,
+        );
+        assert_eq!(steps[2]["stale"], serde_json::json!({}));
     }
 
     #[test]
