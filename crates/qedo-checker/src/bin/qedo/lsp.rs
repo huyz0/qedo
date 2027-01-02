@@ -34,6 +34,7 @@ fn serve() -> Result<(), Box<dyn std::error::Error>> {
         "completionProvider":{"triggerCharacters":["@"]},
         "semanticTokensProvider":{"legend":{"tokenTypes":["decorator","keyword","string","number"],"tokenModifiers":[]},"full":true},
         "definitionProvider":true,
+        "hoverProvider":true,
         "documentFormattingProvider":true,
         "documentSymbolProvider":true
     }))?;
@@ -59,6 +60,9 @@ fn serve() -> Result<(), Box<dyn std::error::Error>> {
                     .unwrap_or_default();
                 let result = match (req.method.as_str(), docs.get(uri)) {
                     ("textDocument/semanticTokens/full", Some(src)) => Ok(tokens(src)),
+                    ("textDocument/hover", Some(src)) => {
+                        Ok(hover(src, &req.params["position"]).unwrap_or(Value::Null))
+                    }
                     ("textDocument/formatting", Some(src)) => Ok(formatting(src)),
                     ("textDocument/documentSymbol", Some(src)) => Ok(symbols(src)),
                     ("textDocument/completion", Some(src)) => {
@@ -122,6 +126,42 @@ fn serve() -> Result<(), Box<dyn std::error::Error>> {
     drop(conn);
     threads.join()?;
     Ok(())
+}
+
+fn symbol_at(src: &str, pos: &Value) -> Option<(qedo_checker::compile::references::Symbol, Span)> {
+    let at = cursor(src, pos)?;
+    qedo_checker::compile::references::resolve(src)?
+        .into_iter()
+        .find_map(|symbol| {
+            if symbol.ambiguous {
+                return None;
+            }
+            let span = std::iter::once(symbol.declaration)
+                .chain(symbol.uses.iter().copied())
+                .find(|span| span.range().contains(&at))?;
+            Some((symbol, span))
+        })
+}
+
+// Show the written declaration. The reference index's internal receiver type
+// can describe just the element of a collection, not its full declared type.
+fn hover(src: &str, pos: &Value) -> Option<Value> {
+    let (symbol, span) = symbol_at(src, pos)?;
+    let start = src[..symbol.declaration.start as usize]
+        .rfind('\n')
+        .map_or(0, |i| i + 1);
+    let mut value = src[start..].lines().next()?.trim().to_owned();
+    let mut docs = src[..start]
+        .lines()
+        .rev()
+        .map_while(|line| line.trim().strip_prefix('#').map(str::trim))
+        .collect::<Vec<_>>();
+    if !docs.is_empty() {
+        docs.reverse();
+        value.push_str("\n\n");
+        value.push_str(&docs.join("\n"));
+    }
+    Some(json!({"contents":{"kind":"plaintext","value":value},"range":range(src,span)}))
 }
 
 // The client owns the unsaved buffer. A formatting request only proposes

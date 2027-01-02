@@ -540,6 +540,7 @@ PATH, and a few lines of setup.
 | In the editor | What you get |
 | --- | --- |
 | while you type | mistakes in the model, with the place |
+| **Hover** on a resolved name | the declaration line with its written type and any consecutive `#` comments immediately above it |
 | **Format document** | the same four-space formatting as `qedo fmt` for the current buffer. Syntax errors leave the text alone. |
 | after `@` | the list of annotations |
 | **Go to definition** on an action or its annotation | the method in your code |

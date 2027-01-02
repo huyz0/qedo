@@ -49,6 +49,7 @@ fn session(init: Value, messages: Vec<Value>) -> Vec<Value> {
     assert_eq!(replies.pop().unwrap()["id"], 99);
     let capabilities = replies.remove(0)["result"]["capabilities"].clone();
     assert_eq!(capabilities["definitionProvider"], true);
+    assert_eq!(capabilities["hoverProvider"], true);
     assert_eq!(capabilities["documentFormattingProvider"], true);
     assert_eq!(capabilities["textDocumentSync"]["change"], 1);
     assert_eq!(
@@ -308,4 +309,27 @@ fn format_the_current_buffer_only() {
         json!({"line":1,"character":0})
     );
     assert_eq!(replies[10]["error"]["code"], -32601);
+}
+
+#[test]
+fn hover_resolves_uses_and_preserves_plain_documentation() {
+    let uri = "untitled:hover";
+    let ask = |id, line, col| request(uri, id, "hover", line, col);
+    let replies=session(json!({}),vec![
+        open(uri,"# ignored\r\n\r\n# A *flag*\r\n# 😀\r\nvar flag: bool = true\r\naction Go:\r\n    when flag\r\n"),
+        ask(1,6,10),ask(2,4,4),ask(3,6,13),ask(4,2,5),ask(5,3,3),
+    ]);
+    let result = &replies[1]["result"];
+    assert_eq!(
+        result["contents"],
+        json!({"kind":"plaintext","value":"var flag: bool = true\n\nA *flag*\n😀"})
+    );
+    assert_eq!(
+        result["range"],
+        json!({"start":{"line":6,"character":9},"end":{"line":6,"character":13}})
+    );
+    assert_eq!(replies[2]["result"]["contents"], result["contents"]);
+    for reply in &replies[3..6] {
+        assert_eq!(reply.get("result"), Some(&Value::Null));
+    }
 }
