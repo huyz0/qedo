@@ -972,6 +972,8 @@ fn object_json_is_one_report_even_for_incomplete_checks() {
     assert_eq!(ok["status"], "proved");
     assert_eq!(ok["initialization"]["status"], "proved");
     assert_eq!(ok["methods"][0]["method"], "Take");
+    assert_eq!(ok["language"], "go");
+    assert_eq!(ok["receiver"], "Acc");
     assert_eq!(
         ok["methods"][0]["assumptions"][0],
         "logging changes nothing"

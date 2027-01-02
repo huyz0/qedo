@@ -505,7 +505,7 @@ fn outcome(status: ExitCode) -> &'static str {
 }
 
 fn group(args: &Args, path: &str, solver: &str, ms: u32, report: &mut Value) -> ExitCode {
-    use qedo_checker::conform::native;
+    use qedo_checker::verification::{discover, Receiver};
     let err = ExitCode::from(2);
     let Ok((text, m)) = super::model(path, None) else {
         report["diagnostic"] = json!("model loading failed");
@@ -515,20 +515,13 @@ fn group(args: &Args, path: &str, solver: &str, ms: u32, report: &mut Value) -> 
     let load = || -> Result<_, String> {
         let ast =
             super::attach::annotated(&text, args)?.ok_or("group proofs need native annotations")?;
-        let bindings = native::bindings(Path::new(path), &ast, Some(&whole))?;
-        let mut projects = vec![];
-        let mut receivers = std::collections::BTreeSet::new();
-        for (key, target) in bindings.actions {
-            let project = native::direct_project(Path::new(path), &text, &ast, &whole, &m, &key)?;
-            receivers.insert((target.host, project.path.clone()));
-            projects.push((key, project));
-        }
-        if receivers.len() != 1 {
-            return Err("group proofs need one receiver".into());
-        }
-        Ok((projects, bindings.ignored))
+        discover(Path::new(path), &text, &ast, &whole, &m)
     };
-    let (projects, ignored) = match load() {
+    let Receiver {
+        methods: projects,
+        ignored,
+        host,
+    } = match load() {
         Ok(p) => p,
         Err(e) => {
             report["diagnostic"] = json!(e);
@@ -582,7 +575,8 @@ fn group(args: &Args, path: &str, solver: &str, ms: u32, report: &mut Value) -> 
         }
     }
     let project = &projects[0].1;
-    let ty = implementation(args, project).unwrap();
+    let ty = host.as_str();
+    report["language"] = json!(project.language());
     let strict = args.flag("--strict");
     let mut gap = !ignored.is_empty() || incomplete != 0;
     let with_init = strict || args.flag("--object");
