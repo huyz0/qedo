@@ -29,6 +29,8 @@ Flow access reports now identify the receiver locks common to every conflicting 
 
 The flow library inventories shared reads and writes and identifies conflicting receiver calls.
 
+CI compares TLC and Qedo verdicts for 12 pinned imports, including two known failures.
+
 CI now parses and compiles all 188 pinned TLA+ imports.
 
 Use `qedo import --tla --json` for source diagnostics and the assumptions made during translation.
