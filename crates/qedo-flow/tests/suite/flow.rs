@@ -1309,3 +1309,29 @@ fn interference_is_directional_and_reacquiring_a_lock_leaves_a_gap() {
     );
     assert!(early.interference_from(&writer).is_empty());
 }
+
+#[test]
+fn atomic_pairs_have_one_spanning_lock_and_a_point_on_each_accessing_path() {
+    use qedo_flow::concurrency::Atomicity::*;
+    let branch=access("lock m\n c = either\n branch c 1 2\n -\n a = get i32 self n\n put i32 self n 2\n unlock m\n return\n -\n put i32 self n 3\n unlock m");
+    assert_eq!(
+        branch.first_accesses,
+        std::collections::BTreeSet::from([("go.src".into(), 8), ("go.src".into(), 13)])
+    );
+    let reader = access("lock m\n a = get i32 self n\n unlock m");
+    assert_eq!(reader.atomic_with(&reader), Independent);
+    assert_eq!(
+        branch.atomic_with(&reader),
+        Serialized("the lock mu".into())
+    );
+    assert_eq!(
+        branch.atomic_with(&access("lock self\n put i32 self n 7\n unlock self")),
+        Unverified
+    );
+    let gap =
+        access("lock m\n a = get i32 self n\n unlock m\n lock m\n put i32 self n 1\n unlock m");
+    assert_eq!(gap.atomic_with(&branch), Unverified);
+    let leak = access("lock m\n put i32 self n 2");
+    assert_eq!(leak.atomic_with(&branch), Unverified);
+    assert_eq!(branch.atomic_with(&leak), Unverified);
+}

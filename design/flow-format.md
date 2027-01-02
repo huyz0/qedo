@@ -510,3 +510,14 @@ on every accessing path and protect every access to that field in B to
 exclude that interference. Releasing the lock and acquiring it again
 leaves a gap. The direction matters. A reported field is a potential
 hazard, not a feasible counterexample.
+
+### Structural atomicity
+
+`Accesses::atomic_with` distinguishes independent calls from calls
+serialized by one common receiver lock. For a serialized pair, the first
+mapped access on each accessing path is a candidate linearization point.
+A path with no mapped effects needs no such site. Returning with a lock
+held or splitting conflicting accesses across sections prevents this
+certificate. The analysis assumes that receiver locks are exclusive and
+that the mapped fields capture the shared state. It checks neither
+progress nor the action contract, which requires a separate proof.

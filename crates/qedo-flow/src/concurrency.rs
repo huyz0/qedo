@@ -4,6 +4,8 @@ use super::*;
 /// Canonical receiver paths, including accesses through aliases and callees.
 #[derive(Debug)]
 pub struct Accesses {
+    pub first_accesses: BTreeSet<exec::Site>,
+    locks_released: bool,
     pub spanning: BTreeSet<String>,
     pub reads: BTreeSet<String>,
     pub writes: BTreeSet<String>,
@@ -39,7 +41,13 @@ pub fn accesses(
         return Err(format!("depends on assumption: {why}"));
     }
     let mut common: Option<BTreeSet<String>> = None;
+    let mut first_accesses = BTreeSet::new();
+    let mut locks_released = true;
     for path in run.paths {
+        first_accesses.extend(path.first_access);
+        if !path.locks_released {
+            locks_released = false;
+        }
         if let Some(held) = path.spanning {
             match &mut common {
                 None => common = Some(held),
@@ -51,6 +59,8 @@ pub fn accesses(
         }
     }
     Ok(Accesses {
+        first_accesses,
+        locks_released,
         spanning: common.unwrap_or_default(),
         reads: run.reads,
         writes: run.writes,
@@ -86,5 +96,30 @@ impl Accesses {
             .filter(|field| self.spanning.is_disjoint(&other.locksets[*field]))
             .cloned()
             .collect()
+    }
+}
+
+/// Structural evidence for serializing the mapped effects of two calls.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Atomicity {
+    Independent,
+    Serialized(String),
+    Unverified,
+}
+
+impl Accesses {
+    /// Each participating path can linearize at its first mapped access
+    /// when the same receiver lock covers both complete access spans.
+    pub fn atomic_with(&self, other: &Self) -> Atomicity {
+        if !self.locks_released || !other.locks_released {
+            return Atomicity::Unverified;
+        }
+        if self.conflicts(other).is_empty() {
+            return Atomicity::Independent;
+        }
+        match self.spanning.intersection(&other.spanning).next() {
+            Some(lock) => Atomicity::Serialized(lock.clone()),
+            None => Atomicity::Unverified,
+        }
     }
 }
