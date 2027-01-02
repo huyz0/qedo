@@ -1136,3 +1136,54 @@ fn concurrent_object_reports_bounded_schedules() {
     assert!(cross["analysis"]["atomicity"]["candidates"].is_array());
     assert!(run(command().arg("--strict"), 0).contains("two overlapping bound calls"));
 }
+
+#[test]
+fn independent_methods_share_the_solver_budget() {
+    let dir = Dir::new("parallel-methods");
+    dir.write(
+        "acc.qed",
+        &MODEL.replace(
+            "check:",
+            "@bind(\"Other\")\naction second:\n    n = 1\ncheck:",
+        ),
+    );
+    dir.write("flows/take.json", &right());
+    dir.write("flows/second.json", &right().replace("Take", "Other"));
+    // Neither solver can reply until both methods have started.
+    dir.script(
+        "bin/cvc5",
+        r#"
+while read -r line; do
+  if test "$line" = "(check-sat)"; then break; fi
+done
+if mkdir first 2>/dev/null; then
+  for i in $(seq 1 300); do
+    if test -f second; then break; fi
+    sleep 0.05
+  done
+  test -f second || exit 1
+else
+  touch second
+fi
+echo unknown
+cat >/dev/null
+"#,
+    );
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_qedo"));
+    cmd.current_dir(&dir.0)
+        .env("PATH", path(&[dir.path("bin")]))
+        .args([
+            "prove", "acc.qed", "--object", "--json", "--flow", "flows", "--solver", "cvc5",
+        ]);
+    let data: serde_json::Value = serde_json::from_str(&run(&mut cmd, 2)).unwrap();
+    for (i, name) in ["second", "take"].iter().enumerate() {
+        assert_eq!(data["methods"][i]["action"], *name);
+        assert!(
+            data["methods"][i]["diagnostic"]
+                .as_str()
+                .unwrap()
+                .contains("UNKNOWN"),
+            "{data}"
+        );
+    }
+}

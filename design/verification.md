@@ -15,3 +15,8 @@ Discovery resolves native bindings against the compiled model and source
 tree. Object proofs require one receiver in one source file. The report
 includes its language and type. Invalid bindings fail discovery, and
 ignored actions remain visible in the coverage report.
+
+Object JSON proofs prepare translator inputs once per action, then run
+method proofs concurrently. One solver executable lookup is shared
+across the run. Queries within a method remain ordered to preserve the
+first failed prerequisite. Streaming text proofs retain serial output.
