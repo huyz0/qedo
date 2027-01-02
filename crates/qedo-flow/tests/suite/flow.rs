@@ -1423,3 +1423,100 @@ fn schedules_require_exact_effects_and_bounded_terms() {
     );
     assert!(run(&big).unwrap_err().contains("too large"));
 }
+
+#[test]
+fn two_calls_must_match_one_serial_order_in_state_and_results() {
+    use qedo_flow::linear::pair;
+    let model = "model \"Bit\"
+var n: 0..1 = 0
+def result_flip = n
+action flip:
+    n = 1 - n
+action store(x: 0..1):
+    n = x
+check:
+    deadlock off
+";
+    let names = fields(&[("n", "n")]);
+    let flip="flip(self:ref) int\n -\n a = get i32 self n\n b = sub i32 1 a\n put i32 self n b\n return b";
+    let check = |code: &str| {
+        let f = program(code);
+        pair(model, &names, ("flip", &f), ("flip", &f)).unwrap()
+    };
+    let unlocked = check(flip);
+    assert_eq!(unlocked.count, 20);
+    assert_eq!(verdict(&unlocked.plan), "wrong linearizability at 0");
+    let locked = flip
+        .replace("a =", "lock self\n a =")
+        .replace("return", "unlock self\n return");
+    assert_eq!(verdict(&check(&locked).plan), "proved");
+    let store = program("store(self:ref x:i32) bool\n -\n put i32 self n x\n return true");
+    assert_eq!(
+        verdict(
+            &pair(model, &names, ("store", &store), ("store", &store))
+                .unwrap()
+                .plan
+        ),
+        "proved"
+    );
+    let broken = check(&flip.replace("return b", "return a"));
+    assert!(verdict(&broken.plan).contains("left-result"));
+    let none = program(&flip.replace(") int", ") other"));
+    assert!(pair(model, &names, ("flip", &none), ("flip", &none)).is_err());
+}
+
+#[test]
+fn returning_the_other_call_value_is_not_a_legal_history() {
+    use qedo_flow::linear::pair;
+    let model = "model \"Store\"
+var n: 0..1 = 0
+def result_write = n
+action write(x: 0..1):
+    n = x
+check:
+    deadlock off
+";
+    let names = fields(&[("n", "n")]);
+    let code = "write(self:ref x:i32) int\n -\n put i32 self n x\n a = get i32 self n\n return a";
+    let p = program(code);
+    let pair_for = |m: &str| pair(m, &names, ("write", &p), ("write", &p));
+    let bad = pair_for(model).unwrap();
+    assert!(pair_for(&model.replace("def result_write = n\n", ""))
+        .unwrap_err()
+        .contains("integer contract"));
+    assert!(bad
+        .plan
+        .queries
+        .last()
+        .unwrap()
+        .smt
+        .contains("(declare-const pre_n Int)"));
+    assert!(pair(model, &names, ("write", &p), ("@init", &p))
+        .unwrap_err()
+        .contains("constructors"));
+    assert!(bad.plan.queries.last().unwrap().smt.contains("0 pre_n"));
+    assert_eq!(verdict(&bad.plan), "wrong linearizability at 0");
+    let q = bad.plan.queries.last().unwrap();
+    assert!(q.smt.contains("(let ((arg_x left_x))"));
+    assert!(q.smt.contains("(let ((arg_x right_x))"));
+    assert!(q
+        .failures
+        .iter()
+        .any(|(_, s)| s.contains("0@write.src:3 1@write.src:3")));
+    let good = program(&code.replace("return a", "return x"));
+    assert_eq!(
+        verdict(
+            &pair(model, &names, ("write", &good), ("write", &good))
+                .unwrap()
+                .plan
+        ),
+        "proved"
+    );
+    assert!(
+        pair_for(&model.replace("n = x", "pick y from {0,1}\n    n = y"))
+            .unwrap_err()
+            .contains("deterministic")
+    );
+    let unknown = program("write(self:ref x:i32) int\n -\n return null");
+    assert!(pair(model, &names, ("write", &unknown), ("write", &unknown)).is_err());
+}

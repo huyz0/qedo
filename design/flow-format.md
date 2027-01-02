@@ -535,3 +535,19 @@ instructions each. Calls to helpers, exceptions, unknown effects and
 accesses outside the field bindings are unsupported. The search rejects
 blocked pairs, locks held at return, terms over 64 KiB and searches
 exceeding 2,048 explored states. No partial result counts as a proof.
+
+### Two-call linearizability
+
+`linear::pair` builds the sequential proof obligations for both methods
+and requires a nonempty common starting domain. Both legal serial
+executions use the same symbolic receiver and arguments as the concurrent
+execution. Each schedule must match one of them on all final mapped
+fields and both results together. Two overlapping calls may appear in
+either order. Non-overlapping calls follow their real-time order through
+the individual sequential proofs.
+
+This check requires deterministic actions, Boolean acceptance or modeled
+integer returns, and the two-call schedule bounds above. It limits the
+combined schedule query to approximately 2 MB. A failing schedule names
+the call index (0 or 1), file and line of each scheduling point. The
+result does not extend to three calls, weak memory or progress.
