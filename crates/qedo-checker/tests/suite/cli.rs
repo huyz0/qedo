@@ -51,6 +51,7 @@ fn usage_lists_all_commands() {
             "fmt",
             "fmt",
             "graph",
+            "repl",
             "models",
             "schedules",
             "resolve",
@@ -1320,4 +1321,80 @@ fn graph_retains_real_edges_and_marks_limits() {
         assert!(out.is_empty());
     }
     std::fs::remove_file(file).unwrap();
+}
+
+#[test]
+fn repl_walks_without_choosing_between_ambiguous_steps() {
+    use std::io::Write;
+    use std::process::Stdio;
+    let file = std::env::temp_dir().join(format!("qedo-repl-{}.qed", std::process::id()));
+    let path = file.to_str().unwrap();
+    let run = |src: &str, input: &str| {
+        std::fs::write(path, src).unwrap();
+        let mut child = Command::new(env!("CARGO_BIN_EXE_qedo"))
+            .args(["repl", path])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(input.as_bytes())
+            .unwrap();
+        let output = child.wait_with_output().unwrap();
+        let err = String::from_utf8(output.stderr).unwrap();
+        assert!(output.status.success(), "{err}");
+        (String::from_utf8(output.stdout).unwrap(), err)
+    };
+    let (out,err)=run(r#"var n: 0..2 = 0
+action Inc:
+    when n < 2
+    n += 1
+action Set:
+    pick k from 1..2
+    n = k
+expect "zero": always n == 0
+"#,"\n:help\n:steps\n:step Inc\nn + 3\nwas n\n:back\n:step Set\n:step 3\n:step Inc\n:step 0\n:step 9\nn\n:reset\n:back\n:invalid\n:quit\n12345\n");
+    assert!(out.contains("1. Inc  n = 1\n2. Set  n = 1\n3. Set  n = 2"));
+    assert!(out.contains("State 1: n = 1\nBroken: \"zero\"\n4\n0\nState 0: n = 0\nState 1: n = 2"));
+    assert!(out.ends_with("\n2\nState 0: n = 0\n"));
+    assert!(err.contains("Several choices"));
+    assert_eq!(err.matches("No such enabled step").count(), 3);
+    assert!(err.contains("Already at the initial state"));
+    assert!(err.contains(":help"));
+    let (out, err) = run(
+        "var b: bool = any\n",
+        ":reset 2\n:reset 0\n:reset x\n:reset 3\n:steps\nunknown_value\nb\n",
+    );
+    assert!(out.contains("State 0: b = false\nState 0: b = true\nNo enabled steps.\ntrue\n"));
+    assert_eq!(err.matches("No such initial state").count(), 3);
+    assert!(err.contains("unknown_value"));
+    let (out, err) = run(
+        "var n: 0..1 = 0\naction Oops:\n    assert false\n",
+        ":steps\n:step Oops\n:state\n",
+    );
+    assert!(out.contains("1. Oops  error: assertion"));
+    assert!(out.ends_with("State 0: n = 0\n"));
+    assert!(err.contains("assertion"));
+    for src in [
+        "var =",
+        "var x: 0..1 = 2",
+        "var x: bool = false\nassume false\n",
+    ] {
+        std::fs::write(path, src).unwrap();
+        assert_eq!(qedo(&["repl", path]).0, 2);
+    }
+    std::fs::remove_file(path).unwrap();
+    for args in [
+        &["repl"][..],
+        &["repl", path],
+        &["repl", "--bad"],
+        &["repl", path, path],
+        &["repl", "tests/cases/sweep_int.qed"],
+    ] {
+        assert_eq!(qedo(args).0, 2);
+    }
 }

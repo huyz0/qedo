@@ -155,6 +155,27 @@ These commands help you connect a model to code:
 | [`qedo dap`](debug.md)                                        | Steps through a run in your editor. The editor starts it. | none: another program starts it       |
 | [`qedo mcp`](ai.md#give-the-agent-tools)                      | Lets an AI agent use Qedo. The agent starts it.           | none: another program starts it       |
 
+## Step through a model
+
+Run `qedo repl jar.qed` to try one run by hand. Start with a model that has
+one combination of constants. Qedo loads it once. Enter a one-line Qedo
+expression such as `1 + 2` or a variable name to inspect the current state.
+
+| Command | What happens |
+| --- | --- |
+| `:steps` | Lists the available choices and their effects. |
+| `:step Add` | Runs the named action when it has one possible outcome. Use the full name for actor actions. |
+| `:step 2` | Takes choice 2 from the current list, even if several choices have the same name. |
+| `:state` | Shows the current state and broken state or step rules. |
+| `:back` | Undoes one step. |
+| `:reset` or `:reset 2` | Starts again at the first or second initial state. |
+| `:help` or `:quit` | Shows commands or exits. |
+
+You can pipe commands into the REPL. End of input closes it. An invalid
+command, expression or failed step prints a diagnostic and leaves the state
+unchanged. The REPL exits 0 after a session and 2 on a startup or input error.
+Use `qedo check` to check whole runs and explore other choices.
+
 ## Export the state graph
 
 Run `qedo graph --dot jar.qed > jar.dot` to draw states and steps with Graphviz.
