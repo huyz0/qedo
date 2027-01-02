@@ -3,6 +3,8 @@
 Notable changes to Qedo, newest first. Versions follow [Semantic Versioning](https://semver.org); before 1.0, a minor version may change the language or the command line.
 
 ## Unreleased (0.0.1)
+Object proofs report the implementation language and expose receiver discovery through the checker library.
+
 Verification tasks can share a bounded worker pool with ordered results.
 
 The checker library can plan verification dependencies for bound actions.

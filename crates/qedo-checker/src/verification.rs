@@ -139,3 +139,38 @@ fn ordered_workers() {
     assert_eq!(nested, vec![vec![nested[0][0]; 2]; 2]);
     assert!(solo.map::<u8, _>(&[], |_| ()).is_empty());
 }
+
+use crate::conform::{native, project::Project};
+
+/// Validated receiver inputs. Ignored actions stay visible as coverage gaps.
+pub struct Receiver {
+    pub methods: Vec<(String, Project)>,
+    pub ignored: BTreeSet<String>,
+    pub host: String,
+}
+
+pub fn discover(
+    path: &std::path::Path,
+    text: &str,
+    ast: &qedo_core::ast::Model,
+    whole: &qedo_core::ast::Model,
+    model: &crate::ir::Model,
+) -> Result<Receiver, String> {
+    let bindings = native::bindings(path, ast, Some(whole))?;
+    let mut methods = Vec::new();
+    let mut receivers = BTreeSet::new();
+    for (key, target) in bindings.actions {
+        let project = native::direct_project(path, text, ast, whole, model, &key)?;
+        receivers.insert((target.host, project.path.clone()));
+        methods.push((key, project));
+    }
+    if receivers.len() != 1 {
+        return Err("group proofs need one receiver".into());
+    }
+    let (host, _) = receivers.pop_first().unwrap();
+    Ok(Receiver {
+        methods,
+        ignored: bindings.ignored,
+        host,
+    })
+}
