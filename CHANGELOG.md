@@ -3,6 +3,8 @@
 Notable changes to Qedo, newest first. Versions follow [Semantic Versioning](https://semver.org); before 1.0, a minor version may change the language or the command line.
 
 ## Unreleased (0.0.1)
+Bounded two-call proofs now check the final receiver state and both return values against legal serial orders.
+
 The flow library explores bounded interleavings of two straight-line receiver calls with symbolic inputs.
 
 Flow proofs identify first-access linearization candidates for receiver calls serialized by one lock.

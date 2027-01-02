@@ -8,6 +8,7 @@
 
 pub mod concurrency;
 pub mod exec;
+pub mod linear;
 pub mod program;
 pub mod spec;
 
