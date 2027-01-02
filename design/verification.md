@@ -32,3 +32,9 @@ where readable. The estimate allows one to eight workers, with a ceiling
 of two when memory is unknown. Object JSON proofs accept `--jobs N`
 (1 through 64) to override the estimate. This controls parallel tasks.
 It cannot enforce the memory use of an individual solver.
+
+The unified report keeps the original model and object evidence in
+separate sections. An absent implementation section means no bindings.
+A counterexample takes precedence over incomplete checks. Only success
+in every applicable section yields success. The combined exit codes are
+0 for proved, 1 for counterexample and 2 for incomplete.
