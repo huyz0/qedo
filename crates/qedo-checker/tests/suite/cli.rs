@@ -1359,6 +1359,7 @@ action Set:
     n = k
 expect "zero": always n == 0
 "#,"\n:help\n:steps\n:step Inc\nn + 3\nwas n\n:back\n:step Set\n:step 3\n:step Inc\n:step 0\n:step 9\nn\n:reset\n:back\n:invalid\n:quit\n12345\n");
+    assert!(!out.contains("Model ") && !out.contains("1. /"));
     assert_eq!(out.matches("Enter a Qedo expression").count(), 2);
     assert_eq!(err.matches("Enter a Qedo expression").count(), 1);
     assert_eq!(err.lines().count(), 6);
@@ -1403,8 +1404,46 @@ expect "zero": always n == 0
         &["repl", path],
         &["repl", "--bad"],
         &["repl", path, path],
-        &["repl", "tests/cases/sweep_int.qed"],
     ] {
         assert_eq!(qedo(args).0, 2);
     }
+}
+
+#[test]
+fn repl_selects_files_and_swept_models() {
+    for args in [
+        &["repl"][..],
+        &["repl", "--bad"],
+        &["repl", "missing.qed", "--bad"],
+    ] {
+        assert_eq!(qedo(args), (2, String::new(), USAGE.to_owned()));
+    }
+    use std::{io::Write, process::Stdio};
+    let mut child = Command::new(env!("CARGO_BIN_EXE_qedo"))
+        .args([
+            "repl",
+            "tests/cases/sweep_int.qed",
+            "tests/cases/actions.qed",
+        ])
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child.stdin.take().unwrap().write_all(b":models\nN\n:model 2\n:step Up\n:model 0\n:model 4\n:model bad\nx + N\n:model 3\nmode\n:model 1\nx + N\n").unwrap();
+    let result = child.wait_with_output().unwrap();
+    let err = String::from_utf8(result.stderr).unwrap();
+    let out = String::from_utf8(result.stdout).unwrap();
+    assert!(result.status.success(), "{err}");
+    assert!(out.contains("Model tests/cases/sweep_int.qed N = 1\nState 0:"));
+    assert_eq!(err.matches("No such model").count(), 3, "{err}");
+    assert_eq!(
+        out.matches("2. tests/cases/sweep_int.qed N = 2").count(),
+        2,
+        "{out}"
+    );
+    assert!(out.contains("\n3\nModel tests/cases/actions.qed"), "{out}");
+    assert!(out.contains("\nlow\nModel tests/cases/sweep_int.qed N = 1"));
+    assert!(out.ends_with("\n1\n"));
 }

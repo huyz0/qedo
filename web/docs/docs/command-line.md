@@ -157,8 +157,11 @@ These commands help you connect a model to code:
 
 ## Step through a model
 
-Run `qedo repl jar.qed` to try one run by hand. Start with a model that has
-one combination of constants. Qedo loads it once. Enter a one-line Qedo
+Run `qedo repl jar.qed` to try one run by hand. To compare files, run
+`qedo repl jar.qed counter.qed`. Each combination of swept constants has its
+own number. The first model that can start is selected. Switching starts a
+fresh run and clears the previous history. If the selection fails, the
+current run stays intact. Enter a one-line Qedo
 expression such as `1 + 2` or a variable name to inspect the current state.
 Expressions use the debugger’s model-level scope. To inspect a step event,
 define `def just_up = last step is Up` in a model with an action `Up`, then
@@ -166,6 +169,8 @@ enter `just_up` after `:step Up`.
 
 | Command | What happens |
 | --- | --- |
+| `:models` | Lists files and sweep values and shows the active model. |
+| `:model 2` | Starts a fresh run of model 2. |
 | `:steps` | Lists the available choices and their effects. |
 | `:step Add` | Runs the named action when it has one possible outcome. Use the full name for actor actions. |
 | `:step 2` | Takes choice 2 from the current list, even if several choices have the same name. |
