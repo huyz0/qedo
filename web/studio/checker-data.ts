@@ -35,6 +35,7 @@ const trace = v.object({
   failure: v.nullable(text),
   loop_start: v.nullable(number),
   waiting: v.exactOptional(strings),
+  wait_cycle: v.exactOptional(strings),
   steps: v.array(
     v.object({
       state,

@@ -975,6 +975,10 @@ fn trace(
     }
     w.key("failure");
     w.opt_str(t.failure.as_deref());
+    if !t.wait_cycle.is_empty() {
+        w.key("wait_cycle");
+        w.strs(t.wait_cycle.iter().map(String::as_str));
+    }
     if !t.waiting.is_empty() {
         w.key("waiting");
         w.strs(t.waiting.iter().map(String::as_str));

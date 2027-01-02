@@ -745,6 +745,56 @@ article {
   background: var(--bg);
   padding: 22px;
 }
+article .waitCycle {
+  margin: 16px 0;
+  color: var(--accent);
+  font-size: 13px;
+}
+.waitCycle ol {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+  margin: 10px 0;
+  padding: 0 0 0 30px;
+  list-style: none;
+}
+.waitCycle li {
+  position: relative;
+  padding: 6px 14px;
+  border: 1px solid currentColor;
+  border-radius: 7px;
+  text-align: center;
+  overflow-wrap: anywhere;
+  font: 13px/18px monospace;
+}
+.waitCycle li + li {
+  margin-top: 24px;
+}
+.waitCycle li + li::before {
+  content: "↓";
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  font: 20px/24px sans-serif;
+}
+.waitCycle ol::before {
+  content: "";
+  position: absolute;
+  inset: 16px auto 16px 2px;
+  width: 27px;
+  border: 2px solid currentColor;
+  border-right: 0;
+  border-radius: 10px 0 0 10px;
+}
+.waitCycle ol::after {
+  content: "";
+  position: absolute;
+  top: 12px;
+  left: 20px;
+  border: 5px solid transparent;
+  border-left: 9px solid currentColor;
+}
 article button {
   color: var(--accent);
 }

@@ -351,3 +351,25 @@ fn diagrams_distinguish_rendezvous_from_fifo() {
     assert!(view.contains(r#""delivery":"sync""#));
     assert!(view.contains(r#""delivery":"fifo""#));
 }
+
+#[test]
+fn wait_cycle_preserves_every_link() {
+    let deadlock = |src: &str| {
+        let value: serde_json::Value = serde_json::from_str(&doc(src)).unwrap();
+        value["models"][0]["check"]["results"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["name"] == "no deadlock")
+            .unwrap()["trace"]
+            .clone()
+    };
+    let ring = deadlock("actor R count 12:\n    var ready: bool = false\n    process:\n        when R[me.id mod 12 + 1].ready\n");
+    assert_eq!(
+        ring["wait_cycle"],
+        serde_json::json!((1..=12).map(|i| format!("R[{i}]")).collect::<Vec<_>>())
+    );
+    let blocked = deadlock("var x: bool = false\naction Up:\n    when x\n    x = false\n");
+    assert!(blocked["waiting"].is_array());
+    assert!(blocked.get("wait_cycle").is_none());
+}

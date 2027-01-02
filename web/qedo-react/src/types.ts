@@ -172,6 +172,8 @@ export interface Trace {
    * repeats forever: what could happen there, but nothing forces it.
    */
   waiting?: string[];
+  /** Each copy waits on the next, with the last waiting on the first. */
+  wait_cycle?: string[];
   steps: TraceStep[];
 }
 

@@ -1823,6 +1823,16 @@ function inGraph(graph: T.Graph, { at, state }: T.Trace["steps"][number]) {
   const text = JSON.stringify(state);
   return graph.states.findIndex((s) => JSON.stringify(s) === text);
 }
+// Keep names readable even for long cycles. The return edge runs up
+// the left side from the last actor to the first.
+function waitCycle(names: string[]) {
+  return (
+    '<figure class="waitCycle"><figcaption>Wait-for cycle</figcaption>' +
+    '<ol aria-label="Each copy waits on the next, the last on the first">' +
+    names.map((name) => "<li>" + esc(name) + "</li>").join("") +
+    "</ol></figure>"
+  );
+}
 function render(modelSnapshot = model) {
   const visible = !$("preview").matches(".building, .debugging");
   // A solver replay shows states without changing the next graph's view.
@@ -1933,6 +1943,9 @@ function render(modelSnapshot = model) {
                 : "Witness trace"),
           ) +
           "</small>" +
+          (trace.wait_cycle && step === trace.steps.length - 1
+            ? waitCycle(trace.wait_cycle)
+            : "") +
           (trace.waiting && step === trace.steps.length - 1
             ? '<ul aria-label="' +
               (typeof trace.loop_start === "number"

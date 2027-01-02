@@ -109,6 +109,8 @@ export interface Trace {
    * what could happen there, but nothing forces it.
    */
   waiting?: string[];
+  /** Each copy waits on the next, with the last waiting on the first. */
+  wait_cycle?: string[];
   ids?: Uint32Array;
   steps: {
     state: State;
