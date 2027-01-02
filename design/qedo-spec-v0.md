@@ -10,7 +10,7 @@
 > - **Checker:** interchanging copies with per-copy fairness (§8.3) and estimates such as "violated in 0.3% of runs".
 > - **Explanations in results:** a drawing of the wait-for cycle of a deadlock (a line below the run names it).
 > - **Commands:** `repl`, `graph` and export to ITF. What was planned as `sim` is `qedo check --simulate`, and `qedo check` runs the scenarios that `test` was for.
-> - **Editors and Studio:** editing single-line branch bodies separately, estimates including process positions and temporary bindings, stale reads through intermediate local bindings, write provenance for indistinguishable choices (Studio links unambiguous writes to their source lines), and hover, rename and formatting in the language server. Studio has its own rename.
+> - **Editors and Studio:** editing single-line branch bodies separately, estimates including process positions and temporary bindings, stale reads through intermediate local bindings, write provenance for indistinguishable choices (Studio links unambiguous writes to their source lines), and hover and rename in the language server. Studio has its own rename.
 >
 > The [skill](../skills/qedo/SKILL.md) describes the language as it works today.
 

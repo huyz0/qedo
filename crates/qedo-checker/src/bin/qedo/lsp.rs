@@ -34,6 +34,7 @@ fn serve() -> Result<(), Box<dyn std::error::Error>> {
         "completionProvider":{"triggerCharacters":["@"]},
         "semanticTokensProvider":{"legend":{"tokenTypes":["decorator","keyword","string","number"],"tokenModifiers":[]},"full":true},
         "definitionProvider":true,
+        "documentFormattingProvider":true,
         "documentSymbolProvider":true
     }))?;
     let roots = init["workspaceFolders"]
@@ -58,6 +59,7 @@ fn serve() -> Result<(), Box<dyn std::error::Error>> {
                     .unwrap_or_default();
                 let result = match (req.method.as_str(), docs.get(uri)) {
                     ("textDocument/semanticTokens/full", Some(src)) => Ok(tokens(src)),
+                    ("textDocument/formatting", Some(src)) => Ok(formatting(src)),
                     ("textDocument/documentSymbol", Some(src)) => Ok(symbols(src)),
                     ("textDocument/completion", Some(src)) => {
                         Ok(completion(src, &req.params["position"]))
@@ -120,6 +122,18 @@ fn serve() -> Result<(), Box<dyn std::error::Error>> {
     drop(conn);
     threads.join()?;
     Ok(())
+}
+
+// The client owns the unsaved buffer. A formatting request only proposes
+// edits, and diagnostics already explain incomplete syntax.
+fn formatting(src: &str) -> Value {
+    match qedo_core::format::format(src) {
+        Ok(text) if text != src => json!([{
+            "range": range(src, Span::new(0, src.len())),
+            "newText": text,
+        }]),
+        _ => json!([]),
+    }
 }
 
 fn position(head: &str) -> [usize; 2] {

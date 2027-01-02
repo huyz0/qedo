@@ -46,6 +46,8 @@ The CLI and Studio try an all-size induction proof for `conserved` rules before 
 
 Studio replay links assignments and queue updates to the step and line that wrote them, even when the value stayed the same.
 
+Editors connected to `qedo lsp` can format an unsaved document with the same rules as `qedo fmt`.
+
 Check several models without writing them with `qedo fmt --check a.qed b.qed`. CI now checks the repository and skill examples.
 
 Use `qedo fmt model.qed` to print a formatted model. Add `--write` to update the file.
