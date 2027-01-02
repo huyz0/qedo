@@ -49,6 +49,7 @@ fn session(init: Value, messages: Vec<Value>) -> Vec<Value> {
     assert_eq!(replies.pop().unwrap()["id"], 99);
     let capabilities = replies.remove(0)["result"]["capabilities"].clone();
     assert_eq!(capabilities["definitionProvider"], true);
+    assert_eq!(capabilities["documentFormattingProvider"], true);
     assert_eq!(capabilities["textDocumentSync"]["change"], 1);
     assert_eq!(
         capabilities["semanticTokensProvider"]["legend"]["tokenTypes"][0],
@@ -266,4 +267,45 @@ fn outline() {
     let wanted = "y 13 9:8 9|e 12 10:8 10|t 8 11:10 11|Go 6 12:11 13|1 24 14:7 15|\
         crash 24 16:7 17|process 6 18:4 19";
     assert_eq!(parts.join("|"), wanted);
+}
+
+#[test]
+fn format_the_current_buffer_only() {
+    let uri = "untitled:format";
+    let format = |id: u32| {
+        json!({"method":"textDocument/formatting","id":id,
+        "params":{"textDocument":{"uri":uri},"options":{"tabSize":2,"insertSpaces":false}}})
+    };
+    let change = |version: u32, text: &str| {
+        json!({"method":"textDocument/didChange",
+        "params":{"textDocument":{"uri":uri,"version":version},"contentChanges":[{"text":text}]}})
+    };
+    let source = "action Go:\r\n  when true # 😀";
+    let expected = "action Go:\n    when true  # 😀\n";
+    let replies = session(
+        json!({}),
+        vec![
+            open(uri, "var x: ="),
+            format(1),
+            change(2, source),
+            format(2),
+            format(3),
+            change(3, expected),
+            format(4),
+            change(4, "var x:bool=true\n"),
+            format(5),
+            json!({"method":"textDocument/didClose","params":{"textDocument":{"uri":uri}}}),
+            format(6),
+        ],
+    );
+    assert_eq!(replies[1]["result"], json!([]));
+    let edit = json!([{"range":{"start":{"line":0,"character":0},"end":{"line":1,"character":16}},"newText":expected}]);
+    assert_eq!(replies[3]["result"], edit);
+    assert_eq!(replies[4]["result"], edit);
+    assert_eq!(replies[6]["result"], json!([]));
+    assert_eq!(
+        replies[8]["result"][0]["range"]["end"],
+        json!({"line":1,"character":0})
+    );
+    assert_eq!(replies[10]["error"]["code"], -32601);
 }
