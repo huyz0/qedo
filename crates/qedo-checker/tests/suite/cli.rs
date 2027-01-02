@@ -1410,6 +1410,13 @@ expect "zero": always n == 0
 
 #[test]
 fn repl_selects_files_and_swept_models() {
+    for args in [
+        &["repl"][..],
+        &["repl", "--bad"],
+        &["repl", "missing.qed", "--bad"],
+    ] {
+        assert_eq!(qedo(args), (2, String::new(), USAGE.to_owned()));
+    }
     use std::{io::Write, process::Stdio};
     let mut child = Command::new(env!("CARGO_BIN_EXE_qedo"))
         .args([
