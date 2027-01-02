@@ -50,6 +50,8 @@ In replay, choose the step beside a variable or channel to jump to its last writ
 
 When `check:` varies a constant over several values, Studio automatically divides independent sizes among up to four Web Workers, limited by the browser’s reported hardware concurrency. The check duration shows the worker count when more than one participated. Sizes stay in declaration order, and the graph and replay follow the selected size.
 
+**Changed since read** marks a saved actor variable when a shared input now differs from its value at read time. Replay follows intermediate `let` names, including chains of calculations, and compares only the selected entry of a directly aliased map. Refreshing the saved variable replaces its previous inputs.
+
 When `engine symbolic` finds a violation, select **Replay** beside the failed rule to inspect the confirmed run. Use the step controls to follow writes and **Reset** to return to the initial state. Use `engine explore` for the reachable state graph.
 
 A sweep with `conserved` first tries one induction proof for all sizes in a single worker, which then explores the sweep. If this optional proof stalls, Studio restarts ordinary exploration without it. A single size runs on one worker. Sweeps with temporal logic rules also use one worker to preserve the shared budget for explaining fairness assumptions. If the browser refuses an extra worker, Studio discards partial results and retries on one worker within the same deadline. Editing the source cancels the whole check.

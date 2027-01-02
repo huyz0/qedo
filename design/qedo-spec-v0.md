@@ -9,7 +9,7 @@
 >
 > - **Checker:** interchanging copies with per-copy fairness (§8.3).
 > - **Commands:** `repl` and `graph`. What was planned as `sim` is `qedo check --simulate`, and `qedo check` runs the scenarios that `test` was for.
-> - **Editors and Studio:** editing single-line branch bodies separately, estimates including process positions and temporary bindings, stale reads through intermediate local bindings and write provenance for indistinguishable choices (Studio links unambiguous writes to their source lines).
+> - **Editors and Studio:** editing single-line branch bodies separately, estimates including process positions and temporary bindings and write provenance for indistinguishable choices (Studio links unambiguous writes to their source lines).
 >
 > The [skill](../skills/qedo/SKILL.md) describes the language as it works today.
 
@@ -765,6 +765,8 @@ All views are linked: selecting a step in one selects it everywhere, including t
 | **Action table** | one row per action: guard, effect, how often it fired, never-fired rows greyed | coverage |
 
 Interactions: scrub or play the trace; click any value to jump to the step and line that last wrote it, with stale reads flagged; lasso traces loop back with a "repeats forever" marker; deadlocks draw the wait-for cycle; **explore mode** lets you pick any enabled step at any point and branch the run by hand (the interactive simulator); a plain-English narration lists the steps ("3. `Transfer[2]` ran `start`: read `alice` = 50").
+
+When an actor saves a value computed through step-local `let` bindings, replay traces it back to the shared values read when those bindings ran. A later write in the same step can already make a saved value stale. Direct aliases preserve selected fields and map keys. Computed values retain the inputs evaluated to produce them. The warning clears on refresh or when those inputs match again. A `let` name itself expires at `then`.
 
 At the final deadlock step, Studio draws a wait-for cycle when the checker can identify one. Each arrow points to the copy that the preceding copy is waiting on. A copy with conflicting dependencies does not establish a link. The optional JSON trace field `wait_cycle` lists all copies in order, with the last pointing back to the first. Other deadlocks keep their textual explanations.
 

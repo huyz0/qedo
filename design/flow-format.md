@@ -567,3 +567,29 @@ race-freedom guarantee. A `counterexample.schedule` lists events in order
 as `call@file:line`, indexed into `analysis.calls`. The witness includes
 the initial state and arguments. Exit 1 indicates a counterexample,
 2 an incomplete check and 0 a proof within these bounds.
+
+### Three overlapping calls
+
+Add `--triples` to `--object --concurrent` to check all unordered triples
+with repetition as well as all pairs. Each triple has three independent
+argument sets and compares final fields and caller results with all six
+serial orders. All three invocations precede every return. This excludes
+partially overlapping histories with real-time ordering constraints.
+Triple searches allow 8,192 states and use the same query size limit as
+pairs. JSON `triples` rows index events by call 0, 1 or 2. Exceeding a
+bound yields an inconclusive row.
+
+### Buffered stores
+
+Use `--object --concurrent --store-buffer` for two overlapping calls
+with a private FIFO store buffer per call. Each store enters its queue.
+A read sees the latest pending local write to that field, or the latest
+globally visible value. A nondeterministic flush publishes the oldest
+pending store, shown as `call@flush(file):line`. Lock, unlock and return
+require an empty local buffer. The checker compares completed histories
+with both legal serial orders and explores up to 8,192 states per pair.
+
+This is a flow-level weak-memory model with atomic scalar accesses and
+full fences at the specified boundaries. It excludes compiler reordering,
+language-specific data race semantics and architectures with weaker
+ordering. It cannot be combined with `--triples`.

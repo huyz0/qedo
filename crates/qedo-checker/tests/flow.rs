@@ -1048,6 +1048,30 @@ fn concurrent_object_reports_bounded_schedules() {
 {"op":"put","of":"a","field":"n","type":"i32","value":"y","line":7},
 {"op":"return","value":true}]]}}}"#;
     dir.write("flows/take.json", flip);
+    let triples = |code| {
+        serde_json::from_str::<serde_json::Value>(&run(
+            command().args(["--triples", "--json"]),
+            code,
+        ))
+        .unwrap()
+    };
+    let weak: serde_json::Value =
+        serde_json::from_str(&run(command().args(["--store-buffer", "--json"]), 1)).unwrap();
+    assert!(weak["scope"].as_str().unwrap().contains("FIFO"));
+    assert!(weak["pairs"][0]["counterexample"]["schedule"]
+        .as_str()
+        .unwrap()
+        .contains("flush("));
+    assert!(run(command().args(["--store-buffer", "--triples"]), 2).contains("usage:"));
+    assert!(run(
+        &mut dir.prove(&["--flow", "right.json", "--store-buffer"]),
+        2
+    )
+    .contains("usage:"));
+    let lost = triples(1);
+    assert_eq!(lost["triples"][0]["analysis"]["schedules"], 1680);
+    assert_eq!(lost["triples"][0]["status"], "counterexample");
+    assert!(lost["scope"].as_str().unwrap().contains("three"));
     let bad = report(1);
     assert_eq!(bad["coverage_gap"], false);
     let pair = &bad["pairs"][0];
@@ -1074,6 +1098,10 @@ fn concurrent_object_reports_bounded_schedules() {
         ),
     );
     dir.write("flows/second.json", &locked.replace("Take", "Other"));
+    let histories = triples(0);
+    assert_eq!(histories["triples"].as_array().unwrap().len(), 4);
+    assert_eq!(histories["triples"][2]["status"], "proved");
+    assert!(run(&mut dir.prove(&["--flow", "right.json", "--triples"]), 2).contains("usage:"));
     let ok = report(0);
     assert_eq!(ok["pairs"].as_array().unwrap().len(), 3);
     let cross = &ok["pairs"][1];

@@ -170,9 +170,57 @@ macro_rules! st {
     };
 }
 
+fn snapshot(
+    m: &Model,
+    writes: &Writes,
+    state: St,
+    notes: Reads,
+    direct: bool,
+    output: Value,
+) -> Update {
+    let mut inputs = vec![];
+    let state = state.to_vec();
+    let reads = notes.dependencies();
+    let direct = match (direct, reads.first()) {
+        (true, Some(Read::Slot(slot, _))) => m.slots[*slot].is_shared(),
+        (true, Some(Read::Local(l, ..))) => {
+            writes.locals.get(l).is_some_and(|source| source.direct)
+        }
+        _ => false,
+    };
+    for read in reads {
+        match read {
+            Read::Slot(slot, path) if m.slots[slot].is_shared() => {
+                if let Some(value) = crate::waiting::part(m, &state, slot, &path) {
+                    inputs.push(Snapshot { slot, path, value });
+                }
+            }
+            Read::Local(l, v, path) => {
+                if let Some(source) = writes.locals.get(&l) {
+                    let mut alias = source.clone();
+                    if let Some(part) = crate::waiting::project(m, &state, v, &path) {
+                        alias.select(&path, part);
+                    }
+                    inputs.extend(alias.inputs);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut seen = std::collections::HashSet::new();
+    inputs.retain(|input| seen.insert(input.clone()));
+    Update {
+        target: vec![],
+        output,
+        direct,
+        inputs,
+    }
+}
+
 // Only allocated for replay. The search does not store source locations on edges.
 #[derive(Default, Clone, Debug)]
 pub(crate) struct Writes {
+    locals: BTreeMap<Local, Update>,
     pub lines: BTreeMap<usize, u32>,
     pub inputs: BTreeMap<usize, Vec<Update>>,
 }
@@ -185,14 +233,26 @@ pub(crate) struct Update {
     pub inputs: Vec<Snapshot>,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Snapshot {
     pub slot: usize,
     pub path: Vec<Part>,
     pub value: Value,
 }
 
+// Only a direct alias can narrow its source to a selected field or key.
+// A computed value retains all the reads that actually contributed to it.
 impl Update {
+    fn select(&mut self, path: &[Part], value: Value) {
+        if self.direct {
+            if let Some(input) = self.inputs.first_mut() {
+                input.path.extend_from_slice(path);
+                input.value = value.clone();
+            }
+        }
+        self.output = value;
+    }
+
     /// Keep the parts of this assignment that the new target does not cover.
     /// Split only ancestors of a partial write, so whole copies remain cheap.
     pub fn keep(self, target: &[Part], out: &mut Vec<Self>) {
@@ -1503,7 +1563,7 @@ impl Run<'_> {
                     pc += 1;
                 }
                 I::Let(l, e) => {
-                    let v = { eval(&env(self, st!(w)), e, &mut w.frame) };
+                    let v = self.binding(&mut w, *l, e);
                     match v {
                         Ok(v) => set_local(&mut w.frame, *l, v),
                         Err(e) => return self.error(e),
@@ -1511,7 +1571,7 @@ impl Run<'_> {
                     pc += 1;
                 }
                 I::LetTuple(ls, e) => {
-                    let v = { eval(&env(self, st!(w)), e, &mut w.frame) };
+                    let v = self.tuple_binding(&mut w, ls, e);
                     match v {
                         Ok(Value::Tuple(t)) if t.len() == ls.len() => {
                             for (l, x) in ls.iter().zip(t.iter()) {
@@ -2029,6 +2089,48 @@ impl Run<'_> {
         Ok(place)
     }
 
+    fn binding(&self, w: &mut Work, l: Local, e: &E) -> R<Value> {
+        let Some(writes) = &mut w.writes else {
+            return eval(&env(self, st!(w)), e, &mut w.frame);
+        };
+        let notes = Reads::replay(e);
+        let mut en = env(self, st!(w));
+        en.reads = Some(&notes);
+        let (v, direct) = crate::reads::noted(&en, &notes, e, &mut w.frame)?;
+        let update = snapshot(self.m, writes, st!(w), notes, direct, v.clone());
+        writes.locals.insert(l, update);
+        Ok(v)
+    }
+
+    fn tuple_binding(&self, w: &mut Work, ls: &[Local], e: &E) -> R<Value> {
+        if w.writes.is_none() {
+            return eval(&env(self, st!(w)), e, &mut w.frame);
+        }
+        if let K::Tuple(items) = &e.k {
+            if items.len() == ls.len() {
+                return ls
+                    .iter()
+                    .zip(items)
+                    .map(|(&l, item)| self.binding(w, l, item))
+                    .collect::<R<Vec<_>>>()
+                    .map(Value::tuple);
+            }
+        }
+        let Some(&first) = ls.first() else {
+            return eval(&env(self, st!(w)), e, &mut w.frame);
+        };
+        let v = self.binding(w, first, e)?;
+        if let (Some(writes), Value::Tuple(items)) = (&mut w.writes, &v) {
+            let source = writes.locals[&first].clone();
+            for (i, (&l, item)) in ls.iter().zip(items.iter()).enumerate() {
+                let mut part = source.clone();
+                part.select(&[Part::Index(Value::Int(i as i64))], item.clone());
+                writes.locals.insert(l, part);
+            }
+        }
+        Ok(v)
+    }
+
     fn assign(&self, w: &mut Work, target: &LVal, op: AssignOp, value: &E) -> R<()> {
         let span = target.span;
         let start = self.root(w, &target.root, span)?;
@@ -2219,36 +2321,7 @@ impl Run<'_> {
         if let (Some(writes), Some(notes)) = (&mut w.writes, notes) {
             writes.lines.insert(slot, span.start);
             if matches!(self.m.slots[slot].init, SlotInit::Var(_, Some(_))) {
-                let mut inputs = vec![];
-                let state = st!(w).to_vec();
-                for read in notes.dependencies() {
-                    let Read::Slot(source, path) = read else {
-                        continue;
-                    };
-                    if !self.m.slots[source].is_shared() {
-                        continue;
-                    }
-                    let value = if path.is_empty() {
-                        st!(w)[source].clone()
-                    } else {
-                        let Some(value) = crate::waiting::part(self.m, &state, source, &path)
-                        else {
-                            continue;
-                        };
-                        value
-                    };
-                    inputs.push(Snapshot {
-                        slot: source,
-                        path,
-                        value,
-                    });
-                }
-                update = Some(Update {
-                    target: Vec::new(),
-                    inputs,
-                    output: v.clone(),
-                    direct,
-                });
+                update = Some(snapshot(self.m, writes, st!(w), notes, direct, v.clone()));
             }
         }
         *self.place(

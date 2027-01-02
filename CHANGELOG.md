@@ -3,6 +3,10 @@
 Notable changes to Qedo, newest first. Versions follow [Semantic Versioning](https://semver.org); before 1.0, a minor version may change the language or the command line.
 
 ## Unreleased (0.0.1)
+Use `--store-buffer` for two-call weak-memory checks with FIFO stores and explicit flush events.
+
+Concurrent object proofs can check three overlapping calls with `--triples`.
+
 Use `qedo prove --object --concurrent` to check overlapping bound action pairs and report counterexample schedules in text or JSON.
 
 Bounded two-call proofs now check the final receiver state and both return values against legal serial orders.
@@ -16,6 +20,8 @@ Flow analysis reports which mapped fields another method can overwrite during a 
 Flow access reports now identify the receiver locks common to every conflicting field access.
 
 The flow library inventories shared reads and writes and identifies conflicting receiver calls.
+
+Studio follows shared reads through step-local `let` bindings when marking saved values that have gone stale.
 
 Simulation reports how often sampled runs violate safety rules or reach a goal in the CLI, JSON and Studio.
 

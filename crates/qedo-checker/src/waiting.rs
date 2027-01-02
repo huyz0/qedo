@@ -408,7 +408,7 @@ impl Of<'_> {
             .filter_map(|read| {
                 let value = match &read {
                     Read::Slot(slot, path) => part(self.m, now, *slot, path)?,
-                    Read::Local(_, v) => v.clone(),
+                    Read::Local(_, v, _) => v.clone(),
                 };
                 Some((read, value))
             })
@@ -433,7 +433,7 @@ impl Of<'_> {
     fn values(&self, why: &Why) -> Option<String> {
         let all = why.values.iter().filter_map(|(read, v)| match read {
             Read::Slot(slot, path) => Some(self.value(*slot, path, v)),
-            Read::Local(l, _) => {
+            Read::Local(l, _, _) => {
                 let text = format!("{} = {}", self.prog.names[*l as usize], self.m.show(v));
                 (text.chars().count() <= LONG).then_some(text)
             }
@@ -528,8 +528,16 @@ fn first_false<'e>(env: &Env, e: &'e E, frame: &mut Vec<Value>) -> R<Option<&'e 
 
 /// This part of a variable in a state.
 pub(crate) fn part(m: &Model, state: &[Value], slot: usize, path: &[Part]) -> Option<Value> {
+    project(m, state, state.get(slot)?.clone(), path)
+}
+
+pub(crate) fn project(
+    m: &Model,
+    state: &[Value],
+    mut value: Value,
+    path: &[Part],
+) -> Option<Value> {
     let env = Env::new(m, state);
-    let mut value = state.get(slot)?.clone();
     for part in path {
         let span = Span::default();
         value = match part {

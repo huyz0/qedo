@@ -16,7 +16,7 @@ const DIFFERENT: usize = 50;
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Read {
     Slot(usize, Vec<Part>),
-    Local(Local, Value),
+    Local(Local, Value, Vec<Part>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -125,7 +125,9 @@ impl Reads {
 
     /// The note at `at` is about this part only.
     fn narrow(&self, at: usize, part: Part) {
-        if let Some(Read::Slot(_, path)) = self.notes.borrow_mut().get_mut(at) {
+        if let Some(Read::Slot(_, path) | Read::Local(_, _, path)) =
+            self.notes.borrow_mut().get_mut(at)
+        {
             path.push(part);
         }
     }
@@ -213,7 +215,8 @@ pub(crate) fn noted(env: &Env, reads: &Reads, e: &E, frame: &mut Vec<Value>) -> 
             let v = eval::get_local(frame, *l);
             // In a definition, it is a name for what the caller reads.
             if env.depth.get() == 0 && !reads.bound.contains(l) {
-                reads.note(Read::Local(*l, v.clone()));
+                reads.note(Read::Local(*l, v.clone(), vec![]));
+                return Ok((v, reads.replay));
             }
             Ok((v, false))
         }
@@ -238,7 +241,7 @@ pub(crate) fn noted(env: &Env, reads: &Reads, e: &E, frame: &mut Vec<Value>) -> 
             let (of, part) = noted(env, reads, x, frame)?;
             let before = reads.count();
             let mut key = value(env, reads, i, frame)?;
-            if let (K::Local(_), true) = (&i.k, part) {
+            if let (K::Local(_), true, false) = (&i.k, part, reads.replay) {
                 // The key itself is shown, so its name says little.
                 reads.notes.borrow_mut().truncate(before);
             }
