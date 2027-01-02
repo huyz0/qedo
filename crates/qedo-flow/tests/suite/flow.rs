@@ -1481,6 +1481,13 @@ check:
     let p = program(code);
     let pair_for = |m: &str| pair(m, &names, ("write", &p), ("write", &p));
     let bad = pair_for(model).unwrap();
+    assert!(bad
+        .plan
+        .queries
+        .last()
+        .unwrap()
+        .smt
+        .contains("(declare-const pre_n Int)"));
     assert!(pair(model, &names, ("write", &p), ("@init", &p))
         .unwrap_err()
         .contains("constructors"));
