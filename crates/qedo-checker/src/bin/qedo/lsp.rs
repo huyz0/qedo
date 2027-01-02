@@ -1,7 +1,7 @@
 //! Full-document LSP over stdio. Diagnostics and highlighting use unsaved
 //! text. Only an explicit definition request reads implementation sources.
 use lsp_server::{Connection, Message, Notification, Response};
-use qedo_checker::compile::references::{resolve, Symbol};
+use qedo_checker::compile::references::{is_builtin, resolve, Symbol};
 use qedo_core::{
     lexer::{lex, TokenKind},
     Severity, Span,
@@ -160,7 +160,7 @@ fn rename(src: &str, uri: &str, params: &Value, prepare: bool) -> Result<Value, 
         matches!(
             (symbol.kind, n),
             (_, "id" | "bool" | "int") | ("then", "start")
-        )
+        ) || (symbol.kind != "then" && is_builtin(n))
     };
     if implicit(&src[symbol.declaration.range()]) {
         return Ok(Value::Null);

@@ -45,6 +45,11 @@ struct Index {
     probe: Option<completion::Probe>,
 }
 
+/// Calls can resolve to these functions independently of a same-named value.
+pub fn is_builtin(name: &str) -> bool {
+    super::expr::BUILTINS.iter().any(|entry| entry.0 == name)
+}
+
 pub fn resolve(src: &str) -> Option<Vec<Symbol>> {
     let parsed = qedo_core::parse(src);
     if parsed.has_errors() {

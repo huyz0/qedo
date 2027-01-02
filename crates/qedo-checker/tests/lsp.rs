@@ -461,3 +461,17 @@ fn protect_process_entry_in_both_directions() {
         }
     }
 }
+
+#[test]
+fn avoid_renaming_builtin_calls_as_variables() {
+    let uri = "untitled:builtin";
+    let src = "var len: 0..3 = 0\nvar size: 0..3 = 0\nexpect \"length\": always len([1]) == 1\n";
+    let mut r = request(uri, 2, "rename", 1, 4);
+    r["params"]["newName"] = json!("abs");
+    let replies = session(
+        json!({}),
+        vec![open(uri, src), request(uri, 1, "prepareRename", 0, 4), r],
+    );
+    assert_eq!(replies[1].get("result"), Some(&Value::Null));
+    assert_eq!(replies[2]["error"]["code"], -32803);
+}
