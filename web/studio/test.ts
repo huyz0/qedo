@@ -223,6 +223,10 @@ check:
       await page.click("#next");
       assert.match(await page.innerText("#controls"), /Trace 2 \/ 2/);
       assert.equal(await page.innerText("#canvas article code"), "2");
+      assert.equal(
+        await page.locator("#canvas .history").getAttribute("data-line"),
+        "3",
+      );
       await page.click("#reset");
       assert.equal(await page.innerText("#canvas article code"), "0");
     } else assert.equal(await replay.count(), 0);

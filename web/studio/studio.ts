@@ -1316,7 +1316,6 @@ function validate({ layout }: { layout?: Resume } = {}) {
             play.textContent = "Replay " + name;
             play.onclick = () => {
               building(false);
-              inspecting = true;
               // Only the confirmed path is available. Never register it as
               // an explored model or enable graph queries for its states.
               model = {
@@ -1826,8 +1825,11 @@ function inGraph(graph: T.Graph, { at, state }: T.Trace["steps"][number]) {
 }
 function render(modelSnapshot = model) {
   const visible = !$("preview").matches(".building, .debugging");
-  $("graph").classList.toggle("active", visible && !inspecting);
-  $("inspect").classList.toggle("active", visible && inspecting);
+  // A solver replay shows states without changing the next graph's view.
+  const showInspector =
+    inspecting || (!!modelSnapshot && !models.length && trace !== null);
+  $("graph").classList.toggle("active", visible && !showInspector);
+  $("inspect").classList.toggle("active", visible && showInspector);
   const model = modelSnapshot;
   if (!model?.styles) return;
   const styles = model.styles;
