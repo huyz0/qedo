@@ -249,12 +249,15 @@ writes no CSV. A successful check says nothing about the nested TLC runs.
 
 The CLI imports all 188 configurations marked `exhaustive search` in the
 [TLA+ examples at edebd2a](https://github.com/tlaplus/Examples/tree/edebd2a47f09eb49e8c5a2fe6ea02259bed252f2).
-This counts successful translations, including the special cases above.
-It does not compare verdicts. To repeat the check with a local checkout, run
+CI parses and compiles every translation, including the special cases above.
+The `tla-imports` artifact lists each configuration, its translation effects
+and the stage of any failure. This check stops before exploration.
+To repeat it with a local checkout at that revision, run
 
 ```sh
-cargo build -p qedo-checker --bin qedo
-python3 tools/check-tla-imports.py /path/to/Examples --qedo target/debug/qedo
+cargo build -p qedo-checker --bin qedo --example compile
+python3 tools/check-tla-imports.py /path/to/Examples --expect 188 --qedo target/debug/qedo \
+  --compiler target/debug/examples/compile --report /tmp/tla-imports.json
 ```
 
 To go the other way, see [Export to TLA+](tla-export.md).

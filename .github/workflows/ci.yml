@@ -306,6 +306,25 @@ jobs:
           echo "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88  tla2tools.jar" | sha256sum --check
       - name: Build the checker
         run: cargo build --release -p qedo-checker
+      - name: Fetch the documented TLA+ import corpus
+        uses: actions/checkout@v7
+        with:
+          repository: tlaplus/Examples
+          ref: edebd2a47f09eb49e8c5a2fe6ea02259bed252f2
+          path: tla-imports
+          sparse-checkout: specifications
+          persist-credentials: false
+      - name: Import and compile every exhaustive configuration
+        run: |
+          cargo build --release -p qedo-checker --example compile
+          python3 tools/test-tla-imports.py target/release/qedo target/release/examples/compile
+          python3 tools/check-tla-imports.py tla-imports --expect 188 --qedo target/release/qedo \
+            --compiler target/release/examples/compile --report tla-imports.json
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: tla-imports
+          path: tla-imports.json
       - name: Compare with TLC
         run: python3 crates/qedo-checker/tests/tlc/cross_check.py tla2tools.jar target/release/qedo
       - name: Fetch the official TLA+ examples
