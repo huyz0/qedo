@@ -92,11 +92,15 @@ impl<'a> Starts<'a> {
     /// how many steps it has, and its text. It looks for the start as
     /// [`Starts::break_rule`] does.
     pub fn run<'r>(&mut self, rule: impl Into<Named<'r>>, run: &Run) -> Option<(usize, String)> {
-        let trace = self.follow(rule.into(), &run.sizes, &run.start, &run.steps)?;
+        let (m, trace) = self.confirmed(rule.into(), run)?;
+        Some(describe(m, &trace))
+    }
+
+    /// The concrete trace and exactly the model instance used to validate it.
+    pub(crate) fn confirmed(&mut self, rule: Named, run: &Run) -> Option<(&Model, Trace)> {
+        let trace = self.follow(rule, &run.sizes, &run.start, &run.steps)?;
         let (_, sized) = self.last.as_ref()?;
-        let mut text = String::new();
-        render_trace(&sized.as_ref()?.m, &trace, &mut text);
-        Some((trace.steps.len() - 1, text))
+        Some((&sized.as_ref()?.m, trace))
     }
 
     fn follow(
@@ -117,6 +121,12 @@ impl<'a> Starts<'a> {
         self.left = self.left.saturating_sub(begun.elapsed());
         trace
     }
+}
+
+pub(crate) fn describe(m: &Model, trace: &Trace) -> (usize, String) {
+    let mut text = String::new();
+    render_trace(m, trace, &mut text);
+    (trace.steps.len() - 1, text)
 }
 
 fn time_left(end: Instant) -> bool {

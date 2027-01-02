@@ -1188,6 +1188,9 @@ fn json_dispatch_preserves_the_kind_of_evidence() {
     assert_eq!(skipped["solver"]["results"][0]["verdict"], "skipped");
     assert_eq!(qedo(&["check", file]).status.code(), Some(3));
     let short = check("symbolic", "always n < 2", 3, &["--max-depth", "1"]);
+    assert!(short["solver"]["results"][0].get("replay").is_none());
+    assert!(skipped["solver"]["results"][0].get("replay").is_none());
+    assert!(proof["solver"]["results"][0].get("replay").is_none());
     assert_eq!(short["solver"]["depth"], 1);
     assert_eq!(short["solver"]["results"][0]["verdict"], "bounded");
     assert_eq!(short["solver"]["status"], "incomplete");
@@ -1204,6 +1207,26 @@ fn json_dispatch_preserves_the_kind_of_evidence() {
     );
     let rules = &both["solver"]["results"];
     assert!(!rules[0]["detail"].as_str().unwrap().contains("Up: n = 2"));
+    for (i, size) in [1, 2].into_iter().enumerate() {
+        let replay = &rules[i]["replay"];
+        assert_eq!(replay["model"]["sweep"][0]["value"]["v"], size);
+        assert!(replay["model"].get("check").is_none());
+        let steps = replay["trace"]["steps"].as_array().unwrap();
+        assert_eq!(steps.len(), size + 1);
+        for (n, step) in steps.iter().enumerate() {
+            assert_eq!(step["state"]["globals"]["n"]["v"], n);
+        }
+        assert_eq!(steps[1]["unit"], 0);
+        assert_eq!(steps[1]["writes"]["n"], 4);
+    }
+    let zero = check("symbolic", "always n > 0", 1, &[]);
+    assert_eq!(
+        zero["solver"]["results"][0]["replay"]["trace"]["steps"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
     let second = rules[1]["detail"].as_str().unwrap();
     assert!(
         second.contains("N = 2") && second.contains("Up: n = 2"),

@@ -31,7 +31,12 @@ export interface CheckResult {
     depth: number | null;
     status: string;
     swept: string[];
-    results: { name: string; verdict: string; detail: string }[];
+    results: {
+      name: string;
+      verdict: string;
+      detail: string;
+      replay?: { model: Omit<Model, "check">; trace: Trace };
+    }[];
   };
   models: Model[];
   errors?: Diagnostic[];
