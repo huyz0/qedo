@@ -75,9 +75,11 @@ fn encode(m: &Model, t: Option<&Ty>, v: &Value) -> Json {
             xs.iter().map(|x| encode(m, ty, x)).collect()
         }
         Value::Set(xs) => {
-            let ty = match t {
-                Some(Ty::Map(..)) if xs.is_empty() => return json!({"#map":[]}),
-                Some(Ty::Set(inner)) => Some(inner.as_ref()),
+            let ty = match (t, xs.is_empty()) {
+                (Some(Ty::Map(..)), true) => {
+                    return json!({"#map":[]});
+                }
+                (Some(Ty::Set(inner)), _) => Some(inner.as_ref()),
                 _ => None,
             };
             let items = xs.iter().map(|x| encode(m, ty, x)).collect::<Vec<_>>();
@@ -150,7 +152,11 @@ pub(super) fn run(mut models: Vec<Model>, property: Option<&str>) -> ExitCode {
         }
         states.push(state);
     }
-    let meta = json!({"format":"ITF","source":"Qedo","property":p.name,"binding":p.binding,"kind":kind,"loopStart":t.loop_start,"failure":t.failure});
-    println!("{}", json!({"#meta":meta,"vars":vars,"states":states}));
+    let meta = json!({"format":"ITF","source":"Qedo","property":p.name,"binding":p.binding,"kind":kind,"failure":t.failure});
+    let mut trace = json!({"#meta":meta,"vars":vars,"states":states});
+    if let Some(index) = t.loop_start {
+        trace["loop"] = json!(index);
+    }
+    println!("{trace}");
     ExitCode::SUCCESS
 }

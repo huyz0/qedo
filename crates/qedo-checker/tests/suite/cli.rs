@@ -1211,6 +1211,11 @@ var box: Box = Box{m: {}}
 var msg: Msg = Put(v: {})
 var xs: list of (partial map bool to bool) max 1 = [{}]
 var t: (bool, partial map bool to bool) = (true, {})
+var opt: (partial map bool to bool) or none = {}
+var mixed: bool or (partial map bool to bool) = {}
+var keyed: map bool to (partial map bool to bool) = map b in {true,false}: {}
+var sets: set of (partial map bool to bool) = {{}}
+var keysMap: partial map (partial map bool to bool) to bool = {{}: true}
 var empty: set of bool = {}
 expect "init": possible true
 check:
@@ -1222,6 +1227,11 @@ check:
     let first = &nested["states"][0];
     for item in [
         &first["box"]["m"],
+        &first["opt"],
+        &first["mixed"],
+        &first["keyed"]["#map"][0][1],
+        &first["keysMap"]["#map"][0][0],
+        &first["sets"]["#set"][0],
         &first["msg"]["args"][0],
         &first["xs"][0],
         &first["t"]["#tup"][1],
@@ -1229,5 +1239,16 @@ check:
         assert_eq!(*item, json!({"#map":[]}));
     }
     assert_eq!(first["empty"], json!({"#set":[]}));
+    assert!(t.get("loop").is_none());
+    std::fs::write(
+        path,
+        r#"var x: bool = false
+action Stay:
+    x = false
+expect "event": eventually x
+"#,
+    )
+    .unwrap();
+    assert_eq!(trace(&["export", "--itf", path])["loop"], 0);
     std::fs::remove_file(file).unwrap();
 }

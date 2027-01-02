@@ -166,7 +166,8 @@ a sweep with several combinations or a model error gives exit 2.
 
 The `vars` list names the stored slots, including actor and process state.
 Each entry in `states` gives all values. The top-level `#meta` includes the
-rule, trace kind, failure and zero-based loop start when present.
+rule, trace kind and failure. A repeating trace has a top-level `loop` field
+with the zero-based index of the first state in the cycle.
 Integers use `#bigint`, tuples use `#tup`, sets use `#set` and maps use `#map`.
 Lists are arrays and records are objects. Enum names are strings.
 Qedo represents an actor copy with an `actor` field, `none` with a `tag` of
