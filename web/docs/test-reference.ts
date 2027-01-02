@@ -447,7 +447,13 @@ mistakes.forEach((model) => expect(shown.has(model), `No page shows this mistake
 const options = (text: string) =>
   [...new Set([...text.matchAll(/--[a-z][a-z-]*/g)].map(([option]) => option))].sort();
 const usageOf = (command: string) =>
-  options(help.split(`qedo ${command} `)[1]?.split("\n       qedo ")[0] ?? "");
+  options(
+    help
+      .split(`qedo ${command} `)
+      .slice(1)
+      .map((entry) => entry.split("\n       qedo ")[0])
+      .join(" "),
+  );
 const section = read("docs/checking.md").split("{#check-options}")[1]?.split("\n### ")[0] ?? "";
 assert.deepEqual(options(section), usageOf("check"), "The options of qedo check in checking.md");
 

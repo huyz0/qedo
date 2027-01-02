@@ -299,10 +299,23 @@ The end of the last line tells you where to look:
 
 **What can happen between two events without one of its own?** If the model allows it, messages can get lost, arrive twice or be ignored, the clock can tick, and an actor can crash and start again. For everything else, use `--gap`.
 
+### Automatic verification {#automatic}
+
+Run `qedo verify bank.qed` without logs to check the model. With native bindings,
+Qedo also checks initialization, method contracts and overlapping pairs under
+sequential consistency. Both calls must finish within 64 scheduling steps
+when the scheduler advances an enabled call at every step. The result covers
+straight-line calls in one receiver file. Unsupported proofs are incomplete.
+Exit codes are 0 for success, 1 for a counterexample and 2 for incomplete checks.
+
 ### Options {#verify-options}
+
+Automatic verification accepts `--json` and `--jobs`. Log replay accepts
+`--json` and the other options below.
 
 | Option          | What it does                                                                                                                                                                                                                                                                                       |
 | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--jobs N`      | sets the automatic verification worker budget from 1 to 64                                                                                                                                                                                                                                          |
 | `--complete`    | also fails if [an event is missing](#complete)                                                                                                                                                                                                                                                     |
 | `--gap 2`       | allows up to 2 steps between two events that your program didn’t log. Not together with `--complete`.                                                                                                                                                                                              |
 | `--json`        | prints the answer for a program instead of a person                                                                                                                                                                                                                                                |
