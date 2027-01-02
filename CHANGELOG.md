@@ -64,6 +64,7 @@ The checker now uses symmetry for state-based liveness rules when renaming leave
 
 The CLI and Studio try an all-size induction proof for `conserved` rules before exploring a sweep. Simple transfers can also be proved at each size without a solver.
 
+Rename a resolved identifier within the current document. The server checks for changes in scope before returning edits.
 Studio replay links assignments and queue updates to the step and line that wrote them, even when the value stayed the same.
 
 Editors connected to `qedo lsp` can format an unsaved document with the same rules as `qedo fmt`.
