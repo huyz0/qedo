@@ -652,11 +652,24 @@ fn workspace_rename_limits_disk_access_and_checks_importers() {
     fs::write(root.join("data.qed"), src).unwrap();
     let using = "use \"data.qed\" as D\ndef get = D.n\n";
     fs::write(root.join("unrelated.txt"), using).unwrap();
+    for folder in ["src", "target", ".git", "node_modules"] {
+        let sub = root.join(folder);
+        fs::create_dir_all(&sub).unwrap();
+        fs::write(
+            sub.join("consumer.qed"),
+            using.replace("data.qed", "../data.qed"),
+        )
+        .unwrap();
+    }
     let mut edit = request(&client, 1, "rename", 1, 12);
     edit["params"]["newName"] = json!("count");
     let closed = session(init.clone(), vec![open(&client, using), edit.clone()]);
     let changes = &closed[1]["result"]["changes"];
-    assert_eq!(changes.as_object().unwrap().len(), 2);
+    assert_eq!(changes.as_object().unwrap().len(), 3);
+    assert_eq!(
+        changes[url(&root.join("src/consumer.qed"))][0]["newText"],
+        "count"
+    );
     assert_eq!(changes[&target][0]["newText"], "count");
     let outside = using.replace("data.qed", "../outside.qed");
     let denied = session(init.clone(), vec![open(&client, &outside), edit.clone()]);
