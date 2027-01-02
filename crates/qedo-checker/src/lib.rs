@@ -56,6 +56,8 @@ mod unforced;
 mod unreached;
 mod vacuity;
 pub mod value;
+#[cfg(not(target_family = "wasm"))]
+pub mod verification;
 pub mod visit;
 pub mod waiting;
 pub mod walk;
