@@ -1,11 +1,13 @@
 Checking "Settings" (N = 1, Top = 2)
   ✓ "x small" holds
+      violated in 0 of 20 sampled runs (0.00%)
   ✓ "y possible" holds; it is reached in 4 steps:
     0. initial state: x = 0, y = 0
     1. W[1].Up: x = 1
     2. W[1].Up: x = 2
     3. Down: y = 1
     4. Down: y = 2
+      reached in 15 of 20 sampled runs (75.00%)
   ✓ no runtime errors
   ✓ no deadlock
 Simulated 20 random runs (seed 1): 12 states and 18 steps seen, up to 5 steps deep.
@@ -15,6 +17,7 @@ Note: Unknown simulation strategy. Using `random`. Choose `random`, `coverage` o
 Note: Approximate memory can skip states during exploration. Use `memory exact` for a proof. Simulation ignores this setting.
 Checking "Settings" (N = 1, Top = 3)
   ✓ "x small" holds
+      violated in 0 of 20 sampled runs (0.00%)
   ✓ "y possible" holds; it is reached in 5 steps:
     0. initial state: x = 0, y = 0
     1. W[1].Up: x = 1
@@ -22,6 +25,7 @@ Checking "Settings" (N = 1, Top = 3)
     3. Down: y = 1
     4. Down: y = 2
     5. Down: y = 3
+      reached in 7 of 20 sampled runs (35.00%)
   ✓ no runtime errors
   ✓ no deadlock
 Simulated 20 random runs (seed 1): 14 states and 18 steps seen, up to 5 steps deep.
@@ -31,12 +35,14 @@ Note: Unknown simulation strategy. Using `random`. Choose `random`, `coverage` o
 Note: Approximate memory can skip states during exploration. Use `memory exact` for a proof. Simulation ignores this setting.
 Checking "Settings" (N = 2, Top = 2)
   ✓ "x small" holds
+      violated in 0 of 20 sampled runs (0.00%)
   ✓ "y possible" holds; it is reached in 4 steps:
     0. initial state: x = 0, y = 0
     1. W[2].Up: x = 2
     2. W[2].Up: x = 4
     3. Down: y = 1
     4. Down: y = 2
+      reached in 20 of 20 sampled runs (100.00%)
   ✓ no runtime errors
   ✓ no deadlock
 Simulated 20 random runs (seed 1): 13 states and 26 steps seen, up to 4 steps deep.
@@ -46,6 +52,7 @@ Note: Unknown simulation strategy. Using `random`. Choose `random`, `coverage` o
 Note: Approximate memory can skip states during exploration. Use `memory exact` for a proof. Simulation ignores this setting.
 Checking "Settings" (N = 2, Top = 3)
   ✓ "x small" holds
+      violated in 0 of 20 sampled runs (0.00%)
   ✓ "y possible" holds; it is reached in 5 steps:
     0. initial state: x = 0, y = 0
     1. W[2].Up: x = 2
@@ -53,6 +60,7 @@ Checking "Settings" (N = 2, Top = 3)
     3. Down: y = 1
     4. Down: y = 2
     5. Down: y = 3
+      reached in 9 of 20 sampled runs (45.00%)
   ✓ no runtime errors
   ✓ no deadlock
 Simulated 20 random runs (seed 1): 16 states and 26 steps seen, up to 5 steps deep.

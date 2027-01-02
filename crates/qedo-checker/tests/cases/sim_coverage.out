@@ -4,6 +4,7 @@ Checking "Coverage escapes a loop"
     1. Advance: x = 1
     2. Advance: x = 2
     3. Advance: x = 3
+      reached in 1 of 1 sampled runs (100.00%)
   ✓ no runtime errors
   ✓ no deadlock
 Simulated 1 coverage-guided run (seed 1): 4 states and 7 steps seen, up to 3 steps deep.

@@ -7,7 +7,7 @@
 
 > **What is built.** This document describes the v1.0 target. These parts do not exist yet:
 >
-> - **Checker:** interchanging copies with per-copy fairness (§8.3) and estimates such as "violated in 0.3% of runs".
+> - **Checker:** interchanging copies with per-copy fairness (§8.3).
 > - **Commands:** `repl`, `graph` and export to ITF. What was planned as `sim` is `qedo check --simulate`, and `qedo check` runs the scenarios that `test` was for.
 > - **Editors and Studio:** editing single-line branch bodies separately, estimates including process positions and temporary bindings, stale reads through intermediate local bindings, write provenance for indistinguishable choices (Studio links unambiguous writes to their source lines), and rename in the language server. Studio has its own rename.
 >
@@ -593,6 +593,8 @@ Each confirmed symbolic failure includes `solver.results[].replay`. Its `model` 
 
 A symbolic check with only skipped rules or an inconclusive search exits 3 in both text and JSON. A request with no rules exits 2. A confirmed failure takes precedence and exits 1.
 
+Simulation reports empirical frequencies for state and step invariants, initial conditions and single-instance `possible` goals. Each completed run counts once if it violates any instance of a safety rule or reaches the goal. Only sampled states and chosen steps count, including the initial state and the state at the depth limit. The checker also examines other successors, so a real failure can have zero sampled hits. A rate describes the requested strategy, seed and bounds. It is neither a proof nor a prediction for another scheduler. No estimate is shown for incomplete samples, state-limit cutoffs, evaluation errors on the sampled rule, or temporal rules. JSON results include `estimate` with `event`, `count`, `runs`, `strategy` and a decimal string `seed`.
+
 With `engine simulate`, `strategy pct` uses probabilistic concurrency testing. Each run randomly ranks the checker units, including separate copies of an action. Each step takes the highest-priority enabled unit and chooses among its outcomes using their usual weights. The scheduler samples two distinct boundaries between steps up to `max depth`, or all available boundaries for shorter depths. At each sampled boundary it moves the unit that just ran below every other unit. A run can end before reaching either boundary. The seed reproduces the schedule across worker counts. Like other simulations, PCT cannot prove a property.
 
 With `engine simulate`, `strategy coverage` prefers successors whose state view has not yet appeared in the current run. It samples among those steps using their usual weights. When all successors have been visited, it samples among all steps again. Each run tracks its own state hashes so the seed works across worker counts. A hash collision can affect the choice of step. Simulation remains incomplete. Use the default `strategy random` for unbiased sampling according to the model's weights.
@@ -729,7 +731,7 @@ A runner takes an adapter with three operations: `reset(initial state)`, `run(st
 | TLA+ export (built, [tla-export.md](tla-export.md)) | `qedo export --tla` for TLC, Apalache or TLAPS; also used to cross-check the checker | Quint, PlusCal |
 | TLA+ import (built, [tla-import.md](tla-import.md)) | `qedo import --tla`, for a module with its `.cfg` file | none |
 | Block editor | blocks that map 1:1 to the text syntax (same AST), for classrooms | proposal 03 |
-| Weighted choice (built, without the estimates) | `pick v from S weighted {a: 9, b: 1}` makes `simulate` take `a` nine times as often as `b`, for estimates such as "violated in 0.3% of runs"; exhaustive engines treat it as plain choice. A weight is a whole number from 1, the same in every step, and a value without one counts as 1. The weights divide the steps of the `pick` among its values and do not make its action more frequent | UPPAAL SMC, PRISM (simulation only) |
+| Weighted choice | `pick v from S weighted {a: 9, b: 1}` makes `simulate` take `a` nine times as often as `b`, for estimates such as "violated in 0.3% of runs"; exhaustive engines treat it as plain choice. A weight is a whole number from 1, the same in every step, and a value without one counts as 1. The weights divide the steps of the `pick` among its values and do not make its action more frequent | UPPAAL SMC, PRISM (simulation only) |
 | REPL | `qedo repl`: load a model, run actions by name, evaluate expressions | Quint REPL |
 | Breakpoints | `pause when P` in explore mode stops a simulation when P becomes true | TLA+ debugger |
 | State-graph export | `qedo graph --dot`, `--json` | TLC `-dump dot` |

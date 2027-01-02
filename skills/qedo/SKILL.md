@@ -5,6 +5,8 @@ description: Write, check and debug Qedo formal models (.qed files), and check r
 
 # Qedo
 
+With `engine simulate`, read violation and reach counts as sampled frequencies under the reported strategy and seed. The checker may also find a real failure on an unsampled successor. Zero hits never proves safety.
+
 Qedo is a formal modeling language in the spirit of TLA+, with Python-like syntax. A model is variables, actions that change them in atomic steps, and named properties. `qedo check` explores every reachable state and prints the shortest run that breaks each property.
 
 ## Get the `qedo` command

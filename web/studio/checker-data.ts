@@ -119,6 +119,15 @@ const result = v.object({
             name: text,
             reason: v.nullable(text),
             relies: v.exactOptional(text),
+            estimate: v.exactOptional(
+              v.object({
+                event: v.picklist(["violated", "reached"]),
+                count: number,
+                runs: number,
+                strategy: v.picklist(["random", "pct", "coverage"]),
+                seed: text,
+              }),
+            ),
             conservation: v.exactOptional(
               v.union([
                 v.object({ status: v.literal("all_sizes"), swept: strings }),

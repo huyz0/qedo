@@ -373,3 +373,33 @@ fn wait_cycle_preserves_every_link() {
     assert!(blocked["waiting"].is_array());
     assert!(blocked.get("wait_cycle").is_none());
 }
+
+#[test]
+fn sampled_paths_are_distinct_from_explored_successors() {
+    let src = include_str!("../cases/sample_rates.qed");
+    let sample = |s: &str| {
+        let d: serde_json::Value = serde_json::from_str(&doc(s)).unwrap();
+        d["models"][0]["check"]["results"].clone()
+    };
+    let one = sample(&src.replace("runs 100", "runs 1"));
+    assert_eq!(one[1]["verdict"], "fails");
+    assert_eq!(
+        one[1]["estimate"],
+        serde_json::json!({"event":"violated","count":0,"runs":1,"strategy":"random","seed":"42"})
+    );
+    assert_eq!(one[2]["estimate"]["event"], "reached");
+    assert_eq!(one[3]["estimate"]["count"], 0);
+    assert_eq!(one[4]["estimate"]["count"], 1);
+    assert!(one[5].get("estimate").is_none());
+    assert!(sample(src.split("check:").next().unwrap())[0]
+        .get("estimate")
+        .is_none());
+    for strategy in ["coverage", "pct"] {
+        let guided = sample(&format!("{src}    strategy {strategy}\n"));
+        assert_eq!(guided[0]["estimate"]["strategy"], strategy);
+    }
+    let initial = sample(&src.replace("x == 0\nexpect", "x == 2\nexpect"));
+    assert_eq!(initial[0]["estimate"]["count"], 100);
+    let error = sample(&src.replace("always x != 2", "always 1 / x == 1"));
+    assert!(error[1].get("estimate").is_none());
+}

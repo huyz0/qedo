@@ -284,6 +284,21 @@ check:
     "R[3]",
   ]);
   await visibleBox(cycle);
+  assert.equal(await page.locator(".sampleRate").count(), 0);
+  await edit(`var x: 0..1 = 0
+action Set:
+    x = 1
+expect "limit": always x == 0
+check:
+    engine simulate
+    runs 20
+    seed 7
+    max depth 3`);
+  await page.click("#validate");
+  assert.equal(
+    await page.innerText("#results .sampleRate"),
+    "violated in 20 of 20 sampled runs (100.00%) · random, seed 7",
+  );
   // A run stays in the graph, whose states can have the other name.
   await edit(
     'type Lamp = left | right\nvar lit: set of Lamp = {}\nvar last: Lamp or none = none\naction Light(l: Lamp):\n    when l not in lit\n    lit = lit | {l}\n    last = l\nexpect "one": always len(lit) < 2',
