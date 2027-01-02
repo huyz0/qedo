@@ -234,6 +234,7 @@ impl Compiler<'_> {
             }
             StmtKind::Let { names, value } => {
                 let v = self.expr(cx, value);
+                self.hover_expression(names, cx, &v);
                 if names.len() == 1 {
                     let l = cx.local(&names[0].name, BindKind::Step);
                     Self::emit(code, I::Let(l, v), span);
@@ -268,6 +269,7 @@ impl Compiler<'_> {
                     .and_then(|w| self.weights(cx, w, &d, item.as_ref()));
                 let l = cx.local(&name.name, BindKind::Step);
                 cx.know(&[l], item);
+                self.hover_local(name, cx, l);
                 Self::emit(code, I::Pick(l, d, weights), span);
             }
             StmtKind::If {
@@ -393,6 +395,9 @@ impl Compiler<'_> {
                     _ => item.and_then(infer::part_types),
                 };
                 cx.know(&vars, types.unwrap_or_default());
+                for (name, &l) in names.iter().zip(&vars) {
+                    self.hover_local(name, cx, l);
+                }
                 Self::emit(code, I::ForInit(iter, d), span);
                 let head = Self::emit(
                     code,

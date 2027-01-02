@@ -105,6 +105,8 @@ Save the explored state graph with `qedo graph --dot` or `qedo graph --json`, in
 
 Use `qedo export --itf model.qed` to write a counterexample or witness as ITF JSON. Select a rule with `--property`.
 
+Hover shows inferred types for constants, definitions and local bindings when the checker can determine them.
+
 Editors connected to `qedo lsp` can format an unsaved document with the same rules as `qedo fmt`.
 Hover over a name to see its declaration line and documentation from the current buffer.
 
