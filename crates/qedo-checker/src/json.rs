@@ -868,7 +868,7 @@ fn check(
     w.close(']');
     w.key("results");
     w.open('[');
-    for res in &r.results {
+    for (index, res) in r.results.iter().enumerate() {
         w.item();
         w.open('{');
         w.key("name");
@@ -885,6 +885,25 @@ fn check(
         w.str(verdict);
         w.key("reason");
         w.opt_str(why);
+        if let Some((event, count, runs)) = r.estimate(index) {
+            w.key("estimate");
+            w.open('{');
+            w.key("event");
+            w.str(event);
+            w.key("count");
+            w.num(count);
+            w.key("runs");
+            w.num(runs);
+            w.key("seed");
+            w.str(&m.settings.seed.to_string());
+            w.key("strategy");
+            w.str(match m.settings.strategy {
+                Strategy::Random => "random",
+                Strategy::Coverage => "coverage",
+                Strategy::Pct => "pct",
+            });
+            w.close('}');
+        }
         if let Some(proof) = &res.conservation {
             use crate::explore::Conservation;
             w.key("conservation");

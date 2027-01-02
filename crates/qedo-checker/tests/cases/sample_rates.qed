@@ -1,0 +1,25 @@
+model "One vote per sampled run"
+
+var x: 0..2 = 0
+
+action Choose:
+    when x == 0
+    pick v from {1, 2} weighted {1: 9, 2: 1}
+    x = v
+
+action Stay:
+    when x != 0
+    x = x
+
+expect "initial": x == 0
+expect "rare": always x != 2
+expect "same event": possible x == 2
+expect "chosen edge": always (last step is Choose implies x == 1)
+expect "each": for each i in 1..2: always x != i
+expect "time": eventually x != 0
+
+check:
+    engine simulate
+    runs 100
+    seed 42
+    max depth 4

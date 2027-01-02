@@ -389,6 +389,8 @@ pub struct Limits {
     pub time: bool,
     /// Runs simulated to their end, with `engine simulate`.
     pub runs: Option<usize>,
+    /// Number of sampled runs that triggered each eligible property.
+    pub sampled: Vec<Option<usize>>,
 }
 
 impl Limits {
@@ -2754,6 +2756,23 @@ impl Pct {
     }
 }
 
+/// Record at most one hit per property per walk. If evaluation fails
+/// anywhere, omit the rate instead of treating the error as a pass.
+#[derive(Default)]
+struct Sample {
+    triggered: FxHashSet<usize>,
+    errors: FxHashSet<usize>,
+}
+
+impl Sample {
+    fn record(&mut self, watch: &Watch, hit: &Hit) {
+        match hit {
+            Hit::Triggered => self.triggered.insert(watch.prop),
+            Hit::Error(_) => self.errors.insert(watch.prop),
+        };
+    }
+}
+
 /// Simulated run number `r`: from a random initial state, a random step at a
 /// time, until `max depth` steps, a state with no steps, or an error.
 fn walk(
@@ -2763,7 +2782,7 @@ fn walk(
     seed: u64,
     r: usize,
     depth: usize,
-) -> Result<Vec<RunStep>, String> {
+) -> Result<(Vec<RunStep>, Sample), String> {
     let mut rng = Rng::new(seed ^ (r as u64).wrapping_mul(0xD6E8_FEB8_6659_FD93));
     let mut s: Vec<Value> = init[rng.below(init.len())].to_vec();
     // The same representative as `Builder::new` stored. That of a
@@ -2773,6 +2792,14 @@ fn walk(
     }
     s.resize(cx.layout.slots(), WITHIN);
     let mut out = Vec::new();
+    let mut sample = Sample::default();
+    // Step-sensitive watches include the initial self-step. The graph
+    // builder also checks other initial states that this run did not visit.
+    for w in cx.watches.iter().filter(|w| w.on_edges) {
+        if let Some(hit) = watch_hit(m, w, &s, (&s).into(), &[], false) {
+            sample.record(w, &hit);
+        }
+    }
     // Keep guidance local so parallel runs are reproducible. Hash collisions
     // can only affect sampling, never graph identity or verdict checks.
     let mut visited = FxHashSet::default();
@@ -2795,6 +2822,9 @@ fn walk(
             &mut bufs,
             &mut Vec::new(),
         );
+        for (w, hit) in &x.hits {
+            sample.record(&cx.watches[*w], hit);
+        }
         let next = (!x.succs.is_empty() && x.error.is_none()).then(|| {
             eligible.clear();
             if let Some(pct) = &mut pct {
@@ -2818,6 +2848,13 @@ fn walk(
                 }
                 eligible[rng.weighted(&bufs.shares[..eligible.len()])]
             };
+            // Only the chosen edge was sampled, even if another edge
+            // leads to the same state or exposes a real failure.
+            if let Ok(p) = bufs.step_hits.binary_search_by_key(&index, |p| p.0) {
+                for (w, hit) in &bufs.step_hits[p].1 {
+                    sample.record(&cx.watches[*w], hit);
+                }
+            }
             crate::store::decode(bufs.encoding(index), cx.layout)
         });
         out.push(RunStep {
@@ -2832,7 +2869,7 @@ fn walk(
             None => break,
         }
     }
-    Ok(out)
+    Ok((out, sample))
 }
 
 /// `engine simulate`: random runs instead of every state. The runs are
@@ -2859,22 +2896,51 @@ pub fn simulate(
     let mut ms = m.clone();
     ms.settings.max_depth = Some(depth);
     let ms = &ms;
+    let mut counts: Vec<_> = m
+        .properties
+        .iter()
+        .map(|p| match p.instances.as_slice() {
+            [Instance {
+                check: Check::Possible(_),
+                ..
+            }] => Some(0usize),
+            [Instance {
+                check: Check::Invariant(_) | Check::Start(_),
+                ..
+            }, ..] => Some(0),
+            _ => None,
+        })
+        .collect();
     while done < runs && !starts.is_empty() {
         let batch = (runs - done).min(16 * workers);
         let mut cx = b.ctx(false);
         cx.stop = opts.stop.as_ref();
         cx.shares = true;
+        // A verdict settles on the first hit. Sampling must keep watching
+        // every subsequent run, independently of worker batch boundaries.
+        (cx.step_watches, cx.state_watches) = (0..cx.watches.len())
+            .filter(|&i| !cx.watches[i].start)
+            .partition(|&i| cx.watches[i].on_edges);
         let walks = par_map(workers, batch, 1, |k| {
             walk(ms, &starts, &cx, m.settings.seed, done + k, depth)
         });
         drop(cx);
         let walks = walks.into_iter().collect::<Result<Vec<_>, _>>()?;
         // A run that was cut ends in a state that was not expanded.
-        done += walks
-            .iter()
-            .filter(|run| run.last().is_some_and(|s| s.x.expand != Expand::Stopped))
-            .count();
-        'merge: for run in walks {
+        for (run, sample) in &walks {
+            if run.last().is_some_and(|s| s.x.expand != Expand::Stopped) {
+                done += 1;
+                for &i in &sample.errors {
+                    counts[i] = None;
+                }
+                for &i in &sample.triggered {
+                    if let Some(n) = &mut counts[i] {
+                        *n += 1;
+                    }
+                }
+            }
+        }
+        'merge: for (run, _) in walks {
             for step in run {
                 if b.limits.max_states {
                     break 'merge;
@@ -2930,6 +2996,10 @@ pub fn simulate(
     }
     b.g.edge_start.push(b.g.next_step());
     b.g.cut.sort_unstable();
+    // A partial batch can depend on worker count or the time limit.
+    if done == runs && done > 0 && !b.limits.max_states {
+        b.limits.sampled = counts;
+    }
     b.limits.runs = Some(done);
     Ok(b.finish(m, workers))
 }
@@ -4020,8 +4090,33 @@ mod simulation_tests {
     }
 
     #[test]
+    fn no_estimates_for_partial_or_empty_samples() {
+        let mut m = model(&format!("{LINE}expect \"safe\": always x < 100\n"));
+        let sample = |m: &Model, opts: Options| {
+            explore_with(m, initial_states(m).unwrap(), &opts)
+                .unwrap()
+                .0
+                .limits
+                .sampled
+        };
+        m.settings.runs = 0;
+        assert!(sample(&m, Options::default()).is_empty());
+        m.settings.runs = 1;
+        assert_eq!(sample(&m, Options::default()), [Some(1)]);
+        let stop = Options {
+            stop: Some(Arc::new(|| true)),
+            ..Options::default()
+        };
+        assert!(sample(&m, stop).is_empty());
+        m.settings.max_states = 2;
+        assert!(sample(&m, Options::default()).is_empty());
+        m.settings.runs = 20;
+        assert!(sample(&m, Options::default()).is_empty());
+    }
+
+    #[test]
     fn simulation_stops_on_request_or_at_the_state_limit() {
-        let mut m = model(LINE);
+        let mut m = model(&format!("{LINE}expect \"progress\": possible x == 1\n"));
         m.settings.runs = 100;
         let stop = Options {
             stop: Some(Arc::new(|| true)),
@@ -4042,6 +4137,7 @@ mod simulation_tests {
         let (ex, _) = explore_with(&m, initial_states(&m).unwrap(), &later).unwrap();
         assert!(ex.limits.time);
         assert_eq!(ex.limits.runs, Some(1));
+        assert!(ex.limits.sampled.is_empty());
         assert!(ex.graph.edges.iter().any(|e| e.unit != STUTTER));
         m.settings.max_states = 10;
         let (ex, _) = explore_with(&m, initial_states(&m).unwrap(), &Options::default()).unwrap();
@@ -4066,7 +4162,7 @@ mod simulation_tests {
         cx.shares = true;
         let mut out = std::collections::BTreeMap::new();
         for r in 0..4000 {
-            let run = walk(&m, &starts, &cx, 1, r, 1).unwrap();
+            let (run, _) = walk(&m, &starts, &cx, 1, r, 1).unwrap();
             let state = crate::store::decode(&run[1].bytes, cx.layout);
             let Value::Int(v) = state[0] else {
                 panic!("a number")
@@ -4132,7 +4228,7 @@ mod simulation_tests {
         cx.shares = true;
         // Seed 42 ranks Left first and demotes after steps one and two.
         // Taking the losing unit instead would preserve the switch count.
-        let first = walk(&m, &starts, &cx, 42, 0, 6).unwrap();
+        let (first, _) = walk(&m, &starts, &cx, 42, 0, 6).unwrap();
         let values: Vec<_> = first
             .iter()
             .map(|step| crate::store::decode(&step.bytes, cx.layout)[0].clone())
@@ -4140,7 +4236,7 @@ mod simulation_tests {
         assert_eq!(values, [0, 1, 2, 1, 1, 1, 1].map(Value::Int));
 
         for r in 0..64 {
-            let run = walk(&m, &starts, &cx, 42, r, 6).unwrap();
+            let (run, _) = walk(&m, &starts, &cx, 42, r, 6).unwrap();
             assert_eq!(run.len(), 7);
             let switches = run[1..]
                 .windows(2)
@@ -4174,7 +4270,7 @@ mod simulation_tests {
         let mut cx = b.ctx(false);
         cx.shares = true;
         for r in 0..16 {
-            let run = walk(&m, &starts, &cx, 1, r, 4).unwrap();
+            let (run, _) = walk(&m, &starts, &cx, 1, r, 4).unwrap();
             let values: Vec<_> = run
                 .iter()
                 .map(|step| crate::store::decode(&step.bytes, cx.layout)[0].clone())

@@ -123,6 +123,16 @@ impl Report {
         self.limits.max_states || self.limits.time
     }
 
+    /// Event, runs with the event and number of sampled runs.
+    pub fn estimate(&self, index: usize) -> Option<(&'static str, usize, usize)> {
+        let count = self.limits.sampled.get(index).copied().flatten()?;
+        let event = match self.model.properties[index].instances[0].check {
+            Check::Possible(_) => "reached",
+            _ => "violated",
+        };
+        Some((event, count, self.limits.runs?))
+    }
+
     pub fn result(&self, name: &str) -> Option<&PropResult> {
         self.results.iter().find(|r| r.name == name)
     }
@@ -758,7 +768,7 @@ pub fn render(r: &Report) -> String {
         let _ = writeln!(out, "  Model error: {e}");
         return out;
     }
-    for res in &r.results {
+    for (index, res) in r.results.iter().enumerate() {
         let label = if res.binding.is_empty() {
             format!("\"{}\"", res.name)
         } else {
@@ -807,6 +817,13 @@ pub fn render(r: &Report) -> String {
             Verdict::Unknown(why) => {
                 let _ = writeln!(out, "  ? {label} could not be checked: {why}");
             }
+        }
+        if let Some((event, count, runs)) = r.estimate(index) {
+            let percent = 100.0 * count as f64 / runs as f64;
+            let _ = writeln!(
+                out,
+                "      {event} in {count} of {runs} sampled runs ({percent:.2}%)"
+            );
         }
     }
     let passed = r.all_hold();

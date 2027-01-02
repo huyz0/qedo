@@ -161,6 +161,13 @@ export interface Model extends Fields {
       reason: string | null;
       /** The fairness that a rule which holds relies on. */
       relies?: string;
+      estimate?: {
+        event: "violated" | "reached";
+        count: number;
+        runs: number;
+        strategy: "random" | "pct" | "coverage";
+        seed: string;
+      };
       conservation?:
         | { status: "all_sizes"; swept: string[] }
         | { status: "local" | "unproved" };

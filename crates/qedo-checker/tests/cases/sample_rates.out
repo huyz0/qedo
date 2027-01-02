@@ -1,0 +1,24 @@
+Checking "One vote per sampled run"
+  ✓ "initial" holds
+      violated in 0 of 100 sampled runs (0.00%)
+  ✗ "rare" fails after 1 step:
+    0. initial state: x = 0
+    1. Choose: x = 2
+      violated in 8 of 100 sampled runs (8.00%)
+  ✓ "same event" holds; it is reached in 1 step:
+    0. initial state: x = 0
+    1. Choose: x = 2
+      reached in 8 of 100 sampled runs (8.00%)
+  ✗ "chosen edge" fails after 1 step:
+    0. initial state: x = 0
+    1. Choose: x = 2
+      violated in 8 of 100 sampled runs (8.00%)
+  ✗ "each" (for i = 1) fails after 1 step:
+    0. initial state: x = 0
+    1. Choose: x = 1
+      violated in 100 of 100 sampled runs (100.00%)
+  ✓ "time" holds
+  ✓ no runtime errors
+  ✓ no deadlock
+Simulated 100 random runs (seed 42): 3 states and 4 steps seen, up to 1 steps deep.
+Incomplete: a simulation follows only some runs. Each failure shown is real; a pass is not a proof.

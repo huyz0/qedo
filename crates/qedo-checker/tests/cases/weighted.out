@@ -41,6 +41,7 @@ Checking "Weighted choices"
     38. Go: n = 38
     39. Go: n = 39
     40. Go: n = 40
+      reached in 100 of 100 sampled runs (100.00%)
   ✓ no runtime errors
   ✓ no deadlock
 Simulated 100 random runs (seed 1): 121 states and 120 steps seen, up to 60 steps deep.

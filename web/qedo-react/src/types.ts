@@ -157,6 +157,13 @@ export interface Result {
    * such as `Bake happens some day if it stays possible`.
    */
   relies?: string;
+  estimate?: {
+    event: "violated" | "reached";
+    count: number;
+    runs: number;
+    strategy: "random" | "pct" | "coverage";
+    seed: string;
+  };
   conservation?:
     | { status: "all_sizes"; swept: string[] }
     | { status: "local" | "unproved" };

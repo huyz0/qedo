@@ -1499,7 +1499,7 @@ const stopReasons: Record<string, string> = {
   "max states": "the maximum number of states",
   time: "the time limit",
   approximate: "approximate memory",
-  simulation: "random simulation",
+  simulation: "simulation",
 };
 function showActions(m: T.Model) {
   const source = current.source;
@@ -1745,6 +1745,13 @@ function showModel(m: T.Model, resume?: Resume) {
         group.append(row, stepButton());
         $("results").append(group);
       } else $("results").append(row);
+    }
+    if (result.estimate) {
+      const { event, count, runs, strategy, seed } = result.estimate;
+      const rate = document.createElement("small");
+      rate.className = "sampleRate";
+      rate.textContent = `${event} in ${count} of ${runs} sampled runs (${((100 * count) / runs).toFixed(2)}%) · ${strategy}, seed ${seed}`;
+      $("results").append(rate);
     }
   }
   setIssues(issues);
