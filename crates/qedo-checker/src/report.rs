@@ -266,6 +266,12 @@ pub(crate) fn conclude(
     m.notes.extend(ex.notes.iter().cloned());
     // Properties not settled during exploration are decided now, several at
     // a time, sharing the workers between them.
+    // A conserved rule settled before the graph checks has a local proof
+    // only when every instance was settled. Prefer any family proof below.
+    let local: Vec<_> = found
+        .iter()
+        .map(|row| row.iter().all(|v| matches!(v, Some((Verdict::Holds, _)))))
+        .collect();
     let pending: Vec<(usize, usize)> = m
         .properties
         .iter()
@@ -379,6 +385,14 @@ pub(crate) fn conclude(
             _ => String::new(),
         };
         results.push(PropResult {
+            conservation: match inst.map(|i| &i.check) {
+                Some(Check::Conserved(_)) => Some(match (m.conservation.get(&pi), &verdict) {
+                    (Some(scope), Verdict::Holds) => explore::Conservation::AllSizes(scope.clone()),
+                    _ if local[pi] => explore::Conservation::Local,
+                    _ => explore::Conservation::Unproved,
+                }),
+                _ => None,
+            },
             relies: relies_on,
             name: p.name.clone(),
             binding,
@@ -416,6 +430,7 @@ pub(crate) fn conclude(
             m.units[unit].name, message
         ));
         results.push(PropResult {
+            conservation: None,
             relies: None,
             name: NO_ERRORS.into(),
             binding: String::new(),
@@ -423,6 +438,7 @@ pub(crate) fn conclude(
         });
     } else {
         results.push(PropResult {
+            conservation: None,
             relies: None,
             name: NO_ERRORS.into(),
             binding: String::new(),
@@ -443,14 +459,16 @@ pub(crate) fn conclude(
             None => Verdict::Holds,
         };
         results.push(PropResult {
+            conservation: None,
             relies: None,
             name: "no deadlock".into(),
             binding: String::new(),
             verdict: v,
         });
     }
-    for (pi, result) in results.iter().enumerate() {
-        if let (Some(scope), Verdict::Holds) = (m.conservation.get(&pi), &result.verdict) {
+    for result in &results {
+        if let Some(explore::Conservation::AllSizes(names)) = &result.conservation {
+            let scope = names.join(" and ");
             m.notes.push(format!(
                 "Proved conservation of \"{}\" for every {scope} before exploration (mathematical integers).",
                 result.name

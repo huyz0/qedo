@@ -1251,6 +1251,11 @@ fn automatic_conservation_is_a_proof_of_the_family() {
             "{check}"
         );
         assert_eq!(check["all_hold"], true);
+        assert!(check["results"][0].get("conservation").is_none());
+        assert_eq!(
+            check["results"][1]["conservation"],
+            serde_json::json!({"status":"all_sizes","swept":["N","Total"]})
+        );
     }
     let path = std::env::temp_dir().join(format!("auto-prove-{}.qed", std::process::id()));
     let file = path.to_str().unwrap();
@@ -1299,6 +1304,25 @@ check:
     let mixed = src.replace(
         "check:",
         "expect \"total\": conserved b\nexpect \"wrong\": always false\ncheck:",
+    );
+    let results = |src: &str, code| {
+        let doc: serde_json::Value = serde_json::from_str(&run(src, &["--json"], code)).unwrap();
+        doc["models"][0]["check"]["results"].clone()
+    };
+    let both = results(&mixed, 1);
+    assert_eq!(both[0]["conservation"]["status"], "all_sizes");
+    assert_eq!(both[1]["conservation"]["status"], "unproved");
+    let size = src.split("check:").next().unwrap();
+    let checked = results(size, 0);
+    assert_eq!(checked[0]["verdict"], "holds");
+    assert_eq!(checked[0]["conservation"]["status"], "unproved");
+    let fixed = results(
+        &size.replace("a = a -", "a -=").replace("b = b +", "b +="),
+        0,
+    );
+    assert_eq!(
+        fixed[0]["conservation"],
+        serde_json::json!({"status":"local"})
     );
     let out = run(&mixed, &[], 1);
     assert_eq!(out.matches(proof).count(), 2, "{out}");

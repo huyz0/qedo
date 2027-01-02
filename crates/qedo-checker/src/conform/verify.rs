@@ -806,6 +806,7 @@ pub fn report(m: &Model, results: &[RunResult]) -> crate::Report {
         results: results
             .iter()
             .map(|r| PropResult {
+                conservation: None,
                 relies: None,
                 name: match &r.run {
                     Some(run) => format!("run \"{run}\" conforms to the model"),

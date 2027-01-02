@@ -235,6 +235,14 @@ check:
   assert.equal(await page.locator("#model option").count(), 2);
   await page.selectOption("#model", "1");
   assert.match(await page.innerText("#results"), /for every N/);
+  assert.match(
+    await page
+      .locator("#results button")
+      .filter({ hasText: "total" })
+      .first()
+      .innerText(),
+    /Proved for all admissible values of N/,
+  );
   await page.selectOption("#model", "0");
   await edit("var x: 0..1 = 0\naction Up:\n    when x < 1\n    x += 1");
   await page.click("#saveOptions");

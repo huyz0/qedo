@@ -106,6 +106,12 @@ const result = v.object({
             name: text,
             reason: v.nullable(text),
             relies: v.exactOptional(text),
+            conservation: v.exactOptional(
+              v.union([
+                v.object({ status: v.literal("all_sizes"), swept: strings }),
+                v.object({ status: v.picklist(["local", "unproved"]) }),
+              ]),
+            ),
             verdict: text,
             binding: text,
             trace: v.nullable(trace),
