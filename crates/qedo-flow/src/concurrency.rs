@@ -4,6 +4,7 @@ use super::*;
 /// Canonical receiver paths, including accesses through aliases and callees.
 #[derive(Debug)]
 pub struct Accesses {
+    pub spanning: BTreeSet<String>,
     pub reads: BTreeSet<String>,
     pub writes: BTreeSet<String>,
     pub locksets: BTreeMap<String, BTreeSet<String>>,
@@ -37,12 +38,20 @@ pub fn accesses(
     if let Some(why) = run.assumptions.first() {
         return Err(format!("depends on assumption: {why}"));
     }
+    let mut common: Option<BTreeSet<String>> = None;
     for path in run.paths {
+        if let Some(held) = path.spanning {
+            match &mut common {
+                None => common = Some(held),
+                Some(locks) => locks.retain(|l| held.contains(l)),
+            }
+        }
         if let Outcome::Unsupported(why) = path.outcome {
             return Err(why);
         }
     }
     Ok(Accesses {
+        spanning: common.unwrap_or_default(),
         reads: run.reads,
         writes: run.writes,
         locksets: run.locksets,
@@ -62,6 +71,20 @@ impl Accesses {
                     .collect();
                 (field, held)
             })
+            .collect()
+    }
+}
+
+impl Accesses {
+    /// Which mapped inputs or pending updates of this call could the
+    /// other call overwrite? A lock spanning this call suffices if every
+    /// write of that field by the other call also holds it.
+    pub fn interference_from(&self, other: &Self) -> BTreeSet<String> {
+        self.reads
+            .union(&self.writes)
+            .filter(|field| other.writes.contains(*field))
+            .filter(|field| self.spanning.is_disjoint(&other.locksets[*field]))
+            .cloned()
             .collect()
     }
 }

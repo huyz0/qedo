@@ -73,6 +73,8 @@ pub struct Path {
     pub site: Option<Site>,
     /// The last write to a field the model describes.
     pub write: Option<Site>,
+    /// Locks covering the first through last mapped access, if any.
+    pub spanning: Option<BTreeSet<String>>,
 }
 
 #[derive(Debug, Default)]
@@ -121,6 +123,8 @@ struct State<'a> {
     caught: Option<(String, Site)>,
     objects: usize,
     held: Vec<String>,
+    spanning: Option<BTreeSet<String>>,
+    released: BTreeSet<String>,
     sections: usize,
     /// Lock and critical section of each access to the model's state.
     accesses: BTreeSet<Option<(String, usize)>>,
@@ -140,6 +144,13 @@ impl State<'_> {
     fn touched(&mut self) {
         let section = self.held.first().map(|l| (l.clone(), self.sections));
         self.accesses.insert(section);
+        // Only releases between accesses break the span. An unlock after
+        // the last access is normal, and must not erase its protection.
+        match &mut self.spanning {
+            None => self.spanning = Some(self.held.iter().cloned().collect()),
+            Some(locks) => locks.retain(|name| !self.released.contains(name)),
+        }
+        self.released.clear();
     }
 
     /// Give a value to code outside the program, with all it refers to.
@@ -319,6 +330,8 @@ pub fn run(program: &Program, bound: &BTreeMap<String, (String, Kind)>) -> Resul
         caught: None,
         objects: 0,
         held: vec![],
+        spanning: None,
+        released: BTreeSet::new(),
         sections: 0,
         accesses: BTreeSet::new(),
     }];
@@ -416,6 +429,7 @@ impl<'a> Machine<'a> {
             exact: state.exact,
             site: Some(site),
             write: state.write,
+            spanning: state.spanning,
         });
     }
 
@@ -807,6 +821,9 @@ impl<'a> Machine<'a> {
                 state
                     .held
                     .remove(held.ok_or("releases a lock it does not hold")?);
+                if !state.held.contains(&lock) {
+                    state.released.insert(lock);
+                }
                 return Ok(None);
             }
             Op::Assume(why) => {
