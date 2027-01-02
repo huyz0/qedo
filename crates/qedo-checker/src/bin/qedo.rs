@@ -66,6 +66,8 @@ mod export;
 #[cfg(not(target_family = "wasm"))]
 #[path = "qedo/flow.rs"]
 mod flow;
+#[path = "qedo/graph.rs"]
+mod graph;
 #[cfg(not(target_family = "wasm"))]
 #[path = "qedo/import.rs"]
 mod import;
@@ -152,6 +154,7 @@ fn run(args: &[String]) -> ExitCode {
 #[cfg(not(target_family = "wasm"))]
 fn native_command(cmd: &str, rest: &[String]) -> ExitCode {
     match cmd {
+        "graph" => graph::run(rest),
         "fmt" => format_model(rest),
         "models" => models::list(rest),
         "resolve" => resolve::run(rest, false),
