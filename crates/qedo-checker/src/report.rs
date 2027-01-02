@@ -347,7 +347,6 @@ pub(crate) fn conclude(
                  and {why}. Without `{setting}`, the result may be another one."
             ));
             Trace {
-                wait_cycle: vec![],
                 waiting: vec![],
                 ..t
             }
