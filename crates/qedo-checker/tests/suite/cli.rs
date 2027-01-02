@@ -61,6 +61,7 @@ fn usage_lists_all_commands() {
             "induct",
             "induct",
             "export",
+            "export",
             "import",
             "patterns",
             "library",
@@ -1143,4 +1144,111 @@ fn format_check_reports_drift_without_writing() {
         (0, String::new(), String::new())
     );
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn itf_exports_a_complete_trace() {
+    use serde_json::{json, Value};
+    let file = std::env::temp_dir().join(format!("qedo-itf-{}.qed", std::process::id()));
+    let path = file.to_str().unwrap();
+    std::fs::write(
+        path,
+        r#"var n: 0..1 = 0
+var m: partial map 0..1 to bool = {}
+action Go:
+    n = 1
+expect "here": possible n == 0
+expect "zero": always n == 0
+"#,
+    )
+    .unwrap();
+    let trace = |args: &[&str]| {
+        let (code, out, err) = qedo(args);
+        assert_eq!(code, 0, "{err}");
+        serde_json::from_str::<Value>(&out).unwrap()
+    };
+    let t = trace(&["export", "--itf", path]);
+    assert_eq!(t["#meta"]["property"], "zero");
+    assert_eq!(t["#meta"]["kind"], "counterexample");
+    assert_eq!(t["vars"], json!(["n", "m"]));
+    assert_eq!(t["states"].as_array().unwrap().len(), 2);
+    for i in 0..2 {
+        let state = &t["states"][i];
+        assert_eq!(state["#meta"]["index"], i);
+        assert_eq!(state["n"], json!({"#bigint":i.to_string()}));
+        assert_eq!(state["m"], json!({"#map":[]}));
+    }
+    let witness = trace(&["export", "--itf", path, "--property", "here"]);
+    assert_eq!(witness["#meta"]["kind"], "witness");
+    assert_eq!(witness["states"].as_array().unwrap().len(), 1);
+    let shapes = trace(&["export", "--itf", "tests/cases/any_values.qed"]);
+    let s = &shapes["states"][0];
+    assert_eq!(s["s"], json!({"#set":[{"#bigint":"0"},{"#bigint":"1"}]}));
+    assert_eq!(s["l"], json!([true]));
+    assert_eq!(s["o"], json!({"tag":"none"}));
+    assert_eq!(s["a"], json!({"actor":"W[2]"}));
+    assert_eq!(s["u"], json!({"tag":"Dot","args":[{"#bigint":"1"}]}));
+    assert!(s["r"]["x"]["#bigint"].is_string());
+    assert_eq!(s["m"]["#map"].as_array().unwrap().len(), 2);
+    assert_eq!(s["t"]["#tup"].as_array().unwrap().len(), 2);
+    for args in [
+        &["export", "--itf", path, "--property", "missing"][..],
+        &["export", "--itf", path, "--out", "."],
+        &["export", "--tla", path, "--property", "here"],
+        &["export", "--tla", "--itf", path],
+        &["export", path],
+    ] {
+        let (code, out, _) = qedo(args);
+        assert_eq!(code, 2);
+        assert!(out.is_empty());
+    }
+    assert_eq!(qedo(&["export", "--itf", "tests/cases/sweep_int.qed"]).0, 2);
+    std::fs::write(
+        path,
+        r#"type Box = { m: partial map bool to bool }
+type Msg = Put(v: partial map bool to bool) | Reset
+var box: Box = Box{m: {}}
+var msg: Msg = Put(v: {})
+var xs: list of (partial map bool to bool) max 1 = [{}]
+var t: (bool, partial map bool to bool) = (true, {})
+var opt: (partial map bool to bool) or none = {}
+var mixed: bool or (partial map bool to bool) = {}
+var keyed: map bool to (partial map bool to bool) = map b in {true,false}: {}
+var sets: set of (partial map bool to bool) = {{}}
+var keysMap: partial map (partial map bool to bool) to bool = {{}: true}
+var empty: set of bool = {}
+expect "init": possible true
+check:
+    deadlock off
+"#,
+    )
+    .unwrap();
+    let nested = trace(&["export", "--itf", path]);
+    let first = &nested["states"][0];
+    for item in [
+        &first["box"]["m"],
+        &first["opt"],
+        &first["mixed"],
+        &first["keyed"]["#map"][0][1],
+        &first["keysMap"]["#map"][0][0],
+        &first["sets"]["#set"][0],
+        &first["msg"]["args"][0],
+        &first["xs"][0],
+        &first["t"]["#tup"][1],
+    ] {
+        assert_eq!(*item, json!({"#map":[]}));
+    }
+    assert_eq!(first["empty"], json!({"#set":[]}));
+    assert!(t.get("loop").is_none());
+    std::fs::write(
+        path,
+        r#"var x: bool = false
+action Stay:
+    x = false
+expect "event": eventually x
+"#,
+    )
+    .unwrap();
+    assert_eq!(trace(&["export", "--itf", path])["loop"], 0);
+    std::fs::remove_file(file).unwrap();
 }

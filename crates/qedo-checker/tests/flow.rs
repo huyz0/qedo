@@ -1098,6 +1098,30 @@ fn concurrent_object_reports_bounded_schedules() {
         ),
     );
     dir.write("flows/second.json", &locked.replace("Take", "Other"));
+    let progress = |n: &str, code| {
+        serde_json::from_str::<serde_json::Value>(&run(
+            command().args(["--progress-steps", n, "--json"]),
+            code,
+        ))
+        .unwrap()
+    };
+    let slow = progress("9", 1);
+    assert_eq!(slow["progress_steps"], 9);
+    assert_eq!(
+        slow["pairs"][1]["counterexample"]["query"],
+        "progress-bound"
+    );
+    assert!(slow["pairs"][1]["counterexample"]["schedule"].is_string());
+    assert_eq!(progress("10", 0)["status"], "proved");
+    for opt in ["--store-buffer", "--triples"] {
+        assert!(run(command().args([opt, "--progress-steps", "10"]), 2).contains("usage:"));
+    }
+    assert!(run(command().args(["--progress-steps", "0"]), 2).contains("usage:"));
+    assert!(run(
+        &mut dir.prove(&["--progress-steps", "10", "--flow", "right.json"]),
+        2
+    )
+    .contains("usage:"));
     let histories = triples(0);
     assert_eq!(histories["triples"].as_array().unwrap().len(), 4);
     assert_eq!(histories["triples"][2]["status"], "proved");

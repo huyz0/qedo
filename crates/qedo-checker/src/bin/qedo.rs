@@ -72,6 +72,8 @@ mod import;
 #[cfg(not(target_family = "wasm"))]
 #[path = "qedo/induct.rs"]
 mod induct;
+#[path = "qedo/itf.rs"]
+mod itf;
 #[cfg(not(target_family = "wasm"))]
 #[path = "qedo/links.rs"]
 mod links;

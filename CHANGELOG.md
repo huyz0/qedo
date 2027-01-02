@@ -3,6 +3,8 @@
 Notable changes to Qedo, newest first. Versions follow [Semantic Versioning](https://semver.org); before 1.0, a minor version may change the language or the command line.
 
 ## Unreleased (0.0.1)
+Concurrent pair proofs accept `--progress-steps N` to check bounded completion and report lock deadlocks.
+
 Use `--store-buffer` for two-call weak-memory checks with FIFO stores and explicit flush events.
 
 Concurrent object proofs can check three overlapping calls with `--triples`.
@@ -72,6 +74,8 @@ The CLI and Studio try an all-size induction proof for `conserved` rules before 
 
 Rename a resolved identifier within the current document. The server checks for changes in scope before returning edits.
 Studio replay links assignments and queue updates to the step and line that wrote them, even when the value stayed the same.
+
+Use `qedo export --itf model.qed` to write a counterexample or witness as ITF JSON. Select a rule with `--property`.
 
 Editors connected to `qedo lsp` can format an unsaved document with the same rules as `qedo fmt`.
 Hover over a name to see its declaration line and documentation from the current buffer.
