@@ -1303,13 +1303,40 @@ function validate({ layout }: { layout?: Resume } = {}) {
           " · " +
           scope +
           ". Use engine explore to view the state graph.";
-        for (const { name, verdict, detail } of results) {
+        for (const { name, verdict, detail, replay } of results) {
           const row = document.createElement("div");
           row.textContent = verdict.toUpperCase() + " · " + name;
           if (detail) {
             const explanation = document.createElement("pre");
             explanation.textContent = detail;
             row.append(explanation);
+          }
+          if (replay) {
+            const play = document.createElement("button");
+            play.textContent = "Replay " + name;
+            play.onclick = () => {
+              building(false);
+              inspecting = true;
+              // Only the confirmed path is available. Never register it as
+              // an explored model or enable graph queries for its states.
+              model = {
+                ...replay.model,
+                check: {
+                  states: replay.trace.steps.length,
+                  steps: replay.trace.steps.length - 1,
+                  all_hold: false,
+                  incomplete: ["Symbolic counterexample"],
+                  notes: [],
+                  results: [],
+                },
+              };
+              prepare(model, current.source);
+              reset({
+                ...replay.trace,
+                failure: replay.trace.failure ?? "Counterexample to " + name,
+              });
+            };
+            row.append(play);
           }
           $("results").append(row);
         }
@@ -2341,7 +2368,8 @@ function render(modelSnapshot = model) {
   $("play").disabled = $("next").disabled = !canNext;
   $("prev").disabled = trace ? !step : trail.length < 2;
   $("reset").onclick = () => {
-    reset();
+    // Solver runs have no graph to return to. Rewind the same trace.
+    reset(models.length ? null : trace);
   };
   $("prev").onclick = () => {
     stop();

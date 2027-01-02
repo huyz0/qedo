@@ -62,6 +62,23 @@ const diagnostics = v.array(
   }),
 );
 const named = v.object({ name: text });
+const metadata = {
+  name: text,
+  warnings: v.exactOptional(diagnostics),
+  globals: v.array(v.object({ name: text, type: text })),
+  actors: v.array(v.object({ copies: strings, vars: v.array(named) })),
+  units: v.array(named),
+  properties: v.array(v.object({ name: text, line: number })),
+  sweep: v.array(v.object({ name: text, value })),
+  view: v.array(
+    v.object({
+      targets: strings,
+      widget: strings,
+      options: v.record(text, text),
+      show: v.nullable(text),
+    }),
+  ),
+};
 const result = v.object({
   solver: v.exactOptional(
     v.object({
@@ -69,27 +86,22 @@ const result = v.object({
       depth: v.nullable(number),
       status: text,
       swept: strings,
-      results: v.array(v.object({ name: text, verdict: text, detail: text })),
+      results: v.array(
+        v.object({
+          name: text,
+          verdict: text,
+          detail: text,
+          replay: v.exactOptional(
+            v.object({ model: v.object(metadata), trace }),
+          ),
+        }),
+      ),
     }),
   ),
   errors: v.exactOptional(diagnostics),
   models: v.array(
     v.object({
-      name: text,
-      warnings: v.exactOptional(diagnostics),
-      globals: v.array(v.object({ name: text, type: text })),
-      actors: v.array(v.object({ copies: strings, vars: v.array(named) })),
-      units: v.array(named),
-      properties: v.array(v.object({ name: text, line: number })),
-      sweep: v.array(v.object({ name: text, value })),
-      view: v.array(
-        v.object({
-          targets: strings,
-          widget: strings,
-          options: v.record(text, text),
-          show: v.nullable(text),
-        }),
-      ),
+      ...metadata,
       check: v.object({
         states: number,
         steps: number,

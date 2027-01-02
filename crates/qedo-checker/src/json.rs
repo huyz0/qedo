@@ -372,6 +372,36 @@ fn model(
 ) {
     let m = &r.model;
     w.open('{');
+    let roles = model_fields(w, src, lines, m, view, positions, own_rules);
+    w.key("check");
+    check(w, src, lines, m, &roles, r, positions);
+    w.close('}');
+}
+
+/// A confirmed run has model metadata and steps but no exploration statistics.
+pub(crate) fn replay(src: &str, m: &Model, run: &Trace) -> String {
+    let lines = LineIndex::new(src);
+    let mut w = W::default();
+    w.open('{');
+    w.key("model");
+    w.open('{');
+    let roles = model_fields(&mut w, src, &lines, m, &view_hints(src), true, true);
+    w.close('}');
+    w.key("trace");
+    trace(&mut w, m, &roles, run, None, Some((src, &lines)));
+    w.close('}');
+    w.out
+}
+
+fn model_fields(
+    w: &mut W,
+    src: &str,
+    lines: &LineIndex,
+    m: &Model,
+    view: &[Hint],
+    positions: bool,
+    own_rules: bool,
+) -> Vec<Role> {
     w.key("name");
     w.str(&m.name);
     if positions {
@@ -502,10 +532,7 @@ fn model(
         w.close('}');
     }
     w.close(']');
-
-    w.key("check");
-    check(w, src, lines, m, &roles, r, positions);
-    w.close('}');
+    roles
 }
 
 fn actor(w: &mut W, src: &str, lines: &LineIndex, m: &Model, ai: u32, a: &Actor) {

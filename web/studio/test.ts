@@ -215,6 +215,17 @@ check:
       .waitFor({ timeout: 16000 });
     assert.equal(await page.innerText("#badge"), status);
     assert.equal(await page.locator("#canvas .node").count(), 0);
+    const replay = page.getByRole("button", { name: "Replay limit" });
+    if (status === "Failed") {
+      await replay.click();
+      assert.match(await page.innerText("#controls"), /Trace 0 \/ 2/);
+      await page.click("#next");
+      await page.click("#next");
+      assert.match(await page.innerText("#controls"), /Trace 2 \/ 2/);
+      assert.equal(await page.innerText("#canvas article code"), "2");
+      await page.click("#reset");
+      assert.equal(await page.innerText("#canvas article code"), "0");
+    } else assert.equal(await replay.count(), 0);
   }
   await edit(`const N = 4
 var a: 0..N = N

@@ -158,20 +158,31 @@ pub fn solve(
             // confirmed, before another rule can use the remaining budget.
             let mut traces = std::collections::HashMap::new();
             let rules = unpack(find(src, ast, &bounds, ask, &mut |rule, run| {
-                let Some(trace) = starts.run(rule, run) else {
+                let Some((m, trace)) = starts.confirmed(rule, run) else {
                     return false;
                 };
-                traces.insert((rule.name.to_owned(), rule.span), trace);
+                traces.insert(
+                    (rule.name.to_owned(), rule.span),
+                    (
+                        crate::witness::describe(m, &trace),
+                        crate::json::replay(src, m, &trace),
+                    ),
+                );
                 true
             }))?;
             for rule in rules {
                 let name = rule.name;
+                let mut replay = None;
                 let (verdict, detail) = match rule.found {
                     Found::Nothing => ("bounded", format!("No violation through depth {steps}")),
                     Found::Broken { run, doubt } => {
-                        let (length, trace) = traces
+                        let ((length, trace), document) = traces
                             .remove(&(name.clone(), rule.span))
                             .ok_or("Missing confirmed trace")?;
+                        replay = Some(
+                            serde_json::from_str::<serde_json::Value>(&document)
+                                .map_err(|e| e.to_string())?,
+                        );
                         let sizes = run
                             .sizes
                             .iter()
@@ -186,7 +197,11 @@ pub fn solve(
                     Found::Skipped(why) => ("skipped", why),
                     Found::Unknown { why, steps } => ("unknown", unknown_detail(why, steps)),
                 };
-                results.push(json!({"name":name,"verdict":verdict,"detail":detail}));
+                let mut result = json!({"name":name,"verdict":verdict,"detail":detail});
+                if let Some(run) = replay {
+                    result["replay"] = run;
+                }
+                results.push(result);
             }
             ("symbolic", Some(steps))
         }
