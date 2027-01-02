@@ -154,9 +154,14 @@ fn rename(src: &str, uri: &str, params: &Value, prepare: bool) -> Result<Value, 
     else {
         return Ok(Value::Null);
     };
-    // Built-in actor IDs and primitive types take precedence even when
+    // Built-in actor IDs, process entry and primitive types take precedence even when
     // the reference index finds a declaration with the same spelling.
-    let implicit = |n: &str| matches!(n, "id" | "bool" | "int");
+    let implicit = |n: &str| {
+        matches!(
+            (symbol.kind, n),
+            (_, "id" | "bool" | "int") | ("then", "start")
+        )
+    };
     if implicit(&src[symbol.declaration.range()]) {
         return Ok(Value::Null);
     }

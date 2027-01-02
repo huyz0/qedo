@@ -436,3 +436,28 @@ fn rename_spawn_initializers_in_actor_scope() {
         assert_eq!(reply["error"]["message"], "Choose a valid Qedo identifier.");
     }
 }
+
+#[test]
+fn protect_process_entry_in_both_directions() {
+    let uri = "untitled:entry";
+    let rename = |name: &str| {
+        let mut r = request(uri, 1, "rename", 3, 14);
+        r["params"]["newName"] = json!(name);
+        r
+    };
+    for (old, new) in [("finish", "start"), ("start", "finish"), ("finish", "last")] {
+        let src=format!("actor A:\n    process:\n        assert true\n        then {old}\n        assert true\nexpect \"done\": possible A is at {old}\n");
+        let replies = session(json!({}), vec![open(uri, &src), rename(new)]);
+        match new {
+            "start" => assert_eq!(replies[1]["error"]["code"], -32803),
+            "finish" => assert_eq!(replies[1].get("result"), Some(&Value::Null)),
+            _ => assert_eq!(
+                replies[1]["result"]["changes"][uri]
+                    .as_array()
+                    .unwrap()
+                    .len(),
+                2
+            ),
+        }
+    }
+}
