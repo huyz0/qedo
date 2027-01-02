@@ -3,6 +3,8 @@
 Notable changes to Qedo, newest first. Versions follow [Semantic Versioning](https://semver.org); before 1.0, a minor version may change the language or the command line.
 
 ## Unreleased (0.0.1)
+Concurrent JSON proofs run independent histories in parallel and identify blocked dependencies.
+
 Object JSON proofs can run independent methods and their solvers concurrently.
 
 Object proofs report the implementation language and expose receiver discovery through the checker library.
