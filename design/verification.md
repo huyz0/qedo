@@ -38,3 +38,23 @@ separate sections. An absent implementation section means no bindings.
 A counterexample takes precedence over incomplete checks. Only success
 in every applicable section yields success. The combined exit codes are
 0 for proved, 1 for counterexample and 2 for incomplete.
+
+## One-command verification
+
+Run `qedo verify model.qed [--json] [--jobs N]` on a stable checkout.
+The command checks the model with its configured engine. Native annotations
+also trigger automatic lowering, strict object coverage, every overlapping
+pair under sequential consistency, and non-idling completion within 64
+events (two calls of at most 32 instructions each). Unsupported bindings,
+including legacy attachments, lead to an incomplete implementation result.
+Model checking alone implies no implementation guarantee.
+
+With multiple jobs, a bound model gets one model worker and the remaining
+budget for implementation proofs. With one job the commands run in sequence.
+The root model is checked again for edits after the run. Imported modules
+and implementation files must remain stable throughout.
+
+Triples and FIFO buffering remain explicit additional analyses under
+`qedo prove`. The automatic check makes no hardware memory-model or
+unbounded progress claim. Supplying logs to `qedo verify` selects the
+existing log replay command.

@@ -94,6 +94,12 @@ QEDO=../target/release/qedo node qedo-render/dist/bin.js ../examples/transfer.qe
 
 ## Checking real code
 
+Run `qedo verify examples/bank.qed` to check the model. For a model with
+native implementation bindings, the same command also verifies the
+receiver, including strict method checks and overlapping pairs. Use
+`--json` for evidence or `--jobs 1` for serial execution. See the
+[verification scope](design/verification.md) for bounds and exit codes.
+
 Real code can be checked against a model too (§8.5 of the spec). The code
 logs a small JSON event at each step through its usual logger, `qedo verify`
 checks every logged run against the model, and `qedo tests` writes test
