@@ -420,7 +420,26 @@ impl Index {
                 return self.expr(cx, base);
             }
             E::Call { callee, args } => {
-                let t = self.expr(cx, callee);
+                // Like Compiler::call, look for a callable before treating
+                // this as a reference to a same-named actor variable.
+                let t = match &callee.kind {
+                    E::Name(n) if cx.lookup(&n.name).is_none() => {
+                        self.capture(cx, n, None);
+                        let callable = self
+                            .get(&self.owner, n)
+                            .filter(|&id| self.symbols[id].kind == "def")
+                            .or_else(|| {
+                                self.get("", n)
+                                    .filter(|&id| matches!(self.symbols[id].kind, "def" | "state"))
+                            });
+                        match callable {
+                            Some(id) => self.hit(Some(id), n),
+                            None if is_builtin(&n.name) => None,
+                            None => self.name(cx, n),
+                        }
+                    }
+                    _ => self.expr(cx, callee),
+                };
                 for a in args {
                     self.expr(cx, &a.value);
                 }
@@ -995,6 +1014,11 @@ mod tests {
                 vec![6, 7]
             ]
         );
+    }
+    #[test]
+    fn callable_precedence() {
+        let src = "var len: 0..3 = 0\nexpect \"length\": always len([1]) == 1";
+        assert_eq!(groups(src, "len"), [vec![1]]);
     }
     #[test]
     fn process_scopes_and_labels() {

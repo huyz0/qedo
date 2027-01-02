@@ -211,6 +211,12 @@ fn rename(src: &str, uri: &str, params: &Value, prepare: bool) -> Result<Value, 
             "This name would change a binding or conflict with another declaration.".into(),
         );
     }
+    // The index deliberately skips lowering. Check the actual compiler
+    // too, including references resolved only during module expansion.
+    let invalid = |text: &str| diagnostics(text, uri).iter().any(|d| d["severity"] == 1);
+    if invalid(&proposed) && !invalid(src) {
+        return Err("This rename would introduce a compiler error.".into());
+    }
     let changes = edits
         .into_iter()
         .map(|span| json!({"range":range(src,span),"newText":name}))

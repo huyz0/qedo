@@ -475,3 +475,46 @@ fn avoid_renaming_builtin_calls_as_variables() {
     assert_eq!(replies[1].get("result"), Some(&Value::Null));
     assert_eq!(replies[2]["error"]["code"], -32803);
 }
+
+#[test]
+fn actor_variable_does_not_own_global_calls() {
+    let uri = "untitled:calls";
+    let src =
+        "def f() = 1\nactor A:\n    var f: 0..3 = 0\n    action Go:\n        assert f() == 1\n";
+    let edit = |id, line, col| {
+        let mut r = request(uri, id, "rename", line, col);
+        r["params"]["newName"] = json!("g");
+        r
+    };
+    let replies = session(
+        json!({}),
+        vec![open(uri, src), edit(1, 2, 8), edit(2, 0, 4)],
+    );
+    assert_eq!(
+        replies[1]["result"]["changes"][uri]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        replies[2]["result"]["changes"][uri]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+}
+
+#[test]
+fn check_view_names_with_the_compiler() {
+    let uri = "untitled:view";
+    let src = "var x: 0..3 = 0\naction Go:\n    x = 1\nview:\n    show total = x\n";
+    let mut r = request(uri, 1, "rename", 0, 4);
+    r["params"]["newName"] = json!("total");
+    let replies = session(json!({}), vec![open(uri, src), r]);
+    assert_eq!(
+        replies[1]["error"]["message"],
+        "This rename would introduce a compiler error."
+    );
+}
