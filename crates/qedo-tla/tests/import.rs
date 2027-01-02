@@ -24,6 +24,7 @@ Spec == Init /\\ [][Next]_x\nSmall == x < 2\nAgain == []<>(x = 0)\nView == x\nFi
 fn a_model_is_written() {
     for config in ["INIT Init\nNEXT Next\n", "SPECIFICATION Spec\n"] {
         let found = read(&[("Bank", BANK)], &format!("{config}INVARIANT Small\n")).unwrap();
+        assert!(found.effects.is_empty());
         assert!(found.notes.is_empty(), "{:?}", found.notes);
         let report = &qedo_checker::check(&found.text).unwrap()[0];
         assert_eq!(report.states, 2, "{}", found.text);
@@ -386,6 +387,7 @@ fn a_trace_must_match_the_last_event_too() {
     let check = |data: &str| {
         let model = replay(data).unwrap_or_else(|e| panic!("{}", e.problem.render()));
         assert!(model.effects.contains("view"));
+        assert!(model.effects.contains("action_constraint"));
         qedo_checker::check(&model.text).unwrap()[0].all_hold()
     };
     assert!(check(data));
@@ -506,4 +508,10 @@ R == [worker |-> 7, mode |-> "custom"]
 ASSUME R.worker = 7 /\ R.mode = "custom""#;
     let imported = read(&[("Bank", bank)], "").unwrap();
     assert!(qedo_checker::check(&imported.text).unwrap()[0].all_hold());
+}
+
+#[test]
+fn only_configured_constraints_are_reported() {
+    let found = read(&[("Bank", BANK)], "SPECIFICATION Spec CONSTRAINT Small").unwrap();
+    assert_eq!(found.effects, ["state_constraint"].into());
 }
