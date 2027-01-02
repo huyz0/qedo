@@ -157,6 +157,9 @@ export interface Result {
    * such as `Bake happens some day if it stays possible`.
    */
   relies?: string;
+  conservation?:
+    | { status: "all_sizes"; swept: string[] }
+    | { status: "local" | "unproved" };
   trace: Trace | null;
 }
 

@@ -154,6 +154,9 @@ export interface Model extends Fields {
       reason: string | null;
       /** The fairness that a rule which holds relies on. */
       relies?: string;
+      conservation?:
+        | { status: "all_sizes"; swept: string[] }
+        | { status: "local" | "unproved" };
       verdict: string;
       binding?: string;
       trace?: Trace | null;

@@ -255,7 +255,7 @@ pub fn conservation(src: &str, ast: &ast::Model, models: &mut [Model], ask: Ask)
     if expected != report.swept.iter().collect() {
         return;
     }
-    let scope = report.swept.join(" and ");
+    let scope = report.swept;
     for (span, rule) in spans.into_iter().zip(report.rules) {
         if rule.verdict != Verdict::Proved {
             continue;
@@ -330,7 +330,7 @@ mod tests {
         let ast = qedo_core::parse(src).model;
         let mut models = crate::compile::compile(src, &ast).unwrap();
         let m = &mut models[0];
-        m.conservation.insert(0, "N".into());
+        m.conservation.insert(0, vec!["N".into()]);
         let init = crate::explore::initial_states(m).unwrap();
         let (_, early) = crate::explore::explore(m, init);
         assert!(early[0][0].is_some());

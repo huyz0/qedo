@@ -360,6 +360,8 @@ expect "forks are never lost": conserved (count f in 1..N: holder[f] == none) + 
 
 For a sweep, the CLI and Studio first try induction on the original model with the swept constants left symbolic. Each proof covers every admissible size under the model assumptions, including sizes outside the sweep. The attempt uses only conservation rules and has a short time budget. On unsupported models, solver failure or an inconclusive result, the checker still checks each configured size. It can prove simple balanced transfers locally. It keeps exploring for deadlocks, runtime errors and other rules. Induction uses mathematical integers, so the checker keeps concrete evaluations where arithmetic may be undefined.
 
+In JSON, a conservation result carries `conservation.status`. A proof for every admissible size has status `all_sizes` and lists the symbolic constants in `conservation.swept`. A proof for this model size has status `local`. Otherwise the status is `unproved` and the verdict describes the check within its reported limits. Proofs apply only to the individual rule, even when other rules have the same name.
+
 ---
 
 ## 5. Semantics

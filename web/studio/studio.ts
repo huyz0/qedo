@@ -1623,10 +1623,22 @@ function showModel(m: T.Model, resume?: Resume) {
     $("results").append(p);
   }
   for (const result of c.results) {
-    const { name, reason, verdict } = result;
+    const { name, reason, verdict, conservation } = result;
+    const proof =
+      conservation?.status === "all_sizes"
+        ? "Proved for all admissible values of " +
+          conservation.swept.join(" and ") +
+          " (mathematical integers)"
+        : conservation?.status === "local"
+          ? "Proved for this model size"
+          : conservation
+            ? "No conservation proof. See the check verdict."
+            : "";
+    const proved =
+      conservation?.status === "all_sizes" || conservation?.status === "local";
     const bad = verdict === "fails",
       unknown = verdict === "unknown",
-      unproved = partial && verdict === "holds";
+      unproved = partial && verdict === "holds" && !proved;
     const row = document.createElement("button");
     row.innerHTML =
       '<span class="' +
@@ -1638,11 +1650,11 @@ function showModel(m: T.Model, resume?: Resume) {
       "</span><span>" +
       esc(name + (result.binding ? " · " + result.binding : "")) +
       "</span><small>" +
-      esc(unproved ? "no failure so far" : verdict) +
+      esc(proved ? proof : unproved ? "no failure so far" : verdict) +
       "</small>" +
       icon("ChevronRight");
-    row.title = reason || name;
-    const prop = m.properties.find((p) => p.name === name);
+    row.title = reason || proof || name;
+    const prop = m.properties[c.results.indexOf(result)];
     const inspectResult = () => {
       if (result.trace) {
         building(false);
@@ -1654,6 +1666,7 @@ function showModel(m: T.Model, resume?: Resume) {
           name,
           "<p>" +
             esc(reason || "Checker verdict — " + verdict) +
+            (proof ? "</p><p>" + esc(proof) : "") +
             "</p>" +
             (result.relies
               ? "<p>" + esc("Relies on fairness: " + result.relies) + "</p>"

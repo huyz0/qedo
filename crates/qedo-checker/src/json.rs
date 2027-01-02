@@ -858,6 +858,22 @@ fn check(
         w.str(verdict);
         w.key("reason");
         w.opt_str(why);
+        if let Some(proof) = &res.conservation {
+            use crate::explore::Conservation;
+            w.key("conservation");
+            w.open('{');
+            w.key("status");
+            match proof {
+                Conservation::AllSizes(names) => {
+                    w.str("all_sizes");
+                    w.key("swept");
+                    w.strs(names.iter().map(String::as_str));
+                }
+                Conservation::Local => w.str("local"),
+                Conservation::Unproved => w.str("unproved"),
+            }
+            w.close('}');
+        }
         if let Some(relies) = &res.relies {
             w.key("relies");
             w.str(relies);

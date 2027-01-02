@@ -338,9 +338,18 @@ pub enum Verdict {
     Unknown(String),
 }
 
+/// Evidence for a conservation rule, independent of exploration completeness.
+#[derive(Clone, Debug)]
+pub enum Conservation {
+    AllSizes(Vec<String>),
+    Local,
+    Unproved,
+}
+
 /// The result of one property.
 #[derive(Clone, Debug)]
 pub struct PropResult {
+    pub conservation: Option<Conservation>,
     pub name: String,
     /// The `for each` values of the instance that failed, if any.
     pub binding: String,

@@ -548,6 +548,7 @@ impl Session {
         let report = Report {
             model: self.m.clone(),
             results: vec![PropResult {
+                conservation: None,
                 relies: None,
                 name: "this run".into(),
                 binding: String::new(),
